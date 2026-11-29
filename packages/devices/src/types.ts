@@ -22,3 +22,12 @@ export interface Device {
   disconnect(): Promise<void>;
   onChange(cb: (info: DeviceInfo) => void): () => void;
 }
+
+/** Trainer, dessen Zielwatt (ERG) gesetzt werden kann. */
+export interface ErgTrainer extends Device {
+  targetPower: number;
+  setTargetPower(watts: number): Promise<void>;
+}
+
+export const isErgTrainer = (d: Device | undefined): d is ErgTrainer =>
+  !!d && typeof (d as Partial<ErgTrainer>).setTargetPower === "function";

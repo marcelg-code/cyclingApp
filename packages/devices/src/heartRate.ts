@@ -22,7 +22,6 @@ export class HeartRateSensor implements Device {
         filters: [{ services: ["heart_rate"] }],
         optionalServices: ["battery_service"],
       });
-      this.info.id = dev.id;
       this.set({ name: dev.name ?? "HF-Sensor", state: "connecting" });
       dev.addEventListener("gattserverdisconnected", () => this.set({ state: "disconnected" }));
       this.gatt = await dev.gatt!.connect();

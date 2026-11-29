@@ -1,4 +1,4 @@
-import type { Device, DeviceInfo } from "./types";
+import type { Device, DeviceInfo, ErgTrainer } from "./types";
 
 abstract class SimBase implements Device {
   info: DeviceInfo;
@@ -22,12 +22,16 @@ abstract class SimBase implements Device {
 
 const jitter = (base: number, amp: number) => Math.round(base + (Math.random() - 0.5) * 2 * amp);
 
-export class SimTrainer extends SimBase {
+export class SimTrainer extends SimBase implements ErgTrainer {
   targetPower = 150;
+  async setTargetPower(watts: number) {
+    this.targetPower = watts;
+    this.set({ values: { ...this.info.values, targetPower: watts } });
+  }
   constructor() { super("sim-trainer", "Simulierter Trainer", ["trainer", "power", "cadence"]); }
   protected tick() {
     const p = jitter(this.targetPower, 6);
-    return { power: p, cadence: jitter(88, 3), speed: Math.round(p / 7) };
+    return { power: p, cadence: jitter(88, 3), speed: Math.round(p / 7), targetPower: this.targetPower };
   }
 }
 

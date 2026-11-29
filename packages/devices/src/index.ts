@@ -1,0 +1,4 @@
+export * from "./types";
+export * from "./DeviceManager";
+export * from "./heartRate";
+export * from "./simulators";

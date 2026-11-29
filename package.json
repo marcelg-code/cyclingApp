@@ -1,0 +1,14 @@
+{
+  "name": "rideapp",
+  "private": true,
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "dev": "pnpm --filter @rideapp/app dev",
+    "build": "pnpm --filter @rideapp/app build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

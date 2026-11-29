@@ -1,0 +1,59 @@
+# RideApp – Projektkontext für Claude Code
+
+Trainings-App für das Rad auf dem Laptop. Läuft im Browser (Chrome/Edge) via Web Bluetooth.
+Sprache der UI und der Doku: Deutsch. Code und Bezeichner: Englisch.
+
+## Hardware
+- Trainer: Wahoo KICKR Core v1 (BLE, FTMS; ERG-Zielwatt, Widerstand, Simulation)
+- Controller: Zwift Click/Play (proprietäres BLE-Protokoll, Modell noch festzulegen)
+- Herzfrequenz: Garmin-Uhr im HF-Broadcast-Modus (Standard-BLE-Heart-Rate-Service 0x180D)
+
+## Stack
+TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). Charts: Recharts (Dashboards), uPlot (Zeitreihen einer Fahrt).
+
+## Befehle
+- `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
+
+## Struktur
+- `packages/core` – reine Logik ohne IO: Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
+- `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HR, Zwift) und Simulatoren
+- `packages/app` – UI, Session Engine, Persistenz, Import/Export
+- `server/` – später: Multiplayer (WebSocket-Räume)
+
+## Architekturregeln (verbindlich)
+1. **Hinter Interfaces**: Session Engine kennt nur `Device`, `CommandSource`, `RoomClient`. Jede Hardware hat einen Simulator, die App muss ohne Rad laufen.
+2. **Rollen statt Gerätetypen**: trainer, controller, heartRate, power, cadence. Pro Rolle eine aktive Quelle.
+3. **Commands**: Tastatur und Zwift Controller erzeugen dieselben Commands (PowerUp, PowerDown, NextInterval, Pause). Keine Logik in den Eingabequellen.
+4. **Workouts in % FTP**, nie in absoluten Watt. Free Ride = Workout ohne Schritte.
+5. **Snapshot pro Session**: FTP und Gewicht zum Zeitpunkt der Fahrt speichern. Zusammenfassung vorberechnen, Rohdaten (1 Hz, spaltenweise) behalten.
+6. **core bleibt rein**: keine Browser-APIs, keine Seiteneffekte, alles per Unit-Test abgedeckt.
+7. **RiderState** (Watt, HF, Cadence, Distanz, W/kg) ist das Objekt, das später über das Netz gesendet wird. Nutzer-ID im Profil von Anfang an.
+
+## Web-Bluetooth-Einschränkungen
+- Kein freier Scan: `requestDevice` zeigt den Browser-Dialog. Jede Rolle bekommt einen Verbinden-Button.
+- Verbinden nur aus einer Nutzergeste (Klick) heraus.
+- Gekoppelte Geräte per `getDevices()` wiederfinden, mit Fallback auf Button.
+- Der KICKR akzeptiert nur wenige parallele Verbindungen. Zwift, Wahoo-App usw. beim Testen schließen.
+- Reconnect mit Backoff bei `gattserverdisconnected`. Live-Werte als „veraltet" markieren, wenn >3 s kein Update.
+
+## MVP
+Device Hub (KICKR, Garmin-Uhr, Tastatur) · Free Ride ERG per Tastatur · Profil (Gewicht, FTP, W/kg) · Recorder · Historie · Dashboard A (Umfang/Leistung) und B (Zeit pro Wattzone).
+
+## Später
+Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Import, GPX + Physik-Modell (Watt-Schätzung, SIM-Modus), Multiplayer (erst Gruppen-Dashboard, dann gemeinsames Workout, dann virtuelle Strecke).
+
+## Reihenfolge
+1. ✅ Setup + core + DeviceManager + Hub-UI mit Simulatoren + HR-Treiber
+2. **FTMS-Spike (KICKR)**: Daten lesen (Power, Cadence, Speed), ERG-Zielwatt setzen
+3. HR-Spike mit echter Garmin-Uhr
+4. Session Engine + Tastatur + Live-Dashboard
+5. Recorder + Persistenz + Historie + Session-Detail
+6. Dashboards A/B
+7. Workout-Builder/Player
+8. Zwift-Controller-Spike
+9. FIT-Export, GPX/Physik, Multiplayer
+
+## Konventionen
+- Kleine, testbare Funktionen. Für neue core-Logik zuerst Tests.
+- Vor größeren Änderungen kurz den Plan zeigen.
+- Demo-Daten-Generator (z. B. 6 Monate Fahrten) für Historie/Dashboards einplanen.

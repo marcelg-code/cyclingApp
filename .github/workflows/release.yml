@@ -1,5 +1,5 @@
 # Baut RideApp.exe auf Windows und haengt sie (mit SHA-256) an ein GitHub-Release.
-# Ausloesen: Tag pushen, z.B.  git tag v0.2.0 && git push origin v0.2.0
+# Ausloesen: Tag pushen, z.B.  git tag v0.3.0 && git push origin v0.3.0
 # Manuell (ohne Release, nur Artefakt): Actions -> Release -> Run workflow
 name: Release
 on:
@@ -43,4 +43,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/desktop/release/RideApp.exe packages/desktop/release/RideApp.exe.sha256 --title "RideApp $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # Release-Notizen aus docs/releases/<tag>.md, sonst automatisch erzeugt
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then src=(--notes-file "$notes"); else src=(--generate-notes); fi
+          gh release create "$GITHUB_REF_NAME" packages/desktop/release/RideApp.exe packages/desktop/release/RideApp.exe.sha256 --title "RideApp $GITHUB_REF_NAME" "${src[@]}"

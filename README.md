@@ -63,5 +63,5 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Release bauen
-Tag pushen (`git tag v0.2.0 && git push --tags`) → GitHub Actions baut auf Windows die `RideApp.exe`
+Tag pushen (`git tag v0.3.0 && git push origin v0.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe`
 samt SHA-256-Prüfsumme und hängt sie an das Release (`.github/workflows/release.yml`).

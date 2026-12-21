@@ -72,6 +72,8 @@ describe("Veraltete Live-Werte", () => {
     clearInterval((t as unknown as { timer: ReturnType<typeof setInterval> }).timer); // Trainer verstummt, bleibt "verbunden"
     await act(async () => { vi.advanceTimersByTime(4000); });
     expect(document.querySelector(".stale-badge")?.textContent).toBe("veraltet");
+    expect(document.querySelector(".conn-dots i:first-child")!.className).toBe("busy"); // Statuspunkt orange
+    fireEvent.click(screen.getByRole("button", { name: /^Verbindungen öffnen/ }));
     expect(screen.getByRole("button", { name: /^Trainer:/ }).textContent).toMatch(/keine Daten > 3 s/);
   });
 });

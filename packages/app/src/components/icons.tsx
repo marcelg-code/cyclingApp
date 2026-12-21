@@ -14,6 +14,7 @@ export const IconDrop = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M12 3
 export const IconRoute = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></I>;
 export const IconMountain = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M3 20l6.5-11 4 6 2.5-3.5L21 20z" /></I>;
 export const IconBolt = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor" stroke="none" /></I>;
+export const IconLink = (p: SVGProps<SVGSVGElement>) => <I {...p}><path d="M7 8l10 8-5 4V4l5 4L7 16" /></I>;
 export const IconTrainer = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="17" cy="15" r="4" /><path d="M3 20h10M6 20l3-9h4l4 4M9 11l-1-4h3" /></I>;
 export const IconGamepad = (p: SVGProps<SVGSVGElement>) => <I {...p}><rect x="2.5" y="7" width="19" height="10" rx="5" /><path d="M7 10v4M5 12h4" /><circle cx="15.5" cy="11" r="0.9" fill="currentColor" /><circle cx="17.5" cy="13.2" r="0.9" fill="currentColor" /></I>;
 /** Chili fuer die Anstrengungs-Bewertung (1–5). */

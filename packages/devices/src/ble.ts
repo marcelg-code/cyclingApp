@@ -1,7 +1,7 @@
 import type { DeviceRole } from "./types";
 
 /** Gemerkte Geraete (nur ID, Name, Rolle – keine Messwerte). Lokal im Browser. */
-export interface KnownDevice { role: DeviceRole; id: string; name: string; lastConnected: number }
+export interface KnownDevice { role: DeviceRole; id: string; name: string; lastConnected: number; /** Platz bei mehreren Geraeten einer Rolle (z. B. Zwift Play links/rechts) */ slot?: string }
 
 const KEY = "rideapp.devices.v1";
 
@@ -13,9 +13,9 @@ export function knownDevices(): KnownDevice[] {
   try { return JSON.parse(storage()?.getItem(KEY) ?? "[]") as KnownDevice[]; } catch { return []; }
 }
 
-export function rememberDevice(role: DeviceRole, id: string, name: string) {
+export function rememberDevice(role: DeviceRole, id: string, name: string, slot?: string) {
   const list = knownDevices().filter((d) => !(d.role === role && d.id === id));
-  list.unshift({ role, id, name, lastConnected: Date.now() });
+  list.unshift({ role, id, name, lastConnected: Date.now(), ...(slot ? { slot } : {}) });
   try { storage()?.setItem(KEY, JSON.stringify(list.slice(0, 12))); } catch { /* egal */ }
 }
 

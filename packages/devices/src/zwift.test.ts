@@ -23,9 +23,27 @@ describe("Zwift-Protokoll", () => {
     const r = parseZwiftMessage(playMessage("right", ["a", "shiftUpRight"]));
     expect(r).toMatchObject({ kind: "play", side: "right" });
     expect([...r.pressed].sort()).toEqual(["a", "shiftUpRight"]);
-    const l = parseZwiftMessage(playMessage("left", ["down", "shiftUpLeft"]));
+    const l = parseZwiftMessage(playMessage("left", ["down", "shiftDownLeft"]));
     expect(l.side).toBe("left");
-    expect([...l.pressed].sort()).toEqual(["down", "shiftUpLeft"]);
+    expect([...l.pressed].sort()).toEqual(["down", "shiftDownLeft"]);
+  });
+  it("Play wie in Zwift: links = runterschalten + Pfeile, rechts = hochschalten + A/B/Y/Z (Rohbytes)", () => {
+    // Linke Play, Schalttaste (Feld 6) gedrueckt: 07 08 01 10 01 18 01 20 01 28 01 30 00 38 01
+    const left = parseZwiftMessage(Uint8Array.from([0x07, 0x08, 0x01, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x00, 0x38, 0x01]));
+    expect(left).toMatchObject({ side: "left" });
+    expect([...left.pressed]).toEqual(["shiftDownLeft"]);
+    // Rechte Play, Schalttaste + Y
+    const right = parseZwiftMessage(Uint8Array.from([0x07, 0x08, 0x00, 0x10, 0x00, 0x18, 0x01, 0x20, 0x01, 0x28, 0x01, 0x30, 0x00, 0x38, 0x01]));
+    expect(right).toMatchObject({ side: "right" });
+    expect([...right.pressed].sort()).toEqual(["shiftUpRight", "y"]);
+    // Pfeile nur links, Buchstaben nur rechts
+    for (const k of ["up", "down", "left", "right"] as const) expect(parseZwiftMessage(playMessage("left", [k])).pressed.has(k)).toBe(true);
+    for (const k of ["a", "b", "y", "z"] as const) expect(parseZwiftMessage(playMessage("right", [k])).pressed.has(k)).toBe(true);
+  });
+  it("Play: analoger Hebel ab Schwelle (sint32, beide Richtungen)", () => {
+    expect([...parseZwiftMessage(playMessage("left", [], -100)).pressed]).toEqual(["paddleLeft"]);
+    expect([...parseZwiftMessage(playMessage("right", [], 100)).pressed]).toEqual(["paddleRight"]);
+    expect(parseZwiftMessage(playMessage("right", [], 20)).pressed.size).toBe(0); // leicht beruehrt
   });
   it("Ride: Bitmaske active-low, mehrere Tasten gleichzeitig", () => {
     const r = parseZwiftMessage(rideMessage(["shiftUpRight", "a", "z"]));
@@ -44,7 +62,7 @@ describe("Zwift-Protokoll", () => {
     expect(e.update(parseZwiftMessage(clickMessage(true, false)))).toEqual([]); // gehalten
     expect(e.update(parseZwiftMessage(clickMessage(false, false)))).toEqual([]);
     expect(e.update(parseZwiftMessage(clickMessage(true, false)))).toEqual(["plus"]);
-    expect(e.update(parseZwiftMessage(playMessage("left", ["shiftUpLeft"])))).toEqual(["shiftUpLeft"]);
+    expect(e.update(parseZwiftMessage(playMessage("left", ["shiftDownLeft"])))).toEqual(["shiftDownLeft"]);
     expect(e.update(parseZwiftMessage(playMessage("right", ["shiftUpRight"])))).toEqual(["shiftUpRight"]);
   });
 });
@@ -89,13 +107,35 @@ describe("Zwift-Treiber", () => {
     await vi.advanceTimersByTimeAsync(9000);
     expect(dev.char(ZWIFT_UUID.syncRx).writes.length).toBe(4); // Keepalive gestoppt
   });
+  it("Zwei Play-Controller: Seite wird erkannt, dasselbe Geraet nicht doppelt", async () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v) });
+    const leftDev = Object.assign(new FakeDevice(), { id: "play-L", name: "Zwift Play" });
+    const rightDev = Object.assign(new FakeDevice(), { id: "play-R", name: "Zwift Play" });
+    const a = new ZwiftController("zwift-left"), b = new ZwiftController("zwift-right");
+    const got: string[] = [];
+    a.onButton((x) => got.push(x)); b.onButton((x) => got.push(x));
+    await a.connect(leftDev as unknown as BluetoothDevice);
+    b.excludeBluetoothId = "play-L";
+    await b.connect(leftDev as unknown as BluetoothDevice);
+    expect(b.info.state).toBe("error");
+    expect(b.info.error).toMatch(/andere Seite/);
+    await b.connect(rightDev as unknown as BluetoothDevice);
+    expect(b.info.state).toBe("connected");
+    leftDev.char(ZWIFT_UUID.async).emit(playMessage("left", ["shiftDownLeft"]));
+    rightDev.char(ZWIFT_UUID.async).emit(playMessage("right", ["shiftUpRight"]));
+    expect(got).toEqual(["shiftDownLeft", "shiftUpRight"]);
+    expect([a.side, b.side]).toEqual(["left", "right"]);
+    expect(JSON.parse(mem.get("rideapp.devices.v1")!).map((k: { id: string; slot: string }) => `${k.id}:${k.slot}`)).toEqual(["play-R:zwift-right", "play-L:zwift-left"]);
+    await a.disconnect(); await b.disconnect();
+  });
   it("Simulierter Controller erzeugt echte Protokoll-Meldungen", async () => {
     const s = new SimZwiftController();
     const got: string[] = [];
     s.onButton((b) => got.push(b));
     await s.connect();
-    s.press("plus"); s.press("shiftUpRight"); s.press("a");
-    expect(got).toEqual(["plus", "shiftUpRight", "a"]);
+    s.press("plus"); s.press("shiftUpRight"); s.press("a"); s.press("shiftDownLeft"); s.press("up"); s.press("paddleLeft");
+    expect(got).toEqual(["plus", "shiftUpRight", "a", "shiftDownLeft", "up", "paddleLeft"]);
   });
 });
 

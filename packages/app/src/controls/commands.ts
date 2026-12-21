@@ -19,13 +19,14 @@ export const COMMAND_LABELS: Record<Command, string> = {
   none: "—",
 };
 
-/** Standardbelegung wie in Zwift: rechts schalten = schwerer, links = leichter. */
+/** Standardbelegung wie in Zwift: rechte Seite hochschalten (schwerer), linke Seite runterschalten (leichter); Pfeile links, A/B/Y/Z rechts. */
 export const DEFAULT_ZWIFT_MAP: Record<ZwiftButton, Command> = {
   plus: "shiftUp", minus: "shiftDown",
   shiftUpRight: "shiftUp", shiftDownRight: "shiftUp", shiftUpLeft: "shiftDown", shiftDownLeft: "shiftDown",
   up: "bigUp", down: "bigDown", left: "none", right: "none",
   a: "startPause", b: "back", y: "toggleMode", z: "nextBlock",
   powerUpLeft: "none", powerUpRight: "nextBlock", onOffLeft: "none", onOffRight: "none",
+  paddleLeft: "none", paddleRight: "none", // Hebel der Play: frei belegbar
 };
 
 const MAP_KEY = "rideapp.controller.map.v1";

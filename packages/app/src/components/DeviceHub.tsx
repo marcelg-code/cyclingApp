@@ -6,20 +6,35 @@ import {
 } from "@rideapp/devices";
 import { isStale, useNow } from "../useRide";
 import { COMMAND_LABELS, loadControllerMap, saveControllerMap, type Command, type CommandBus } from "../controls/commands";
-import { IconGamepad, IconHeart, IconTrainer } from "./icons";
+import { IconGamepad, IconHeart, IconLink, IconTrainer } from "./icons";
 
-type HubRole = "trainer" | "heartRate" | "controller";
-const REAL_ID: Record<HubRole, string> = { trainer: "ftms-trainer", heartRate: "hr", controller: "zwift-controller" };
-const SIM_ID: Record<HubRole, string> = { trainer: "sim-trainer", heartRate: "sim-hr", controller: "sim-zwift" };
+type SensorRole = "trainer" | "heartRate";
+const REAL_ID: Record<SensorRole, string> = { trainer: "ftms-trainer", heartRate: "hr" };
+const SIM_ID: Record<SensorRole | "controller", string> = { trainer: "sim-trainer", heartRate: "sim-hr", controller: "sim-zwift" };
 
-function getOrCreate(manager: DeviceManager, role: HubRole): Device {
+/** Zwei Controller-Plaetze: Zwift Play besteht aus zwei Geraeten (links/rechts). Click und Ride brauchen nur einen. */
+export type ControllerSlot = "zwift-left" | "zwift-right";
+export const CONTROLLER_SLOTS: { id: ControllerSlot; side: "left" | "right"; title: string; hint: string }[] = [
+  { id: "zwift-left", side: "left", title: "Links", hint: "runterschalten · Pfeiltasten" },
+  { id: "zwift-right", side: "right", title: "Rechts", hint: "hochschalten · A B Y Z" },
+];
+const slotOf = (s: ControllerSlot) => CONTROLLER_SLOTS.find((x) => x.id === s)!;
+
+function getOrCreate(manager: DeviceManager, role: SensorRole): Device {
   const existing = manager.get(REAL_ID[role]);
   if (existing) return existing;
-  const d = role === "trainer" ? new FtmsTrainer() : role === "heartRate" ? new HeartRateSensor() : new ZwiftController();
+  const d = role === "trainer" ? new FtmsTrainer() : new HeartRateSensor();
   manager.add(d);
   return d;
 }
-function getOrCreateSim(manager: DeviceManager, role: HubRole): Device {
+function getOrCreateController(manager: DeviceManager, slot: ControllerSlot): ZwiftController {
+  const existing = manager.get(slot);
+  if (existing instanceof ZwiftController) return existing;
+  const d = new ZwiftController(slot, `Zwift Controller ${slotOf(slot).title.toLowerCase()}`);
+  manager.add(d);
+  return d;
+}
+function getOrCreateSim(manager: DeviceManager, role: SensorRole | "controller"): Device {
   const existing = manager.get(SIM_ID[role]);
   if (existing) return existing;
   const d = role === "trainer" ? new SimTrainer() : role === "heartRate" ? new SimHeartRate() : new SimZwiftController();
@@ -27,32 +42,56 @@ function getOrCreateSim(manager: DeviceManager, role: HubRole): Device {
   return d;
 }
 
-/** Beim Start: bereits freigegebene, bekannte Geraete ohne Dialog wiederverbinden. */
+/** Controller in einem Platz verbinden – das im anderen Platz verbundene Geraet ist dabei gesperrt. */
+function connectController(manager: DeviceManager, slot: ControllerSlot, existing?: BluetoothDevice) {
+  const other = manager.get(slot === "zwift-left" ? "zwift-right" : "zwift-left");
+  const c = getOrCreateController(manager, slot);
+  c.excludeBluetoothId = other && other.info.state !== "disconnected" ? other.info.bluetoothId ?? null : null;
+  return c.connect(existing);
+}
+
+/** Beim Start: bereits freigegebene, bekannte Geraete ohne Dialog wiederverbinden (beide Controller-Seiten). */
 export function useAutoReconnect(manager: DeviceManager) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      for (const role of ["trainer", "heartRate", "controller"] as const) {
+      for (const role of ["trainer", "heartRate"] as const) {
         const found = await permittedDevices(role);
         if (cancelled || !found.length) continue;
         const dev = getOrCreate(manager, role);
         if (dev.info.state === "disconnected" || dev.info.state === "error") void dev.connect(found[0]!.device);
+      }
+      const ctrls = await permittedDevices("controller");
+      if (cancelled) return;
+      const used = new Set<ControllerSlot>();
+      for (const { device, known } of ctrls) {
+        const wanted = CONTROLLER_SLOTS.find((s) => s.id === known.slot && !used.has(s.id)) ?? CONTROLLER_SLOTS.find((s) => !used.has(s.id));
+        if (!wanted) break;
+        used.add(wanted.id);
+        const c = getOrCreateController(manager, wanted.id);
+        if (c.info.state === "disconnected" || c.info.state === "error") void connectController(manager, wanted.id, device);
       }
     })();
     return () => { cancelled = true; };
   }, [manager]);
 }
 
-type Slot = "trainer" | "controller" | "heartRate";
+type Section = "trainer" | "controller" | "heartRate";
+type Status = "on" | "busy" | "off";
+const BUSY = ["connecting", "scanning", "reconnecting"];
 
-/** Geraete-Status oben rechts: Trainer (Leistung & Widerstand), Steuerung, Herzfrequenz. Blau = verbunden, Orange = nicht verbunden. */
+/**
+ * Verbindungen: dezentes Symbol in der Kopfleiste (neben der Garage) mit drei Statuspunkten
+ * (Trainer, Steuerung, HF – blau verbunden, orange fehlt/verbindet). Klick oeffnet das Verbindungsmenue.
+ */
 export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; devices: DeviceInfo[]; bus?: CommandBus }) {
-  const [open, setOpen] = useState<Slot | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [open, setOpen] = useState<Section | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState(loadControllerMap);
   useAutoReconnect(manager);
 
-  // Tasten aller Zwift-Controller (echt + Simulator) als Befehle auf den Bus legen
+  // Tasten aller Zwift-Controller (beide Seiten + Simulator) als Befehle auf den Bus legen
   const controllerIds = devices.filter((d) => d.roles.includes("controller")).map((d) => d.id).join(",");
   useEffect(() => {
     if (!bus) return;
@@ -64,48 +103,72 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
   }, [bus, controllerIds, manager, map]);
 
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(null); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setMenu(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  }, [menu]);
 
   const active = (role: DeviceRole) => {
     const list = devices.filter((d) => d.roles.includes(role));
     return list.find((d) => d.state === "connected" && !d.id.startsWith("sim-")) ?? list.find((d) => d.state === "connected")
-      ?? list.find((d) => ["connecting", "scanning", "reconnecting"].includes(d.state)) ?? null;
+      ?? list.find((d) => BUSY.includes(d.state)) ?? null;
   };
-  const trainer = active("trainer"), hr = active("heartRate"), ctrl = active("controller");
+  const trainer = active("trainer"), hr = active("heartRate");
+  const ctrls = devices.filter((d) => d.roles.includes("controller"));
+  const ctrlOn = ctrls.filter((d) => d.state === "connected");
   const now = useNow();
 
-  const pill = (slot: Slot, icon: ReactNode, label: string, d: DeviceInfo | null, value: string | null, fallback: string) => {
-    const stale = slot !== "controller" && d?.state === "connected" && isStale(d.lastSeen, now);
-    const st = stale ? "busy" : d?.state === "connected" ? "on" : d && ["connecting", "scanning", "reconnecting"].includes(d.state) ? "busy" : "off";
-    return (
-      <button className={`dev-pill ${st} ${open === slot ? "open" : ""}`} onClick={() => setOpen(open === slot ? null : slot)}
-        aria-expanded={open === slot} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : "nicht verbunden"}`}>
-        <span className="dp-icon">{icon}</span>
-        <span className="dp-text"><b>{label}</b><small>{stale ? "keine Daten > 3 s" : st === "on" ? d!.name : st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…") : fallback}</small></span>
-        {value && st === "on" && <span className="dp-val">{value}</span>}
-      </button>
-    );
+  const status = (d: DeviceInfo | null, checkStale: boolean): { st: Status; stale: boolean } => {
+    const stale = checkStale && d?.state === "connected" && isStale(d.lastSeen, now);
+    return { stale, st: stale ? "busy" : d?.state === "connected" ? "on" : d && BUSY.includes(d.state) ? "busy" : "off" };
   };
+  const tr = status(trainer, true), hs = status(hr, true);
+  const cs: Status = ctrlOn.length ? "on" : ctrls.some((d) => BUSY.includes(d.state)) ? "busy" : "off";
+  const realCtrlOn = ctrlOn.filter((d) => !d.id.startsWith("sim-"));
+  const ctrlText = realCtrlOn.length === 2 ? "links + rechts verbunden"
+    : realCtrlOn.length === 1 ? `${realCtrlOn[0]!.name}` : ctrlOn.length ? ctrlOn[0]!.name : cs === "busy" ? "verbindet…" : "Tastatur";
 
+  const row = (sec: Section, icon: ReactNode, label: string, st: Status, sub: string, value: string | null) => (
+    <button className={`dev-pill ${st} ${open === sec ? "open" : ""}`} onClick={() => setOpen(open === sec ? null : sec)}
+      aria-expanded={open === sec} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : "nicht verbunden"}`}>
+      <span className="dp-icon">{icon}</span>
+      <span className="dp-text"><b>{label}</b><small>{sub}</small></span>
+      {value && st === "on" && <span className="dp-val">{value}</span>}
+      <span className="dp-chev" aria-hidden>{open === sec ? "▾" : "▸"}</span>
+    </button>
+  );
+  const sub = (d: DeviceInfo | null, s: { st: Status; stale: boolean }, fallback: string) =>
+    s.stale ? "keine Daten > 3 s" : s.st === "on" ? d!.name : s.st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…") : fallback;
+
+  const missing = [tr.st !== "on" && "Trainer", hs.st !== "on" && "Herzfrequenz"].filter(Boolean).join(", ");
   return (
     <div className="dev-hub" ref={ref}>
-      {pill("trainer", <IconTrainer />, "Trainer", trainer, trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null, "Leistung & Widerstand")}
-      {pill("controller", <IconGamepad />, "Steuerung", ctrl, ctrl?.battery !== undefined ? `${ctrl.battery} %` : null, "Tastatur")}
-      {pill("heartRate", <IconHeart />, "Herzfrequenz", hr, hr?.values.heartRate ? `${hr.values.heartRate}` : null, "nicht verbunden")}
-      {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} title="Trainer · Leistung & Widerstand" hint="Wahoo KICKR (FTMS) – Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
-      {open === "heartRate" && <RolePanel manager={manager} role="heartRate" devices={devices} title="Herzfrequenz" hint="Garmin-Uhr: auf der Uhr „Herzfrequenz übertragen“ starten. Auch Brustgurte (Bluetooth) gehen." />}
-      {open === "controller" && <ControllerPanel manager={manager} devices={devices} map={map} onMap={(m) => { setMap(m); saveControllerMap(m); }} />}
+      <button className={`conn-btn ${menu ? "active" : ""}`} onClick={() => setMenu(!menu)} aria-expanded={menu}
+        aria-label={`Verbindungen öffnen${missing ? ` – nicht verbunden: ${missing}` : ""}`} title="Verbindungen (Trainer, Steuerung, Herzfrequenz)">
+        <IconLink />
+        <span className="conn-dots" aria-hidden><i className={tr.st} /><i className={cs} /><i className={hs.st} /></span>
+      </button>
+      {menu && (
+        <div className="dev-panel wide conn-menu" role="dialog" aria-label="Verbindungen">
+          <h4>Verbindungen</h4>
+          <div className="conn-list">
+            {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}
+            {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} hint="Wahoo KICKR (FTMS) – Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
+            {row("controller", <IconGamepad />, "Steuerung", cs, ctrlText, realCtrlOn.length ? `${realCtrlOn.length}/2` : null)}
+            {open === "controller" && <ControllerPanel manager={manager} devices={devices} map={map} onMap={(m) => { setMap(m); saveControllerMap(m); }} />}
+            {row("heartRate", <IconHeart />, "Herzfrequenz", hs.st, sub(hr, hs, "nicht verbunden"), hr?.values.heartRate ? `${hr.values.heartRate}` : null)}
+            {open === "heartRate" && <RolePanel manager={manager} role="heartRate" devices={devices} hint="Garmin-Uhr: auf der Uhr „Herzfrequenz übertragen“ starten. Auch Brustgurte (Bluetooth) gehen." />}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function RolePanel({ manager, role, devices, title, hint }: { manager: DeviceManager; role: HubRole; devices: DeviceInfo[]; title: string; hint: string }) {
+function RolePanel({ manager, role, devices, hint }: { manager: DeviceManager; role: SensorRole; devices: DeviceInfo[]; hint: string }) {
   const [permitted, setPermitted] = useState<{ device: BluetoothDevice; known: KnownDevice }[]>([]);
   const [known, setKnown] = useState<KnownDevice[]>(() => knownDevices().filter((k) => k.role === role));
   useEffect(() => { void permittedDevices(role).then(setPermitted); }, [role]);
@@ -119,8 +182,7 @@ function RolePanel({ manager, role, devices, title, hint }: { manager: DeviceMan
   const reconnect = (dev: BluetoothDevice) => void getOrCreate(manager, role).connect(dev);
 
   return (
-    <div className="dev-panel" role="dialog" aria-label={title}>
-      <h4>{title}</h4>
+    <div className="dev-section" role="region" aria-label={role === "trainer" ? "Trainer verbinden" : "Herzfrequenz verbinden"}>
       {real && real.state !== "disconnected" && (
         <div className={`dev-row ${real.state === "connected" ? "on" : ""}`}>
           <span className={`dot ${real.state}`} />
@@ -171,77 +233,98 @@ function RolePanel({ manager, role, devices, title, hint }: { manager: DeviceMan
 
 const stateText = (d: DeviceInfo) => ({
   connected: "verbunden", connecting: "verbindet…", scanning: "Auswahl im Browser-Dialog…",
-  reconnecting: `verbindet neu (Versuch ${d.reconnectAttempt ?? 1})…`, error: "Fehler", disconnected: "getrennt",
+  reconnecting: `verbindet neu (Versuch ${d.reconnectAttempt ?? 1})…`, error: "Fehler", disconnected: "nicht verbunden",
 } as Record<string, string>)[d.state] ?? d.state;
 
 const MAP_GROUPS: { title: string; buttons: ZwiftButton[] }[] = [
+  { title: "Links (Play)", buttons: ["shiftDownLeft", "up", "down", "left", "right", "paddleLeft", "onOffLeft"] },
+  { title: "Rechts (Play)", buttons: ["shiftUpRight", "a", "b", "y", "z", "paddleRight", "onOffRight"] },
   { title: "Zwift Click", buttons: ["plus", "minus"] },
-  { title: "Schalten (Play/Ride)", buttons: ["shiftUpRight", "shiftDownRight", "shiftUpLeft", "shiftDownLeft"] },
-  { title: "Tasten rechts", buttons: ["a", "b", "y", "z", "powerUpRight"] },
-  { title: "Steuerkreuz links", buttons: ["up", "down", "left", "right", "powerUpLeft"] },
+  { title: "Zwift Ride (zusätzlich)", buttons: ["shiftUpLeft", "shiftDownRight", "powerUpLeft", "powerUpRight"] },
 ];
+const SIM_LEFT: ZwiftButton[] = ["shiftDownLeft", "up", "down", "left", "right"];
+const SIM_RIGHT: ZwiftButton[] = ["shiftUpRight", "a", "b", "y", "z"];
 
-/** Steuerung: Zwift Click/Play/Ride verbinden, testen und Tasten belegen. Tastatur ist immer aktiv. */
+/** Steuerung: beide Zwift-Play-Seiten (bzw. Click/Ride) verbinden, testen und Tasten belegen. Tastatur ist immer aktiv. */
 function ControllerPanel({ manager, devices, map, onMap }: { manager: DeviceManager; devices: DeviceInfo[]; map: Record<ZwiftButton, Command>; onMap: (m: Record<ZwiftButton, Command>) => void }) {
   const [permitted, setPermitted] = useState<{ device: BluetoothDevice; known: KnownDevice }[]>([]);
   const [known, setKnown] = useState<KnownDevice[]>(() => knownDevices().filter((k) => k.role === "controller"));
   useEffect(() => { void permittedDevices("controller").then(setPermitted); }, []);
-  const real = devices.find((d) => d.id === REAL_ID.controller);
   const sim = devices.find((d) => d.id === SIM_ID.controller);
-  const active = [real, sim].find((d) => d?.state === "connected");
-  const last = active ? (manager.get(active.id) as ZwiftController | undefined)?.lastButton : null;
   const simCtl = manager.get(SIM_ID.controller) as SimZwiftController | undefined;
   const bt = isWebBluetoothAvailable();
-  const search = () => void getOrCreate(manager, "controller").connect();
+  const connected = devices.filter((d) => d.roles.includes("controller") && d.state === "connected");
+  const lastDev = connected.map((d) => manager.get(d.id) as ZwiftController | undefined).find((c) => c?.lastButton);
+  const last = lastDev?.lastButton ?? null;
+  const inUse = new Set(CONTROLLER_SLOTS.map((s) => devices.find((d) => d.id === s.id)).filter((d) => d && d.state !== "disconnected").map((d) => d!.bluetoothId));
+  const freeSlot = (k: KnownDevice): ControllerSlot => {
+    const pref = CONTROLLER_SLOTS.find((s) => s.id === k.slot);
+    const isFree = (s: ControllerSlot) => { const d = devices.find((x) => x.id === s); return !d || d.state === "disconnected" || d.state === "error"; };
+    return pref && isFree(pref.id) ? pref.id : (CONTROLLER_SLOTS.find((s) => isFree(s.id))?.id ?? pref?.id ?? "zwift-left");
+  };
 
   return (
-    <div className="dev-panel wide" role="dialog" aria-label="Steuerung">
-      <h4>Steuerung · Zwift Click / Play / Ride</h4>
-      {real && real.state !== "disconnected" && (
-        <div className={`dev-row ${real.state === "connected" ? "on" : ""}`}>
-          <span className={`dot ${real.state}`} />
-          <div><b>{real.name}</b><small>{stateText(real)}{real.battery !== undefined ? ` · Akku ${real.battery} %` : ""}{real.error ? ` – ${real.error}` : ""}</small></div>
-          {real.state === "connected" && <button className="btn sm" onClick={() => void manager.get(real.id)?.disconnect()}>Trennen</button>}
-        </div>
-      )}
+    <div className="dev-section" role="region" aria-label="Steuerung verbinden">
+      <div className="slot-grid">
+        {CONTROLLER_SLOTS.map((s) => {
+          const d = devices.find((x) => x.id === s.id);
+          const c = manager.get(s.id) as ZwiftController | undefined;
+          const on = d?.state === "connected";
+          const busy = d && BUSY.includes(d.state);
+          const sideNote = on && c?.side && c.side !== s.side ? ` · ist die ${c.side === "left" ? "linke" : "rechte"} Seite (funktioniert trotzdem)` : on && c?.side ? " · Seite erkannt" : "";
+          return (
+            <div key={s.id} className={`slot ${on ? "on" : ""}`} aria-label={`Controller ${s.title}`}>
+              <div className="slot-head"><span className={`dot ${d?.state ?? ""}`} /><b>{s.title}</b><small>{s.hint}</small></div>
+              <small className="slot-state">
+                {on ? `${d!.name}${d!.battery !== undefined ? ` · Akku ${d!.battery} %` : ""}${sideNote}` : d && d.state !== "disconnected" ? `${stateText(d)}${d.error ? ` – ${d.error}` : ""}` : "nicht verbunden"}
+              </small>
+              {bt && (on
+                ? <button className="btn sm" onClick={() => void c?.disconnect()}>Trennen</button>
+                : <button className="btn sm primary" disabled={!!busy} onClick={() => void connectController(manager, s.id)}>{s.title} verbinden</button>)}
+            </div>
+          );
+        })}
+      </div>
       {bt ? (
         <>
-          {known.map((k) => {
+          {known.filter((k) => !inUse.has(k.id)).map((k) => {
             const p = permitted.find((x) => x.device.id === k.id);
-            const isActive = real?.bluetoothId === k.id && real.state === "connected";
-            if (isActive) return null;
+            const slot = freeSlot(k);
             return (
               <div key={k.id} className="dev-row">
                 <span className="dot" />
-                <div><b>{k.name}</b><small>{p ? "bereit zum Verbinden" : "erneut suchen nötig"}</small></div>
-                {p ? <button className="btn sm primary" onClick={() => void getOrCreate(manager, "controller").connect(p.device)}>Verbinden</button> : <button className="btn sm" onClick={search}>Suchen</button>}
+                <div><b>{k.name}{k.slot ? ` · ${slotOf(k.slot as ControllerSlot)?.title ?? ""}` : ""}</b><small>{p ? "bekannt – bereit zum Verbinden" : "bekannt – erneut suchen nötig"}</small></div>
+                {p ? <button className="btn sm primary" onClick={() => void connectController(manager, slot, p.device)}>Verbinden</button>
+                  : <button className="btn sm" onClick={() => void connectController(manager, slot)}>Suchen</button>}
                 <button className="icon-btn" aria-label={`${k.name} vergessen`} onClick={() => { forgetDevice("controller", k.id); setKnown(knownDevices().filter((x) => x.role === "controller")); }}>×</button>
               </div>
             );
           })}
-          <button className="btn primary wide" onClick={search}>Zwift Controller suchen</button>
-          <p className="muted small">Controller kurz drücken, damit er sendet. Zwift-App vorher schließen – zwei Apps gleichzeitig blockieren den Controller. Bei Play/Ride beide Seiten einzeln koppeln.</p>
+          <p className="muted small">Zwift Play: beide Seiten nacheinander verbinden – jeweils eine Taste drücken, damit sie sendet, und im Browser-Dialog die noch
+            nicht verbundene „Zwift Play“ wählen. Zwift Click und Ride brauchen nur einen Platz. Die Zwift-App vorher schließen.</p>
         </>
       ) : <p className="notice bad small">Web Bluetooth ist hier nicht verfügbar (Edge/Chrome bzw. RideApp.exe nutzen).</p>}
 
       <div className="dev-row">
         <span className={`dot ${sim?.state === "connected" ? "connected" : ""}`} />
-        <div><b>Simulierter Click</b><small>zum Ausprobieren ohne Controller</small></div>
+        <div><b>Simulierte Zwift Play + Click</b><small>zum Ausprobieren ohne Controller</small></div>
         {sim?.state === "connected"
           ? <button className="btn sm" onClick={() => void manager.get(sim.id)?.disconnect()}>Aus</button>
           : <button className="btn sm" onClick={() => void getOrCreateSim(manager, "controller").connect()}>An</button>}
       </div>
       {sim?.state === "connected" && simCtl && (
-        <div className="sim-keys">
-          {(["minus", "plus", "a", "b", "z", "y"] as ZwiftButton[]).map((b) => (
-            <button key={b} className="btn sm" onClick={() => simCtl.press(b)}>{ZWIFT_BUTTON_LABELS[b]}</button>
+        <div className="sim-pads">
+          {[{ t: "Links", keys: SIM_LEFT }, { t: "Rechts", keys: SIM_RIGHT }, { t: "Click", keys: ["minus", "plus"] as ZwiftButton[] }].map((g) => (
+            <div key={g.t} className="sim-keys"><span className="dev-sub">{g.t}</span>
+              {g.keys.map((b) => <button key={b} className="btn sm" onClick={() => simCtl.press(b)}>{ZWIFT_BUTTON_LABELS[b]}</button>)}
+            </div>
           ))}
         </div>
       )}
       <div className="last-btn">Letzte Taste: <b>{last ? ZWIFT_BUTTON_LABELS[last] : "–"}</b>{last && <> → {COMMAND_LABELS[map[last]]}</>}</div>
 
       <details>
-        <summary className="small">Tastenbelegung (wie in Zwift: rechts schalten = schwerer)</summary>
+        <summary className="small">Tastenbelegung (wie in Zwift: links runter, rechts hoch)</summary>
         <div className="map-grid">
           {MAP_GROUPS.map((g) => (
             <div key={g.title}>
@@ -250,7 +333,7 @@ function ControllerPanel({ manager, devices, map, onMap }: { manager: DeviceMana
                 <label key={b} className="map-row">
                   <span>{ZWIFT_BUTTON_LABELS[b]}</span>
                   <select value={map[b]} onChange={(e) => onMap({ ...map, [b]: e.target.value as Command })}>
-                    {(Object.keys(COMMAND_LABELS) as Command[]).map((c) => <option key={c} value={c}>{COMMAND_LABELS[c]}</option>)}
+                    {(Object.keys(COMMAND_LABELS) as Command[]).map((cmd) => <option key={cmd} value={cmd}>{COMMAND_LABELS[cmd]}</option>)}
                   </select>
                 </label>
               ))}

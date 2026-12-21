@@ -4,9 +4,9 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 
 | Befehl | Workout (ERG) | Freie Fahrt · ERG | Freie Fahrt · Strecke |
 |---|---|---|---|
-| **Schwerer** (Click +, rechts schalten, ↑) | Intensität +1 % | Ziel +10 W | virtueller Gang +1 |
-| **Leichter** (Click −, links schalten, ↓) | Intensität −1 % | Ziel −10 W | Gang −1 |
-| **Viel schwerer/leichter** (Pfeil hoch/runter, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
+| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +1 % | Ziel +10 W | virtueller Gang +1 |
+| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −1 % | Ziel −10 W | Gang −1 |
+| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
 | **Z** / N | nächster Block | – | – |
@@ -16,15 +16,23 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24). So fühlt sich der Anstieg schwerer an – wie in Zwift ohne
 Smart-Frame. Im Workout bleibt der Trainer immer im ERG-Modus.
 
-Die Belegung jeder Taste lässt sich im Geräte-Fenster ändern („Steuerung“ → „Tastenbelegung“) und wird lokal gespeichert.
+**Zwift Play = zwei Controller:** Die **linke** Seite schaltet runter (leichter) und hat das Steuerkreuz (Pfeiltasten),
+die **rechte** Seite schaltet hoch (schwerer) und hat A, B, Y, Z. Welche Seite meldet, steht in jeder Meldung – die Funktion
+stimmt also immer, egal in welchem Platz die Seite verbunden ist. Die analogen Hebel und die Zwift-Tasten sind standardmäßig
+ohne Funktion und frei belegbar.
+
+Die Belegung jeder Taste lässt sich im Verbindungsmenü ändern („Steuerung“ → „Tastenbelegung“) und wird lokal gespeichert.
 
 ## Koppeln
 1. Zwift-App schließen (zwei Apps gleichzeitig blockieren den Controller).
-2. Oben rechts **Steuerung** → **Zwift Controller suchen** → Controller kurz drücken → im Browser-Dialog auswählen.
-3. Zwift Play/Ride: linke und rechte Seite sind eigene Geräte – nacheinander koppeln.
-4. „Letzte Taste“ im Geräte-Fenster zeigt, was ankommt. Akku-Stand erscheint im Steuerungsfeld.
+2. Oben rechts das **Verbindungs-Symbol** (neben dem Fahrrad) → **Steuerung**. Die drei Punkte am Symbol zeigen
+   Trainer · Steuerung · Herzfrequenz (blau = verbunden, orange = fehlt).
+3. **Links verbinden** → linke Play kurz drücken → im Browser-Dialog wählen. Dann **Rechts verbinden** → rechte Play drücken →
+   die noch nicht verbundene „Zwift Play“ wählen. Web Bluetooth erlaubt nur ein Gerät pro Dialog; wird dieselbe Seite
+   nochmals gewählt, weist RideApp darauf hin. Zwift Click und Ride brauchen nur einen Platz.
+4. „Letzte Taste“ zeigt, was ankommt; je Platz stehen Akku und erkannte Seite.
 
-Bekannte Controller werden beim Start ohne Dialog wiederverbunden; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut.
+Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seiten jeweils in ihren Platz; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut.
 
 ## Technik
 Protokoll aus Community-Reverse-Engineering (zwiftplay, BikeControl/SwiftControl, zwift-joypad):
@@ -33,5 +41,5 @@ Service `00000001-19CA-4651-86E5-FA29DCDD09D1`, Handshake „RideOn“ auf `…0
 Code: `packages/devices/src/zwift.ts`, Tests mit Rohbytes in `zwift.test.ts`.
 
 **Grenzen:** Unterstützt wird die unverschlüsselte Variante aktueller Firmware. Sehr alte, verschlüsselte Firmware wird nicht
-unterstützt – Controller in der Zwift Companion App aktualisieren. Analoge Lenk-/Bremshebel werden nicht ausgewertet.
-Ohne Controller: „Simulierter Click“ im Geräte-Fenster zum Ausprobieren.
+unterstützt – Controller in der Zwift Companion App aktualisieren. Analoge Hebel der Play werden als Taste erkannt (ab 40 % Ausschlag),
+nicht stufenlos. Ohne Controller: „Simulierte Zwift Play + Click“ im Verbindungsmenü zum Ausprobieren.

@@ -21,19 +21,26 @@ export type ZwiftButton =
   | "up" | "down" | "left" | "right" | "a" | "b" | "y" | "z"
   | "shiftUpLeft" | "shiftDownLeft" | "shiftUpRight" | "shiftDownRight"
   | "powerUpLeft" | "powerUpRight" | "onOffLeft" | "onOffRight"
+  | "paddleLeft" | "paddleRight"
   | "plus" | "minus";
 
 /** Bitmaske der Zwift Ride (0 = gedrueckt, "active low"). */
-export const RIDE_MASK: Record<Exclude<ZwiftButton, "plus" | "minus">, number> = {
+export const RIDE_MASK: Record<Exclude<ZwiftButton, "plus" | "minus" | "paddleLeft" | "paddleRight">, number> = {
   left: 0x00001, up: 0x00002, right: 0x00004, down: 0x00008,
   a: 0x00010, b: 0x00020, y: 0x00040, z: 0x00080,
   shiftUpLeft: 0x00100, shiftDownLeft: 0x00200, powerUpLeft: 0x00400, onOffLeft: 0x00800,
   shiftUpRight: 0x01000, shiftDownRight: 0x02000, powerUpRight: 0x04000, onOffRight: 0x08000,
 };
 
-/** Zwift Play: Feld 2–7 je Seite (0 = gedrueckt). */
-const PLAY_LEFT: ZwiftButton[] = ["up", "left", "right", "down", "shiftUpLeft", "onOffLeft"];
-const PLAY_RIGHT: ZwiftButton[] = ["y", "z", "a", "b", "shiftUpRight", "onOffRight"];
+/**
+ * Zwift Play: zwei getrennte Geraete (links/rechts). Feld 1 = Seite (0 = rechts), Feld 2–7 Tasten (0 = gedrueckt),
+ * Feld 8 = analoger Hebel (sint32, ±100). Wie in Zwift: links = runterschalten + Steuerkreuz, rechts = hochschalten + A/B/Y/Z.
+ */
+export const PLAY_LEFT: ZwiftButton[] = ["up", "left", "right", "down", "shiftDownLeft", "onOffLeft"];
+export const PLAY_RIGHT: ZwiftButton[] = ["y", "z", "a", "b", "shiftUpRight", "onOffRight"];
+/** Ab diesem Ausschlag (|Wert| von 100) gilt der analoge Hebel als gezogen. */
+export const PADDLE_THRESHOLD = 40;
+const unzigzag = (v: number) => (v % 2 === 0 ? v / 2 : -(v + 1) / 2);
 
 /** Minimaler Protobuf-Leser: Varint-Felder (Wire-Type 0) und Laengen-Felder (2) als Rohbytes. */
 export function readProto(buf: Uint8Array, start = 0, end = buf.length): Map<number, (number | Uint8Array)[]> {
@@ -90,6 +97,8 @@ export function parseZwiftMessage(data: Uint8Array): ZwiftMessage {
       const side = f(m, 1) === 0 ? "right" : "left"; // Feld 1 "RightPad": 0 = rechte Seite
       const keys = side === "right" ? PLAY_RIGHT : PLAY_LEFT;
       keys.forEach((k, idx) => { if (f(m, idx + 2) === 0) pressed.add(k); });
+      const analog = f(m, 8);
+      if (typeof analog === "number" && Math.abs(unzigzag(analog)) >= PADDLE_THRESHOLD) pressed.add(side === "right" ? "paddleRight" : "paddleLeft");
       return { kind: "play", pressed, side };
     }
     if (op === ZWIFT_OP.ride) {
@@ -127,11 +136,15 @@ export class ButtonEdges {
 
 export const ZWIFT_BUTTON_LABELS: Record<ZwiftButton, string> = {
   plus: "Click +", minus: "Click −",
-  shiftUpRight: "Schalten rechts (oben)", shiftDownRight: "Schalten rechts (unten)",
-  shiftUpLeft: "Schalten links (oben)", shiftDownLeft: "Schalten links (unten)",
+  shiftUpRight: "Hochschalten rechts", shiftDownRight: "Schalttaste rechts unten (Ride)",
+  shiftUpLeft: "Schalttaste links oben (Ride)", shiftDownLeft: "Runterschalten links",
   a: "A", b: "B", y: "Y", z: "Z", up: "Pfeil hoch", down: "Pfeil runter", left: "Pfeil links", right: "Pfeil rechts",
-  powerUpLeft: "Power-up links", powerUpRight: "Power-up rechts", onOffLeft: "An/Aus links", onOffRight: "An/Aus rechts",
+  powerUpLeft: "Power-up links", powerUpRight: "Power-up rechts", onOffLeft: "Zwift-Taste links", onOffRight: "Zwift-Taste rechts",
+  paddleLeft: "Hebel links", paddleRight: "Hebel rechts",
 };
+
+/** Seite eines Zwift-Play-Controllers – nur fuer Anzeige; die Bedeutung kommt immer aus der Meldung selbst. */
+export type ZwiftSide = "left" | "right";
 
 /** Treiber fuer Zwift Click/Play/Ride. Meldet neue Tastendruecke an Abonnenten. */
 export class ZwiftController implements Device {
@@ -148,8 +161,12 @@ export class ZwiftController implements Device {
   private edges = new ButtonEdges();
   /** Letzte Taste (fuer den Test im Geraete-Fenster) */
   lastButton: ZwiftButton | null = null;
+  /** Erkannte Seite (Zwift Play) – aus der ersten Tasten-Meldung */
+  side: ZwiftSide | null = null;
+  /** Bluetooth-ID, die nicht gewaehlt werden darf (schon im anderen Platz verbunden) */
+  excludeBluetoothId: string | null = null;
 
-  constructor(id = "zwift-controller") { this.info = { ...this.info, id }; }
+  constructor(id = "zwift-controller", name = "Zwift Controller") { this.info = { ...this.info, id, name }; }
 
   async connect(existing?: BluetoothDevice) {
     this.manual = false;
@@ -160,13 +177,16 @@ export class ZwiftController implements Device {
         filters: [{ namePrefix: "Zwift" }, { manufacturerData: [{ companyIdentifier: ZWIFT_COMPANY_ID }] }],
         optionalServices: [ZWIFT_UUID.service, "battery_service"],
       });
+      if (this.excludeBluetoothId && dev.id === this.excludeBluetoothId) {
+        throw new Error("Dieser Controller ist schon verbunden – im Dialog bitte die andere Seite wählen");
+      }
       if (this.device !== dev) {
         this.device = dev;
         dev.addEventListener("gattserverdisconnected", () => this.onDisconnected());
       }
       this.set({ name: dev.name ?? "Zwift Controller", bluetoothId: dev.id });
       await this.attach();
-      rememberDevice("controller", dev.id, dev.name ?? "Zwift Controller");
+      rememberDevice("controller", dev.id, dev.name ?? "Zwift Controller", this.info.id);
     } catch (e) {
       this.set({ state: "error", error: e instanceof Error ? e.message : String(e) });
     }
@@ -200,6 +220,7 @@ export class ZwiftController implements Device {
     const msg = parseZwiftMessage(data);
     if (msg.kind === "battery" && msg.battery !== undefined) { this.set({ battery: msg.battery, lastSeen: Date.now() }); return; }
     if (msg.kind === "rideOn") { this.set({ lastSeen: Date.now() }); return; }
+    if (msg.kind === "play" && msg.side && msg.side !== this.side) { this.side = msg.side; this.set({ lastSeen: Date.now() }); }
     for (const b of this.edges.update(msg)) {
       this.lastButton = b;
       this.set({ lastSeen: Date.now(), values: { ...this.info.values, presses: (this.info.values.presses ?? 0) + 1 } });
@@ -233,14 +254,22 @@ export class ZwiftController implements Device {
 
 /** Simulierter Zwift-Controller: erzeugt echte Protokoll-Meldungen (fuer Tests und zum Ausprobieren). */
 export class SimZwiftController extends ZwiftController {
-  constructor() { super("sim-zwift"); this.info = { ...this.info, name: "Simulierter Zwift Click" }; }
+  constructor() { super("sim-zwift", "Simulierte Zwift Play + Click"); }
   override async connect() { this.set({ state: "connected", lastSeen: Date.now() }); }
   override async disconnect() { this.set({ state: "disconnected" }); }
-  /** Drueckt und loest eine Taste wie ein Click (+/−) bzw. Ride (alle anderen). */
+  /** Drueckt und loest eine Taste wie ein Click (+/−), eine Zwift Play (links/rechts) bzw. Ride (uebrige). */
   press(b: ZwiftButton) {
     if (b === "plus" || b === "minus") {
       this.handle(clickMessage(b === "plus", b === "minus"));
       this.handle(clickMessage(false, false));
+    } else if (b === "paddleLeft" || b === "paddleRight") {
+      const side = b === "paddleLeft" ? "left" : "right";
+      this.handle(playMessage(side, [], 100));
+      this.handle(playMessage(side, []));
+    } else if (PLAY_LEFT.includes(b) || PLAY_RIGHT.includes(b)) {
+      const side = PLAY_LEFT.includes(b) ? "left" : "right";
+      this.handle(playMessage(side, [b]));
+      this.handle(playMessage(side, []));
     } else {
       this.handle(rideMessage([b as keyof typeof RIDE_MASK]));
       this.handle(rideMessage([]));
@@ -257,7 +286,9 @@ export function rideMessage(pressed: (keyof typeof RIDE_MASK)[]) {
   for (const p of pressed) map = (map & ~RIDE_MASK[p]) >>> 0;
   return Uint8Array.from([ZWIFT_OP.ride, ...field(1, map)]);
 }
-export function playMessage(side: "left" | "right", pressed: ZwiftButton[]) {
+/** analog: Hebelausschlag −100…100 (sint32, ZigZag-kodiert) */
+export function playMessage(side: "left" | "right", pressed: ZwiftButton[], analog = 0) {
   const keys = side === "right" ? PLAY_RIGHT : PLAY_LEFT;
-  return Uint8Array.from([ZWIFT_OP.play, ...field(1, side === "right" ? 0 : 1), ...keys.flatMap((k, i) => field(i + 2, pressed.includes(k) ? 0 : 1))]);
+  const zz = analog >= 0 ? analog * 2 : -analog * 2 - 1;
+  return Uint8Array.from([ZWIFT_OP.play, ...field(1, side === "right" ? 0 : 1), ...keys.flatMap((k, i) => field(i + 2, pressed.includes(k) ? 0 : 1)), ...field(8, zz)]);
 }

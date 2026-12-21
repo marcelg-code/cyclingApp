@@ -31,7 +31,7 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
   it("Workout: Click +/− aendert die Intensitaet, Z ueberspringt den Block, A pausiert", { timeout: 60_000 }, async () => {
     const { trainer, press } = await setup();
     fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
-    expect(document.querySelector(".dev-pill.on[aria-label^='Steuerung']")).not.toBeNull(); // Controller blau
+    expect(document.querySelector(".conn-dots i:nth-child(2)")!.className).toBe("on"); // Statuspunkt Steuerung blau
     await press("a"); // Start (scharf)
     await tick(3);
     expect(document.querySelector(".overlay")).toBeNull(); // laeuft (Simulator tritt)
@@ -77,6 +77,38 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await press("y"); // zurueck zu ERG
     await tick(1);
     expect(trainer.mode).toBe("erg");
+  });
+
+  it("Zwift Play wie in Zwift: linke Seite runter + Pfeile, rechte Seite hoch + A/B/Y/Z", { timeout: 60_000 }, async () => {
+    const { trainer, press } = await setup();
+    await press("a"); // rechts: Start
+    await tick(2);
+    expect(trainer.targetPower).toBe(150);
+    await press("shiftUpRight"); // rechte Schalttaste: schwerer
+    expect(trainer.targetPower).toBe(160);
+    await press("shiftDownLeft"); await press("shiftDownLeft"); // linke Schalttaste: leichter
+    expect(trainer.targetPower).toBe(140);
+    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Runterschalten links/);
+    await press("up"); // linkes Steuerkreuz: grosser Schritt
+    expect(trainer.targetPower).toBe(165);
+    await press("down");
+    expect(trainer.targetPower).toBe(140);
+    await press("paddleLeft"); // Hebel: standardmaessig ohne Funktion
+    expect(trainer.targetPower).toBe(140);
+  });
+
+  it("Verbindungsmenue: dezentes Symbol, zwei Controller-Plaetze (links/rechts)", async () => {
+    render(<App manager={new DeviceManager()} />);
+    expect(document.querySelector(".dev-pill")).toBeNull(); // keine grossen Felder mehr in der Kopfleiste
+    const btn = screen.getByRole("button", { name: /^Verbindungen öffnen/ });
+    expect(btn.getAttribute("aria-label")).toMatch(/nicht verbunden: Trainer, Herzfrequenz/);
+    fireEvent.click(btn);
+    const menu = screen.getByRole("dialog", { name: "Verbindungen" });
+    fireEvent.click(within(menu).getByRole("button", { name: /^Steuerung:/ }));
+    expect(within(menu).getByLabelText("Controller Links").textContent).toMatch(/runterschalten · Pfeiltasten/);
+    expect(within(menu).getByLabelText("Controller Rechts").textContent).toMatch(/hochschalten · A B Y Z/);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Verbindungen" })).toBeNull();
   });
 
   it("Verpflegung: Plan rechts, Erinnerung zur Einnahmezeit", { timeout: 60_000 }, async () => {

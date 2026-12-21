@@ -404,7 +404,9 @@ export function detectClimbs(p: CourseProfile, r?: CourseResult): Climb[] {
       close();
       start = i; peak = i;
     }
-    if (p.ele[i]! < p.ele[start]!) { start = i; peak = i; }
+    // Fusspunkt wandert auf flachen/fallenden Abschnitten mit – sonst verwaessert eine lange flache Anfahrt den Anstieg
+    if (p.ele[i]! <= p.ele[start]! && peak === start) { start = i; peak = i; }
+    else if (p.ele[i]! < p.ele[start]!) { start = i; peak = i; }
   }
   close();
   return out;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RideRecord, UserProfile } from "@rideapp/core";
 import { desktopApi, isDesktop, type BackupIndex, type BackupUser } from "../desktop/api";
-import { BACKUP_EVENT, backupProfile, restoreFromBackup, runBackup, shouldBackup } from "../desktop/autoBackup";
+import { BACKUP_EVENT, backupProfile, restoreFromBackup, restoreRoutesFromBackup, runBackup, shouldBackup } from "../desktop/autoBackup";
 
 const fmtDate = (t: number) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const fahrten = (n: number) => `${n} Fahrt${n === 1 ? "" : "en"}`;
@@ -54,9 +54,10 @@ export function AutoBackupPanel({ profile, rides, onProfile }: { profile: UserPr
     const p = await backupProfile(userId);
     if (!p) throw new Error("Profil in der Sicherung nicht lesbar");
     const r = await restoreFromBackup(userId);
+    const nRoutes = await restoreRoutesFromBackup(userId);
     onProfile(p);
     setAdopt(null);
-    return `Profil „${p.name || userId.slice(0, 8)}“ übernommen, ${fahrten(r.added)} wiederhergestellt.`;
+    return `Profil „${p.name || userId.slice(0, 8)}“ übernommen, ${fahrten(r.added)}${nRoutes ? ` und ${nRoutes} Strecke${nRoutes === 1 ? "" : "n"}` : ""} wiederhergestellt.`;
   });
   const toggle = (v: boolean) => act(async () => { await desktopApi.backupSettings({ auto: v }); return v ? "Automatische Sicherung eingeschaltet." : "Automatische Sicherung ausgeschaltet."; });
 

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/Y99CY5iQrdizX9G47CheCUZVzmbVM6rO81o0oxgWM8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RideApp · Wahoo-Anmeldung</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#0b1220;color:#e6ebf5;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:34rem;padding:24px}a{color:#7cc8ff}small{color:#8d99b3}</style>
+</head>
+<body>
+<main>
+<h1>RideApp</h1>
+<p id="msg">Diese Seite leitet die Wahoo-Anmeldung an RideApp auf deinem Rechner weiter (JavaScript nötig).</p>
+<p><a id="go" href="#" hidden>Falls nichts passiert: hier klicken</a></p>
+<p><small>Brückenseite für die Wahoo-Anmeldung: Sie lädt nichts nach, speichert nichts und reicht den einmaligen Anmeldecode nur an
+127.0.0.1 (RideApp auf diesem Rechner) weiter. Ohne den geheimen PKCE-Schlüssel in RideApp ist der Code wertlos.</small></p>
+</main>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search);
+  var state = p.get("state") || "";
+  var m = /^(\d{4,5})\.[A-Za-z0-9_-]{16,128}$/.exec(state);
+  var port = m ? Number(m[1]) : 0;
+  var msg = document.getElementById("msg");
+  if (!m || port < 1024 || port > 65535) { msg.textContent = "Ungültige Anfrage – bitte in RideApp erneut „Mit Wahoo verbinden“ wählen."; return; }
+  var q = new URLSearchParams();
+  ["code", "state", "error"].forEach(function (k) { var v = p.get(k); if (v !== null) q.set(k, v.slice(0, 512)); });
+  var target = "http://127.0.0.1:" + port + "/wahoo/callback?" + q.toString();
+  var a = document.getElementById("go");
+  a.href = target;
+  a.hidden = false;
+  msg.textContent = "Weiter zu RideApp auf diesem Rechner …";
+  location.replace(target);
+})();
+</script>
+</body>
+</html>

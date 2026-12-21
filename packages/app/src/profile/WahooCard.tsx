@@ -65,9 +65,18 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
           <li>Auf <a href="https://developers.wahooligan.com" target="_blank" rel="noopener noreferrer">developers.wahooligan.com</a> eine App anlegen:
             <ul className="small">
               <li>„Confidential?“: <b>No</b> (dann ist kein Secret nötig – PKCE)</li>
-              <li>Redirect-URI: <code>{w.redirectUri}</code></li>
+              <li>Redirect-URI: <code>{w.redirectUri}</code>
+                {w.settings.bridge
+                  ? <span className="muted small block">Wahoo verlangt eine https-Adresse. Diese Brückenseite reicht die Anmeldung nur an RideApp auf diesem Rechner (127.0.0.1) weiter – ohne den geheimen PKCE-Schlüssel in RideApp ist der Code wertlos.</span>
+                  : <span className="muted small block">Direkte lokale Adresse (nur, wenn dein Wahoo-Portal http erlaubt).</span>}
+              </li>
               <li>Scopes: <code>user_read</code>, <code>workouts_read</code>, <code>offline_data</code></li>
             </ul>
+          </li>
+          <li className="small">
+            <label className="inline-field"><input type="checkbox" checked={!!w.settings.bridge} disabled={busy}
+              onChange={(e) => void run(() => desktopApi.wahooSettings({ bridge: e.target.checked ? (w.defaultBridge ?? "") : "" }))} />
+              HTTPS-Brücke als Redirect-URI verwenden (empfohlen – Wahoo verlangt https)</label>
           </li>
           <li>Client-ID eintragen:
             <form className="cred-form one" onSubmit={(e) => { e.preventDefault(); void run(() => desktopApi.wahooSetClient(clientId.trim()), "Client-ID gespeichert."); }}>
@@ -94,6 +103,18 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
             <span className="switch-ui" aria-hidden />
             <span><span>Neue Fahrten beim Start automatisch importieren</span><span className="muted small block">Leistung vom Leistungsmesser – sonst aus dem Physikmodell geschätzt (markiert).</span></span>
           </label>
+          <label className="switch">
+            <input type="checkbox" role="switch" checked={!!w.settings.routes} disabled={busy} onChange={() => run(() => desktopApi.wahooSettings({ routes: !w.settings.routes }))} />
+            <span className="switch-ui" aria-hidden />
+            <span><span>Routen an Wahoo senden erlauben</span><span className="muted small block">
+              Geplante Touren erscheinen in der Wahoo-App und auf dem ELEMNT. Braucht die zusätzliche Berechtigung „routes_write“
+              (im Wahoo-Entwicklerportal für deine App aktivieren) und danach einmal neu verbinden.</span></span>
+          </label>
+          {w.settings.routes && !w.routesAllowed && (
+            <div className="notice warn small">Noch keine Berechtigung zum Senden von Routen.
+              <button className="btn sm" style={{ marginLeft: 8 }} disabled={busy} onClick={() => run(async () => { const { url } = await desktopApi.wahooAuthorizeUrl(); window.location.assign(url); })}>Neu verbinden</button>
+            </div>
+          )}
           <div className="row-btns">
             <button className="btn primary" disabled={busy} onClick={() => run(async () => {
               const r = await syncWahoo(profile);

@@ -1,4 +1,4 @@
-import { rideToTcx, type RideRecord, type UserProfile } from "@rideapp/core";
+import { isValidTrack, rideToTcx, sanitizeUserRoute, type RideRecord, type UserProfile, type UserRoute } from "@rideapp/core";
 import { db, getStreams, type StoredStreams } from "./db";
 
 /**
@@ -13,6 +13,10 @@ export interface BackupFile {
   rides: RideRecord[];
   /** Rohdaten je Fahrt, Typed Arrays als Base64 */
   streams: Record<string, Record<string, string>>;
+  /** GPS-Spuren von Outdoor-Fahrten (zum Nachfahren) */
+  tracks?: Record<string, UserRoute["track"]>;
+  /** eigene Strecken (Planung, Dateien, Outdoor nachfahren) */
+  routes?: UserRoute[];
 }
 
 export const MAX_BACKUP_BYTES = 300 * 1024 * 1024;
@@ -54,10 +58,12 @@ export async function createBackup(profile: UserProfile): Promise<BackupFile> {
   const all = await db.streams.toArray();
   const streams: BackupFile["streams"] = {};
   for (const s of all) streams[s.rideId] = encodeStreams(s);
-  return { app: "RideApp", version: 1, exportedAt: Date.now(), profile, rides, streams };
+  const tracks: Record<string, UserRoute["track"]> = {};
+  for (const t of await db.tracks.toArray()) tracks[t.rideId] = t.track;
+  return { app: "RideApp", version: 1, exportedAt: Date.now(), profile, rides, streams, tracks, routes: await db.routes.toArray() };
 }
 
-export interface ImportResult { added: number; skipped: number; profile: UserProfile | null }
+export interface ImportResult { added: number; skipped: number; profile: UserProfile | null; routes: number }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const validRide = (r: unknown): r is RideRecord => isObj(r) && typeof r.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(r.id)
@@ -72,16 +78,25 @@ export async function restoreBackup(text: string): Promise<ImportResult> {
   if (!isObj(data) || data.app !== "RideApp" || data.version !== 1 || !Array.isArray(data.rides) || !isObj(data.streams)) {
     throw new Error("Keine RideApp-Sicherung oder unbekannte Version");
   }
-  const { added, skipped } = await importRides(data.rides, data.streams);
+  const { added, skipped } = await importRides(data.rides, data.streams, isObj(data.tracks) ? data.tracks : {});
+  const routes = await importRoutes(Array.isArray(data.routes) ? data.routes : []);
   const profile = isObj(data.profile) && typeof data.profile.id === "string" && typeof data.profile.weightKg === "number" ? (data.profile as unknown as UserProfile) : null;
-  return { added, skipped, profile };
+  return { added, skipped, profile, routes };
+}
+
+/** Eigene Strecken einspielen – nur gueltige, vorhandene (gleiche ID) bleiben unveraendert. */
+export async function importRoutes(list: unknown[]): Promise<number> {
+  const existing = new Set((await db.routes.toCollection().primaryKeys()) as string[]);
+  const ok = list.map(sanitizeUserRoute).filter((r): r is UserRoute => !!r && !existing.has(r.id));
+  if (ok.length) await db.routes.bulkPut(ok);
+  return ok.length;
 }
 
 /**
  * Prueft Fahrten samt Rohdaten und schreibt sie in die Datenbank.
  * Ungueltige oder bereits vorhandene Fahrten (gleiche ID) werden uebersprungen – nichts wird ueberschrieben.
  */
-export async function importRides(list: unknown[], streamMap: Record<string, unknown>): Promise<{ added: number; skipped: number; ids: string[] }> {
+export async function importRides(list: unknown[], streamMap: Record<string, unknown>, trackMap: Record<string, unknown> = {}): Promise<{ added: number; skipped: number; ids: string[] }> {
   const existing = new Set((await db.rides.toCollection().primaryKeys()) as string[]);
   const rides: RideRecord[] = [], streams: StoredStreams[] = [];
   let skipped = 0;
@@ -96,14 +111,15 @@ export async function importRides(list: unknown[], streamMap: Record<string, unk
     if (!st.power || !st.hr || !st.cadence || !st.speed || !st.target || st.power.length !== r.summary.durationSec) { skipped++; continue; }
     rides.push(r); streams.push(st as StoredStreams);
   }
-  await db.transaction("rw", db.rides, db.streams, async () => { await db.rides.bulkPut(rides); await db.streams.bulkPut(streams); });
+  const tracks = rides.map((r) => ({ rideId: r.id, track: trackMap[r.id] })).filter((t): t is { rideId: string; track: UserRoute["track"] } => isValidTrack(t.track));
+  await db.transaction("rw", db.rides, db.streams, db.tracks, async () => { await db.rides.bulkPut(rides); await db.streams.bulkPut(streams); await db.tracks.bulkPut(tracks); });
   return { added: rides.length, skipped, ids: rides.map((r) => r.id) };
 }
 
 /** Datei im Browser speichern (Download). */
-export function downloadFile(name: string, content: string, type: string) {
+export function downloadFile(name: string, content: string | Uint8Array, type: string) {
   if (typeof URL.createObjectURL !== "function") return;
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  const url = URL.createObjectURL(new Blob([typeof content === "string" ? content : new Uint8Array(content)], { type }));
   const a = document.createElement("a");
   a.href = url; a.download = name; a.rel = "noopener";
   document.body.appendChild(a); a.click(); a.remove();

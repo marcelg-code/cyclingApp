@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
-  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt,
-  type IndoorRideFile, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
+  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
+  type IndoorRideFile, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -18,15 +18,22 @@ export interface StoredStreams {
   grade?: Int16Array;
 }
 
+/** Vereinfachte GPS-Spur einer Outdoor-Fahrt (zum Nachfahren als virtuelle Strecke). */
+export interface StoredTrack { rideId: string; track: UserRoute["track"] }
+
 class RideDb extends Dexie {
   rides!: Table<RideRecord, string>;
   streams!: Table<StoredStreams, string>;
+  routes!: Table<UserRoute, string>;
+  tracks!: Table<StoredTrack, string>;
   constructor() {
     super("rideapp");
     this.version(1).stores({ rides: "id, startedAt, category, source", streams: "rideId" });
     // v2: Schweisstropfen in feinerer Skala (×100) – aus den gespeicherten Kennzahlen neu berechnen
     this.version(2).stores({ rides: "id, startedAt, category, source", streams: "rideId" }).upgrade((tx) =>
       tx.table("rides").toCollection().modify((r: RideRecord) => { r.drops = sweatDrops(r.summary); }));
+    // v3: eigene Strecken (Planung, Outdoor nachfahren) und GPS-Spuren von Outdoor-Fahrten
+    this.version(3).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId" });
   }
 }
 
@@ -94,10 +101,39 @@ export async function getStreams(rideId: string): Promise<UnpackedStreams | null
 }
 
 export async function deleteRide(id: string) {
-  await db.transaction("rw", db.rides, db.streams, async () => {
+  await db.transaction("rw", db.rides, db.streams, db.tracks, async () => {
     await db.rides.delete(id);
     await db.streams.delete(id);
+    await db.tracks.delete(id);
   });
+}
+
+// ---------- Eigene Strecken ----------
+export const saveRoute = (r: UserRoute) => db.routes.put({ ...r, updatedAt: Date.now() });
+export const deleteRoute = (id: string) => db.routes.delete(id);
+export const renameRoute = (id: string, name: string) => db.routes.update(id, { name: name.trim().slice(0, 80) || "Meine Strecke", updatedAt: Date.now() });
+
+/**
+ * Outdoor-Fahrt → eigene Strecke. Mit gespeicherter GPS-Spur exakt; bei aelteren Fahrten ohne Spur aus Strecke und
+ * Hoehenprofil (Kurven werden nachgebildet). Existiert sie schon, wird die vorhandene Strecke zurueckgegeben.
+ */
+export async function routeFromRide(ride: RideRecord): Promise<UserRoute> {
+  const existing = await db.routes.filter((r) => r.rideId === ride.id).first();
+  if (existing) return existing;
+  const t = await db.tracks.get(ride.id);
+  let route: UserRoute;
+  if (t && t.track.length >= 2) {
+    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, points: t.track.map(([lat, lon, ele]) => ({ lat, lon, ele })) });
+  } else {
+    const s = await getStreams(ride.id);
+    if (!s?.ele || !s.speed.length) throw new Error("Für diese Fahrt fehlen Strecken- und Höhendaten");
+    const dist: number[] = [];
+    let d = 0;
+    for (let i = 0; i < s.speed.length; i++) { d += (s.speed[i]! / 3.6); dist.push(d); }
+    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, synthetic: true, points: trackFromElevation(dist, s.ele) });
+  }
+  await db.routes.put(route);
+  return route;
 }
 
 /** Erzeugt ~6 Monate Demo-Fahrten. FTP steigt von 90 % auf die aktuelle FTP. */
@@ -154,9 +190,12 @@ export async function saveOutdoorRide(a: OutdoorActivity, profile: UserProfile, 
     id, userId: profile.id, startedAt: o.startedAt, name: a.name, snapshot: snapshotOf(profile), streams: o.streams, source: "outdoor",
     external, outdoor: { device: a.source.device, powerEstimated: o.powerEstimated },
   });
-  await db.transaction("rw", db.rides, db.streams, async () => {
+  let track: StoredTrack | null = null;
+  try { track = { rideId: id, track: simplifyTrack(a.points).track }; } catch { /* ohne GPS: spaeter aus dem Hoehenprofil */ }
+  await db.transaction("rw", db.rides, db.streams, db.tracks, async () => {
     await db.rides.put(rec);
     await db.streams.put(packStreams(id, o.streams));
+    if (track) await db.tracks.put(track);
   });
   return rec;
 }

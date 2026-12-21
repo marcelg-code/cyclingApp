@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   activeBike, advanceVirtual, bikeSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
   targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
-  type RideRecord, type RideStreams, type Segment, type UserProfile, type VirtualState, type Workout,
+  type RideRecord, type RideStreams, type Segment, type VirtualRoute, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
 import { isErgTrainer, isSimModeTrainer, type DeviceInfo, type DeviceManager } from "@rideapp/devices";
 import type { Command } from "./controls/commands";
@@ -75,7 +75,7 @@ export interface Block {
   progress: number;
 }
 
-export interface RideOptions { routeId: string; onFinished?: (rec: RideRecord) => void }
+export interface RideOptions { routeId: string; /** aufgeloeste Strecke (eingebaut oder eigene) */ route?: VirtualRoute; onFinished?: (rec: RideRecord) => void }
 
 export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, workout: Workout, opts: RideOptions) {
   const ftp = currentFtp(profile);
@@ -86,7 +86,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const isFree = workout.steps.length === 0;
   const total = workoutDuration(workout);
   const segments = useMemo(() => workoutSegments(workout), [workout]);
-  const route = virtualRoute(opts.routeId);
+  const route = opts.route ?? virtualRoute(opts.routeId);
   const bike = activeBike(profile);
   const rider = useMemo(() => bikeSetup(bike, profile.weightKg), [bike, profile.weightKg]);
 

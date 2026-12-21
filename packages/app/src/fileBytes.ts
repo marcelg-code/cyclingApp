@@ -8,3 +8,10 @@ export function readBytes(f: Blob): Promise<Uint8Array> {
     r.readAsArrayBuffer(f);
   });
 }
+
+/** Bytes → Base64 (in Bloecken, auch fuer grosse Dateien). */
+export function bytesToB64(a: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000));
+  return btoa(s);
+}

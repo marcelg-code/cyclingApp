@@ -9,7 +9,8 @@ import { IconBike } from "./components/icons";
 import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
 import { useRide } from "./useRide";
-import { useRides } from "./useLive";
+import { useRides, useUserRoutes } from "./useLive";
+import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { autoUploadIfEnabled } from "./desktop/stravaSync";
 import { autoSyncWahoo } from "./desktop/wahooSync";
@@ -64,7 +65,10 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   profileRef.current = profile;
 
   const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v));
-  const [routeId, setRouteId] = usePersisted("rideapp.route", VIRTUAL_ROUTES[0]!.id, (v) => VIRTUAL_ROUTES.some((r) => r.id === v));
+  const [routeId, setRouteId] = usePersisted("rideapp.route", VIRTUAL_ROUTES[0]!.id, (v) => typeof v === "string" && v.length > 0);
+  const userRoutes = useUserRoutes();
+  const routes = useAllRoutes(userRoutes);
+  const route = routes.all.find((r) => r.id === routeId) ?? VIRTUAL_ROUTES[0]!; // geloeschte Strecke → Standard
   const workout = WORKOUTS.find((w) => w.id === workoutId) ?? WORKOUTS[0]!;
   const rides = useRides();
   const allTotals = useMemo(() => totals(rides), [rides]);
@@ -86,8 +90,10 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   const [openRide, setOpenRide] = useState<string | null>(null);
 
   const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
-  const ride = useRide(manager, devices, profile, workout, { routeId, onFinished }); // laeuft auch beim Tabwechsel weiter
+  const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter
   const recording = ride.status !== "idle" && ride.status !== "finished";
+  /** Eigene Strecke indoor fahren: auswaehlen und zum Fahren wechseln (waehrend einer Fahrt bleibt die Strecke). */
+  const rideRoute = (id: string) => { if (!recording) setRouteId(id); setTab("ride"); };
 
   return (
     <div className="app">
@@ -112,12 +118,12 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
         <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
           <RideScreen ride={ride} profile={profile} workout={workout} workouts={WORKOUTS} rides={rides} totalDrops={allTotals.drops}
-            routeId={routeId} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} bus={bus} />
+            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} bus={bus} />
         )}
         {tab === "trainings" && <TrainingsScreen workouts={WORKOUTS} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId} onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }} />}
-        {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} />}
+        {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
-        {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
+        {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} />}
         {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         </Suspense>

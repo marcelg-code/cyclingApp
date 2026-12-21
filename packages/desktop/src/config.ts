@@ -10,6 +10,12 @@ export const APP_VERSION = "0.2.0";
  */
 export const DEFAULT_PORT = 5178;
 
+/**
+ * HTTPS-Bruecke fuer die Wahoo-Anmeldung (Wahoo verlangt eine HTTPS-Redirect-URI): statische Seite auf GitHub Pages,
+ * die code/state nur an http://127.0.0.1:<port>/wahoo/callback weiterreicht (Quelle: docs/oauth/wahoo/index.html).
+ */
+export const DEFAULT_WAHOO_BRIDGE = "https://marcelg-code.github.io/cyclingApp/oauth/wahoo/";
+
 /** Nur Loopback – der Dienst ist aus dem Netzwerk nicht erreichbar. */
 export const HOST = "127.0.0.1";
 

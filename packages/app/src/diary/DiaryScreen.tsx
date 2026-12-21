@@ -13,9 +13,9 @@ const RANGES: { id: Range; label: string }[] = [
 ];
 const MAX_COMPARE = 4;
 
-interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | null; onOpen: (id: string | null) => void }
+interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | null; onOpen: (id: string | null) => void; onRideRoute?: (routeId: string) => void }
 
-export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
+export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute }: Props) {
   const [range, setRange] = useState<Range>("90");
   const [cats, setCats] = useState<Set<RideCategory>>(new Set());
   const [selected, setSelected] = useState<string[]>([]);
@@ -28,7 +28,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
   }, [rides, range, cats]);
 
   const open = openId ? rides.find((r) => r.id === openId) : undefined;
-  if (open) return <RideDetail ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} />;
+  if (open) return <RideDetail ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} />;
   if (comparing && selected.length >= 2) {
     const list = selected.map((id) => rides.find((r) => r.id === id)).filter((r): r is RideRecord => !!r);
     return <CompareView rides={list} onBack={() => setComparing(false)} onOpen={onOpen} />;

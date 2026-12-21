@@ -17,7 +17,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
-- `packages/core` – reine Logik ohne IO (Physik/Rad: `physics.ts`, `bike.ts`, `virtualRoutes.ts`): Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
+- `packages/core` – reine Logik ohne IO (Physik/Rad: `physics.ts`, `bike.ts`, `virtualRoutes.ts`, eigene Strecken: `userRoutes.ts`): Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
 - `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HR, Zwift) und Simulatoren
 - `packages/app` – UI, Session Engine, Persistenz, Import/Export, Strava-Client (`src/desktop`, spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert App aus, öffnet Edge/Chrome im App-Modus, kapselt Strava (OAuth, Upload), Geheimnisse per DPAPI; Build zur EXE (Node SEA)
@@ -33,7 +33,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 6. **core bleibt rein**: keine Browser-APIs, keine Seiteneffekte, alles per Unit-Test abgedeckt.
 7. **RiderState** (Watt, HF, Cadence, Distanz, W/kg) ist das Objekt, das später über das Netz gesendet wird. Nutzer-ID im Profil von Anfang an.
 8. **Security zuerst** (Details `docs/SECURITY.md`):
-   - Die App-Seite spricht nur mit dem lokalen Dienst (CSP `connect-src 'self'`). Keine CDNs, externen Fonts/Karten/Skripte. CSP nie aufweichen.
+   - Die App-Seite spricht nur mit dem lokalen Dienst (CSP `connect-src 'self'`). Keine CDNs, externen Fonts/Skripte; Kartenkacheln und Routing nur über den lokalen Dienst (Proxy mit Allowlist). CSP nie aufweichen.
    - Externe Dienste (Strava, Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
    - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
@@ -74,6 +74,8 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8i. ✅ Training ohne Speichern beenden (Rückfrage, Fahrt angehalten; Leiste, Pause, Nachfrage, Abschluss), Doku/Anleitungen auf Verbindungs-Symbol aktualisiert
 8j. ✅ Halte-Befehle im CommandBus (`HOLD_MS`): Block überspringen nur nach 5 s Halten (Z/N), Ring-Anzeige im Fahrbild
 8k. ✅ Zwift-Sammel-Import (`core/zwiftImport.ts`, `app/diary/ZwiftImport.tsx`): Ordner/Dateien, Vorschau, Duplikate per Startzeit, FTP zum Datum – `docs/ZWIFT-IMPORT.md`
+8l. ✅ Outdoor: Tour planen (Leaflet + OSM-Kacheln + BRouter über den lokalen Dienst, `desktop/mapServices.ts`), Meine Strecken (`core/userRoutes.ts`, Dexie v3 `routes`/`tracks`), Indoor nachfahren (virtuelle Welt aus GPS), FIT-Kurs-Export, Wahoo-Routen (optional `routes_write`)
+8m. ✅ Wahoo-Anmeldung über HTTPS-Brücke (GitHub Pages `docs/oauth/wahoo/`, Port im `state`, Einstellung `wahoo.bridge`) – Wahoo verlangt https-Redirect
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

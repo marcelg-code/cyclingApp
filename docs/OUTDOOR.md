@@ -1,7 +1,45 @@
-# Outdoor: Leistung entlang der Strecke schätzen
+# Outdoor: Touren planen, analysieren und indoor nachfahren
 
-Status: **Vorschau.** Modell, Import (GPX/FIT) und Testdatensatz sind fertig und getestet. Die automatische Verbindung
-zum Radcomputer (Wahoo ELEMNT BOLT) folgt als nächster Schritt.
+Der Bereich **Outdoor** hat drei Teile:
+
+| Teil | Wofür |
+|---|---|
+| **Analyse** | GPX/FIT laden: Leistung einer gefahrenen Tour schätzen bzw. eine geplante Route mit Pacing durchrechnen (siehe unten). „Als Strecke speichern“ macht sie indoor fahrbar. |
+| **Tour planen** | Pins auf der Karte setzen → Rennrad-Route wird berechnet → speichern, indoor fahren, exportieren, an Wahoo senden. |
+| **Meine Strecken** | Alle eigenen Strecken: indoor fahren, Analyse, bearbeiten, GPX/FIT, an Wahoo senden, umbenennen, löschen. |
+
+## Indoor nachfahren
+- **Aus dem Tagebuch:** Outdoor-Fahrt öffnen → **„Indoor nachfahren“**. Aus der GPS-Spur entsteht sofort eine virtuelle Welt mit den echten
+  Kurven und dem echten Höhenprofil, Anstiegen mit Bergwertung und einer Landschaft passend zum Gelände (flach → See, wellig → Wald,
+  Berge → alpin). Die Strecke steht danach beim Fahren unter „Meine Strecken“.
+- **Aus Datei oder Planung:** „Als Strecke speichern“ bzw. „Speichern“ im Planer.
+- **Im Strecken-Modus** (freie Fahrt, Taste M / Controller Y) stellt der KICKR die echte Steigung ein; im ERG-Modus bestimmt die Leistung
+  das virtuelle Tempo.
+- **A→B-Strecken** werden indoor als Hin- und Rückweg gefahren (Wendepunkt markiert), Rundkurse laufen als Runde.
+- Ältere Outdoor-Fahrten ohne gespeicherte GPS-Spur (vor dieser Version importiert) werden aus Strecke und Höhe nachgebildet –
+  Höhenprofil echt, Kurven nachgebildet (gekennzeichnet). Neu importierte Fahrten speichern die Spur (alle ~15 m).
+
+## Tour planen
+1. **Outdoor → Tour planen.** Klick in die Karte setzt Pins (S = Start, Z = Ziel), Ziehen verschiebt, Rechtsklick oder × entfernt.
+2. Die Route wird automatisch berechnet – **Rennrad:** Straßen bevorzugt, Schotter und Feldwege gemieden; alternativ **Ruhiger** (mehr Radwege).
+   „Rundkurs“ führt zum Start zurück.
+3. Sofort sichtbar: km, Höhenmeter, Höhenprofil, Anstiege und die geschätzte Fahrzeit mit deinem Rad aus der Garage (70 % FTP, ohne Wind/Pausen).
+   Genauer planen (Wind, Pacing, Leistung je Anstieg): „Meine Strecken“ → **Analyse**.
+4. **Speichern** → **Indoor fahren**, **GPX ⬇** (Komoot, Garmin & Co.), **FIT ⬇** (Kurs für den Radcomputer per USB) oder **An Wahoo senden**.
+
+Karte und Routing gibt es in der Desktop-App (`RideApp.exe`). Technik und Datenschutz:
+- Kartenkacheln von **OpenStreetMap** (© OpenStreetMap-Mitwirkende), Routing mit **BRouter** (brouter.de, Profil `fastbike`).
+- Beides läuft nur über den lokalen Dienst (feste Host-Allowlist, HTTPS, keine Umleitungen). Gesendet werden Kachelnummern bzw. die
+  Pin-Koordinaten – kein Konto, keine persönlichen Daten. Kacheln werden 30 Tage lokal zwischengespeichert (`%APPDATA%\RideApp	iles`).
+- Max. 30 Pins. Ist der öffentliche BRouter-Server ausgelastet, versucht RideApp es einmal erneut, sonst kommt ein Hinweis.
+
+## An den Radcomputer senden (Wahoo ELEMNT)
+Einmalig: Profil → Einstellungen → Verbindungen → Wahoo → **„Routen an Wahoo senden erlauben“**, im Wahoo-Entwicklerportal für deine App
+die Berechtigung `routes_write` aktivieren und Wahoo neu verbinden. Danach „An Wahoo senden“ – die Route erscheint in der Wahoo-App und
+nach dem Synchronisieren auf dem ELEMNT. Ohne diese Berechtigung: **FIT ⬇** per USB auf den Radcomputer kopieren (Ordner `routes`)
+oder **GPX ⬇** in die ELEMNT-App bzw. Komoot laden.
+
+## Analyse: Leistung entlang der Strecke schätzen
 
 ## Zwei Modi
 | Modus | Eingabe | Ergebnis |

@@ -20,7 +20,7 @@ const MAGIC = Buffer.from("RAB1");
 
 export interface BackupRideMeta { id: string; name: string; startedAt: number; durationSec: number; source: string; sig: string; savedAt: number }
 export interface BackupIndex { userId: string; profileName: string | null; lastRun: number; rides: Record<string, BackupRideMeta> }
-export interface BackupRideEntry { ride: Record<string, unknown>; streams: Record<string, string> }
+export interface BackupRideEntry { ride: Record<string, unknown>; streams: Record<string, string>; /** GPS-Spur [lat, lon, ele][] (Outdoor) */ track?: number[][] }
 export interface BackupUser { userId: string; name: string | null; rides: number; lastRun: number }
 
 export class BackupError extends Error {}
@@ -119,7 +119,7 @@ export class BackupStore {
       const dir = join(this.userDir(userId), "rides");
       if (!ID_RE.test(r.id)) throw new BackupError("Ungültige Fahrt-ID");
       await mkdir(dir, { recursive: true });
-      await this.writeAtomic(join(dir, `${r.id}.rab`), await this.seal(`${userId}/${r.id}`, { ride: entry.ride, streams: entry.streams }));
+      await this.writeAtomic(join(dir, `${r.id}.rab`), await this.seal(`${userId}/${r.id}`, { ride: entry.ride, streams: entry.streams, ...(entry.track ? { track: entry.track } : {}) }));
       const idx = await this.index(userId);
       const meta: BackupRideMeta = { id: r.id, name: r.name, startedAt: r.startedAt, durationSec: r.summary.durationSec, source: r.source, sig: entry.sig, savedAt: Date.now() };
       idx.rides[r.id] = meta;
@@ -177,5 +177,10 @@ export function validateRideEntry(userId: string, rideId: string, b: Record<stri
   }
   if (!clean.power) throw new BackupError("Rohdaten fehlen");
   if (typeof sig !== "string" || !/^[A-Za-z0-9]{1,64}$/.test(sig)) throw new BackupError("Ungültige Signatur");
-  return { ride, streams: clean, sig };
+  const track = b.track;
+  if (track !== undefined && !(Array.isArray(track) && track.length >= 2 && track.length <= 200_000
+    && track.every((p) => Array.isArray(p) && p.length === 3 && p.every((v) => typeof v === "number" && Number.isFinite(v))))) {
+    throw new BackupError("GPS-Spur ungültig");
+  }
+  return { ride, streams: clean, sig, ...(track ? { track: track as number[][] } : {}) };
 }

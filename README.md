@@ -25,7 +25,9 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
-- **Outdoor**: GPX/FIT laden, Leistung entlang der Strecke schätzen bzw. Routen planen, ins Tagebuch übernehmen
+- **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter), Höhenprofil und Fahrzeit,
+  speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren**
+  (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren ([docs/OUTDOOR.md](docs/OUTDOOR.md))
 
 ## Für Nutzer: Installation unter Windows
 

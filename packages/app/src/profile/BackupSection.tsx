@@ -26,7 +26,7 @@ export function BackupSection({ profile, rides, onProfile }: { profile: UserProf
     try {
       const r = await restoreBackup(await f.text());
       if (withProfile && r.profile) onProfile({ ...r.profile, id: profile.id });
-      setMsg({ ok: true, text: `${r.added} Fahrten eingespielt${r.skipped ? `, ${r.skipped} übersprungen (schon vorhanden oder ungültig)` : ""}${withProfile && r.profile ? ", Profil & Garage übernommen" : ""}.` });
+      setMsg({ ok: true, text: `${r.added} Fahrten${r.routes ? ` und ${r.routes} Strecken` : ""} eingespielt${r.skipped ? `, ${r.skipped} übersprungen (schon vorhanden oder ungültig)` : ""}${withProfile && r.profile ? ", Profil & Garage übernommen" : ""}.` });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
   };
 

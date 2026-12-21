@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
 import {
   buildProfile, currentFtp, defaultStrategy, detectClimbs, estimateRidePower, funUnit, importActivityFile, inFunUnit,
-  activeBike, bikeSetup, powerZoneRanges, simulateRoute, testCourse, testRide,
-  type CourseResult, type OutdoorActivity, type UserProfile, type Weather,
+  activeBike, bikeSetup, powerZoneRanges, routePoints, simulateRoute, testCourse, testRide,
+  type CourseResult, type OutdoorActivity, type UserProfile, type UserRoute, type Weather,
 } from "@rideapp/core";
-import { Kpi } from "../components/ui";
+import { Kpi, Segmented } from "../components/ui";
+import { TourPlanner } from "./TourPlanner";
+import { MyRoutes } from "./MyRoutes";
+import { saveAsRoute } from "./routeActions";
 import { TimeSeries, type Band } from "../components/TimeSeries";
 import { ZONE_COLORS, fmtHours, fmtNum } from "../theme";
 import { RouteMap } from "./RouteMap";
@@ -33,9 +36,16 @@ const km = (m: number) => `${fmtNum(m / 1000, 1)} km`;
 const kmAxis = (v: number) => `${fmtNum(v, v < 10 ? 1 : 0)} km`;
 
 
-interface Props { profile: UserProfile; onOpenRide?: (id: string) => void }
+interface Props { profile: UserProfile; onOpenRide?: (id: string) => void; /** Strecke indoor fahren: Streckenauswahl setzen und zum Fahren wechseln */ onRideRoute?: (routeId: string) => void }
 
-export function OutdoorScreen({ profile, onOpenRide }: Props) {
+type View = "analyse" | "plan" | "routes";
+const VIEWS: { id: View; label: string }[] = [{ id: "analyse", label: "Analyse" }, { id: "plan", label: "Tour planen" }, { id: "routes", label: "Meine Strecken" }];
+
+export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
+  const [view, setView] = useState<View>("analyse");
+  const [editing, setEditing] = useState<UserRoute | null>(null);
+  const [routeMsg, setRouteMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
+  const ride = (id: string) => onRideRoute?.(id);
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
   const ftp = currentFtp(profile);
   const [act, setAct] = useState<OutdoorActivity | null>(null);
@@ -52,7 +62,7 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
 
   const loadTest = (kind: "ride" | "route") => {
     const t = kind === "ride" ? testRide() : testCourse();
-    setErr(null);
+    setErr(null); setRouteMsg(null); setSaveMsg(null);
     setAct({ name: t.name ?? "Test", source: { kind: "file", device: "Testdaten" }, points: t.points, recorded: kind === "ride", hasPower: kind === "ride", startedAt: t.points[0]?.time });
     if (kind === "ride") { setTemp(12); setWindKmh(18); setWindFrom(250); setHpa(1016); setShelter("open"); setPos("hoods"); setSurface("normal"); }
   };
@@ -61,6 +71,7 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
     if (!f) return;
     setErr(null);
     setSaveMsg(null);
+    setRouteMsg(null);
     if (f.size > 50 * 1024 * 1024) { setErr("Datei zu groß (max. 50 MB)"); return; }
     try { setAct(importActivityFile(f.name, await readBytes(f))); } catch (e) { setErr((e as Error).message); }
   };
@@ -117,7 +128,13 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
     <div className="outdoor">
       <div className="toolbar">
         <h2>Outdoor</h2>
-        <span className="chip">Vorschau</span>
+        <Segmented label="Outdoor-Bereich" value={view} options={VIEWS} onChange={(v) => { setView(v); if (v !== "plan") setEditing(null); }} />
+      </div>
+      {view === "plan" && <TourPlanner key={editing?.id ?? "neu"} profile={profile} editing={editing} onRide={ride} />}
+      {view === "routes" && <MyRoutes onRide={ride} onEdit={(r) => { setEditing(r); setView("plan"); }}
+        onAnalyse={(r) => { setAct({ name: r.name, source: { kind: "file", device: "Meine Strecke" }, points: routePoints(r), recorded: false, hasPower: false }); setErr(null); setSaveMsg(null); setRouteMsg(null); setView("analyse"); }} />}
+      {view === "analyse" && <>
+      <div className="toolbar">
         <span className="spacer" />
         <button className="btn" onClick={() => loadTest("ride")}>Testfahrt laden</button>
         <button className="btn" onClick={() => loadTest("route")}>Test-Route laden</button>
@@ -188,6 +205,12 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
               {act.source.device && <span className="chip">{act.source.device}</span>}
               {act.startedAt && <span className="muted small">{new Date(act.startedAt).toLocaleString("de-DE")}</span>}
               <span className="spacer" />
+              <button className="btn" title="Als eigene Strecke speichern – indoor fahrbar, exportierbar, an Wahoo sendbar" onClick={async () => {
+                try {
+                  const r = await saveAsRoute({ name: act.name, origin: "file", points: act.points });
+                  setRouteMsg({ ok: true, text: `„${r.name}“ als Strecke gespeichert (${fmtNum(r.distanceM / 1000, 1)} km, ↑ ${r.gainM} Hm).`, id: r.id });
+                } catch (e) { setRouteMsg({ ok: false, text: (e as Error).message }); }
+              }}>Als Strecke speichern</button>
               {act.recorded && act.source.device !== "Testdaten" && (
                 <button className="btn primary" onClick={async () => {
                   try {
@@ -197,6 +220,11 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
                 }}>Ins Tagebuch übernehmen</button>
               )}
             </div>
+            {routeMsg && (
+              <div className={`notice ${routeMsg.ok ? "ok" : "bad"}`} role="status">{routeMsg.text}
+                {routeMsg.id && <button className="btn sm" style={{ marginLeft: 10 }} onClick={() => ride(`user:${routeMsg.id}`)}>Indoor fahren</button>}
+              </div>
+            )}
             {saveMsg && (
               <div className={`notice ${saveMsg.ok ? "ok" : "bad"}`} role="status">{saveMsg.text}
                 {saveMsg.id && onOpenRide && <button className="btn sm" style={{ marginLeft: 10 }} onClick={() => onOpenRide(saveMsg.id!)}>Ansehen</button>}
@@ -268,6 +296,7 @@ export function OutdoorScreen({ profile, onOpenRide }: Props) {
           </>
         );
       })()}
+      </>}
     </div>
   );
 }

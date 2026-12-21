@@ -12,6 +12,16 @@ export const WAHOO_ENDPOINTS: WahooEndpoints = {
 };
 /** Nur lesen: Profil (Pflicht fuer die API), Workouts; offline_data fuer dauerhaften Zugriff. */
 export const WAHOO_SCOPE = "user_read workouts_read offline_data";
+/** Optional (nur wenn eingeschaltet): Routen an den Radcomputer senden. */
+export const WAHOO_ROUTES_SCOPE = "routes_write";
+export const canWriteRoutes = (t: WahooTokens | undefined) => !!t && t.scope.split(/[ ,]/).includes(WAHOO_ROUTES_SCOPE);
+/** Maximale Groesse einer Routen-Datei */
+export const MAX_ROUTE_FIT_BYTES = 5 * 1024 * 1024;
+
+export interface WahooRouteUpload {
+  fit: Uint8Array; name: string; externalId: string; description?: string;
+  distance: number; ascent: number; descent: number; startLat: number; startLng: number;
+}
 /** Maximale Groesse einer FIT-Datei (Schutz vor Missbrauch) */
 export const MAX_FIT_BYTES = 30 * 1024 * 1024;
 
@@ -57,12 +67,12 @@ export class WahooClient {
     return res;
   }
 
-  authorizeUrl(clientId: string, redirectUri: string, state: string, challenge: string) {
+  authorizeUrl(clientId: string, redirectUri: string, state: string, challenge: string, withRoutes = false) {
     const u = new URL(this.ep.authorize);
     u.searchParams.set("client_id", clientId);
     u.searchParams.set("redirect_uri", redirectUri);
     u.searchParams.set("response_type", "code");
-    u.searchParams.set("scope", WAHOO_SCOPE);
+    u.searchParams.set("scope", withRoutes ? `${WAHOO_SCOPE} ${WAHOO_ROUTES_SCOPE}` : WAHOO_SCOPE);
     u.searchParams.set("state", state);
     u.searchParams.set("code_challenge", challenge);
     u.searchParams.set("code_challenge_method", "S256");
@@ -120,6 +130,31 @@ export class WahooClient {
     if (buf.length > MAX_FIT_BYTES) throw new WahooError("FIT-Datei zu groß");
     if (buf.length < 14 || String.fromCharCode(buf[8]!, buf[9]!, buf[10]!, buf[11]!) !== ".FIT") throw new WahooError("Download ist keine FIT-Datei");
     return buf;
+  }
+
+  /**
+   * Route anlegen (POST /v1/routes, Scope routes_write). Die Route erscheint in der Wahoo-App und auf dem ELEMNT.
+   * Gleiche external_id → Wahoo vermeidet Duplikate.
+   */
+  async uploadRoute(t: WahooTokens, r: WahooRouteUpload): Promise<{ id: string }> {
+    if (r.fit.length > MAX_ROUTE_FIT_BYTES) throw new WahooError("Routen-Datei zu groß");
+    const body = new URLSearchParams({
+      "route[file]": `data:application/vnd.fit;base64,${Buffer.from(r.fit).toString("base64")}`,
+      "route[filename]": `${r.externalId}.fit`,
+      "route[external_id]": r.externalId,
+      "route[provider_updated_at]": new Date().toISOString(),
+      "route[name]": r.name,
+      "route[description]": r.description ?? "Geplant mit RideApp",
+      "route[workout_type_family_id]": "0", // 0 = Radfahren
+      "route[start_lat]": String(r.startLat), "route[start_lng]": String(r.startLng),
+      "route[distance]": String(Math.round(r.distance)), "route[ascent]": String(Math.round(r.ascent)), "route[descent]": String(Math.round(r.descent)),
+    });
+    const res = await this.call(`${this.ep.api}/routes`, {
+      method: "POST", headers: { Authorization: `Bearer ${t.accessToken}`, "Content-Type": "application/x-www-form-urlencoded" }, body,
+    });
+    const b = (await res.json().catch(() => ({}))) as { id?: unknown };
+    if (b.id === undefined) throw new WahooError("Unerwartete Antwort von Wahoo");
+    return { id: String(b.id) };
   }
 
   /** Zugriff bei Wahoo entziehen (DELETE /v1/permissions). */

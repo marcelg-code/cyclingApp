@@ -23,3 +23,4 @@ export * from "./fueling";
 export * from "./outdoorRide";
 export * from "./pmc";
 export * from "./zwiftImport";
+export * from "./userRoutes";

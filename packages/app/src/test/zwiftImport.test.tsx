@@ -17,7 +17,7 @@ function zwiftFile(name: string, start: number, o: { min?: number; watts?: numbe
   }
   const man = o.manufacturer ?? ZWIFT_MANUFACTURER;
   const bytes = encodeFitActivity(pts, { manufacturer: man, sport: 2, subSport: man === ZWIFT_MANUFACTURER ? FIT_SUB_SPORT.virtualActivity : FIT_SUB_SPORT.indoorCycling });
-  return new File([bytes], name, { type: "application/octet-stream" });
+  return new File([new Uint8Array(bytes)], name, { type: "application/octet-stream" });
 }
 
 beforeEach(async () => {

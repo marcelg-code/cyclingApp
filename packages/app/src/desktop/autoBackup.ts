@@ -1,6 +1,6 @@
-import { defaultProfile, type RideRecord, type UserProfile } from "@rideapp/core";
+import { defaultProfile, type RideRecord, type UserProfile, type UserRoute } from "@rideapp/core";
 import { db } from "../db";
-import { encodeStreams, importRides, rideSig } from "../backup";
+import { encodeStreams, importRides, importRoutes, rideSig } from "../backup";
 import { desktopApi, isDesktop, type BackupIndex } from "./api";
 
 /**
@@ -30,14 +30,16 @@ export function runBackup(profile: UserProfile): Promise<BackupRunResult> {
     if (rides.length === 0 && known.size === 0) return { saved: 0, total: 0, lastRun: idx.lastRun, failed: 0 };
     let saved = 0, failed = 0;
     for (const r of rides) {
-      const sig = rideSig(r);
+      const t = await db.tracks.get(r.id);
+      const sig = rideSig(r) + (t ? "t" : ""); // mit GPS-Spur einmal neu sichern
       if (known.get(r.id) === sig) continue;
       const s = await db.streams.get(r.id); // gespeichertes Format (Typed Arrays), wie die manuelle Sicherung
       if (!s) { failed++; continue; }
-      try { await desktopApi.backupPutRide(profile.id, { ride: r, streams: encodeStreams(s), sig }); saved++; }
+      try { await desktopApi.backupPutRide(profile.id, { ride: r, streams: encodeStreams(s), sig, ...(t ? { track: t.track } : {}) }); saved++; }
       catch { failed++; }
     }
-    await desktopApi.backupPutProfile(profile.id, profile);
+    // Profil samt eigenen Strecken (Planung, Outdoor nachfahren)
+    await desktopApi.backupPutProfile(profile.id, { ...profile, routes: await db.routes.toArray() });
     const done = await desktopApi.backupDone(profile.id);
     const res = { saved, total: done.rides, lastRun: done.lastRun, failed };
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(BACKUP_EVENT, { detail: res }));
@@ -70,19 +72,26 @@ export async function missingRides(idx: BackupIndex) {
 export async function restoreFromBackup(userId: string, ids?: string[]): Promise<{ added: number; skipped: number }> {
   const idx = await desktopApi.backupIndex(userId);
   const want = (await missingRides(idx)).filter((m) => !ids || ids.includes(m.id));
-  const list: unknown[] = [], streams: Record<string, unknown> = {};
+  const list: unknown[] = [], streams: Record<string, unknown> = {}, tracks: Record<string, unknown> = {};
   let skipped = 0;
   for (const m of want) {
-    try { const e = await desktopApi.backupGetRide(userId, m.id); list.push(e.ride); streams[m.id] = e.streams; }
+    try { const e = await desktopApi.backupGetRide(userId, m.id); list.push(e.ride); streams[m.id] = e.streams; if (e.track) tracks[m.id] = e.track; }
     catch { skipped++; }
   }
-  const r = await importRides(list, streams);
+  const r = await importRides(list, streams, tracks);
   return { added: r.added, skipped: skipped + r.skipped };
 }
 
 /** Profil einer Sicherung holen (fuer „Profil wieder koppeln“ nach einem Browser-Reset). */
 export async function backupProfile(userId: string): Promise<UserProfile | null> {
   const { profile } = await desktopApi.backupGetProfile(userId);
-  const p = profile as Partial<UserProfile> | null;
-  return p && p.id === userId && typeof p.weightKg === "number" ? { ...defaultProfile(), ...p, id: userId } as UserProfile : null;
+  const { routes: _routes, ...p } = (profile ?? {}) as Partial<UserProfile> & { routes?: unknown };
+  return p.id === userId && typeof p.weightKg === "number" ? { ...defaultProfile(), ...p, id: userId } as UserProfile : null;
+}
+
+/** Eigene Strecken aus der Sicherung eines Profils wieder einspielen (vorhandene bleiben). */
+export async function restoreRoutesFromBackup(userId: string): Promise<number> {
+  const { profile } = await desktopApi.backupGetProfile(userId);
+  const routes = (profile as { routes?: unknown } | null)?.routes;
+  return Array.isArray(routes) ? importRoutes(routes as UserRoute[]) : 0;
 }

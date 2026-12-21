@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  VIRTUAL_ROUTES, bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
+  bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
+import type { VirtualRoute } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
@@ -22,13 +23,14 @@ interface Props {
   rides: RideRecord[];
   totalDrops: number;
   routeId: string;
+  routes: { builtIn: VirtualRoute[]; mine: VirtualRoute[] };
   onRoute: (id: string) => void;
   onSelect: (id: string) => void;
   onOpenTrainings: () => void;
   bus: CommandBus;
 }
 
-export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, onRoute, onSelect, onOpenTrainings, bus }: Props) {
+export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, bus }: Props) {
   const { ftp, live, status, elapsed, analysis, target, power3s, isFree, total, current, targetCadence, virtual, route } = ride;
 
   // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
@@ -163,7 +165,14 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         )}
         {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Z 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
         <select value={routeId} onChange={(e) => onRoute(e.target.value)} aria-label="Strecke wählen" disabled={elapsed > 0}>
-          {VIRTUAL_ROUTES.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
+          <optgroup label="Strecken">
+            {routes.builtIn.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
+          </optgroup>
+          {routes.mine.length > 0 && (
+            <optgroup label="Meine Strecken">
+              {routes.mine.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
+            </optgroup>
+          )}
         </select>
         <select value={workout.id} onChange={(e) => onSelect(e.target.value)} disabled={elapsed > 0} aria-label="Workout wählen">
           {workouts.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}

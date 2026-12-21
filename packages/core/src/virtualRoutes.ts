@@ -48,14 +48,29 @@ function closeLoop(legs: Leg[], lastLen: number, lastTurn = 0): Leg[] {
 }
 
 function makeRoute(id: string, name: string, description: string, scenery: Scenery, legs: Leg[], pois: VirtualRoute["pois"] = []): VirtualRoute {
-  const profile = buildProfile(courseFromLegs(legs), 10);
-  const curve = profile.heading.map((h, i) => {
+  return buildVirtualRoute(id, name, description, scenery, courseFromLegs(legs), pois);
+}
+
+/**
+ * Virtuelle Strecke aus beliebigen Punkten (erfundene Abschnitte oder echte GPS-Spur).
+ * smoothCurves glaettet die Richtungsaenderungen echter GPS-Spuren, damit die Strasse in der Welt ruhig verlaeuft.
+ */
+export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves = false): VirtualRoute {
+  const profile = buildProfile(points, 10);
+  let curve = profile.heading.map((h, i) => {
     if (i === 0) return 0;
     let d = h - profile.heading[i - 1]!;
     if (d > 180) d -= 360;
     if (d < -180) d += 360;
     return d;
   });
+  if (smoothCurves) {
+    curve = curve.map((_, i) => {
+      let s = 0, n = 0;
+      for (let j = Math.max(0, i - 2); j <= Math.min(curve.length - 1, i + 2); j++) { s += curve[j]!; n++; }
+      return Math.max(-25, Math.min(25, s / n));
+    });
+  }
   const climbs = detectClimbs(profile);
   const climbPois = climbs.flatMap((c, i) => [
     { atM: c.startDist, name: `Bergwertung ${i + 1} · Ø ${(c.avgGrade * 100).toFixed(1).replace(".", ",")} %`, kind: "banner" as const },

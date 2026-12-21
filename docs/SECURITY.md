@@ -44,6 +44,15 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
   wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
   nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
+- Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
+  Dienst (HTTPS, feste Allowlist, `redirect: error`, Zeitlimits, Größenlimits, max. 2 bzw. 1 parallele Anfragen, Kennung `RideApp/<Version>`
+  ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp	iles`.
+  Die Kachel-Route ist die einzige mit Sitzungs-Token als URL-Parameter (Bilder können keine Header senden); sie prüft zusätzlich
+  `Sec-Fetch-Site`, liefert nur PNG und ist durch Host-Prüfung vor DNS-Rebinding geschützt. CSP der Seite unverändert (`img-src 'self'`).
+- Wahoo-Anmeldung über die HTTPS-Brücke (`docs/oauth/wahoo/index.html`, GitHub Pages): statisch, CSP `default-src 'none'` mit
+  Skript-Hash, `no-referrer`, leitet nur `code`/`state`/`error` an `127.0.0.1:<Port aus state>` weiter. Schutz durch PKCE (S256) und
+  einmaligen, 10 min gültigen `state`; der Token-Tausch nutzt dieselbe Redirect-URI. Details: `docs/WAHOO.md`.
+- Wahoo-Routen: zusätzlicher Scope `routes_write` nur, wenn „Routen senden“ eingeschaltet ist; Upload nur als geprüfte FIT-Datei (≤ 5 MB).
 - Zwift-Import: FIT-Dateien werden nur lokal im Browser gelesen (kein Upload, keine Zwift-Zugangsdaten); max. 50 MB je Datei,
   5000 Dateien je Import, unbekannte/kaputte Dateien werden übersprungen. Importierte Fahrten werden nicht zu Strava hochgeladen.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.

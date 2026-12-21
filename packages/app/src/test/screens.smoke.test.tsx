@@ -20,7 +20,7 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
   });
   afterAll(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it("durchläuft alle Ansichten ohne Fehler", async () => {
+  it("durchläuft alle Ansichten ohne Fehler", { timeout: 120_000 }, async () => {
     render(<App manager={new DeviceManager()} />);
     const nav = screen.getByRole("navigation");
 

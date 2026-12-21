@@ -45,6 +45,8 @@ export interface FitSample {
 }
 
 export interface FitActivity {
+  /** Dateityp laut file_id (4 = Aktivitaet, 6 = Kurs) */
+  fileType?: number;
   /** Hersteller-Nummer laut FIT-Profil (260 = Zwift) */
   manufacturerId?: number;
   manufacturer?: string;
@@ -142,6 +144,7 @@ export function decodeFit(bytes: Uint8Array): FitActivity {
     if (vals.get(253) !== undefined) lastTs = vals.get(253)!;
     if (def.global === 0) {
       const m = vals.get(1);
+      const ft = vals.get(0); if (ft !== undefined) out.fileType = ft;
       if (m !== undefined) { out.manufacturerId = m; out.manufacturer = MANUFACTURERS[m] ?? `Hersteller ${m}`; }
       out.product = vals.get(2);
       const tc = vals.get(4);
@@ -220,6 +223,65 @@ export function encodeFitActivity(points: TrackPoint[], o: { manufacturer?: numb
     def(2, 18, [[5, 1, 0x00], [6, 1, 0x00]]);
     u8(2); u8(o.sport ?? 0xff); u8(o.subSport ?? 0xff);
   }
+  const out = new Uint8Array(14 + body.length + 2);
+  const dv = new DataView(out.buffer);
+  out[0] = 14; out[1] = 0x20; dv.setUint16(2, 2132, true); dv.setUint32(4, body.length, true);
+  out.set([0x2e, 0x46, 0x49, 0x54], 8);
+  dv.setUint16(12, fitCrc(out, 0, 12), true);
+  out.set(body, 14);
+  dv.setUint16(14 + body.length, fitCrc(out, 0, 14 + body.length), true);
+  return out;
+}
+
+/**
+ * FIT-Kursdatei (file_id.type = course) fuer Radcomputer (Wahoo ELEMNT, Garmin Edge):
+ * file_id, course (Name, Radsport), lap (Gesamtwerte), event start/stop und records mit Position, Hoehe, Distanz.
+ * Zeitstempel ergeben sich aus einer angenommenen Geschwindigkeit (nur fuer die Reihenfolge relevant).
+ */
+export function encodeFitCourse(points: TrackPoint[], name: string, o: { speedMs?: number; start?: number } = {}): Uint8Array {
+  if (points.length < 2) throw new Error("Zu wenige Punkte für einen Kurs");
+  const speed = o.speedMs ?? 7;
+  const start = Math.round((o.start ?? Date.now()) / 1000) - FIT_EPOCH_S;
+  const body: number[] = [];
+  const u8 = (v: number) => body.push(v & 0xff);
+  const u16 = (v: number) => { u8(v); u8(v >> 8); };
+  const u32 = (v: number) => { u16(v & 0xffff); u16((v >>> 16) & 0xffff); };
+  const def = (local: number, global: number, fields: [number, number, number][]) => {
+    u8(0x40 | local); u8(0); u8(0); u16(global); u8(fields.length);
+    for (const [n, s, t] of fields) { u8(n); u8(s); u8(t); }
+  };
+  const semi = (deg: number) => Math.round(deg / SEMI) | 0;
+  // Strecke, Anstieg, Abstieg
+  const dist = [0];
+  let ascent = 0, descent = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    const dLat = ((b.lat - a.lat) * Math.PI) / 180, dLon = ((b.lon - a.lon) * Math.PI) / 180;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+    dist.push(dist[i - 1]! + 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))));
+    const de = (b.ele ?? 0) - (a.ele ?? 0);
+    if (de > 0) ascent += de; else descent -= de;
+  }
+  const total = dist[dist.length - 1]!;
+  const end = start + Math.round(total / speed);
+  const first = points[0]!, last = points[points.length - 1]!;
+  const nameBytes = Array.from(new TextEncoder().encode(name)).slice(0, 31);
+
+  def(0, 0, [[0, 1, 0x00], [1, 2, 0x84], [2, 2, 0x84], [4, 4, 0x86]]);
+  u8(0); u8(6); u16(255); u16(0); u32(start); // type 6 = course
+  def(1, 31, [[4, 1, 0x00], [5, 32, 0x07]]);
+  u8(1); u8(2); for (let i = 0; i < 32; i++) u8(nameBytes[i] ?? 0); // sport 2 = Radsport
+  def(2, 19, [[253, 4, 0x86], [2, 4, 0x86], [3, 4, 0x85], [4, 4, 0x85], [5, 4, 0x85], [6, 4, 0x85], [7, 4, 0x86], [8, 4, 0x86], [9, 4, 0x86], [21, 2, 0x84], [22, 2, 0x84]]);
+  u8(2); u32(end); u32(start); u32(semi(first.lat)); u32(semi(first.lon)); u32(semi(last.lat)); u32(semi(last.lon));
+  u32((end - start) * 1000); u32((end - start) * 1000); u32(Math.round(total * 100)); u16(Math.round(ascent)); u16(Math.round(descent));
+  def(3, 21, [[253, 4, 0x86], [0, 1, 0x00], [1, 1, 0x00]]);
+  u8(3); u32(start); u8(0); u8(0); // timer start
+  def(4, 20, [[253, 4, 0x86], [0, 4, 0x85], [1, 4, 0x85], [2, 2, 0x84], [5, 4, 0x86]]);
+  points.forEach((p, i) => {
+    u8(4); u32(start + Math.round(dist[i]! / speed)); u32(semi(p.lat)); u32(semi(p.lon));
+    u16(p.ele !== undefined ? Math.max(0, Math.round((p.ele + 500) * 5)) : 0xffff); u32(Math.round(dist[i]! * 100));
+  });
+  u8(3); u32(end); u8(0); u8(4); // timer stop_all
   const out = new Uint8Array(14 + body.length + 2);
   const dv = new DataView(out.buffer);
   out[0] = 14; out[1] = 0x20; dv.setUint16(2, 2132, true); dv.setUint32(4, body.length, true);

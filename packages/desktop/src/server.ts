@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { APP_NAME, APP_VERSION, HOST, origin as originOf } from "./config";
+import { APP_NAME, APP_VERSION, DEFAULT_WAHOO_BRIDGE, HOST, origin as originOf } from "./config";
 import { SecretStore, type Protector } from "./secrets";
 import {
   STRAVA_SCOPE, StravaClient, StravaError, isValidClientId, isValidClientSecret,
@@ -10,7 +10,8 @@ import {
 } from "./strava";
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
-import { WahooClient, WahooError, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
+import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
+import { MapServiceError, ROUTE_PROFILES, RoutePlanner, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
 export const CSP = [
@@ -29,10 +30,14 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export interface StravaSettings { autoUpload: boolean; includeHr: boolean; hideFromHome: boolean }
-export interface WahooSettings { autoImport: boolean; lastImport: number }
+export interface WahooSettings {
+  autoImport: boolean; lastImport: number;
+  /** Routen an Wahoo senden (zusaetzlicher Scope routes_write) */ routes: boolean;
+  /** HTTPS-Bruecke als Redirect-URI (leer = direkt http://127.0.0.1:<port>/wahoo/callback) */ bridge: string;
+}
 export interface BackupSettings { auto: boolean }
 export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0 }, backup: { auto: true } };
+export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true } };
 
 export interface ServerOptions {
   port: number;
@@ -43,6 +48,9 @@ export interface ServerOptions {
   wahoo?: WahooClient;
   /** Ordner der automatischen Sicherung (Standard: <dataDir>/backups) */
   backupDir?: string;
+  /** fuer Tests: Karten-/Routing-Dienste mit Mock-Servern */
+  tiles?: TileProxy;
+  planner?: RoutePlanner;
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -86,7 +94,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const pendingStates = new Map<string, number>();
   const wahoo = o.wahoo ?? new WahooClient();
   const wahooSecrets = new SecretStore<WahooSecrets>(join(o.dataDir, "wahoo.secrets.json"), o.protector);
-  const wahooStates = new Map<string, { exp: number; verifier: string }>();
+  const wahooStates = new Map<string, { exp: number; verifier: string; redirectUri: string }>();
+  const wahooRedirect = (s: Settings) => s.wahoo.bridge || `${own()}/wahoo/callback`;
+  const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
+  const planner = o.planner ?? new RoutePlanner();
   const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
   let uploadChain: Promise<unknown> = Promise.resolve();
   let port = o.port;
@@ -146,8 +157,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         configured: !!w?.clientId,
         clientId: w?.clientId ?? null,
         connected: !!w?.tokens,
-        redirectUri: `${own()}/wahoo/callback`,
+        redirectUri: wahooRedirect(settings),
+        localRedirectUri: `${own()}/wahoo/callback`,
+        defaultBridge: DEFAULT_WAHOO_BRIDGE,
         settings: settings.wahoo,
+        routesAllowed: canWriteRoutes(w?.tokens),
       },
       backup: { dir: backups.dir, settings: settings.backup },
     };
@@ -176,12 +190,33 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   }
 
   async function handleApi(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
+    // Kartenkacheln laden <img>-Elemente – ohne eigenen Header, daher Token als Parameter (nur fuer diese Route)
+    const tile = /^\/api\/map\/tile\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/.exec(path);
+    if (tile && req.method === "GET") {
+      const s = url.searchParams.get("s") ?? "";
+      if (!safeEqual(s, token)) throw new HttpError(401, "Nicht autorisiert");
+      const site = req.headers["sec-fetch-site"];
+      if (site !== undefined && site !== "same-origin") throw new HttpError(403, "Fremde Herkunft");
+      const png = await tiles.get(Number(tile[1]), Number(tile[2]), Number(tile[3]));
+      res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" });
+      return void res.end(png);
+    }
     checkApiRequest(req);
     const m = req.method ?? "GET";
 
     // ---------- Wahoo ----------
     if (path.startsWith("/api/wahoo/")) return handleWahoo(req, res, m, path, url);
     if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
+
+    if (m === "POST" && path === "/api/map/route") {
+      const b = await readJson(req);
+      const pts = b.points, profile = (b.profile ?? "fastbike") as RouteProfile;
+      if (!Array.isArray(pts) || !pts.every(validLatLon)) throw new HttpError(400, "Ungueltige Punkte");
+      if (!ROUTE_PROFILES.includes(profile)) throw new HttpError(400, "Unbekanntes Profil");
+      const gpx = await planner.plan(pts as [number, number][], profile);
+      log(`Route berechnet (${pts.length} Punkte, ${Math.round(gpx.length / 1024)} KB).`);
+      return send(res, 200, { gpx });
+    }
 
     if (m === "GET" && path === "/api/status") return send(res, 200, await status());
 
@@ -287,6 +322,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const b = await readJson(req);
       const cur = await loadSettings();
       if ("autoImport" in b) { if (typeof b.autoImport !== "boolean") throw new HttpError(400, "autoImport muss true/false sein"); cur.wahoo.autoImport = b.autoImport; }
+      if ("bridge" in b) {
+        const v = String(b.bridge ?? "").trim();
+        if (v) {
+          let u: URL;
+          try { u = new URL(v); } catch { throw new HttpError(400, "Ungueltige Bruecken-URL"); }
+          if (u.protocol !== "https:" || u.search || u.hash || u.username || v.length > 200) throw new HttpError(400, "Bruecken-URL muss eine einfache https-Adresse sein");
+        }
+        cur.wahoo.bridge = v;
+      }
+      if ("routes" in b) { if (typeof b.routes !== "boolean") throw new HttpError(400, "routes muss true/false sein"); cur.wahoo.routes = b.routes; }
       if ("lastImport" in b) { if (typeof b.lastImport !== "number" || !Number.isFinite(b.lastImport) || b.lastImport < 0) throw new HttpError(400, "lastImport ungueltig"); cur.wahoo.lastImport = b.lastImport; }
       await saveSettings(cur);
       return send(res, 200, await status());
@@ -296,10 +341,13 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       if (!s?.clientId) throw new HttpError(409, "Zuerst die Wahoo-Client-ID hinterlegen");
       const now = Date.now();
       for (const [k, v] of wahooStates) if (v.exp < now) wahooStates.delete(k);
-      const state = randomBytes(24).toString("base64url");
+      // Port im state: die HTTPS-Bruecke weiss so, wohin sie zurueckleiten soll (state bleibt zufaellig und einmalig)
+      const state = `${port}.${randomBytes(24).toString("base64url")}`;
       const { verifier, challenge } = pkcePair();
-      wahooStates.set(state, { exp: now + STATE_TTL_MS, verifier });
-      return send(res, 200, { url: wahoo.authorizeUrl(s.clientId, `${own()}/wahoo/callback`, state, challenge) });
+      const settings = await loadSettings();
+      const redirectUri = wahooRedirect(settings);
+      wahooStates.set(state, { exp: now + STATE_TTL_MS, verifier, redirectUri });
+      return send(res, 200, { url: wahoo.authorizeUrl(s.clientId, redirectUri, state, challenge, settings.wahoo.routes) });
     }
     if (m === "POST" && path === "/api/wahoo/disconnect") {
       const s = await wahooSecrets.get();
@@ -312,6 +360,27 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const page = Number(url.searchParams.get("page") ?? "1");
       if (!Number.isInteger(page) || page < 1 || page > 1000) throw new HttpError(400, "Ungueltige Seite");
       return send(res, 200, await wahoo.listWorkouts(await wahooTokens(), page, 30));
+    }
+    if (m === "POST" && path === "/api/wahoo/routes") {
+      const b = await readJson(req);
+      const settings = await loadSettings();
+      if (!settings.wahoo.routes) throw new HttpError(409, "Routen senden ist in den Wahoo-Einstellungen ausgeschaltet");
+      const t = await wahooTokens();
+      if (!canWriteRoutes(t)) throw new HttpError(409, "Wahoo erneut verbinden und das Senden von Routen erlauben");
+      const name = String(b.name ?? "").trim().slice(0, 80), externalId = String(b.externalId ?? "");
+      const fitB64 = typeof b.fitBase64 === "string" ? b.fitBase64 : "";
+      const nums = ["distance", "ascent", "descent", "startLat", "startLng"] as const;
+      if (!name || !/^[A-Za-z0-9-]{8,64}$/.test(externalId) || !/^[A-Za-z0-9+/]+={0,2}$/.test(fitB64)) throw new HttpError(400, "Ungueltige Route");
+      for (const k of nums) if (typeof b[k] !== "number" || !Number.isFinite(b[k] as number)) throw new HttpError(400, `${k} ungueltig`);
+      if (!validLatLon([b.startLat, b.startLng])) throw new HttpError(400, "Startpunkt ungueltig");
+      const fit = Buffer.from(fitB64, "base64");
+      if (fit.length > MAX_ROUTE_FIT_BYTES || fit.length < 14 || fit.toString("latin1", 8, 12) !== ".FIT") throw new HttpError(400, "Keine gueltige FIT-Datei");
+      const r = await wahoo.uploadRoute(t, {
+        fit, name, externalId, distance: b.distance as number, ascent: b.ascent as number, descent: b.descent as number,
+        startLat: b.startLat as number, startLng: b.startLng as number,
+      });
+      log(`Route an Wahoo gesendet (${Math.round(fit.length / 1024)} KB).`);
+      return send(res, 200, r);
     }
     const fit = /^\/api\/wahoo\/workouts\/(\d{1,15})\/fit$/.exec(path);
     if (m === "GET" && fit) {
@@ -383,7 +452,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     const s = await wahooSecrets.get();
     if (!s?.clientId) return redirect(res, "/?wahoo=error");
     try {
-      const tokens = await wahoo.exchangeCode(s.clientId, code, `${own()}/wahoo/callback`, pending.verifier);
+      const tokens = await wahoo.exchangeCode(s.clientId, code, pending.redirectUri, pending.verifier);
       await wahooSecrets.set({ ...s, tokens });
       log("Wahoo verbunden.");
       return redirect(res, "/?wahoo=connected");
@@ -451,6 +520,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
       if (e instanceof BackupError) return send(res, 400, { error: e.message });
+      if (e instanceof MapServiceError) return send(res, e.status, { error: e.message });
       if (e instanceof StravaError) return send(res, e.status === 401 ? 409 : 502, { error: e.message, retryable: e.retryable });
       if (e instanceof WahooError) return send(res, e.status === 401 ? 409 : 502, { error: e.message });
       log(`Interner Fehler: ${(e as Error).message}`);

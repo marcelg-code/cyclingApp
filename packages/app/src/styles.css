@@ -672,3 +672,15 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 @keyframes hold-fill { to { stroke-dashoffset: 0; } }
 .hold-sec { position: relative; margin-left: -46px; width: 46px; text-align: center; font-family: var(--num); font-size: 1.2rem; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .hold-ring .fg { animation: none; stroke-dashoffset: 0; } }
+
+/* Zwift-Import */
+.zwift-import { display: grid; gap: 10px; margin-bottom: 14px; }
+.zwift-import code { font-size: .8rem; }
+.drop-zone { display: grid; justify-items: center; gap: 8px; padding: 22px; border: 2px dashed var(--line); border-radius: 14px; text-align: center; }
+.drop-zone.over { border-color: #3da5ff; background: #3da5ff11; }
+.import-progress { display: grid; gap: 6px; color: #3da5ff; }
+.import-summary { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip.bad { border-color: var(--bad); color: var(--bad); }
+.import-table { width: 100%; }
+.import-table tr.muted td { color: var(--muted); }
+.zwift-import .table-wrap { max-height: 340px; overflow: auto; }

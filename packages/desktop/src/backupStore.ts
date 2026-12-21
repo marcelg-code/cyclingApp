@@ -164,7 +164,7 @@ export function validateRideEntry(userId: string, rideId: string, b: Record<stri
   const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   if (!ID_RE.test(userId) || !ID_RE.test(rideId)) throw new BackupError("Ungültige ID");
   if (!isObj(ride) || ride.id !== rideId || typeof ride.name !== "string" || typeof ride.startedAt !== "number" || !Number.isFinite(ride.startedAt)
-    || !isObj(ride.summary) || typeof ride.summary.durationSec !== "number" || !["live", "outdoor"].includes(String(ride.source))) {
+    || !isObj(ride.summary) || typeof ride.summary.durationSec !== "number" || !["live", "outdoor", "import"].includes(String(ride.source))) {
     throw new BackupError("Ungültige Fahrt");
   }
   if (!isObj(streams)) throw new BackupError("Rohdaten fehlen");

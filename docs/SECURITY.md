@@ -44,6 +44,8 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
   wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
   nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
+- Zwift-Import: FIT-Dateien werden nur lokal im Browser gelesen (kein Upload, keine Zwift-Zugangsdaten); max. 50 MB je Datei,
+  5000 Dateien je Import, unbekannte/kaputte Dateien werden übersprungen. Importierte Fahrten werden nicht zu Strava hochgeladen.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**

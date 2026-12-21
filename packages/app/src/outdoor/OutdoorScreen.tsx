@@ -9,6 +9,7 @@ import { TimeSeries, type Band } from "../components/TimeSeries";
 import { ZONE_COLORS, fmtHours, fmtNum } from "../theme";
 import { RouteMap } from "./RouteMap";
 import { saveOutdoorRide } from "../db";
+import { readBytes } from "../fileBytes";
 
 const POSITIONS = [
   { id: "upright", label: "Aufrecht (Trekking)", cda: 0.4 },
@@ -31,16 +32,6 @@ const DIRS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
 const km = (m: number) => `${fmtNum(m / 1000, 1)} km`;
 const kmAxis = (v: number) => `${fmtNum(v, v < 10 ? 1 : 0)} km`;
 
-/** Datei lokal lesen (FileReader als Rueckfall fuer aeltere Umgebungen). */
-function readBytes(f: File): Promise<Uint8Array> {
-  if (typeof f.arrayBuffer === "function") return f.arrayBuffer().then((b) => new Uint8Array(b));
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(new Uint8Array(r.result as ArrayBuffer));
-    r.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
-    r.readAsArrayBuffer(f);
-  });
-}
 
 interface Props { profile: UserProfile; onOpenRide?: (id: string) => void }
 

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
-  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory,
-  type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
+  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt,
+  type IndoorRideFile, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -159,4 +159,43 @@ export async function saveOutdoorRide(a: OutdoorActivity, profile: UserProfile, 
     await db.streams.put(packStreams(id, o.streams));
   });
   return rec;
+}
+
+/** Bereits importierte Fahrten einer Quelle (z. B. "zwift") – IDs fuer die Duplikat-Erkennung. */
+export async function externalIds(kind: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  await db.rides.each((r) => { if (r.external?.kind === kind) ids.add(r.external.id); });
+  return ids;
+}
+
+/**
+ * Sammel-Import von Indoor-Fahrten aus einer anderen App (Zwift). Jede Fahrt bekommt den Profil-Schnappschuss
+ * ihres Datums (FTP laut Verlauf), damit TSS und Zonen historischer Fahrten stimmen. Vorhandene werden uebersprungen.
+ */
+export async function saveImportedRides(
+  files: IndoorRideFile[], profile: UserProfile, kind: string, onProgress?: (done: number, total: number) => void,
+): Promise<{ added: RideRecord[]; skipped: number }> {
+  const known = await externalIds(kind);
+  const added: RideRecord[] = [];
+  let skipped = 0;
+  const BATCH = 20;
+  for (let i = 0; i < files.length; i += BATCH) {
+    const recs: RideRecord[] = [], streams: StoredStreams[] = [];
+    for (const f of files.slice(i, i + BATCH)) {
+      if (known.has(f.externalId)) { skipped++; continue; }
+      known.add(f.externalId);
+      const id = newId();
+      recs.push(createRideRecord({
+        id, userId: profile.id, startedAt: f.startedAt, name: f.name, streams: f.streams, source: "import",
+        snapshot: { ...snapshotOf(profile), ftp: ftpAt(profile, f.startedAt) || currentFtp(profile) },
+        external: { kind, id: f.externalId },
+      }));
+      streams.push(packStreams(id, f.streams));
+    }
+    await db.transaction("rw", db.rides, db.streams, async () => { await db.rides.bulkPut(recs); await db.streams.bulkPut(streams); });
+    added.push(...recs);
+    onProgress?.(Math.min(i + BATCH, files.length), files.length);
+    await new Promise((r) => setTimeout(r, 0)); // Oberflaeche zwischendurch zeichnen lassen
+  }
+  return { added, skipped };
 }

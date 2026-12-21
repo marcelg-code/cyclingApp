@@ -63,6 +63,17 @@ export function currentFtp(p: UserProfile): number {
   return sorted[sorted.length - 1]?.watts ?? 0;
 }
 
+/**
+ * FTP, die an einem Tag galt (letzter Eintrag bis einschliesslich dieses Datums). Liegt der Tag vor dem ersten Eintrag,
+ * gilt der erste Eintrag – beste Schaetzung fuer nachtraeglich importierte Fahrten.
+ */
+export function ftpAt(p: UserProfile, at: number | Date): number {
+  const d = new Date(at);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const sorted = [...p.ftpHistory].sort((a, b) => a.date.localeCompare(b.date));
+  return [...sorted].reverse().find((e) => e.date <= day)?.watts ?? sorted[0]?.watts ?? 0;
+}
+
 export function wattsPerKg(watts: number, weightKg: number): number {
   return weightKg > 0 ? watts / weightKg : 0;
 }

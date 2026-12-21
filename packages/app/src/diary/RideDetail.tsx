@@ -73,6 +73,7 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
         </div>
         <CategoryBadge category={ride.category} />
         {ride.route && <span className="chip">⛰ {ride.route.name}</span>}
+        {ride.source === "import" && <span className="chip" title="Aus Zwift importiert (FIT) – Werte wie von Zwift aufgezeichnet">🖥️ {ride.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}
         {ride.source === "outdoor" && <span className="chip" title="Outdoor-Fahrt">🌍 Outdoor{ride.outdoor?.device ? ` · ${ride.outdoor.device}` : ""}{ride.outdoor?.powerEstimated ? " · Leistung geschätzt" : ""}</span>}
         <span className="muted reason">{ride.categoryReason}</span>
         <span className="spacer" />

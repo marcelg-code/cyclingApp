@@ -22,3 +22,4 @@ export * from "./bike";
 export * from "./fueling";
 export * from "./outdoorRide";
 export * from "./pmc";
+export * from "./zwiftImport";

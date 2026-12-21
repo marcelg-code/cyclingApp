@@ -18,7 +18,8 @@ export interface RideRecord {
   drops: number;
   /** Anteil der Sekunden im Zielkorridor (0..1), null ohne Ziel */
   compliance: number | null;
-  source: "live" | "demo" | "outdoor";
+  /** live = in RideApp gefahren, import = aus einer anderen App (z. B. Zwift, siehe external.kind) */
+  source: "live" | "demo" | "outdoor" | "import";
   /** Herkunft ausserhalb der App (z.B. Wahoo-Workout-ID) – verhindert doppelte Importe */
   external?: { kind: string; id: string };
   /** Outdoor: Geraet und ob die Leistung geschaetzt wurde */

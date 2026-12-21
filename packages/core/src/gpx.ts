@@ -15,6 +15,8 @@ export interface TrackPoint {
   temp?: number;
   /** Geschwindigkeit m/s, falls vom Geraet geliefert */
   speed?: number;
+  /** zurueckgelegte Strecke m, falls vom Geraet geliefert */
+  distance?: number;
 }
 
 export interface Track { name?: string; points: TrackPoint[] }

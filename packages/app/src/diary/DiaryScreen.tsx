@@ -5,6 +5,7 @@ import { CATEGORY_COLORS, SERIES_COLORS, fmtDateTime, fmtHours, fmtNum } from ".
 import { RideDetail } from "./RideDetail";
 import { CompareView } from "./CompareView";
 import { DemoDataControls } from "./DemoDataControls";
+import { ZwiftImport } from "./ZwiftImport";
 
 type Range = "30" | "90" | "365" | "all";
 const RANGES: { id: Range; label: string }[] = [
@@ -19,6 +20,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
   const [cats, setCats] = useState<Set<RideCategory>>(new Set());
   const [selected, setSelected] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const filtered = useMemo(() => {
     const since = range === "all" ? 0 : Date.now() - Number(range) * 86_400_000;
@@ -44,7 +46,9 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
         <Segmented label="Zeitraum" value={range} options={RANGES} onChange={setRange} />
         <span className="spacer" />
         <span className="muted">{filtered.length} Fahrten · {fmtHours(sum.sec)} · {fmtNum(sum.km)} km · {fmtNum(sum.tss)} TSS</span>
+        <button className="btn sm" onClick={() => setImporting(true)} disabled={importing} title="Bisherige Fahrten aus Zwift (FIT-Dateien) übernehmen">Zwift-Fahrten importieren</button>
       </div>
+      {importing && <ZwiftImport profile={profile} onClose={() => setImporting(false)} onImported={() => setRange("all")} onOpen={(id) => { setImporting(false); onOpen(id); }} />}
 
       <div className="filters" aria-label="Kategorien filtern">
         {RIDE_CATEGORIES.filter((c) => catCounts[c]).map((c) => (
@@ -70,7 +74,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
 
       {rides.length === 0 ? (
         <section className="panel empty">
-          <p>Noch keine Fahrten gespeichert. Fahre eine Runde unter „Fahren“ oder lade Demo-Daten, um Tagebuch und Auswertung auszuprobieren.</p>
+          <p>Noch keine Fahrten gespeichert. Fahre eine Runde unter „Fahren“, übernimm deine bisherigen Fahrten mit „Zwift-Fahrten importieren“ oder lade Demo-Daten, um Tagebuch und Auswertung auszuprobieren.</p>
           <DemoDataControls profile={profile} rides={rides} />
         </section>
       ) : (
@@ -95,7 +99,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
                         disabled={selIdx < 0 && selected.length >= MAX_COMPARE} style={selIdx >= 0 ? { accentColor: SERIES_COLORS[selIdx] } : undefined} />
                     </td>
                     <td className="nowrap">{fmtDateTime(r.startedAt)}</td>
-                    <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}{r.source === "outdoor" && <span className="chip demo" title={r.outdoor?.powerEstimated ? "Leistung geschätzt (kein Leistungsmesser)" : "Leistung gemessen"}>Outdoor{r.outdoor?.powerEstimated ? " · geschätzt" : ""}</span>}{r.route && <div className="muted small">{r.route.name}</div>}</td>
+                    <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}{r.source === "import" && <span className="chip demo" title="Aus Zwift importiert">{r.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}{r.source === "outdoor" && <span className="chip demo" title={r.outdoor?.powerEstimated ? "Leistung geschätzt (kein Leistungsmesser)" : "Leistung gemessen"}>Outdoor{r.outdoor?.powerEstimated ? " · geschätzt" : ""}</span>}{r.route && <div className="muted small">{r.route.name}</div>}</td>
                     <td><CategoryBadge category={r.category} title={r.categoryReason} /></td>
                     <td className="zcell"><ZoneMiniBar seconds={s.powerZoneSec} /></td>
                     <td className="num">{fmtHours(s.durationSec)}</td>

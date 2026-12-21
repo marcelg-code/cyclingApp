@@ -2,8 +2,8 @@ import type { TrackPoint } from "./gpx";
 
 /**
  * Minimaler FIT-Decoder/-Encoder (Garmin Flexible and Interoperable Data Transfer).
- * Liest die fuer Fahrten relevanten Nachrichten: file_id (0) und record (20).
- * Wahoo ELEMNT BOLT, Garmin Edge und Hammerhead Karoo speichern Aktivitaeten als FIT.
+ * Liest die fuer Fahrten relevanten Nachrichten: file_id (0), record (20), session (18) und sport (12).
+ * Wahoo ELEMNT BOLT, Garmin Edge, Hammerhead Karoo und Zwift speichern Aktivitaeten als FIT.
  */
 
 const FIT_EPOCH_S = 631_065_600; // 1989-12-31T00:00:00Z
@@ -23,10 +23,35 @@ export function fitCrc(bytes: Uint8Array, start = 0, end = bytes.length, crc = 0
   return crc;
 }
 
-export const MANUFACTURERS: Record<number, string> = { 1: "Garmin", 32: "Wahoo", 255: "Entwicklung", 289: "Hammerhead", 294: "Coros" };
+export const MANUFACTURERS: Record<number, string> = { 1: "Garmin", 32: "Wahoo", 255: "Entwicklung", 260: "Zwift", 289: "Hammerhead", 294: "Coros" };
+/** FIT sub_sport „virtual_activity“ (Zwift, Rouvy u. a.) und „indoor_cycling“ */
+export const FIT_SUB_SPORT = { indoorCycling: 6, virtualActivity: 58 } as const;
+
+/** Ein Messpunkt (record) – auch ohne GPS, z. B. bei Indoor-Fahrten. */
+export interface FitSample {
+  /** ms seit Epoch */
+  time: number;
+  power?: number;
+  hr?: number;
+  cadence?: number;
+  /** m/s */
+  speed?: number;
+  /** m seit Start */
+  distance?: number;
+  /** m */
+  ele?: number;
+  lat?: number;
+  lon?: number;
+}
 
 export interface FitActivity {
+  /** Hersteller-Nummer laut FIT-Profil (260 = Zwift) */
+  manufacturerId?: number;
   manufacturer?: string;
+  sport?: number;
+  subSport?: number;
+  /** alle Messpunkte mit Zeitstempel, auch ohne GPS */
+  samples: FitSample[];
   product?: number;
   /** ms seit Epoch */
   timeCreated?: number;
@@ -69,7 +94,7 @@ export function decodeFit(bytes: Uint8Array): FitActivity {
   const crcOk = bytes.length >= end + 2 && fitCrc(bytes, 0, end) === dv.getUint16(end, true);
 
   const defs = new Map<number, MsgDef>();
-  const out: FitActivity = { points: [], crcOk };
+  const out: FitActivity = { points: [], samples: [], crcOk };
   let lastTs = 0;
   let off = headerSize;
 
@@ -117,12 +142,30 @@ export function decodeFit(bytes: Uint8Array): FitActivity {
     if (vals.get(253) !== undefined) lastTs = vals.get(253)!;
     if (def.global === 0) {
       const m = vals.get(1);
-      if (m !== undefined) out.manufacturer = MANUFACTURERS[m] ?? `Hersteller ${m}`;
+      if (m !== undefined) { out.manufacturerId = m; out.manufacturer = MANUFACTURERS[m] ?? `Hersteller ${m}`; }
       out.product = vals.get(2);
       const tc = vals.get(4);
       if (tc !== undefined) out.timeCreated = (tc + FIT_EPOCH_S) * 1000;
+    } else if (def.global === 18 || def.global === 12) {
+      // session (Feld 5/6) bzw. sport (Feld 0/1): Sportart und Unterart
+      const sp = vals.get(def.global === 18 ? 5 : 0), sub = vals.get(def.global === 18 ? 6 : 1);
+      if (sp !== undefined) out.sport ??= sp;
+      if (sub !== undefined) out.subSport ??= sub;
     } else if (def.global === 20) {
       const la = vals.get(0), lo = vals.get(1);
+      if (ts !== undefined) {
+        const s: FitSample = { time: (ts + FIT_EPOCH_S) * 1000 };
+        const eAlt = vals.get(78), alt = vals.get(2);
+        if (eAlt !== undefined) s.ele = eAlt / 5 - 500; else if (alt !== undefined) s.ele = alt / 5 - 500;
+        const eSpd = vals.get(73), spd = vals.get(6);
+        if (eSpd !== undefined) s.speed = eSpd / 1000; else if (spd !== undefined) s.speed = spd / 1000;
+        const dist = vals.get(5); if (dist !== undefined) s.distance = dist / 100;
+        const pw = vals.get(7); if (pw !== undefined) s.power = pw;
+        const hr = vals.get(3); if (hr !== undefined) s.hr = hr;
+        const cad = vals.get(4); if (cad !== undefined) s.cadence = cad;
+        if (la !== undefined && lo !== undefined) { s.lat = la * SEMI; s.lon = lo * SEMI; }
+        out.samples.push(s);
+      }
       if (la === undefined || lo === undefined) return o; // Punkte ohne GPS (z.B. Tunnel) ueberspringen
       const p: TrackPoint = { lat: la * SEMI, lon: lo * SEMI };
       if (ts !== undefined) p.time = (ts + FIT_EPOCH_S) * 1000;
@@ -141,9 +184,11 @@ export function decodeFit(bytes: Uint8Array): FitActivity {
 }
 
 /** Schreibt eine minimale FIT-Aktivitaet (file_id + records). Fuer Tests und spaeteren FIT-Export. */
-export function encodeFitActivity(points: TrackPoint[], o: { manufacturer?: number; product?: number } = {}): Uint8Array {
+export function encodeFitActivity(points: TrackPoint[], o: { manufacturer?: number; product?: number; sport?: number; subSport?: number } = {}): Uint8Array {
+  const withDist = points.some((p) => p.distance !== undefined);
   const recordFields: [number, number, number][] = [
     [253, 4, 0x86], [0, 4, 0x85], [1, 4, 0x85], [2, 2, 0x84], [3, 1, 0x02], [4, 1, 0x02], [6, 2, 0x84], [7, 2, 0x84], [13, 1, 0x01],
+    ...(withDist ? [[5, 4, 0x86] as [number, number, number]] : []),
   ];
   const body: number[] = [];
   const u8 = (v: number) => body.push(v & 0xff);
@@ -161,14 +206,19 @@ export function encodeFitActivity(points: TrackPoint[], o: { manufacturer?: numb
   for (const p of points) {
     u8(1);
     u32(p.time !== undefined ? fitTs(p.time) : 0xffffffff);
-    u32(Math.round(p.lat / SEMI) | 0);
-    u32(Math.round(p.lon / SEMI) | 0);
+    u32(Number.isFinite(p.lat) ? Math.round(p.lat / SEMI) | 0 : 0x7fffffff); // NaN = ohne GPS
+    u32(Number.isFinite(p.lon) ? Math.round(p.lon / SEMI) | 0 : 0x7fffffff);
     u16(p.ele !== undefined ? Math.round((p.ele + 500) * 5) : 0xffff);
     u8(p.hr ?? 0xff);
     u8(p.cadence ?? 0xff);
     u16(p.speed !== undefined ? Math.round(p.speed * 1000) : 0xffff);
     u16(p.power ?? 0xffff);
     u8(p.temp !== undefined ? Math.round(p.temp) & 0xff : 0x7f);
+    if (withDist) u32(p.distance !== undefined ? Math.round(p.distance * 100) : 0xffffffff);
+  }
+  if (o.sport !== undefined || o.subSport !== undefined) {
+    def(2, 18, [[5, 1, 0x00], [6, 1, 0x00]]);
+    u8(2); u8(o.sport ?? 0xff); u8(o.subSport ?? 0xff);
   }
   const out = new Uint8Array(14 + body.length + 2);
   const dv = new DataView(out.buffer);

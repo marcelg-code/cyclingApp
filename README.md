@@ -16,6 +16,8 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
   Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung
+- **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
+  TSS mit der FTP zum Fahrtdatum ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideAppackups`, je Nutzer-ID;
@@ -32,7 +34,7 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 3. Oben rechts das Verbindungs-Symbol (neben dem Fahrrad) → KICKR, Garmin-Uhr und ggf. Zwift Play (links + rechts) koppeln.
 
 Ausführlich inkl. SmartScreen-Hinweis, Training fahren/beenden, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
-Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** ·
+Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** · Zwift-Fahrten übernehmen: **[docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md)** ·
 Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
 Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)**
 

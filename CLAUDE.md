@@ -38,7 +38,8 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
    - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
 9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Verwerfen nur über `hold()` + Rückfrage → `discard()` (nichts gespeichert). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
-10. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
+10. **Importierte Indoor-Fahrten** (Zwift u. a.): `source: "import"`, `external.kind` = App, Snapshot-FTP per `ftpAt` zum Fahrtdatum; nie zu Strava hochladen.
+11. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
 
 ## Web-Bluetooth-Einschränkungen
 - Kein freier Scan: `requestDevice` zeigt den Browser-Dialog. Jede Rolle bekommt einen Verbinden-Button.
@@ -72,6 +73,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8h. ✅ Zwift Play mit beiden Seiten (zwei Controller-Plätze, Seitenerkennung, Hebel), Verbindungsmenü als Symbol neben der Garage
 8i. ✅ Training ohne Speichern beenden (Rückfrage, Fahrt angehalten; Leiste, Pause, Nachfrage, Abschluss), Doku/Anleitungen auf Verbindungs-Symbol aktualisiert
 8j. ✅ Halte-Befehle im CommandBus (`HOLD_MS`): Block überspringen nur nach 5 s Halten (Z/N), Ring-Anzeige im Fahrbild
+8k. ✅ Zwift-Sammel-Import (`core/zwiftImport.ts`, `app/diary/ZwiftImport.tsx`): Ordner/Dateien, Vorschau, Duplikate per Startzeit, FTP zum Datum – `docs/ZWIFT-IMPORT.md`
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

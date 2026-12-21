@@ -62,7 +62,7 @@ export interface ImportResult { added: number; skipped: number; profile: UserPro
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const validRide = (r: unknown): r is RideRecord => isObj(r) && typeof r.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(r.id)
   && typeof r.startedAt === "number" && Number.isFinite(r.startedAt) && isObj(r.summary) && typeof (r.summary as { durationSec?: unknown }).durationSec === "number"
-  && isObj(r.snapshot) && typeof r.name === "string" && ["live", "demo", "outdoor"].includes(String(r.source));
+  && isObj(r.snapshot) && typeof r.name === "string" && ["live", "demo", "outdoor", "import"].includes(String(r.source));
 
 /** Prueft und spielt eine Sicherung ein. Vorhandene Fahrten (gleiche ID) bleiben unveraendert. */
 export async function restoreBackup(text: string): Promise<ImportResult> {

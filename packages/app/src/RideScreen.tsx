@@ -34,10 +34,16 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
   useKeyboardCommands(bus, true);
   const [flash, setFlash] = useState<{ text: string; at: number } | null>(null);
+  // Beenden ohne Speichern: erst anhalten, dann auf der Seite nachfragen
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const askDiscard = () => { ride.hold(); setConfirmDiscard(true); };
+  const doDiscard = () => { setConfirmDiscard(false); ride.discard(); };
+  useEffect(() => { if (status === "idle") setConfirmDiscard(false); }, [status]);
   useEffect(() => bus.subscribe((e) => {
+    if (confirmDiscard) { if (e.command === "back") setConfirmDiscard(false); return; } // waehrend der Rueckfrage nichts fortsetzen
     const res = ride.command(e.command);
     if (res) setFlash({ text: `${e.label} → ${res}`, at: Date.now() });
-  }), [bus, ride]);
+  }), [bus, ride, confirmDiscard]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1800); return () => clearTimeout(t); }, [flash]);
 
   // Verpflegung: Plan aus Workout, Trainingsstand und Vorlieben; Erinnerung zur Einnahmezeit
@@ -113,7 +119,9 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
           {dueFuel && <FuelReminder event={dueFuel} onDone={() => setFuelDone((s) => new Set(s).add(dueFuel.atSec))} />}
-          <StatusOverlay ride={ride} />
+          {confirmDiscard
+            ? <DiscardOverlay ride={ride} onConfirm={doDiscard} onCancel={() => setConfirmDiscard(false)} />
+            : <StatusOverlay ride={ride} onDiscard={askDiscard} />}
         </div>
         <ElevationStrip ride={ride} />
         {!isFree && <WorkoutProfile workout={workout} elapsed={ride.planT} ftp={ftp} height={56} />}
@@ -139,7 +147,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           {status === "idle" ? "▶ Training starten" : status === "armed" ? "Abbrechen" : status === "running" ? "❚❚ Pause" : "▶ Fortsetzen"}
         </button>
         <button className="btn" onClick={() => void ride.finish()} disabled={elapsed === 0 || ride.saving}>{ride.saving ? "Speichere…" : "Beenden & speichern"}</button>
-        {elapsed > 0 && <button className="btn danger" onClick={ride.reset}>Verwerfen</button>}
+        {elapsed > 0 && <button className="btn danger" onClick={askDiscard} disabled={confirmDiscard || ride.saving}>Ohne Speichern beenden</button>}
         <span className="spacer" />
         {isFree && (
           <span className="adj">
@@ -157,7 +165,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         </select>
         <button className="btn" onClick={onOpenTrainings} disabled={elapsed > 0}>Trainings…</button>
       </footer>
-      {!live.hasTrainer && <p className="hint">Kein Trainer verbunden – oben rechts auf „Trainer“ klicken.</p>}
+      {!live.hasTrainer && <p className="hint">Kein Trainer verbunden – oben rechts auf das Verbindungs-Symbol klicken → Trainer.</p>}
       {ride.lastFinished && (
         <div className="notice ok toast" role="status">
           Training wurde nach {AUTO.pauseAfterSec + AUTO.askAfterSec + AUTO.endAfterSec} s ohne Treten automatisch beendet und gespeichert.
@@ -318,20 +326,44 @@ export function GradeBadge({ grade, routeName }: { grade: number; routeName?: st
   );
 }
 
+/** Rueckfrage vor dem Verwerfen: zeigt, was verloren geht. Die Fahrt ist dabei angehalten. */
+function DiscardOverlay({ ride, onConfirm, onCancel }: { ride: Ride; onConfirm: () => void; onCancel: () => void }) {
+  const s = ride.analysis.summary;
+  return (
+    <div className="overlay danger" role="alertdialog" aria-label="Training verwerfen?">
+      <strong>Training ohne Speichern beenden?</strong>
+      <span>{fmtDur(ride.elapsed)} · {fmtNum(s.distanceKm, 1)} km · {Math.round(s.workKj)} kJ gehen verloren – kein Tagebucheintrag, keine Tropfen, kein Upload.</span>
+      <div className="row-btns">
+        <button className="btn danger" onClick={onConfirm}>Ja, verwerfen</button>
+        <button className="btn" onClick={onCancel} autoFocus>Zurück (pausiert)</button>
+      </div>
+    </div>
+  );
+}
+
 /** Hinweise des Aufmerksamkeitsmodus (Start mit Tritt, Auto-Pause, Nachfrage, Ende). */
-function StatusOverlay({ ride }: { ride: Ride }) {
+function StatusOverlay({ ride, onDiscard }: { ride: Ride; onDiscard: () => void }) {
   const { status, idleSec, live } = ride;
   if (status === "running") return null;
   if (status === "idle") {
     return (
       <div className="overlay soft">
         <strong>Bereit?</strong>
-        <span>{live.hasTrainer ? "Start drücken (Leertaste) – los geht’s mit dem ersten Tritt." : "Zuerst oben rechts den Trainer verbinden."}</span>
+        <span>{live.hasTrainer ? "Start drücken (Leertaste) – los geht’s mit dem ersten Tritt." : "Zuerst den Trainer verbinden (Verbindungs-Symbol oben rechts)."}</span>
       </div>
     );
   }
   if (status === "armed") return <div className="overlay pulse" role="status"><strong>Tritt in die Pedale</strong><span>Das Training startet automatisch mit dem ersten Tritt.</span></div>;
-  if (status === "paused") return <div className="overlay"><strong>Pausiert</strong><span>Leertaste oder „Fortsetzen“.</span></div>;
+  if (status === "paused") {
+    return (
+      <div className="overlay"><strong>Pausiert</strong><span>Leertaste oder „Fortsetzen“.</span>
+        <div className="row-btns">
+          <button className="btn primary" onClick={() => void ride.finish()}>Beenden & speichern</button>
+          <button className="btn danger" onClick={onDiscard}>Ohne Speichern beenden</button>
+        </div>
+      </div>
+    );
+  }
   if (status === "autoPaused") {
     return (
       <div className="overlay warn" role="status">
@@ -350,6 +382,7 @@ function StatusOverlay({ ride }: { ride: Ride }) {
         <div className="row-btns">
           <button className="btn primary" onClick={() => void ride.finish()}>Beenden & speichern</button>
           <button className="btn" onClick={ride.toggle}>Weiterfahren</button>
+          <button className="btn danger" onClick={onDiscard}>Ohne Speichern beenden</button>
         </div>
       </div>
     );
@@ -361,7 +394,7 @@ function StatusOverlay({ ride }: { ride: Ride }) {
         <span>{ride.blocks.length} Blöcke absolviert.</span>
         <div className="row-btns">
           <button className="btn primary" onClick={() => void ride.finish()}>Speichern & analysieren</button>
-          <button className="btn danger" onClick={ride.reset}>Verwerfen</button>
+          <button className="btn danger" onClick={onDiscard}>Ohne Speichern beenden</button>
         </div>
       </div>
     );

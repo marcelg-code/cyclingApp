@@ -205,6 +205,15 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); setPlanOffset(0);
   }, []);
 
+  /** Haelt an – auch aus Auto-Pause/Nachfrage –, damit waehrend einer Rueckfrage nichts automatisch beendet und gespeichert wird. */
+  const hold = useCallback(() => {
+    setStatus((s) => (s === "running" || s === "autoPaused" || s === "confirmEnd" ? "paused" : s));
+    setIdleSec(0);
+  }, []);
+
+  /** Training beenden, ohne zu speichern (kein Tagebuch, keine Tropfen, kein Upload, keine Sicherung). */
+  const discard = useCallback(() => { setLastFinished(null); reset(); }, [reset]);
+
   /** Springt an den Anfang des naechsten Blocks. */
   const skipBlock = useCallback(() => {
     if (isFree) return;
@@ -301,7 +310,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, planT),
     plannedTarget: plan === null ? null : Math.round(plan),
     running: recording,
-    toggle, reset, adjust, finish, setIntensity, skipBlock, command, setFreeMode, dismissFinished: () => setLastFinished(null),
+    toggle, reset, hold, discard, adjust, finish, setIntensity, skipBlock, command, setFreeMode, dismissFinished: () => setLastFinished(null),
   };
 }
 export type Ride = ReturnType<typeof useRide>;

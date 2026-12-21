@@ -6,7 +6,8 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 **Funktionen**
 - Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit physikalischem Tempo, Zielleistung und Restzeit groß im Blick,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
-- Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s
+- Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
+  jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
 - Trainingskollektion mit 41 Workouts in Kategorien (Dauer, Erholung … Climb Academy) und Anstrengung in 1–5 Chilis
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität, Watt oder virtuelle Gänge im Strecken-Modus),
@@ -28,9 +29,9 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 
 1. Unter [Releases](../../releases) die neueste `RideApp.exe` herunterladen (keine Installation nötig).
 2. Doppelklick → es öffnet sich ein App-Fenster (Edge oder Chrome). Das kleine Konsolenfenster offen lassen.
-3. Unter „Geräte“ KICKR und Garmin-Uhr koppeln.
+3. Oben rechts das Verbindungs-Symbol (neben dem Fahrrad) → KICKR, Garmin-Uhr und ggf. Zwift Play (links + rechts) koppeln.
 
-Ausführlich inkl. SmartScreen-Hinweis, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
+Ausführlich inkl. SmartScreen-Hinweis, Training fahren/beenden, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
 Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** ·
 Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
 Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)**

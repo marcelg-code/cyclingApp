@@ -19,7 +19,7 @@ außer dir hat Zugriff.
 3. Nach dem Speichern zeigt Strava **Client-ID** (Zahl) und **Client-Secret** (40 Zeichen, „anzeigen“ klicken).
 
 ### 2. In RideApp eintragen
-1. RideApp starten → **Profil** → **Verbindungen** → Strava.
+1. RideApp starten → Avatar oben rechts (**Profil**) → **Einstellungen** → **Verbindungen** → Strava.
 2. Client-ID und Client-Secret eintragen → *Speichern*.
    Das Secret wird im lokalen Dienst verschlüsselt gespeichert (Windows DPAPI, an dein Benutzerkonto gebunden) und nie wieder angezeigt.
 

@@ -37,7 +37,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
    - Externe Dienste (Strava, Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
    - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
-9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
+9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Verwerfen nur über `hold()` + Rückfrage → `discard()` (nichts gespeichert). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
 10. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
 
 ## Web-Bluetooth-Einschränkungen
@@ -70,6 +70,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8f. ✅ Fitness & Form (`core/pmc.ts`, CTL/ATL/TSB in der Auswertung), Datensicherung/Einspielen (`app/backup.ts`), TCX-Export je Fahrt, Veraltet-Markierung (> 3 s)
 8g. ✅ Automatische Sicherung (`desktop/backupStore.ts`, `app/desktop/autoBackup.ts`): je Nutzer-ID, DPAPI-Schlüssel + AES-GCM, Start/nach Fahrt/täglich, Wiederherstellen, Profil wieder koppeln
 8h. ✅ Zwift Play mit beiden Seiten (zwei Controller-Plätze, Seitenerkennung, Hebel), Verbindungsmenü als Symbol neben der Garage
+8i. ✅ Training ohne Speichern beenden (Rückfrage, Fahrt angehalten; Leiste, Pause, Nachfrage, Abschluss), Doku/Anleitungen auf Verbindungs-Symbol aktualisiert
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

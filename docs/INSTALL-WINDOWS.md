@@ -31,27 +31,47 @@ Erneuter Doppelklick, während RideApp läuft, öffnet einfach ein weiteres Fens
 **Beenden:** App-Fenster schließen und im Konsolenfenster `Strg+C` drücken (oder es schließen).
 
 ## 3. Geräte koppeln
+Oben rechts sitzt neben dem Fahrrad (Garage) das **Verbindungs-Symbol**. Die drei Punkte darunter zeigen
+Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. keine Daten. Klick öffnet das Verbindungsmenü.
 1. Zwift, die Wahoo-App und andere Trainings-Apps schließen (der KICKR erlaubt nur wenige Verbindungen).
-2. In RideApp unter **Geräte** → *KICKR suchen* → Gerät im Browser-Dialog auswählen.
-3. Garmin-Uhr: auf der Uhr *Herzfrequenz übertragen* (Broadcast) starten → *Garmin-Uhr oder HF-Sensor suchen*.
+2. **Trainer** → *Trainer suchen* → KICKR im Browser-Dialog auswählen.
+3. **Herzfrequenz**: auf der Garmin-Uhr *Herzfrequenz übertragen* (Broadcast) starten → *HF-Sensor / Uhr suchen*.
+4. **Steuerung** (optional): Zwift Play – *Links verbinden* und *Rechts verbinden*, je eine Seite pro Browser-Dialog;
+   Zwift Click/Ride nur ein Platz. Details: [CONTROLLER.md](CONTROLLER.md).
 
-## 4. Wo liegen meine Daten?
+Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
+
+## 4. Training fahren
+- Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
+- Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
+  automatisch beendet und **gespeichert**.
+- **Beenden & speichern**: Fahrt landet im Tagebuch (und wird – falls eingerichtet – zu Strava hochgeladen und gesichert).
+  Fahrten unter 30 s werden nicht gespeichert.
+- **Ohne Speichern beenden** (unten, im Pausen-Fenster und bei der Nachfrage): die Fahrt wird sofort angehalten, eine Rückfrage zeigt,
+  was verloren geht. *Ja, verwerfen* speichert nichts – kein Tagebuch, keine Tropfen, kein Upload. *Zurück* lässt die Fahrt pausiert.
+
+## 5. Wo liegen meine Daten?
 | Was | Wo |
 |---|---|
 | Fahrten, Profil | im Browser-Speicher von Edge/Chrome für die Adresse `http://127.0.0.1:5178` |
-| Strava-Zugang (verschlüsselt), Einstellungen | `%APPDATA%\RideApp` |
+| Strava-/Wahoo-Zugang (verschlüsselt), Einstellungen | `%APPDATA%\RideApp` |
+| Automatische Sicherung (verschlüsselt, je Nutzer) | `%APPDATA%\RideAppackups` |
 
 Wichtig:
 - Die Fahrten sind an **Browser und Adresse** gebunden. Nutze immer denselben Browser und starte RideApp ohne `--port` (Port 5178).
-- Wird der Browser-Verlauf inkl. „Cookies und Websitedaten“ gelöscht, sind auch die Fahrten weg. Bei Strava hochgeladene Fahrten bleiben natürlich dort.
+- **Automatische Sicherung:** beim Start, nach jeder Fahrt und täglich. In der App gelöschte Fahrten bleiben dort erhalten und lassen sich
+  unter Profil → Einstellungen → *Daten & Sicherung* wiederherstellen. Nach dem Löschen der Browserdaten („Cookies und Websitedaten“)
+  dort das alte Profil mit *Profil & Fahrten übernehmen* wieder koppeln.
+- Die automatische Sicherung ist an dein Windows-Konto gebunden. Für einen neuen Rechner: *Sicherung herunterladen* (Datei) und dort *einspielen*.
 
-## 5. Updates
+## 6. Updates
 Neue `RideApp.exe` herunterladen und die alte Datei ersetzen. Fahrten, Profil und Strava-Verbindung bleiben erhalten
 (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 
-## 6. Deinstallieren
+## 7. Deinstallieren
 1. `RideApp.exe` löschen.
-2. Ordner `%APPDATA%\RideApp` löschen (vorher in RideApp unter Profil → Strava *Alle Strava-Daten löschen*, damit auch bei Strava der Zugriff widerrufen wird).
+2. Ordner `%APPDATA%\RideApp` löschen – enthält auch die automatische Sicherung (vorher ggf. *Sicherung herunterladen*; und unter
+   Profil → Einstellungen → Verbindungen Strava/Wahoo trennen, damit der Zugriff dort widerrufen wird).
 3. Optional im Browser die Websitedaten für `127.0.0.1` löschen.
 
 ## Fehlerbehebung
@@ -61,6 +81,8 @@ Neue `RideApp.exe` herunterladen und die alte Datei ersetzen. Fahrten, Profil un
 | Fenster öffnet sich nicht | Im Konsolenfenster steht die Adresse – im Edge/Chrome `http://127.0.0.1:5178` öffnen. |
 | „Bluetooth nicht verfügbar“ | Edge oder Chrome verwenden (nicht Firefox). Bluetooth in Windows einschalten. |
 | KICKR nicht gefunden | Andere Apps schließen, KICKR aus- und einschalten, näher ran. |
+| Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
+| Zweite Zwift Play lässt sich nicht wählen | Im Dialog die noch nicht verbundene „Zwift Play“ wählen und an ihr eine Taste drücken. |
 | Strava-Bereich sagt „Desktop-App nötig“ | Die App wurde nicht über `RideApp.exe` geöffnet (z. B. `pnpm dev`). |
 
 ## Für Entwickler: aus dem Quellcode starten

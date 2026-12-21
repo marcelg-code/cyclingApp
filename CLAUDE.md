@@ -13,6 +13,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
+- App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
 - `packages/core` – reine Logik ohne IO: Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
@@ -46,9 +47,9 @@ Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Im
 1. ✅ Setup + core + DeviceManager + Hub-UI mit Simulatoren + HR-Treiber
 2. **FTMS-Spike (KICKR)**: Daten lesen (Power, Cadence, Speed), ERG-Zielwatt setzen
 3. HR-Spike mit echter Garmin-Uhr
-4. Session Engine + Tastatur + Live-Dashboard
-5. Recorder + Persistenz + Historie + Session-Detail
-6. Dashboards A/B
+4. ✅ Session Engine + Tastatur + Live-Dashboard (Zielbox, Ø-Leistungen, W/kg, Animation, Workout-Profil)
+5. ✅ Recorder + Persistenz (Dexie) + Tagebuch + Session-Detail + Vergleich + Kategorien
+6. ✅ Auswertung Woche/Monat/Jahr + User-Profil (Level/Schweißtropfen als Dummy)
 7. Workout-Builder/Player
 8. Zwift-Controller-Spike
 9. FIT-Export, GPX/Physik, Multiplayer

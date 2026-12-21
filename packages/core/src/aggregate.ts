@@ -1,0 +1,170 @@
+import { classifyRide, type RideCategory } from "./classify";
+import { sweatDrops } from "./gamification";
+import { summarizeRide, targetCompliance, type RideSnapshot, type RideStreams, type RideSummary } from "./ride";
+
+/** Gespeicherte Fahrt ohne Rohdaten (die liegen separat). */
+export interface RideRecord {
+  id: string;
+  userId: string;
+  /** Startzeit, ms seit Epoch */
+  startedAt: number;
+  name: string;
+  workoutId?: string;
+  snapshot: RideSnapshot;
+  summary: RideSummary;
+  category: RideCategory;
+  categoryReason: string;
+  /** Schweisstropfen fuer diese Fahrt */
+  drops: number;
+  /** Anteil der Sekunden im Zielkorridor (0..1), null ohne Ziel */
+  compliance: number | null;
+  source: "live" | "demo";
+}
+
+export type Period = "week" | "month" | "year";
+
+export interface PeriodRange { start: Date; end: Date; period: Period }
+
+/** Zeitraum, der `anchor` enthaelt. Wochen beginnen montags. Lokale Zeit. */
+export function periodRange(period: Period, anchor: Date): PeriodRange {
+  const d = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+  if (period === "week") {
+    const dow = (d.getDay() + 6) % 7; // Mo = 0
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+    return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7), period };
+  }
+  if (period === "month") {
+    return { start: new Date(d.getFullYear(), d.getMonth(), 1), end: new Date(d.getFullYear(), d.getMonth() + 1, 1), period };
+  }
+  return { start: new Date(d.getFullYear(), 0, 1), end: new Date(d.getFullYear() + 1, 0, 1), period };
+}
+
+/** Verschiebt einen Zeitraum um `delta` Einheiten (z.B. -1 = vorherige Woche). */
+export function shiftPeriod(r: PeriodRange, delta: number): PeriodRange {
+  const s = r.start;
+  const anchor = r.period === "week" ? new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * delta)
+    : r.period === "month" ? new Date(s.getFullYear(), s.getMonth() + delta, 1)
+    : new Date(s.getFullYear() + delta, 0, 1);
+  return periodRange(r.period, anchor);
+}
+
+export interface Bucket {
+  start: Date;
+  durationSec: number;
+  distanceKm: number;
+  workKj: number;
+  tss: number;
+  rides: number;
+  powerZoneSec: number[];
+}
+
+export interface PeriodSummary {
+  range: PeriodRange;
+  rides: number;
+  durationSec: number;
+  distanceKm: number;
+  workKj: number;
+  kwh: number;
+  tss: number;
+  drops: number;
+  powerZoneSec: number[];
+  hrZoneSec: number[];
+  categories: Partial<Record<RideCategory, { rides: number; durationSec: number }>>;
+  /** beste Mean-Max-Werte im Zeitraum */
+  bestEfforts: Record<number, number | null>;
+  /** Woche: 7 Tage · Monat: Tage · Jahr: 12 Monate */
+  buckets: Bucket[];
+}
+
+function bucketStarts(r: PeriodRange): Date[] {
+  const out: Date[] = [];
+  if (r.period === "year") {
+    for (let m = 0; m < 12; m++) out.push(new Date(r.start.getFullYear(), m, 1));
+  } else {
+    for (let d = new Date(r.start); d < r.end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(d);
+  }
+  return out;
+}
+
+const emptyBucket = (start: Date): Bucket =>
+  ({ start, durationSec: 0, distanceKm: 0, workKj: 0, tss: 0, rides: 0, powerZoneSec: [0, 0, 0, 0, 0, 0, 0] });
+
+export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodSummary {
+  const inRange = rides.filter((r) => r.startedAt >= range.start.getTime() && r.startedAt < range.end.getTime());
+  const buckets = bucketStarts(range).map(emptyBucket);
+  const bucketOf = (t: number) => {
+    const d = new Date(t);
+    const idx = range.period === "year" ? d.getMonth()
+      : Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - range.start.getTime()) / 86_400_000);
+    return buckets[idx];
+  };
+
+  const res: PeriodSummary = {
+    range, rides: inRange.length, durationSec: 0, distanceKm: 0, workKj: 0, kwh: 0, tss: 0, drops: 0,
+    powerZoneSec: [0, 0, 0, 0, 0, 0, 0], hrZoneSec: [0, 0, 0, 0, 0], categories: {}, bestEfforts: {}, buckets,
+  };
+  for (const r of inRange) {
+    const s = r.summary;
+    res.durationSec += s.durationSec;
+    res.distanceKm += s.distanceKm;
+    res.workKj += s.workKj;
+    res.kwh += s.kwh;
+    res.tss += s.tss;
+    res.drops += r.drops;
+    s.powerZoneSec.forEach((v, i) => (res.powerZoneSec[i]! += v));
+    s.hrZoneSec.forEach((v, i) => (res.hrZoneSec[i]! += v));
+    const c = (res.categories[r.category] ??= { rides: 0, durationSec: 0 });
+    c.rides++;
+    c.durationSec += s.durationSec;
+    for (const [w, v] of Object.entries(s.bestEfforts)) {
+      const k = Number(w);
+      if (v !== null && (res.bestEfforts[k] ?? 0) < v) res.bestEfforts[k] = v;
+    }
+    const b = bucketOf(r.startedAt);
+    if (b) {
+      b.durationSec += s.durationSec;
+      b.distanceKm += s.distanceKm;
+      b.workKj += s.workKj;
+      b.tss += s.tss;
+      b.rides++;
+      s.powerZoneSec.forEach((v, i) => (b.powerZoneSec[i]! += v));
+    }
+  }
+  return res;
+}
+
+export interface Totals { rides: number; durationSec: number; distanceKm: number; kwh: number; workKj: number; drops: number }
+
+export function totals(rides: RideRecord[]): Totals {
+  return rides.reduce<Totals>((t, r) => ({
+    rides: t.rides + 1,
+    durationSec: t.durationSec + r.summary.durationSec,
+    distanceKm: t.distanceKm + r.summary.distanceKm,
+    kwh: t.kwh + r.summary.kwh,
+    workKj: t.workKj + r.summary.workKj,
+    drops: t.drops + r.drops,
+  }), { rides: 0, durationSec: 0, distanceKm: 0, kwh: 0, workKj: 0, drops: 0 });
+}
+
+export interface NewRideInput {
+  id: string;
+  userId: string;
+  startedAt: number;
+  name: string;
+  workoutId?: string;
+  tags?: string[];
+  snapshot: RideSnapshot;
+  streams: RideStreams;
+  source: RideRecord["source"];
+}
+
+/** Baut den vollstaendigen Datensatz (Zusammenfassung, Kategorie, Tropfen) aus den Rohdaten. */
+export function createRideRecord(i: NewRideInput): RideRecord {
+  const summary = summarizeRide(i.streams, i.snapshot);
+  const c = classifyRide(i.streams.power, summary, i.snapshot.ftp, i.tags);
+  return {
+    id: i.id, userId: i.userId, startedAt: i.startedAt, name: i.name, workoutId: i.workoutId,
+    snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason,
+    drops: sweatDrops(summary), compliance: targetCompliance(i.streams.power, i.streams.target), source: i.source,
+  };
+}

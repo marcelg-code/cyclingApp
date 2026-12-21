@@ -1,0 +1,177 @@
+import { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, funUnit, inFunUnit, periodRange, shiftPeriod,
+  type Period, type PeriodRange, type RideRecord, type UserProfile,
+} from "@rideapp/core";
+import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
+import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
+import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtHours, fmtNum, windowLabel } from "../theme";
+
+const PERIODS: { id: Period; label: string }[] = [{ id: "week", label: "Woche" }, { id: "month", label: "Monat" }, { id: "year", label: "Jahr" }];
+
+function isoWeek(d: Date): number {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((+t - +y0) / 86_400_000 + 1) / 7);
+}
+
+export function periodLabel(r: PeriodRange): string {
+  if (r.period === "year") return String(r.start.getFullYear());
+  if (r.period === "month") return r.start.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const last = new Date(r.end.getFullYear(), r.end.getMonth(), r.end.getDate() - 1);
+  return `KW ${isoWeek(r.start)} · ${r.start.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}–${last.toLocaleDateString("de-DE")}`;
+}
+
+function bucketLabel(d: Date, p: Period): string {
+  if (p === "year") return d.toLocaleDateString("de-DE", { month: "short" });
+  if (p === "week") return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit" });
+  return String(d.getDate());
+}
+
+function delta(now: number, prev: number): string | undefined {
+  if (!prev) return undefined;
+  const p = Math.round(((now - prev) / prev) * 100);
+  return `${p >= 0 ? "+" : ""}${p} % zum Vorzeitraum`;
+}
+
+interface Props { rides: RideRecord[]; profile: UserProfile; onOpenRide: (id: string) => void }
+
+export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
+  const [period, setPeriod] = useState<Period>("month");
+  const [anchor, setAnchor] = useState(() => new Date());
+  const range = periodRange(period, anchor);
+  const agg = useMemo(() => aggregateRides(rides, range), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prev = useMemo(() => aggregateRides(rides, shiftPeriod(range, -1)), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allBest = useMemo(() => aggregateRides(rides, { start: new Date(0), end: new Date(8.64e15), period: "year" }).bestEfforts, [rides]);
+  const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
+  const weeks = (range.end.getTime() - range.start.getTime()) / (7 * 86_400_000);
+
+  const chartData = agg.buckets.map((b) => {
+    const row: Record<string, number | string> = { label: bucketLabel(b.start, period) };
+    ZONES.forEach((z, i) => { row[`z${z}`] = Math.round((b.powerZoneSec[i]! / 3600) * 100) / 100; });
+    row.total = b.durationSec / 3600;
+    return row;
+  });
+  const inRange = rides.filter((r) => r.startedAt >= range.start.getTime() && r.startedAt < range.end.getTime());
+  const catTotal = Math.max(1, ...RIDE_CATEGORIES.map((c) => agg.categories[c]?.durationSec ?? 0));
+
+  return (
+    <div className="period">
+      <div className="toolbar">
+        <h2>Auswertung</h2>
+        <Segmented label="Zeitraum" value={period} options={PERIODS} onChange={setPeriod} />
+        <div className="pager">
+          <button className="btn" onClick={() => setAnchor(shiftPeriod(range, -1).start)} aria-label="Vorheriger Zeitraum">‹</button>
+          <strong className="period-label">{periodLabel(range)}</strong>
+          <button className="btn" onClick={() => setAnchor(shiftPeriod(range, 1).start)} aria-label="Nächster Zeitraum">›</button>
+          <button className="btn" onClick={() => setAnchor(new Date())}>Heute</button>
+        </div>
+      </div>
+
+      <section className="hero panel">
+        <div className="hero-main">
+          <div className="hero-label">Trainingszeit</div>
+          <div className="hero-value">
+            {Math.floor(Math.round(agg.durationSec / 60) / 60)}<span>h</span> {String(Math.round(agg.durationSec / 60) % 60).padStart(2, "0")}<span>min</span>
+          </div>
+          <div className="muted">{delta(agg.durationSec, prev.durationSec) ?? "kein Vorzeitraum"}{period !== "week" && agg.durationSec > 0 ? ` · Ø ${fmtHours(agg.durationSec / weeks)} pro Woche` : ""}</div>
+          <ZoneMiniBar seconds={agg.powerZoneSec} height={14} />
+        </div>
+        <div className="hero-kpis">
+          <Kpi label="Fahrten" value={agg.rides} sub={delta(agg.rides, prev.rides)} />
+          <Kpi label="Distanz" value={fmtNum(agg.distanceKm)} unit="km" sub={delta(agg.distanceKm, prev.distanceKm)} />
+          <Kpi label="Arbeit" value={fmtNum(agg.kwh, 2)} unit="kWh" sub={`${fmtNum(agg.workKj)} kJ`} />
+          <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={delta(agg.tss, prev.tss)} />
+          <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} />
+          <Kpi label={u2.plural} value={`${u2.icon} ${fmtNum(inFunUnit(u2, agg.workKj))}`} sub={u2.hint} />
+          <Kpi label="Schweißtropfen" value={`💧 ${agg.drops}`} />
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="chart-head">
+          <h3>Stunden pro {period === "year" ? "Monat" : "Tag"} nach Zone</h3>
+          <div className="legend">{ZONES.map((z) => <span key={z}><span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z] }}>Z{z}</span>{ZONE_NAMES[z]}</span>)}</div>
+        </div>
+        <div className="chart-box" style={{ height: 260 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap={period === "month" ? 2 : 8}>
+              <CartesianGrid {...gridProps} />
+              <XAxis dataKey="label" {...axisProps} interval={period === "month" ? 1 : 0} />
+              <YAxis {...axisProps} unit=" h" width={48} />
+              <Tooltip cursor={{ fill: "#ffffff10" }} content={<ChartTip fmt={(v) => fmtHours(v * 3600)} />} />
+              {ZONES.map((z, i) => (
+                <Bar key={z} dataKey={`z${z}`} name={`Z${z} ${ZONE_NAMES[z]}`} stackId="zones" fill={ZONE_COLORS[z]} stroke="#141c2e" strokeWidth={1}
+                  radius={i === ZONES.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <div className="two-col">
+        <section className="panel">
+          <h3>Zonenverteilung</h3>
+          {agg.durationSec ? <ZoneDistribution seconds={agg.powerZoneSec} /> : <p className="muted">Keine Fahrten im Zeitraum.</p>}
+          {agg.hrZoneSec.some((v) => v > 0) && (<><h3 style={{ marginTop: 16 }}>Herzfrequenz-Zonen</h3><ZoneDistribution seconds={agg.hrZoneSec} kind="hr" /></>)}
+        </section>
+        <section className="panel">
+          <h3>Trainingsarten</h3>
+          {RIDE_CATEGORIES.filter((c) => agg.categories[c]).map((c) => {
+            const v = agg.categories[c]!;
+            return (
+              <div key={c} className="cat-row">
+                <CategoryBadge category={c} />
+                <div className="zdist-track"><i style={{ width: `${(v.durationSec / catTotal) * 100}%`, background: CATEGORY_COLORS[c] }} /></div>
+                <span className="muted">{v.rides}×</span>
+                <span className="num">{fmtHours(v.durationSec)}</span>
+              </div>
+            );
+          })}
+          {!agg.rides && <p className="muted">–</p>}
+          <h3 style={{ marginTop: 16 }}>Bestwerte im Zeitraum</h3>
+          <table className="mini">
+            <thead><tr><th>Dauer</th><th className="num">Zeitraum</th><th className="num">W/kg</th><th className="num">Allzeit</th></tr></thead>
+            <tbody>
+              {EFFORT_WINDOWS.filter((w) => agg.bestEfforts[w]).map((w) => {
+                const v = agg.bestEfforts[w]!, a = allBest[w] ?? v;
+                return (
+                  <tr key={w}>
+                    <td>{windowLabel(w)} {v >= a - 0.5 && <span className="chip pr">PR</span>}</td>
+                    <td className="num">{Math.round(v)} W</td>
+                    <td className="num">{fmtNum(v / profile.weightKg, 2)}</td>
+                    <td className="num muted">{Math.round(a)} W</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <section className="panel">
+        <h3>Fahrten im Zeitraum</h3>
+        {inRange.length === 0 ? <p className="muted">Keine Fahrten. Unter „Tagebuch“ oder „Profil“ kannst du Demo-Daten laden.</p> : (
+          <ul className="ride-list">
+            {inRange.map((r) => (
+              <li key={r.id}>
+                <button onClick={() => onOpenRide(r.id)}>
+                  <span className="nowrap">{fmtDateTime(r.startedAt)}</span>
+                  <span>{r.name}</span>
+                  <CategoryBadge category={r.category} />
+                  <ZoneMiniBar seconds={r.summary.powerZoneSec} />
+                  <span className="num">{fmtHours(r.summary.durationSec)}</span>
+                  <span className="num">{Math.round(r.summary.tss)} TSS</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <p className="muted small">Kategorien: {RIDE_CATEGORIES.map((c) => CATEGORY_LABELS[c]).join(" · ")}. Einordnung automatisch aus Leistungsdaten.</p>
+    </div>
+  );
+}

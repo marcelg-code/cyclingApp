@@ -1,17 +1,20 @@
-/** Ziele immer in % FTP, damit Workouts mit dem Profil skalieren. */
+/** Ziele immer in % FTP, damit Workouts mit dem Profil skalieren. `cadence` = optionale Zielkadenz (rpm). */
 export type WorkoutStep =
-  | { type: "steady"; durationSec: number; percentFtp: number; label?: string }
-  | { type: "ramp"; durationSec: number; fromPercent: number; toPercent: number; label?: string }
+  | { type: "steady"; durationSec: number; percentFtp: number; cadence?: number; label?: string }
+  | { type: "ramp"; durationSec: number; fromPercent: number; toPercent: number; cadence?: number; label?: string }
   | { type: "repeat"; times: number; steps: WorkoutStep[] };
 
 export interface Workout {
   version: 1;
   id: string;
   name: string;
+  description?: string;
+  /** z.B. "ftptest", damit die Klassifizierung den Test erkennt */
+  tags?: string[];
   steps: WorkoutStep[];
 }
 
-type FlatStep = Exclude<WorkoutStep, { type: "repeat" }>;
+export type FlatStep = Exclude<WorkoutStep, { type: "repeat" }>;
 
 export function flattenSteps(steps: WorkoutStep[]): FlatStep[] {
   return steps.flatMap((s) =>
@@ -22,17 +25,58 @@ export function flattenSteps(steps: WorkoutStep[]): FlatStep[] {
 export const workoutDuration = (w: Workout) =>
   flattenSteps(w.steps).reduce((a, s) => a + s.durationSec, 0);
 
-/** Zielwatt zum Zeitpunkt t (Sekunden). null nach Ende. Free Ride = Workout ohne Schritte. */
-export function targetPowerAt(w: Workout, t: number, ftp: number): number | null {
+/** Mittlere Intensitaet eines Schritts in % FTP. */
+export const stepPercent = (s: FlatStep) => (s.type === "steady" ? s.percentFtp : (s.fromPercent + s.toPercent) / 2);
+
+/** Intensitaet in % FTP zum Zeitpunkt `t` relativ zum Schrittbeginn. */
+export function stepPercentAt(s: FlatStep, t: number): number {
+  return s.type === "steady" ? s.percentFtp : s.fromPercent + ((s.toPercent - s.fromPercent) * t) / s.durationSec;
+}
+
+export interface Segment {
+  index: number;
+  startSec: number;
+  step: FlatStep;
+}
+
+/** Flache Schrittliste mit Startzeiten. */
+export function workoutSegments(w: Workout): Segment[] {
   let start = 0;
-  for (const s of flattenSteps(w.steps)) {
-    if (t < start + s.durationSec) {
-      const p = s.type === "steady"
-        ? s.percentFtp
-        : s.fromPercent + ((s.toPercent - s.fromPercent) * (t - start)) / s.durationSec;
-      return Math.round((p / 100) * ftp);
+  return flattenSteps(w.steps).map((step, index) => {
+    const seg = { index, startSec: start, step };
+    start += step.durationSec;
+    return seg;
+  });
+}
+
+export interface StepPosition {
+  segment: Segment;
+  /** Sekunden seit Beginn des Schritts */
+  inStep: number;
+  remaining: number;
+  next: Segment | null;
+}
+
+/** Aktueller Schritt zum Zeitpunkt t. null nach Ende oder bei Free Ride. */
+export function stepAt(w: Workout, t: number): StepPosition | null {
+  const segs = workoutSegments(w);
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i]!;
+    if (t < s.startSec + s.step.durationSec) {
+      return { segment: s, inStep: t - s.startSec, remaining: s.startSec + s.step.durationSec - t, next: segs[i + 1] ?? null };
     }
-    start += s.durationSec;
   }
   return null;
+}
+
+/** Zielwatt zum Zeitpunkt t (Sekunden). null nach Ende. Free Ride = Workout ohne Schritte. */
+export function targetPowerAt(w: Workout, t: number, ftp: number): number | null {
+  const pos = stepAt(w, t);
+  if (!pos) return null;
+  return Math.round((stepPercentAt(pos.segment.step, pos.inStep) / 100) * ftp);
+}
+
+/** Zielkadenz zum Zeitpunkt t, falls im Schritt definiert. */
+export function targetCadenceAt(w: Workout, t: number): number | null {
+  return stepAt(w, t)?.segment.step.cadence ?? null;
 }

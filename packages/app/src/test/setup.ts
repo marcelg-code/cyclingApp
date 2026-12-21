@@ -1,0 +1,43 @@
+import "fake-indexeddb/auto";
+
+// jsdom kennt einige Browser-APIs nicht, die Recharts/uPlot erwarten.
+class RO { observe() {} unobserve() {} disconnect() {} }
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver ??= RO;
+if (!window.matchMedia) {
+  window.matchMedia = ((q: string) => ({
+    matches: false, media: q, onchange: null, addListener() {}, removeListener() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
+
+if (!window.requestAnimationFrame) {
+  window.requestAnimationFrame = ((cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16)) as unknown as typeof window.requestAnimationFrame;
+  window.cancelAnimationFrame = ((id: number) => clearTimeout(id)) as typeof window.cancelAnimationFrame;
+}
+
+// Node >= 22 hat ein eigenes (ohne --localstorage-file undefiniertes) localStorage, das jsdom ueberdeckt.
+if (typeof globalThis.localStorage?.clear !== "function") {
+  const data = new Map<string, string>();
+  const mem: Storage = {
+    get length() { return data.size; },
+    clear: () => data.clear(),
+    getItem: (k) => data.get(k) ?? null,
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => { data.delete(k); },
+    setItem: (k, v) => { data.set(k, String(v)); },
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: mem, configurable: true });
+}
+
+// jsdom hat keinen Canvas: No-op-2D-Kontext, damit uPlot vollstaendig durchlaeuft.
+const fakeCtx = new Proxy({} as Record<string | symbol, unknown>, {
+  get(target, prop) {
+    if (prop in target) return target[prop];
+    if (prop === "measureText") return () => ({ width: 0 });
+    if (prop === "canvas") return undefined;
+    return () => {};
+  },
+  set(target, prop, value) { target[prop] = value; return true; },
+});
+HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+(globalThis as unknown as { Path2D: unknown }).Path2D ??= class { moveTo() {} lineTo() {} rect() {} arc() {} closePath() {} bezierCurveTo() {} addPath() {} };

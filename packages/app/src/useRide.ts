@@ -1,22 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { currentFtp, flattenSteps, mean, normalizedPower, targetPowerAt, workoutDuration, type UserProfile, type Workout } from "@rideapp/core";
+import {
+  currentFtp, effectiveMaxHr, stepAt, summarizeRide, sweatDrops, targetCadenceAt, targetCompliance, targetPowerAt,
+  trailingAverages, workoutDuration, type RideRecord, type RideStreams, type UserProfile, type Workout,
+} from "@rideapp/core";
 import { isErgTrainer, type DeviceInfo, type DeviceManager } from "@rideapp/devices";
+import { saveRide } from "./db";
 
 export interface Sample { power: number; hr: number; cadence: number; speed: number; target: number | null }
-export type FlatStep = ReturnType<typeof flattenSteps>[number];
 
-export const stepPercent = (s: FlatStep) => (s.type === "steady" ? s.percentFtp : (s.fromPercent + s.toPercent) / 2);
-
-export function stepAt(w: Workout, t: number) {
-  const steps = flattenSteps(w.steps);
-  let start = 0;
-  for (let i = 0; i < steps.length; i++) {
-    const s = steps[i]!;
-    if (t < start + s.durationSec) return { step: s, remaining: start + s.durationSec - t, next: steps[i + 1] ?? null };
-    start += s.durationSec;
-  }
-  return null;
-}
+/** Fenster fuer die Live-Durchschnitte links im Fahr-Dashboard. */
+export const LIVE_WINDOWS = [3, 15, 60, 300, 600, 1200, 3600, 5400] as const;
 
 /** Waehlt aus allen Geraeten die aktuellen Live-Werte. Echte Geraete haben Vorrang vor Simulatoren. */
 export function pickLive(devices: DeviceInfo[]) {
@@ -37,6 +30,13 @@ export function pickLive(devices: DeviceInfo[]) {
   };
 }
 
+export function toStreams(samples: Sample[]): RideStreams {
+  return {
+    power: samples.map((s) => s.power), hr: samples.map((s) => s.hr), cadence: samples.map((s) => s.cadence),
+    speed: samples.map((s) => s.speed), target: samples.map((s) => s.target),
+  };
+}
+
 export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, workout: Workout) {
   const ftp = currentFtp(profile);
   const live = useMemo(() => pickLive(devices), [devices]);
@@ -48,6 +48,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const [running, setRunning] = useState(false);
   const [offset, setOffset] = useState(0);
   const [samples, setSamples] = useState<Sample[]>([]);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const elapsed = samples.length; // Fahrzeit = Anzahl aufgezeichneter Sekunden
   const plan = isFree ? null : targetPowerAt(workout, elapsed, ftp);
@@ -82,28 +84,45 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     } else setOffset((o) => o + delta);
   }, [isFree, manager]);
 
-  const toggle = useCallback(() => { if (!finished) setRunning((r) => !r); }, [finished]);
-  const reset = useCallback(() => { setRunning(false); setSamples([]); setOffset(0); }, []);
+  const toggle = useCallback(() => {
+    if (finished) return;
+    setStartedAt((s) => s ?? Date.now());
+    setRunning((r) => !r);
+  }, [finished]);
+  const reset = useCallback(() => { setRunning(false); setSamples([]); setOffset(0); setStartedAt(null); }, []);
 
-  const stats = useMemo(() => {
-    if (!samples.length) return { avgPower: 0, np: 0, kj: 0, km: 0, avgHr: 0, maxPower: 0 };
-    const pw = samples.map((s) => s.power);
-    const hrs = samples.filter((s) => s.hr > 0).map((s) => s.hr);
+  /** Speichert die Fahrt (ab 30 s) und setzt die Session zurueck. */
+  const finish = useCallback(async (): Promise<RideRecord | null> => {
+    setRunning(false);
+    if (samples.length < 30) { reset(); return null; }
+    setSaving(true);
+    try {
+      const rec = await saveRide({ streams: toStreams(samples), startedAt: startedAt ?? Date.now() - samples.length * 1000, profile, workout });
+      reset();
+      return rec;
+    } finally { setSaving(false); }
+  }, [samples, startedAt, profile, workout, reset]);
+
+  const maxHr = effectiveMaxHr(profile);
+  const analysis = useMemo(() => {
+    const s = toStreams(samples);
+    const summary = summarizeRide(s, { ftp, weightKg: profile.weightKg, maxHr });
     return {
-      avgPower: mean(pw), np: normalizedPower(pw), maxPower: Math.max(...pw),
-      kj: pw.reduce((a, b) => a + b, 0) / 1000,
-      km: samples.reduce((a, s) => a + s.speed, 0) / 3600,
-      avgHr: hrs.length ? mean(hrs) : 0,
+      summary,
+      drops: sweatDrops(summary),
+      compliance: targetCompliance(s.power, s.target),
+      averages: trailingAverages(s.power, LIVE_WINDOWS),
     };
-  }, [samples]);
+  }, [samples, ftp, profile.weightKg, maxHr]);
 
   const tail = samples.slice(-3);
-  const power3s = running && tail.length ? mean(tail.map((s) => s.power)) : live.power;
+  const power3s = running && tail.length ? tail.reduce((a, s) => a + s.power, 0) / tail.length : live.power;
 
   return {
-    ftp, live, running, elapsed, samples, stats, power3s, target, offset, isFree, total, finished,
+    ftp, maxHr, live, running, elapsed, samples, analysis, power3s, target, offset, isFree, total, finished, saving,
+    targetCadence: isFree ? null : targetCadenceAt(workout, elapsed),
     current: isFree ? null : stepAt(workout, elapsed),
-    toggle, reset, adjust,
+    toggle, reset, adjust, finish,
   };
 }
 export type Ride = ReturnType<typeof useRide>;

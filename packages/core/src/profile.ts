@@ -14,6 +14,15 @@ export interface UserProfile {
   ftpHistory: FtpEntry[];
   cda: number; // m^2
   crr: number;
+  // Personalisierung (alle optional, damit alte Profile gueltig bleiben)
+  avatar?: { emoji?: string; color: string };
+  bio?: string;
+  homeTown?: string;
+  birthYear?: number;
+  /** id aus FUN_UNITS, Standard "brezn" */
+  funUnit?: string;
+  /** zweite Spass-Einheit, Standard "phone" */
+  funUnit2?: string;
 }
 
 export const defaultProfile = (): UserProfile => ({
@@ -24,7 +33,21 @@ export const defaultProfile = (): UserProfile => ({
   ftpHistory: [{ date: new Date().toISOString().slice(0, 10), watts: 200 }],
   cda: 0.32,
   crr: 0.004,
+  avatar: { emoji: "🚴", color: "#3da5ff" },
+  funUnit: "brezn",
+  funUnit2: "phone",
 });
+
+/** Maximale HF: Profilwert, sonst Schaetzung 208 − 0,7 · Alter, sonst 190. */
+export function effectiveMaxHr(p: UserProfile, year = new Date().getFullYear()): number {
+  if (p.maxHr) return p.maxHr;
+  if (p.birthYear) return Math.round(208 - 0.7 * (year - p.birthYear));
+  return 190;
+}
+
+export function bmi(p: UserProfile): number | null {
+  return p.heightCm ? p.weightKg / (p.heightCm / 100) ** 2 : null;
+}
 
 export function currentFtp(p: UserProfile): number {
   const sorted = [...p.ftpHistory].sort((a, b) => a.date.localeCompare(b.date));

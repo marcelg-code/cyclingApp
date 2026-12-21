@@ -1,0 +1,93 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { DeviceManager } from "@rideapp/devices";
+import { defaultProfile } from "@rideapp/core";
+import { App } from "../App";
+import { db, seedDemo } from "../db";
+import { saveProfile } from "../profileStore";
+
+const errors: string[] = [];
+
+describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => {
+  beforeAll(async () => {
+    localStorage.clear();
+    await db.rides.clear(); await db.streams.clear();
+    const p = { ...defaultProfile(), name: "Testfahrer", ftpHistory: [{ date: "2026-01-01", watts: 250 }] };
+    saveProfile(p);
+    await seedDemo(p, 182);
+    vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { errors.push(a.map(String).join(" ")); });
+    vi.spyOn(console, "warn").mockImplementation(() => {}); // Recharts warnt in jsdom wegen Breite 0
+  });
+  afterAll(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it("durchläuft alle Ansichten ohne Fehler", async () => {
+    render(<App manager={new DeviceManager()} />);
+    const nav = screen.getByRole("navigation");
+
+    // Tagebuch
+    fireEvent.click(within(nav).getByText("Tagebuch"));
+    fireEvent.click(await screen.findByRole("radio", { name: "Alle" }));
+    const rows = await waitFor(() => { const r = document.querySelectorAll("table.rides tbody tr"); expect(r.length).toBeGreaterThan(50); return r; });
+    const total = rows.length;
+    // Kategorie-Filter
+    const filterBtn = document.querySelector(".filters .filter") as HTMLButtonElement;
+    fireEvent.click(filterBtn);
+    const filtered = document.querySelectorAll("table.rides tbody tr").length;
+    expect(filtered).toBeLessThan(total);
+    fireEvent.click(screen.getByText("Filter zurücksetzen"));
+
+    // Vergleich von 3 Fahrten
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]!); fireEvent.click(boxes[1]!); fireEvent.click(boxes[2]!);
+    fireEvent.click(screen.getByText("Vergleichen"));
+    expect(await screen.findByText("Watt pro Herzschlag")).toBeTruthy();
+    expect(document.querySelectorAll("table.compare thead th").length).toBe(4);
+    await waitFor(() => expect(screen.queryByText("Lade Rohdaten…")).toBeNull());
+    fireEvent.click(screen.getByText("← Tagebuch"));
+
+    // Detail
+    fireEvent.click(document.querySelector("table.rides tbody tr td:nth-child(2)")!);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+    expect(screen.getByText("Belastungsdauer")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Lade Rohdaten…")).toBeNull());
+    const kpis = [...document.querySelectorAll(".kpis .kpi")].map((k) => k.textContent);
+    console.log("Detail-KPIs:", kpis.join(" | "));
+    fireEvent.click(screen.getByText("← Tagebuch"));
+
+    // Auswertung
+    fireEvent.click(within(nav).getByText("Auswertung"));
+    fireEvent.click(screen.getByLabelText("Vorheriger Zeitraum"));
+    const hero = document.querySelector(".hero-value")!.textContent;
+    console.log("Vormonat:", document.querySelector(".period-label")!.textContent, "→", hero, "|", [...document.querySelectorAll(".hero-kpis .kpi")].map((k) => k.textContent).join(" | "));
+    expect(hero).toMatch(/^[1-9]\d*h/);
+    fireEvent.click(screen.getByRole("radio", { name: "Jahr" }));
+    console.log("Jahr:", document.querySelector(".period-label")!.textContent, "→", document.querySelector(".hero-value")!.textContent);
+    fireEvent.click(screen.getByRole("radio", { name: "Woche" }));
+    expect(document.querySelector(".period-label")!.textContent).toMatch(/^KW \d+/);
+    expect(document.querySelectorAll(".cat-row").length + document.querySelectorAll(".hero").length).toBeGreaterThan(0);
+
+    // Profil
+    fireEvent.click(within(nav).getByText("Profil"));
+    const level = document.querySelector(".level-badge b")!.textContent;
+    const stats = [...document.querySelectorAll(".pc-stat")].map((s) => s.textContent);
+    console.log(`Profil: Level ${level} (${document.querySelector(".pc-level strong")!.textContent}) |`, stats.join(" | "));
+    expect(Number(level)).toBeGreaterThan(3);
+    expect(Number(level)).toBeLessThan(13);
+    expect(stats.join(" ")).toMatch(/Brezn/);
+    expect(stats.join(" ")).toMatch(/Handyladungen/);
+    const weight = screen.getByLabelText("Gewicht (kg)") as HTMLInputElement;
+    await act(async () => { fireEvent.change(weight, { target: { value: "62.5" } }); });
+    expect(document.querySelector(".ro.big")!.textContent).toBe("4,00"); // 250 W / 62,5 kg
+    fireEvent.change(screen.getByLabelText("Haupteinheit"), { target: { value: "pizza" } });
+    expect([...document.querySelectorAll(".pc-stat")].map((s) => s.textContent).join(" ")).toMatch(/Pizzastücke/);
+    expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).weightKg).toBe(62.5);
+
+    // Fahren-Ansicht zeigt W/kg mit neuem Gewicht
+    fireEvent.click(within(nav).getByText("Fahren"));
+    expect(document.querySelector(".ride-left .wkg")).not.toBeNull();
+
+    const real = errors.filter((e) => !/width\(0\) and height\(0\)|not implemented: HTMLCanvasElement/i.test(e));
+    if (real.length) console.log("Konsole-Fehler:", real);
+    expect(real).toEqual([]);
+  });
+});

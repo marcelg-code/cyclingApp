@@ -1,0 +1,131 @@
+import type { RideSummary } from "./ride";
+
+/**
+ * Schweisstropfen fuer eine Fahrt (Dummy-Formel, bewusst einfach und nachvollziehbar):
+ *  - 1 Tropfen je 20 kJ Arbeit
+ *  - 1 Tropfen je 3 Minuten Fahrzeit
+ *  - 1 Tropfen je 2 TSS-Punkte (Intensitaet)
+ *  - Bonus: 1 Tropfen je Minute in Z4 und darueber
+ */
+export function sweatDrops(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): number {
+  const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
+  return Math.floor(s.workKj / 20 + s.durationSec / 180 + s.tss / 2 + hardMin);
+}
+
+export interface DropBreakdown { label: string; drops: number }
+
+export function sweatDropBreakdown(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): DropBreakdown[] {
+  const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
+  return [
+    { label: "Arbeit (1 je 20 kJ)", drops: s.workKj / 20 },
+    { label: "Dauer (1 je 3 min)", drops: s.durationSec / 180 },
+    { label: "Intensität (1 je 2 TSS)", drops: s.tss / 2 },
+    { label: "Bonus Z4+ (1 je min)", drops: hardMin },
+  ];
+}
+
+export const LEVEL_TITLES = [
+  "Stützradl", "Sonntagsradler", "Pendler", "Kettenöler", "Grundlagen-Gourmet", "Tempomacher",
+  "Bergziege", "Schwellenkönig", "Kilometerfresser", "Watt-Maschine", "Gipfelstürmer", "Tour-Legende",
+];
+
+/** Benoetigte Gesamttropfen, um Level n zu erreichen (Level 1 = 0). Progressiv: 100 · n · (n − 1). */
+export const dropsForLevel = (n: number) => 100 * n * (n - 1);
+
+export interface LevelInfo {
+  level: number;
+  title: string;
+  /** Tropfen innerhalb des aktuellen Levels */
+  into: number;
+  /** Tropfen, die das aktuelle Level insgesamt umfasst */
+  span: number;
+  progress: number;
+  toNext: number;
+}
+
+export function levelFor(totalDrops: number): LevelInfo {
+  let n = 1;
+  while (dropsForLevel(n + 1) <= totalDrops) n++;
+  const from = dropsForLevel(n), to = dropsForLevel(n + 1);
+  return {
+    level: n,
+    title: LEVEL_TITLES[Math.min(n - 1, LEVEL_TITLES.length - 1)]!,
+    into: totalDrops - from,
+    span: to - from,
+    progress: (totalDrops - from) / (to - from),
+    toNext: to - totalDrops,
+  };
+}
+
+/** Spass-Einheiten. basis "kcal": Nahrungsaequivalent, "kwh": mechanische Energie. */
+export interface FunUnit { id: string; singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number; hint: string }
+
+export const FUN_UNITS: FunUnit[] = [
+  { id: "brezn", singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220, hint: "1 Brezn ≈ 220 kcal" },
+  { id: "phone", singular: "Handyladung", plural: "Handyladungen", icon: "🔋", basis: "kwh", per: 0.015, hint: "1 Handyakku ≈ 15 Wh" },
+  { id: "hummus", singular: "Hummusbrot", plural: "Hummusbrote", icon: "🥙", basis: "kcal", per: 250, hint: "1 Hummusbrot ≈ 250 kcal" },
+  { id: "leberkaes", singular: "Leberkässemmel", plural: "Leberkässemmeln", icon: "🥪", basis: "kcal", per: 450, hint: "1 Leberkässemmel ≈ 450 kcal" },
+  { id: "pizza", singular: "Pizzastück", plural: "Pizzastücke", icon: "🍕", basis: "kcal", per: 280, hint: "1 Stück Pizza ≈ 280 kcal" },
+  { id: "kettle", singular: "Wasserkocher", plural: "Wasserkocher", icon: "🫖", basis: "kwh", per: 0.093, hint: "1 l Wasser von 20 auf 100 °C ≈ 93 Wh" },
+];
+
+export function funUnit(id: string): FunUnit {
+  return FUN_UNITS.find((u) => u.id === id) ?? FUN_UNITS[0]!;
+}
+
+/** Menge in der Spass-Einheit. kcal ≈ mechanische kJ (Wirkungsgrad ~24 % hebt den Faktor 4,184 auf). */
+export function inFunUnit(u: FunUnit, workKj: number): number {
+  return u.basis === "kcal" ? workKj / u.per : workKj / 3600 / u.per;
+}
+
+export interface Milestone { km: number; name: string }
+
+export const RIDE_MILESTONES: Milestone[] = [
+  { km: 5, name: "Die ersten 5 km" },
+  { km: 10, name: "10 km" },
+  { km: 20, name: "20 km" },
+  { km: 21.1, name: "Halbmarathon" },
+  { km: 30, name: "30 km" },
+  { km: 42.2, name: "Marathon" },
+  { km: 50, name: "50 km" },
+  { km: 75, name: "75 km" },
+  { km: 100, name: "100 km – metrisches Century" },
+  { km: 160.9, name: "Century (100 Meilen)" },
+  { km: 200, name: "200 km – Brevet" },
+];
+
+export interface MilestoneProgress { name: string; atKm: number; fromKm: number; remainingM: number; progress: number }
+
+/** Naechster Meilenstein. Nach der Liste: alle 50 km ein weiterer. */
+export function nextMilestone(km: number, list: Milestone[] = RIDE_MILESTONES): MilestoneProgress {
+  const i = list.findIndex((m) => m.km > km);
+  let m: Milestone, from: number;
+  if (i >= 0) { m = list[i]!; from = i > 0 ? list[i - 1]!.km : 0; }
+  else {
+    const last = list[list.length - 1]?.km ?? 0;
+    const at = last + Math.floor((km - last) / 50 + 1) * 50;
+    m = { km: at, name: `${at} km` };
+    from = at - 50;
+  }
+  return { name: m.name, atKm: m.km, fromKm: from, remainingM: (m.km - km) * 1000, progress: (km - from) / (m.km - from) };
+}
+
+/** Naechste volle Kilometermarke. */
+export function nextKmMark(km: number, step = 1): MilestoneProgress {
+  const at = (Math.floor(km / step + 1e-9) + 1) * step;
+  return { name: `km ${at}`, atKm: at, fromKm: at - step, remainingM: (at - km) * 1000, progress: (km - (at - step)) / step };
+}
+
+/** Langfristige virtuelle Ziele fuer die Gesamtdistanz. */
+export const LIFETIME_MILESTONES: Milestone[] = [
+  { km: 100, name: "Die ersten 100 km" },
+  { km: 260, name: "Einmal um den Bodensee" },
+  { km: 500, name: "Alpencross" },
+  { km: 1000, name: "1000-km-Club" },
+  { km: 1230, name: "Rhein von der Quelle bis zur Mündung" },
+  { km: 2850, name: "Die ganze Donau" },
+  { km: 3500, name: "Tour de France" },
+  { km: 5000, name: "5000-km-Club" },
+  { km: 10000, name: "10.000-km-Club" },
+  { km: 40075, name: "Einmal um die Erde" },
+];

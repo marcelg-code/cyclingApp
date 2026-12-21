@@ -1,0 +1,200 @@
+import { useEffect, useMemo, useState } from "react";
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  EFFORT_WINDOWS, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  type RideRecord, type UserProfile,
+} from "@rideapp/core";
+import { deleteRide, getStreams, workoutById, type UnpackedStreams } from "../db";
+import { CategoryBadge, ConfirmButton, Kpi, ZoneDistribution } from "../components/ui";
+import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries";
+import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
+import { WorkoutProfile } from "../ride/WorkoutProfile";
+import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
+
+interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void }
+
+export function RideDetail({ ride, rides, profile, onBack }: Props) {
+  const [streams, setStreams] = useState<UnpackedStreams | null>(null);
+  useEffect(() => { let on = true; void getStreams(ride.id).then((s) => on && setStreams(s)); return () => { on = false; }; }, [ride.id]);
+
+  const s = ride.summary;
+  const ftp = ride.snapshot.ftp;
+  const workout = workoutById(ride.workoutId);
+  const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
+
+  // Bestwerte aller anderen Fahrten bis einschliesslich dieser
+  const allTimeBest = useMemo(() => {
+    const best: Record<number, number> = {};
+    for (const r of rides) {
+      if (r.startedAt > ride.startedAt) continue;
+      for (const w of EFFORT_WINDOWS) { const v = r.summary.bestEfforts[w]; if (v != null && v > (best[w] ?? 0)) best[w] = v; }
+    }
+    return best;
+  }, [rides, ride.startedAt]);
+
+  const mmData = EFFORT_WINDOWS.filter((w) => w <= Math.max(s.durationSec, 60)).map((w) => ({
+    label: windowLabel(w), ride: s.bestEfforts[w] ?? undefined, best: allTimeBest[w],
+  }));
+
+  const chart = useMemo(() => {
+    if (!streams) return null;
+    const x = streams.power.map((_, i) => i);
+    const bands: Band[] = powerZoneRanges(ftp).map((z) => ({ from: z.from, to: z.to ?? ftp * 3, color: ZONE_COLORS[z.zone] }));
+    return {
+      x, bands,
+      power: [
+        { label: "Leistung (5 s)", color: "#3da5ff", values: smoothForChart(streams.power, 5) },
+        ...(streams.target.some((t) => t !== null) ? [{ label: "Ziel", color: "#eef2fb", values: streams.target, dash: [6, 4], width: 1 }] : []),
+      ],
+      hr: [{ label: "Herzfrequenz", color: "#ff6b8b", values: smoothForChart(streams.hr, 5, true) }],
+      cad: [{ label: "Trittfrequenz", color: "#33d17a", values: smoothForChart(streams.cadence, 5, true) }],
+      hasHr: streams.hr.some((v) => v > 0),
+      intervals: detectEfforts(streams.power, ftp, { lo: 0.88, smooth: 10, minSec: 30, gap: 5 }).slice(0, 24).map((e) => {
+        const hr = streams.hr.slice(e.start, e.start + e.durationSec).filter((v) => v > 0);
+        const cad = streams.cadence.slice(e.start, e.start + e.durationSec).filter((v) => v > 0);
+        return { ...e, hr: hr.length ? hr.reduce((a, b) => a + b, 0) / hr.length : null, cad: cad.length ? cad.reduce((a, b) => a + b, 0) / cad.length : null };
+      }),
+    };
+  }, [streams, ftp]);
+
+  const drops = sweatDropBreakdown(s);
+
+  return (
+    <div className="detail">
+      <div className="toolbar">
+        <button className="btn" onClick={onBack}>← Tagebuch</button>
+        <div>
+          <h2>{ride.name}</h2>
+          <div className="muted">{fmtDateTime(ride.startedAt)} · FTP {ftp} W · {fmtNum(ride.snapshot.weightKg, 1)} kg{ride.source === "demo" ? " · Demo" : ""}</div>
+        </div>
+        <CategoryBadge category={ride.category} />
+        <span className="muted reason">{ride.categoryReason}</span>
+        <span className="spacer" />
+        <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await deleteRide(ride.id); onBack(); }} />
+      </div>
+
+      <section className="kpis">
+        <Kpi label="Dauer" value={fmtHours(s.durationSec)} />
+        <Kpi label="Distanz" value={fmtNum(s.distanceKm, 1)} unit="km" sub={`Ø ${fmtNum(s.avgSpeed, 1)} km/h`} />
+        <Kpi label="Ø Leistung" value={Math.round(s.avgPower)} unit="W" sub={`${fmtNum(s.avgWkg, 2)} W/kg`} />
+        <Kpi label="Normalized Power" value={Math.round(s.np)} unit="W" sub={`max. ${Math.round(s.maxPower)} W`} />
+        <Kpi label="Intensität (IF)" value={fmtNum(s.intensityFactor, 2)} sub={`TSS ${Math.round(s.tss)}`} />
+        <Kpi label="Arbeit" value={fmtNum(s.workKj)} unit="kJ" sub={`${fmtNum(s.kwh, 3)} kWh`} />
+        <Kpi label="Herzfrequenz" value={s.avgHr ? Math.round(s.avgHr) : "–"} unit={s.avgHr ? "bpm" : undefined} sub={s.maxHr ? `max. ${s.maxHr} bpm` : "kein Sensor"} />
+        <Kpi label="Trittfrequenz" value={s.avgCadence ? Math.round(s.avgCadence) : "–"} unit={s.avgCadence ? "rpm" : undefined} />
+        <Kpi label="Ziel-Treue" value={ride.compliance !== null ? `${Math.round(ride.compliance * 100)} %` : "–"} sub="Sekunden im Zielkorridor ±5 %" />
+        <Kpi label="Schweißtropfen" value={`💧 ${ride.drops}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
+      </section>
+
+      {workout && workout.steps.length > 0 && (
+        <section className="panel">
+          <h3>Geplantes Workout</h3>
+          <WorkoutProfile workout={workout} elapsed={0} ftp={ftp} height={70} />
+        </section>
+      )}
+
+      <section className="panel series">
+        <h3>Verlauf</h3>
+        {!chart ? <p className="muted">Lade Rohdaten…</p> : (
+          <>
+            <TimeSeries x={chart.x} series={chart.power} unit="W" syncKey={ride.id} bands={chart.bands} height={200} ariaLabel="Leistung über die Zeit" />
+            {chart.hasHr && <TimeSeries x={chart.x} series={chart.hr} unit="bpm" syncKey={ride.id} height={120} yMin={60} ariaLabel="Herzfrequenz über die Zeit" />}
+            <TimeSeries x={chart.x} series={chart.cad} unit="rpm" syncKey={ride.id} height={100} ariaLabel="Trittfrequenz über die Zeit" />
+          </>
+        )}
+      </section>
+
+      <div className="two-col">
+        <section className="panel">
+          <h3>Zeit in Leistungszonen</h3>
+          <ZoneDistribution seconds={s.powerZoneSec} />
+        </section>
+        <section className="panel">
+          <h3>Zeit in HF-Zonen</h3>
+          {s.avgHr ? <ZoneDistribution seconds={s.hrZoneSec} kind="hr" /> : <p className="muted">Keine Herzfrequenz aufgezeichnet.</p>}
+        </section>
+      </div>
+
+      <div className="two-col">
+        <section className="panel">
+          <h3>Bestwerte dieser Fahrt</h3>
+          <div className="chart-box" style={{ height: 240 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={mmData} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+                <CartesianGrid {...gridProps} />
+                <XAxis dataKey="label" {...axisProps} />
+                <YAxis {...axisProps} unit=" W" width={60} />
+                <Tooltip content={<ChartTip fmt={(v) => `${Math.round(v)} W`} />} cursor={{ stroke: "#8d99b3" }} />
+                <Legend wrapperStyle={{ fontSize: 12, color: "#8d99b3" }} />
+                <Line dataKey="best" name="Bestwert bis dahin" stroke="#8d99b3" strokeDasharray="5 4" strokeWidth={2} dot={false} />
+                <Line dataKey="ride" name="Diese Fahrt" stroke="#3da5ff" strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <table className="mini">
+            <thead><tr><th>Dauer</th><th className="num">W</th><th className="num">W/kg</th><th className="num">% FTP</th><th className="num">Zone</th></tr></thead>
+            <tbody>
+              {EFFORT_WINDOWS.filter((w) => s.bestEfforts[w] != null).map((w) => {
+                const v = s.bestEfforts[w]!;
+                const z = powerZone(v, ftp);
+                const pr = allTimeBest[w] !== undefined && v >= allTimeBest[w]! - 0.5;
+                return (
+                  <tr key={w}>
+                    <td>{windowLabel(w)} {pr && <span className="chip pr" title="Bestwert bis zu diesem Tag">PR</span>}</td>
+                    <td className="num">{Math.round(v)}</td>
+                    <td className="num">{fmtNum(v / ride.snapshot.weightKg, 2)}</td>
+                    <td className="num">{Math.round((v / ftp) * 100)}</td>
+                    <td className="num"><span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z] }}>Z{z}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="panel">
+          <h3>Belastungsdauer</h3>
+          <p className="muted small">Längste zusammenhängende Zeit in oder über einer Zone (10 s geglättet).</p>
+          <table className="mini">
+            <tbody>
+              {ZONES.slice(1).map((z) => (
+                <tr key={z}>
+                  <td><span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z] }}>Z{z}+</span> {ZONE_NAMES[z]}</td>
+                  <td className="num">{s.longestAtOrAboveZone[z - 1] ? fmtDur(s.longestAtOrAboveZone[z - 1]!) : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3 style={{ marginTop: 16 }}>Erkannte Belastungen ≥ 88 % FTP</h3>
+          {!chart ? <p className="muted">Lade…</p> : chart.intervals.length === 0 ? <p className="muted">Keine Intervalle erkannt.</p> : (
+            <table className="mini">
+              <thead><tr><th>Start</th><th className="num">Dauer</th><th className="num">Ø W</th><th className="num">% FTP</th><th className="num">Ø HF</th><th className="num">Ø rpm</th></tr></thead>
+              <tbody>
+                {chart.intervals.map((e) => {
+                  const z = powerZone(e.avgPct * ftp, ftp);
+                  return (
+                    <tr key={e.start}>
+                      <td>{fmtTime(e.start)}</td>
+                      <td className="num">{fmtDur(e.durationSec)}</td>
+                      <td className="num"><span className="zdot" style={{ background: ZONE_COLORS[z] }} />{Math.round(e.avgPct * ftp)}</td>
+                      <td className="num">{Math.round(e.avgPct * 100)}</td>
+                      <td className="num">{e.hr ? Math.round(e.hr) : "–"}</td>
+                      <td className="num">{e.cad ? Math.round(e.cad) : "–"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          <h3 style={{ marginTop: 16 }}>Schweißtropfen</h3>
+          <table className="mini">
+            <tbody>
+              {drops.map((d) => <tr key={d.label}><td>{d.label}</td><td className="num">{fmtNum(d.drops, 1)}</td></tr>)}
+              <tr className="total"><td>Summe (abgerundet)</td><td className="num">💧 {ride.drops}</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  );
+}

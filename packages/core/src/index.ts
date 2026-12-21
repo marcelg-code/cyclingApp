@@ -18,3 +18,6 @@ export * from "./outdoorDemo";
 export * from "./activityImport";
 export * from "./catalog";
 export * from "./virtualRoutes";
+export * from "./bike";
+export * from "./fueling";
+export * from "./outdoorRide";

@@ -8,7 +8,7 @@ async function tick(sec: number) {
   for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000); });
 }
 const overlay = () => document.querySelector(".overlay")?.textContent ?? "";
-const elapsedText = () => document.querySelector(".cstats li:nth-child(5) b")?.textContent;
+const elapsedText = () => document.querySelector('.cstats li[title="Fahrzeit"] b')?.textContent;
 
 async function setup() {
   const m = new DeviceManager();
@@ -57,7 +57,7 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
     expect(document.querySelectorAll(".block-list li:not(.more)").length).toBeLessThanOrEqual(10);
     expect(document.querySelector(".stars .star.gold, .stars .star.silver")).not.toBeNull();
     // virtuelle Strecke: Tempo aus der Physik
-    const speed = Number(document.querySelector(".cstats li:nth-child(3) b")!.textContent!.replace(",", "."));
+    const speed = Number(document.querySelector('.cstats li[title="Geschwindigkeit (virtuell)"] b')!.textContent!.replace(",", "."));
     expect(speed).toBeGreaterThan(10);
     console.log("Links:", document.querySelector(".block-list")!.textContent!.slice(0, 160));
     console.log("Bestwerte:", document.querySelector(".live-bests")!.textContent);
@@ -77,6 +77,10 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
     console.log(`Auto-Ende: ${rec.name}, ${rec.summary.durationSec} s, ${rec.summary.distanceKm.toFixed(2)} km (virtuell), Ø ${Math.round(rec.summary.avgPower)} W`);
     expect(rec.summary.durationSec).toBeGreaterThan(620);
     expect(rec.summary.distanceKm).toBeGreaterThan(3);
+    expect(rec.route).toEqual({ id: "kehrenberg", name: "Kehrenberg" });
+    expect(rec.summary.elevation!.gainM).toBeGreaterThan(20); // Anfahrt zum Kehrenberg steigt leicht
+    const st = await db.streams.get(rec.id);
+    expect(st!.ele!.length).toBe(rec.summary.durationSec);
     expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy(); // Analyse geöffnet
   });
 

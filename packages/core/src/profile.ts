@@ -1,3 +1,5 @@
+import { newBike, type Bike } from "./bike";
+import type { FuelPrefs } from "./fueling";
 export interface FtpEntry {
   date: string; // ISO
   watts: number;
@@ -25,6 +27,11 @@ export interface UserProfile {
   funUnit2?: string;
   /** Energie-Anzeige im Fahrmodus: "kcal" (Flamme, Standard) oder eine Spass-Einheit */
   rideEnergyUnit?: string;
+  /** Verpflegung: Kohlenhydratquelle, Schweissrate, vertraegliche g/h */
+  fuel?: FuelPrefs;
+  /** Garage: Raeder und das aktive Rad */
+  bikes?: Bike[];
+  activeBikeId?: string;
 }
 
 export const defaultProfile = (): UserProfile => ({
@@ -58,4 +65,18 @@ export function currentFtp(p: UserProfile): number {
 
 export function wattsPerKg(watts: number, weightKg: number): number {
   return weightKg > 0 ? watts / weightKg : 0;
+}
+
+/** Alter in Jahren aus dem Geburtsjahr (null, wenn unbekannt). */
+export const ageOf = (p: UserProfile, year = new Date().getFullYear()): number | null => (p.birthYear ? year - p.birthYear : null);
+
+/** Raeder der Garage; aeltere Profile bekommen ein Rennrad mit ihrem bisherigen Radgewicht. */
+export function garage(p: UserProfile): Bike[] {
+  if (p.bikes?.length) return p.bikes;
+  return [{ ...newBike("road", "bike-1", "Mein Rennrad"), weightKg: p.bikeWeightKg || 8.2 }];
+}
+
+export function activeBike(p: UserProfile): Bike {
+  const g = garage(p);
+  return g.find((b) => b.id === p.activeBikeId) ?? g[0]!;
 }

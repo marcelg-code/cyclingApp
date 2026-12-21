@@ -17,7 +17,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
-- `packages/core` – reine Logik ohne IO: Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
+- `packages/core` – reine Logik ohne IO (Physik/Rad: `physics.ts`, `bike.ts`, `virtualRoutes.ts`): Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
 - `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HR, Zwift) und Simulatoren
 - `packages/app` – UI, Session Engine, Persistenz, Import/Export, Strava-Client (`src/desktop`, spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert App aus, öffnet Edge/Chrome im App-Modus, kapselt Strava (OAuth, Upload), Geheimnisse per DPAPI; Build zur EXE (Node SEA)
@@ -27,14 +27,14 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 ## Architekturregeln (verbindlich)
 1. **Hinter Interfaces**: Session Engine kennt nur `Device`, `CommandSource`, `RoomClient`. Jede Hardware hat einen Simulator, die App muss ohne Rad laufen.
 2. **Rollen statt Gerätetypen**: trainer, controller, heartRate, power, cadence. Pro Rolle eine aktive Quelle.
-3. **Commands**: Tastatur und Zwift Controller erzeugen dieselben Commands (PowerUp, PowerDown, NextInterval, Pause). Keine Logik in den Eingabequellen.
+3. **Commands**: Tastatur und Zwift Controller erzeugen dieselben Commands (`shiftUp/Down`, `bigUp/Down`, `startPause`, `back`, `nextBlock`, `toggleMode`) über den `CommandBus`; die Bedeutung legt `useRide.command` je Fahrmodus fest. Keine Logik in den Eingabequellen.
 4. **Workouts in % FTP**, nie in absoluten Watt. Free Ride = Workout ohne Schritte.
 5. **Snapshot pro Session**: FTP und Gewicht zum Zeitpunkt der Fahrt speichern. Zusammenfassung vorberechnen, Rohdaten (1 Hz, spaltenweise) behalten.
 6. **core bleibt rein**: keine Browser-APIs, keine Seiteneffekte, alles per Unit-Test abgedeckt.
 7. **RiderState** (Watt, HF, Cadence, Distanz, W/kg) ist das Objekt, das später über das Netz gesendet wird. Nutzer-ID im Profil von Anfang an.
 8. **Security zuerst** (Details `docs/SECURITY.md`):
    - Die App-Seite spricht nur mit dem lokalen Dienst (CSP `connect-src 'self'`). Keine CDNs, externen Fonts/Karten/Skripte. CSP nie aufweichen.
-   - Externe Dienste (Strava, später Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
+   - Externe Dienste (Strava, Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
    - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
 9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
@@ -51,7 +51,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 Device Hub (KICKR, Garmin-Uhr, Tastatur) · Free Ride ERG per Tastatur · Profil (Gewicht, FTP, W/kg) · Recorder · Historie · Dashboard A (Umfang/Leistung) und B (Zeit pro Wattzone).
 
 ## Später
-Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Import, GPX + Physik-Modell (Watt-Schätzung, SIM-Modus), Multiplayer (erst Gruppen-Dashboard, dann gemeinsames Workout, dann virtuelle Strecke).
+Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Physik-Modell (Watt-Schätzung, SIM-Modus), Multiplayer (erst Gruppen-Dashboard, dann gemeinsames Workout, dann virtuelle Strecke).
 
 ## Reihenfolge
 1. ✅ Setup + core + DeviceManager + Hub-UI mit Simulatoren + HR-Treiber
@@ -64,7 +64,9 @@ Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Im
 8. Zwift-Controller-Spike
 8a. ✅ Bestleistungen im Profil, Strava-Upload (Desktop-Dienst), Windows-EXE, Outdoor-Vorschau (GPX/FIT, Physik-Schätzung, Testdaten)
 8c. ✅ Trainingskollektion (Kategorien, Chilis), Geräte-Hub oben rechts (Wiederverbinden, Reconnect), Level-Kurve (50 Titel), Fahrmodus v3 (virtuelle Strecke, Blöcke/Sterne, Intensität %, Aufmerksamkeitsmodus)
-8b. Wahoo ELEMNT BOLT anbinden (Wahoo Cloud API, PKCE) – siehe `docs/OUTDOOR.md`
+8d. ✅ Garage + Fahrmodell (Trägheit m_rot, Crr(v), Lager, CdA; `docs/PHYSICS.md`), Höhe/Steigung aufzeichnen und anzeigen, Profil: Track Record / Einstellungen, Alter
+8b. ✅ Wahoo ELEMNT BOLT anbinden (Wahoo Cloud API, PKCE) – `docs/WAHOO.md`; Outdoor-Fahrten ins Tagebuch
+8e. ✅ Zwift Click/Play/Ride (`devices/zwift.ts`, Befehls-Bus `app/controls/commands.ts`), Strecken-Modus mit virtuellen Gängen (FTMS-Simulation), Verpflegungsplan (`core/fueling.ts`), Tropfen ×100, Track Record nach Zeitraum, `pnpm audit` ohne Befund, Lazy Loading
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

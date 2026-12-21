@@ -25,6 +25,8 @@ export const IconChili = ({ on, ...p }: SVGProps<SVGSVGElement> & { on?: boolean
   </svg>
 );
 
+export const IconBike = (p: SVGProps<SVGSVGElement>) => <I {...p}><circle cx="5.5" cy="16.5" r="3.5" /><circle cx="18.5" cy="16.5" r="3.5" /><path d="M5.5 16.5l4-8h6l3 8M9.5 8.5l3 8h-7M14 5h3l-1.5 3.5" /></I>;
+
 export const IconStar = ({ filled, ...p }: SVGProps<SVGSVGElement> & { filled?: boolean }) => (
   <I {...p}><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6-4.5-4.2 6.1-.8z" fill={filled ? "currentColor" : "none"} /></I>
 );

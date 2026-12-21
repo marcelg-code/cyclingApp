@@ -144,17 +144,17 @@ describe("Zeitraeume", () => {
 describe("Gamification", () => {
   it("Schweisstropfen", () => {
     const s = summarizeRide(constant(250, 3600), snap); // 900 kJ, 60 min, 100 TSS, 60 min Z4
-    expect(sweatDrops(s)).toBe(45 + 20 + 50 + 60);
+    expect(sweatDrops(s)).toBe(100 * (45 + 20 + 50 + 60));
   });
   it("Level-Kurve", () => {
     expect(levelFor(0).level).toBe(1);
     expect(levelFor(dropsForLevel(2)).level).toBe(2);
     expect(levelFor(dropsForLevel(3) - 1).level).toBe(2);
-    const l = levelFor(80); // Level 2: 50..110
+    const l = levelFor(8000); // Level 2: 5000..11000
     expect(l.level).toBe(2);
-    expect(l.into).toBe(30);
-    expect(l.span).toBe(60);
-    expect(l.toNext).toBe(30);
+    expect(l.into).toBe(3000);
+    expect(l.span).toBe(6000);
+    expect(l.toNext).toBe(3000);
   });
   it("Spass-Einheiten", () => {
     expect(inFunUnit(funUnit("brezn"), 440)).toBeCloseTo(2);

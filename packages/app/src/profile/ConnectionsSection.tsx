@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import type { UserProfile } from "@rideapp/core";
+import { WahooCard } from "./WahooCard";
 import { DesktopApiError, desktopApi, isDesktop, type DesktopStatus, type StravaSettings } from "../desktop/api";
 
 const NOTICES: Record<string, { ok: boolean; text: string }> = {
@@ -9,13 +11,13 @@ const NOTICES: Record<string, { ok: boolean; text: string }> = {
   error: { ok: false, text: "Verbindung fehlgeschlagen. Stimmen Client-ID und Secret? Details im RideApp-Fenster." },
 };
 
-export function ConnectionsSection({ notice }: { notice?: string | null }) {
+export function ConnectionsSection({ notice, wahooNotice, profile }: { notice?: string | null; wahooNotice?: string | null; profile: UserProfile }) {
   return (
     <section className="panel connections">
       <h3>Verbindungen</h3>
       <div className="conn-grid">
         <StravaCard notice={notice} />
-        <WahooCard />
+        <WahooCard profile={profile} notice={wahooNotice} />
       </div>
     </section>
   );
@@ -150,24 +152,6 @@ function SecurityNotes() {
         <li>Minimaler Zugriff: nur „Aktivitäten hochladen“. Hochgeladen werden Zeit, Leistung, Kadenz, Tempo, Distanz – Herzfrequenz nur nach Freigabe. Gewicht, Größe, Alter, Bio nie.</li>
       </ul>
     </details>
-  );
-}
-
-function WahooCard() {
-  return (
-    <article className="conn-card">
-      <header className="conn-head">
-        <span className="conn-logo wahoo" aria-hidden>W</span>
-        <div><strong>Wahoo ELEMNT BOLT</strong><div className="muted small">Outdoor-Fahrten übernehmen</div></div>
-        <span className="chip">In Vorbereitung</span>
-      </header>
-      <p className="small">Die Grundlagen sind gebaut: FIT- und GPX-Dateien werden eingelesen, und die Leistungsschätzung entlang der Strecke steht (siehe „Outdoor“).</p>
-      <ul className="small plan">
-        <li><b>Jetzt:</b> FIT-Datei vom BOLT (USB oder Export aus der ELEMNT-App) oder GPX unter „Outdoor“ öffnen – alles lokal.</li>
-        <li><b>Nächster Schritt:</b> Wahoo Cloud API (OAuth mit PKCE) – neue Fahrten automatisch abholen. Braucht einen freigeschalteten Wahoo-Entwicklerzugang.</li>
-        <li><b>Erweiterbar:</b> weitere Radcomputer (Garmin Edge, Hammerhead Karoo) über dieselbe Import-Schnittstelle.</li>
-      </ul>
-    </article>
   );
 }
 

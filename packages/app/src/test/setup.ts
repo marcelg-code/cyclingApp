@@ -41,3 +41,11 @@ const fakeCtx = new Proxy({} as Record<string | symbol, unknown>, {
 });
 HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 (globalThis as unknown as { Path2D: unknown }).Path2D ??= class { moveTo() {} lineTo() {} rect() {} arc() {} closePath() {} bezierCurveTo() {} addPath() {} };
+
+// Lazy geladene Bildschirme vorab laden, damit Suspense in Tests sofort aufloest
+import { configure } from "@testing-library/react";
+configure({ asyncUtilTimeout: 5000 });
+await Promise.all([
+  import("../ProfileScreen"), import("../diary/DiaryScreen"), import("../diary/PeriodScreen"),
+  import("../outdoor/OutdoorScreen"), import("../garage/GarageScreen"),
+]);

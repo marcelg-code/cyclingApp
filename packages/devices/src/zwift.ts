@@ -1,0 +1,263 @@
+import { RECONNECT_DELAYS, rememberDevice } from "./ble";
+import type { Device, DeviceInfo } from "./types";
+
+/**
+ * Zwift Click / Play / Ride (Bluetooth LE). Protokoll aus Community-Reverse-Engineering
+ * (zwiftplay, BikeControl/SwiftControl, zwift-joypad): Handshake "RideOn", danach Tasten-Meldungen
+ * als 1 Byte Nachrichtentyp + Protobuf. Unterstuetzt die unverschluesselte Variante (aktuelle Firmware).
+ */
+export const ZWIFT_UUID = {
+  service: "00000001-19ca-4651-86e5-fa29dcdd09d1",
+  async: "00000002-19ca-4651-86e5-fa29dcdd09d1",
+  syncRx: "00000003-19ca-4651-86e5-fa29dcdd09d1",
+  syncTx: "00000004-19ca-4651-86e5-fa29dcdd09d1",
+} as const;
+export const ZWIFT_COMPANY_ID = 0x094a;
+export const RIDE_ON = Uint8Array.from([0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e]); // "RideOn"
+
+export const ZWIFT_OP = { click: 0x37, play: 0x07, ride: 0x23, battery: 0x19 } as const;
+
+export type ZwiftButton =
+  | "up" | "down" | "left" | "right" | "a" | "b" | "y" | "z"
+  | "shiftUpLeft" | "shiftDownLeft" | "shiftUpRight" | "shiftDownRight"
+  | "powerUpLeft" | "powerUpRight" | "onOffLeft" | "onOffRight"
+  | "plus" | "minus";
+
+/** Bitmaske der Zwift Ride (0 = gedrueckt, "active low"). */
+export const RIDE_MASK: Record<Exclude<ZwiftButton, "plus" | "minus">, number> = {
+  left: 0x00001, up: 0x00002, right: 0x00004, down: 0x00008,
+  a: 0x00010, b: 0x00020, y: 0x00040, z: 0x00080,
+  shiftUpLeft: 0x00100, shiftDownLeft: 0x00200, powerUpLeft: 0x00400, onOffLeft: 0x00800,
+  shiftUpRight: 0x01000, shiftDownRight: 0x02000, powerUpRight: 0x04000, onOffRight: 0x08000,
+};
+
+/** Zwift Play: Feld 2–7 je Seite (0 = gedrueckt). */
+const PLAY_LEFT: ZwiftButton[] = ["up", "left", "right", "down", "shiftUpLeft", "onOffLeft"];
+const PLAY_RIGHT: ZwiftButton[] = ["y", "z", "a", "b", "shiftUpRight", "onOffRight"];
+
+/** Minimaler Protobuf-Leser: Varint-Felder (Wire-Type 0) und Laengen-Felder (2) als Rohbytes. */
+export function readProto(buf: Uint8Array, start = 0, end = buf.length): Map<number, (number | Uint8Array)[]> {
+  const out = new Map<number, (number | Uint8Array)[]>();
+  let i = start;
+  const varint = (): number => {
+    let v = 0, mul = 1, b: number;
+    do {
+      if (i >= end) throw new Error("Protobuf zu kurz");
+      b = buf[i++]!;
+      v += (b & 0x7f) * mul;
+      mul *= 128;
+    } while (b & 0x80);
+    return v;
+  };
+  while (i < end) {
+    const key = varint();
+    const field = Math.floor(key / 8), wire = key & 7;
+    let val: number | Uint8Array;
+    if (wire === 0) val = varint();
+    else if (wire === 2) { const len = varint(); val = buf.slice(i, i + len); i += len; }
+    else if (wire === 5) { i += 4; continue; }
+    else if (wire === 1) { i += 8; continue; }
+    else throw new Error(`Protobuf: Wire-Type ${wire} nicht unterstuetzt`);
+    (out.get(field) ?? out.set(field, []).get(field)!).push(val);
+  }
+  return out;
+}
+
+export interface ZwiftMessage {
+  kind: "click" | "play" | "ride" | "battery" | "rideOn" | "other";
+  /** aktuell gedrueckte Tasten */
+  pressed: Set<ZwiftButton>;
+  /** bei Play: welche Seite meldet */
+  side?: "left" | "right";
+  battery?: number;
+}
+
+/** Wertet eine Meldung der Async- oder Sync-TX-Characteristic aus. */
+export function parseZwiftMessage(data: Uint8Array): ZwiftMessage {
+  const pressed = new Set<ZwiftButton>();
+  if (data.length >= 6 && String.fromCharCode(...data.slice(0, 6)) === "RideOn") return { kind: "rideOn", pressed };
+  const op = data[0];
+  const f = (m: Map<number, (number | Uint8Array)[]>, n: number) => m.get(n)?.[0];
+  try {
+    if (op === ZWIFT_OP.click) {
+      const m = readProto(data, 1);
+      if (f(m, 1) === 0) pressed.add("plus");
+      if (f(m, 2) === 0) pressed.add("minus");
+      return { kind: "click", pressed };
+    }
+    if (op === ZWIFT_OP.play) {
+      const m = readProto(data, 1);
+      const side = f(m, 1) === 0 ? "right" : "left"; // Feld 1 "RightPad": 0 = rechte Seite
+      const keys = side === "right" ? PLAY_RIGHT : PLAY_LEFT;
+      keys.forEach((k, idx) => { if (f(m, idx + 2) === 0) pressed.add(k); });
+      return { kind: "play", pressed, side };
+    }
+    if (op === ZWIFT_OP.ride) {
+      const m = readProto(data, 1);
+      const map = f(m, 1);
+      if (typeof map === "number") {
+        for (const [k, bit] of Object.entries(RIDE_MASK)) if ((map & bit) === 0) pressed.add(k as ZwiftButton);
+      }
+      return { kind: "ride", pressed };
+    }
+    if (op === ZWIFT_OP.battery) {
+      const m = readProto(data, 1);
+      const b = f(m, 2);
+      return { kind: "battery", pressed, battery: typeof b === "number" ? b : undefined };
+    }
+  } catch { /* unvollstaendige Meldung ignorieren */ }
+  return { kind: "other", pressed };
+}
+
+/**
+ * Erkennt neue Tastendruecke (Flanke losgelassen → gedrueckt). Play meldet je Seite getrennt,
+ * daher wird der Zustand pro Seite gefuehrt.
+ */
+export class ButtonEdges {
+  private state = new Map<string, Set<ZwiftButton>>();
+  update(msg: ZwiftMessage): ZwiftButton[] {
+    if (msg.kind !== "click" && msg.kind !== "play" && msg.kind !== "ride") return [];
+    const key = msg.kind === "play" ? `play-${msg.side}` : msg.kind;
+    const prev = this.state.get(key) ?? new Set();
+    const fresh = [...msg.pressed].filter((b) => !prev.has(b));
+    this.state.set(key, new Set(msg.pressed));
+    return fresh;
+  }
+}
+
+export const ZWIFT_BUTTON_LABELS: Record<ZwiftButton, string> = {
+  plus: "Click +", minus: "Click −",
+  shiftUpRight: "Schalten rechts (oben)", shiftDownRight: "Schalten rechts (unten)",
+  shiftUpLeft: "Schalten links (oben)", shiftDownLeft: "Schalten links (unten)",
+  a: "A", b: "B", y: "Y", z: "Z", up: "Pfeil hoch", down: "Pfeil runter", left: "Pfeil links", right: "Pfeil rechts",
+  powerUpLeft: "Power-up links", powerUpRight: "Power-up rechts", onOffLeft: "An/Aus links", onOffRight: "An/Aus rechts",
+};
+
+/** Treiber fuer Zwift Click/Play/Ride. Meldet neue Tastendruecke an Abonnenten. */
+export class ZwiftController implements Device {
+  info: DeviceInfo = { id: "zwift-controller", name: "Zwift Controller", roles: ["controller"], state: "disconnected", values: {} };
+  private listeners = new Set<(i: DeviceInfo) => void>();
+  private buttonListeners = new Set<(b: ZwiftButton) => void>();
+  private device?: BluetoothDevice;
+  private gatt?: BluetoothRemoteGATTServer;
+  private rx?: BluetoothRemoteGATTCharacteristic;
+  private keepalive?: ReturnType<typeof setInterval>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private manual = false;
+  private attempt = 0;
+  private edges = new ButtonEdges();
+  /** Letzte Taste (fuer den Test im Geraete-Fenster) */
+  lastButton: ZwiftButton | null = null;
+
+  constructor(id = "zwift-controller") { this.info = { ...this.info, id }; }
+
+  async connect(existing?: BluetoothDevice) {
+    this.manual = false;
+    clearTimeout(this.timer);
+    this.set({ state: existing ? "connecting" : "scanning", error: undefined });
+    try {
+      const dev = existing ?? await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: "Zwift" }, { manufacturerData: [{ companyIdentifier: ZWIFT_COMPANY_ID }] }],
+        optionalServices: [ZWIFT_UUID.service, "battery_service"],
+      });
+      if (this.device !== dev) {
+        this.device = dev;
+        dev.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+      }
+      this.set({ name: dev.name ?? "Zwift Controller", bluetoothId: dev.id });
+      await this.attach();
+      rememberDevice("controller", dev.id, dev.name ?? "Zwift Controller");
+    } catch (e) {
+      this.set({ state: "error", error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  private async attach() {
+    this.set({ state: "connecting" });
+    this.gatt = await this.device!.gatt!.connect();
+    const svc = await this.gatt.getPrimaryService(ZWIFT_UUID.service);
+    const asyncCh = await svc.getCharacteristic(ZWIFT_UUID.async);
+    const tx = await svc.getCharacteristic(ZWIFT_UUID.syncTx);
+    this.rx = await svc.getCharacteristic(ZWIFT_UUID.syncRx);
+    const onData = (ch: BluetoothRemoteGATTCharacteristic) => () => {
+      if (!ch.value) return;
+      this.handle(new Uint8Array(ch.value.buffer, ch.value.byteOffset, ch.value.byteLength));
+    };
+    asyncCh.addEventListener("characteristicvaluechanged", onData(asyncCh));
+    tx.addEventListener("characteristicvaluechanged", onData(tx));
+    await asyncCh.startNotifications();
+    await tx.startNotifications();
+    await this.rx.writeValue(RIDE_ON);
+    // Keepalive: ohne regelmaessiges RideOn gehen manche Controller nach ~1 min in den Ruhezustand
+    clearInterval(this.keepalive);
+    this.keepalive = setInterval(() => { void this.rx?.writeValue(RIDE_ON).catch(() => {}); }, 3000);
+    this.attempt = 0;
+    this.set({ state: "connected", reconnectAttempt: undefined, error: undefined, lastSeen: Date.now() });
+  }
+
+  /** Verarbeitet eine Rohmeldung (auch fuer Tests/Simulation nutzbar). */
+  handle(data: Uint8Array) {
+    const msg = parseZwiftMessage(data);
+    if (msg.kind === "battery" && msg.battery !== undefined) { this.set({ battery: msg.battery, lastSeen: Date.now() }); return; }
+    if (msg.kind === "rideOn") { this.set({ lastSeen: Date.now() }); return; }
+    for (const b of this.edges.update(msg)) {
+      this.lastButton = b;
+      this.set({ lastSeen: Date.now(), values: { ...this.info.values, presses: (this.info.values.presses ?? 0) + 1 } });
+      this.buttonListeners.forEach((l) => l(b));
+    }
+  }
+
+  onButton(cb: (b: ZwiftButton) => void) { this.buttonListeners.add(cb); return () => this.buttonListeners.delete(cb); }
+
+  private onDisconnected() {
+    clearInterval(this.keepalive);
+    if (this.manual) { this.set({ state: "disconnected" }); return; }
+    if (this.attempt >= RECONNECT_DELAYS.length) { this.set({ state: "error", error: "Verbindung verloren – bitte neu verbinden" }); return; }
+    const delay = RECONNECT_DELAYS[this.attempt]! * 1000;
+    this.attempt++;
+    this.set({ state: "reconnecting", reconnectAttempt: this.attempt });
+    this.timer = setTimeout(async () => { try { await this.attach(); } catch { this.onDisconnected(); } }, delay);
+  }
+
+  async disconnect() {
+    this.manual = true;
+    clearInterval(this.keepalive);
+    clearTimeout(this.timer);
+    this.gatt?.disconnect();
+    this.set({ state: "disconnected" });
+  }
+
+  onChange(cb: (i: DeviceInfo) => void) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
+  protected set(p: Partial<DeviceInfo>) { this.info = { ...this.info, ...p }; this.listeners.forEach((l) => l(this.info)); }
+}
+
+/** Simulierter Zwift-Controller: erzeugt echte Protokoll-Meldungen (fuer Tests und zum Ausprobieren). */
+export class SimZwiftController extends ZwiftController {
+  constructor() { super("sim-zwift"); this.info = { ...this.info, name: "Simulierter Zwift Click" }; }
+  override async connect() { this.set({ state: "connected", lastSeen: Date.now() }); }
+  override async disconnect() { this.set({ state: "disconnected" }); }
+  /** Drueckt und loest eine Taste wie ein Click (+/−) bzw. Ride (alle anderen). */
+  press(b: ZwiftButton) {
+    if (b === "plus" || b === "minus") {
+      this.handle(clickMessage(b === "plus", b === "minus"));
+      this.handle(clickMessage(false, false));
+    } else {
+      this.handle(rideMessage([b as keyof typeof RIDE_MASK]));
+      this.handle(rideMessage([]));
+    }
+  }
+}
+
+// ---- Encoder (Tests/Simulation) ----
+const varint = (v: number) => { const o: number[] = []; do { let b = v & 0x7f; v = Math.floor(v / 128); if (v) b |= 0x80; o.push(b); } while (v); return o; };
+const field = (n: number, v: number) => [...varint(n * 8), ...varint(v)];
+export const clickMessage = (plus: boolean, minus: boolean) => Uint8Array.from([ZWIFT_OP.click, ...field(1, plus ? 0 : 1), ...field(2, minus ? 0 : 1)]);
+export function rideMessage(pressed: (keyof typeof RIDE_MASK)[]) {
+  let map = 0xffffffff;
+  for (const p of pressed) map = (map & ~RIDE_MASK[p]) >>> 0;
+  return Uint8Array.from([ZWIFT_OP.ride, ...field(1, map)]);
+}
+export function playMessage(side: "left" | "right", pressed: ZwiftButton[]) {
+  const keys = side === "right" ? PLAY_RIGHT : PLAY_LEFT;
+  return Uint8Array.from([ZWIFT_OP.play, ...field(1, side === "right" ? 0 : 1), ...keys.flatMap((k, i) => field(i + 2, pressed.includes(k) ? 0 : 1))]);
+}

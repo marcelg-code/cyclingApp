@@ -1,4 +1,6 @@
 import { WORKOUT_LIBRARY } from "./library";
+import { VIRTUAL_ROUTES, advanceVirtual, routeAt, type VirtualRoute } from "./virtualRoutes";
+import type { RiderSetup } from "./physics";
 import { stepAt, stepPercentAt, workoutDuration, type Workout } from "./workout";
 
 /** Deterministischer Zufallsgenerator (mulberry32), damit Demo-Daten reproduzierbar sind. */
@@ -16,7 +18,7 @@ export function seededRandom(seed: number): () => number {
 /** Grobe Geschwindigkeit in der Ebene aus der Leistung (km/h). */
 export const speedFromPower = (watts: number) => (watts <= 0 ? 0 : 3.6 * Math.cbrt(watts / 0.24));
 
-export interface DemoStreams { power: number[]; hr: number[]; cadence: number[]; speed: number[]; target: (number | null)[] }
+export interface DemoStreams { power: number[]; hr: number[]; cadence: number[]; speed: number[]; target: (number | null)[]; ele?: number[]; grade?: number[] }
 
 export interface SimulateOpts { ftp: number; maxHr: number; restHr?: number; rand: () => number; durationSec?: number; fitness?: number }
 
@@ -50,7 +52,7 @@ export function simulateWorkout(w: Workout, o: SimulateOpts): DemoStreams {
   return out;
 }
 
-export interface DemoRide { startedAt: number; workout: Workout; ftp: number; streams: DemoStreams }
+export interface DemoRide { startedAt: number; workout: Workout; ftp: number; streams: DemoStreams; route: { id: string; name: string } }
 
 export interface DemoHistoryOpts { endDate: Date; days: number; ftpStart: number; ftpEnd: number; maxHr: number; seed?: number }
 
@@ -84,7 +86,23 @@ export function generateDemoHistory(o: DemoHistoryOpts): DemoRide[] {
     const hour = weekend ? 9 + Math.floor(rand() * 4) : 17 + Math.floor(rand() * 3);
     const startedAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, Math.floor(rand() * 60)).getTime();
     const streams = simulateWorkout(workout, { ftp, maxHr: o.maxHr, rand, durationSec, fitness: 0.97 + rand() * 0.06 });
-    rides.push({ startedAt, workout, ftp, streams });
+    const route = VIRTUAL_ROUTES[Math.floor(rand() * VIRTUAL_ROUTES.length)]!;
+    rideVirtual(streams, route);
+    rides.push({ startedAt, workout, ftp, streams, route: { id: route.id, name: route.name } });
   }
   return rides;
+}
+
+const DEMO_RIDER: RiderSetup = { massKg: 85, cda: 0.32, crr: 0.0042, crrV: 0.00008, eta: 0.977, rotatingKg: 1.5, bearings: true };
+
+/** Faehrt die Leistungsdaten auf einer virtuellen Strecke: Tempo, Hoehe und Steigung wie in der App. */
+export function rideVirtual(s: DemoStreams, route: VirtualRoute, rider: RiderSetup = DEMO_RIDER): void {
+  let st = { distM: 0, speedMs: 0 };
+  s.ele = []; s.grade = [];
+  for (let i = 0; i < s.power.length; i++) {
+    st = advanceVirtual(st, s.power[i]!, 1, route, rider);
+    s.speed[i] = Math.round(st.speedMs * 36) / 10;
+    s.ele.push(Math.round(routeAt(route, route.profile.ele, st.distM) * 10) / 10);
+    s.grade.push(Math.round(routeAt(route, route.profile.grade, st.distM) * 1000) / 10);
+  }
 }

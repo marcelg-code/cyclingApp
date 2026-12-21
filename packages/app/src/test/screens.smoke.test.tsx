@@ -29,6 +29,10 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     fireEvent.click(await screen.findByRole("radio", { name: "Alle" }));
     const rows = await waitFor(() => { const r = document.querySelectorAll("table.rides tbody tr"); expect(r.length).toBeGreaterThan(50); return r; });
     const total = rows.length;
+    // Hoehenmeter-Spalte im Tagebuch
+    expect(screen.getByText("↑ Hm")).toBeTruthy();
+    const hmCells = [...rows].map((r) => r.children[7]!.textContent ?? "");
+    expect(hmCells.some((c) => /max \d/.test(c))).toBe(true);
     // Kategorie-Filter
     const filterBtn = document.querySelector(".filters .filter") as HTMLButtonElement;
     fireEvent.click(filterBtn);
@@ -50,13 +54,14 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
     expect(screen.getByText("Belastungsdauer")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Lade Rohdaten…")).toBeNull());
+    expect(screen.getByText("Höhenmeter")).toBeTruthy(); // KPI mit Steigung
     const kpis = [...document.querySelectorAll(".kpis .kpi")].map((k) => k.textContent);
     console.log("Detail-KPIs:", kpis.join(" | "));
     fireEvent.click(screen.getByText("← Tagebuch"));
 
     // Auswertung
     fireEvent.click(within(nav).getByText("Auswertung"));
-    fireEvent.click(screen.getByLabelText("Vorheriger Zeitraum"));
+    fireEvent.click(await screen.findByLabelText("Vorheriger Zeitraum"));
     const hero = document.querySelector(".hero-value")!.textContent;
     console.log("Vormonat:", document.querySelector(".period-label")!.textContent, "→", hero, "|", [...document.querySelectorAll(".hero-kpis .kpi")].map((k) => k.textContent).join(" | "));
     expect(hero).toMatch(/^[1-9]\d*h/);
@@ -68,6 +73,7 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
 
     // Profil
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    await screen.findByText(/Track Record/);
     const level = document.querySelector(".level-badge b")!.textContent;
     const stats = [...document.querySelectorAll(".pc-stat")].map((s) => s.textContent);
     console.log(`Profil: Level ${level} (${document.querySelector(".pc-level strong")!.textContent}) |`, stats.join(" | "));
@@ -75,10 +81,19 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(Number(level)).toBeLessThan(30);
     expect(stats.join(" ")).toMatch(/Brezn/);
     expect(stats.join(" ")).toMatch(/Handyladungen/);
+    // Track Record zeigt Hoehenmeter (Demo-Fahrten laufen auf virtuellen Strecken)
+    expect(stats.join(" ")).toMatch(/Höhenmeter/);
+    expect(Number(document.querySelector(".pc-stat:nth-child(3) b")!.textContent!.replace(/\D/g, ""))).toBeGreaterThan(500);
+    // Einstellungen: Alter, Gewicht, Einheiten
+    fireEvent.click(screen.getByRole("radio", { name: /Einstellungen/ }));
+    fireEvent.change(screen.getByLabelText("Alter (Jahre)"), { target: { value: "34" } });
+    expect(document.querySelector(".pc-facts")!.textContent).toMatch(/34 Jahre/);
+    expect((screen.getByLabelText("Geburtsjahr") as HTMLInputElement).value).toBe(String(new Date().getFullYear() - 34));
     const weight = screen.getByLabelText("Gewicht (kg)") as HTMLInputElement;
     await act(async () => { fireEvent.change(weight, { target: { value: "62.5" } }); });
     expect(document.querySelector(".ro.big")!.textContent).toBe("4,00"); // 250 W / 62,5 kg
     fireEvent.change(screen.getByLabelText("Profil: Haupteinheit"), { target: { value: "pizza" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Track Record/ }));
     expect([...document.querySelectorAll(".pc-stat")].map((s) => s.textContent).join(" ")).toMatch(/Pizzastücke/);
     expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).weightKg).toBe(62.5);
 
@@ -95,6 +110,7 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     fireEvent.click(row20.querySelector(".best-cell button")!);
     expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    await screen.findByText(/Track Record/);
 
     // Fahren-Ansicht zeigt W/kg mit neuem Gewicht
     fireEvent.click(within(nav).getByText("Fahren"));

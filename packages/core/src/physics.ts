@@ -67,6 +67,12 @@ export interface RiderSetup {
   crr: number;
   /** Wirkungsgrad Antrieb (~0,977) */
   eta: number;
+  /** Aequivalente Masse der drehenden Teile (Laufraeder, Reifen), m_rot = Σ I/r² (kg). Wirkt nur beim Beschleunigen. */
+  rotatingKg?: number;
+  /** Geschwindigkeitsabhaengiger Rollwiderstand: Crr(v) = crr + crrV · v (s/m), typ. 0,00005–0,0002 */
+  crrV?: number;
+  /** Lagerreibung der Radnaben einrechnen (Dahn et al.): F = (91 + 8,7·v)·10⁻³ N */
+  bearings?: boolean;
 }
 
 export interface Forces { gravity: number; rolling: number; aero: number; inertia: number }
@@ -77,9 +83,9 @@ export function forces(v: number, grade: number, a: number, rider: RiderSetup, r
   const air = v + headwindMs;
   return {
     gravity: rider.massKg * G * Math.sin(theta),
-    rolling: rider.massKg * G * rider.crr * Math.cos(theta),
+    rolling: rider.massKg * G * (rider.crr + (rider.crrV ?? 0) * Math.abs(v)) * Math.cos(theta) + (rider.bearings ? (91 + 8.7 * Math.abs(v)) * 1e-3 : 0),
     aero: 0.5 * rho * rider.cda * air * Math.abs(air),
-    inertia: rider.massKg * a,
+    inertia: (rider.massKg + (rider.rotatingKg ?? 0)) * a,
   };
 }
 
@@ -115,4 +121,20 @@ export function circumradius(ax: number, ay: number, bx: number, by: number, cx:
   const a = Math.hypot(bx - cx, by - cy), b = Math.hypot(ax - cx, ay - cy), c = Math.hypot(ax - bx, ay - by);
   const area2 = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
   return area2 < 1e-9 ? Infinity : (a * b * c) / (2 * area2);
+}
+
+/** Zeitschritt fuer die Integration (s). */
+export const SIM_DT = 0.25;
+
+/**
+ * Ein Integrationsschritt der Bewegungsgleichung (explizites Euler-Verfahren):
+ *   (m + m_rot) · a = η·P/v − F_Hang − F_Roll − F_Luft
+ * Die Antriebskraft ist bei kleinem Tempo begrenzt (Anfahren: v ≥ 1 m/s, Traktion ≤ 0,5·m·g).
+ */
+export function stepSpeed(v: number, powerW: number, grade: number, rider: RiderSetup, rho: number, dt = SIM_DT, headwindMs = 0): { v: number; a: number } {
+  const f = forces(v, grade, 0, rider, rho, headwindMs);
+  const drive = Math.min((Math.max(0, powerW) * rider.eta) / Math.max(v, 1), 0.5 * rider.massKg * G);
+  let a = (drive - f.gravity - f.rolling - f.aero) / (rider.massKg + (rider.rotatingKg ?? 0));
+  if (v <= 0 && a < 0) a = 0; // stehen bleiben, nicht rueckwaerts rollen
+  return { v: Math.max(0, Math.min(30, v + a * dt)), a };
 }

@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { COLLECTIONS, workoutInfo, workoutsInCollection, type Workout } from "@rideapp/core";
+import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutsInCollection, type FuelPrefs, type Workout } from "@rideapp/core";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 
-interface Props { workouts: Workout[]; ftp: number; selectedId: string; onRide: (id: string) => void }
+interface Props { workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void }
 
 export function Chillies({ n, size = "1em" }: { n: number; size?: string }) {
   return (
@@ -15,7 +15,7 @@ export function Chillies({ n, size = "1em" }: { n: number; size?: string }) {
 }
 
 /** Trainingskollektion: Kategorien, Dauer, Anstrengung (Chilis). */
-export function TrainingsScreen({ workouts, ftp, selectedId, onRide }: Props) {
+export function TrainingsScreen({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide }: Props) {
   const [col, setCol] = useState<string>("all");
   const [chili, setChili] = useState<Set<number>>(new Set());
   const [q, setQ] = useState("");
@@ -78,6 +78,7 @@ export function TrainingsScreen({ workouts, ftp, selectedId, onRide }: Props) {
                 <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
               </div>
               {w.description && <p className="small muted">{w.description}</p>}
+              <p className="small wo-fuel" title="Verpflegung während des Trainings">🍌 {fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }).headline}</p>
               <div className="wo-tags">
                 {i.collections.map((c) => { const cc = COLLECTIONS.find((x) => x.id === c); return cc ? <span key={c} className="chip">{cc.icon} {cc.name}</span> : null; })}
               </div>

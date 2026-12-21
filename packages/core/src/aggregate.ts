@@ -18,7 +18,13 @@ export interface RideRecord {
   drops: number;
   /** Anteil der Sekunden im Zielkorridor (0..1), null ohne Ziel */
   compliance: number | null;
-  source: "live" | "demo";
+  source: "live" | "demo" | "outdoor";
+  /** Herkunft ausserhalb der App (z.B. Wahoo-Workout-ID) – verhindert doppelte Importe */
+  external?: { kind: string; id: string };
+  /** Outdoor: Geraet und ob die Leistung geschaetzt wurde */
+  outdoor?: { device?: string; powerEstimated: boolean };
+  /** Virtuelle Strecke, auf der gefahren wurde */
+  route?: { id: string; name: string };
   /** Status der Uploads zu externen Diensten (z.B. Strava) */
   uploads?: { strava?: UploadState };
 }
@@ -65,6 +71,7 @@ export interface Bucket {
   workKj: number;
   tss: number;
   rides: number;
+  gainM: number;
   powerZoneSec: number[];
 }
 
@@ -77,6 +84,8 @@ export interface PeriodSummary {
   kwh: number;
   tss: number;
   drops: number;
+  /** Hoehenmeter im Zeitraum */
+  gainM: number;
   powerZoneSec: number[];
   hrZoneSec: number[];
   categories: Partial<Record<RideCategory, { rides: number; durationSec: number }>>;
@@ -97,7 +106,7 @@ function bucketStarts(r: PeriodRange): Date[] {
 }
 
 const emptyBucket = (start: Date): Bucket =>
-  ({ start, durationSec: 0, distanceKm: 0, workKj: 0, tss: 0, rides: 0, powerZoneSec: [0, 0, 0, 0, 0, 0, 0] });
+  ({ start, durationSec: 0, distanceKm: 0, workKj: 0, tss: 0, rides: 0, gainM: 0, powerZoneSec: [0, 0, 0, 0, 0, 0, 0] });
 
 export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodSummary {
   const inRange = rides.filter((r) => r.startedAt >= range.start.getTime() && r.startedAt < range.end.getTime());
@@ -110,7 +119,7 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
   };
 
   const res: PeriodSummary = {
-    range, rides: inRange.length, durationSec: 0, distanceKm: 0, workKj: 0, kwh: 0, tss: 0, drops: 0,
+    range, rides: inRange.length, durationSec: 0, distanceKm: 0, workKj: 0, kwh: 0, tss: 0, drops: 0, gainM: 0,
     powerZoneSec: [0, 0, 0, 0, 0, 0, 0], hrZoneSec: [0, 0, 0, 0, 0], categories: {}, bestEfforts: {}, buckets,
   };
   for (const r of inRange) {
@@ -121,6 +130,7 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
     res.kwh += s.kwh;
     res.tss += s.tss;
     res.drops += r.drops;
+    res.gainM += s.elevation?.gainM ?? 0;
     s.powerZoneSec.forEach((v, i) => (res.powerZoneSec[i]! += v));
     s.hrZoneSec.forEach((v, i) => (res.hrZoneSec[i]! += v));
     const c = (res.categories[r.category] ??= { rides: 0, durationSec: 0 });
@@ -137,13 +147,14 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
       b.workKj += s.workKj;
       b.tss += s.tss;
       b.rides++;
+      b.gainM += s.elevation?.gainM ?? 0;
       s.powerZoneSec.forEach((v, i) => (b.powerZoneSec[i]! += v));
     }
   }
   return res;
 }
 
-export interface Totals { rides: number; durationSec: number; distanceKm: number; kwh: number; workKj: number; drops: number }
+export interface Totals { rides: number; durationSec: number; distanceKm: number; kwh: number; workKj: number; drops: number; gainM: number }
 
 export function totals(rides: RideRecord[]): Totals {
   return rides.reduce<Totals>((t, r) => ({
@@ -153,7 +164,8 @@ export function totals(rides: RideRecord[]): Totals {
     kwh: t.kwh + r.summary.kwh,
     workKj: t.workKj + r.summary.workKj,
     drops: t.drops + r.drops,
-  }), { rides: 0, durationSec: 0, distanceKm: 0, kwh: 0, workKj: 0, drops: 0 });
+    gainM: t.gainM + (r.summary.elevation?.gainM ?? 0),
+  }), { rides: 0, durationSec: 0, distanceKm: 0, kwh: 0, workKj: 0, drops: 0, gainM: 0 });
 }
 
 export interface NewRideInput {
@@ -166,6 +178,9 @@ export interface NewRideInput {
   snapshot: RideSnapshot;
   streams: RideStreams;
   source: RideRecord["source"];
+  route?: RideRecord["route"];
+  external?: RideRecord["external"];
+  outdoor?: RideRecord["outdoor"];
 }
 
 /** Baut den vollstaendigen Datensatz (Zusammenfassung, Kategorie, Tropfen) aus den Rohdaten. */
@@ -176,5 +191,8 @@ export function createRideRecord(i: NewRideInput): RideRecord {
     id: i.id, userId: i.userId, startedAt: i.startedAt, name: i.name, workoutId: i.workoutId,
     snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason,
     drops: sweatDrops(summary), compliance: targetCompliance(i.streams.power, i.streams.target), source: i.source,
+    ...(i.route ? { route: i.route } : {}),
+    ...(i.external ? { external: i.external } : {}),
+    ...(i.outdoor ? { outdoor: i.outdoor } : {}),
   };
 }

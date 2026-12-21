@@ -10,7 +10,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 │  App-Fenster (Edge/Chrome)            lokaler Dienst (RideApp.exe)       │
 │  http://127.0.0.1:5178                nur 127.0.0.1                      │
 │  ┌──────────────────────┐   API +     ┌──────────────────────────────┐   │
-│  │ UI, Fahrten (IndexedDB)│──Token──▶│ Strava-Secret & Tokens        │───┼──HTTPS──▶ www.strava.com
+│  │ UI, Fahrten (IndexedDB)│──Token──▶│ Strava-/Wahoo-Zugänge          │───┼──HTTPS──▶ www.strava.com, api.wahooligan.com
 │  │ CSP: nur 'self'       │           │ verschlüsselt (DPAPI)         │   │   (nur Upload/Login/Trennen)
 │  └──────────────────────┘           └──────────────────────────────┘   │
 │        ▲ Web Bluetooth: KICKR, Garmin-Uhr                                │
@@ -28,7 +28,9 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 | DNS-Rebinding | `Host`-Header muss `127.0.0.1:<port>` oder `localhost:<port>` sein, sonst 421. |
 | Untergeschobene Strava-Anmeldung | OAuth-`state` ist ein Einmalwert (192 Bit, 10 min gültig). Fehlender Scope wird abgelehnt. |
 | Daten an falsche Server | Der Dienst sendet nur per HTTPS an eine feste Host-Liste (`www.strava.com`), folgt keinen Umleitungen, 30-s-Timeout. |
-| Zu viele Rechte | Strava-Scope nur `activity:write`. Keine Lese-Rechte. |
+| Zu viele Rechte | Strava-Scope nur `activity:write` (keine Lese-Rechte). Wahoo nur Lese-Scopes (`user_read`, `workouts_read`, `offline_data`). |
+| Wahoo: Token-Diebstahl, untergeschobene Downloads | OAuth mit PKCE (S256, kein Secret nötig), Einmal-State. API nur `api.wahooligan.com`; FIT-Downloads nur von `*.wahooligan.com` per HTTPS, **ohne** Token, max. 30 MB, Dateiformat geprüft (Schutz vor SSRF). Workout-IDs streng validiert. |
+| Bekannte Schwachstellen in Abhängigkeiten | `pnpm audit` ohne Befund (Stand v0.5). Die App selbst hat nur React, Dexie, Recharts, uPlot als Laufzeit-Abhängigkeiten; der lokale Dienst keine (nur Node-Standardbibliothek). |
 | Gesundheitsdaten | Herzfrequenz geht nur nach ausdrücklicher Freigabe an Strava. Gewicht, Alter, Größe, FTP nie. Demo-Daten werden nie hochgeladen. |
 | Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, JSON-Pflicht. |
 | Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Bluetooth). |
@@ -37,7 +39,8 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 ## Was liegt wo?
 - Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
-- `%APPDATA%\RideApp\settings.json`: Schalter (Auto-Upload, HF, Feed) – keine Geheimnisse
+- `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**
+- `%APPDATA%\RideApp\settings.json`: Schalter (Auto-Upload, HF, Feed, Wahoo-Auto-Import) – keine Geheimnisse
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.

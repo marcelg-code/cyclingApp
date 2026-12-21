@@ -93,6 +93,7 @@ export class FtmsTrainer implements ErgTrainer {
   private timer?: ReturnType<typeof setTimeout>;
   /** zuletzt gesetztes ERG-Ziel – wird nach einem Reconnect erneut gesendet */
   private ergActive = false;
+  private simGrade: number | undefined;
 
   /** Ohne Argument: Auswahldialog (muss aus einem Klick kommen). Mit Geraet: Wiederverbinden ohne Dialog. */
   async connect(existing?: BluetoothDevice) {
@@ -156,6 +157,7 @@ export class FtmsTrainer implements ErgTrainer {
     this.attempt = 0;
     this.set({ state: "connected", reconnectAttempt: undefined, error: undefined });
     if (this.ergActive) await this.setTargetPower(this.targetPower); // ERG-Ziel wiederherstellen
+    else if (this.simGrade !== undefined) await this.setSimulation(this.simGrade);
   }
 
   private onDisconnected() {
@@ -197,8 +199,13 @@ export class FtmsTrainer implements ErgTrainer {
     }
   }
 
+  /** Simulationsmodus: Widerstand folgt der Steigung (beendet den ERG-Modus). */
   async setSimulation(gradePercent: number) {
-    return this.send(encodeSimulation(gradePercent));
+    this.ergActive = false;
+    this.simGrade = gradePercent;
+    const ok = await this.send(encodeSimulation(gradePercent));
+    if (ok) this.set({ values: { ...this.info.values, simGrade: Math.round(gradePercent * 10) / 10 } });
+    return ok;
   }
 
   onChange(cb: (i: DeviceInfo) => void) { this.listeners.add(cb); return () => this.listeners.delete(cb); }

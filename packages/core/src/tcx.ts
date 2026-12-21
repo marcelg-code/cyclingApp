@@ -36,6 +36,8 @@ export function rideToTcx(o: TcxOptions): string {
     if (hr > 0) { hrSum += hr; hrN++; hrMax = Math.max(hrMax, hr); }
     if (cad > 0) { cadSum += cad; cadN++; }
     let pos = "";
+    const alt = s.ele?.[i];
+    if (!o.position?.ele && alt !== undefined && Number.isFinite(alt)) pos = `<AltitudeMeters>${r1(alt)}</AltitudeMeters>`;
     if (o.position) {
       const la = o.position.lat[i], lo = o.position.lon[i];
       if (la !== undefined && lo !== undefined && Number.isFinite(la) && Number.isFinite(lo)) {

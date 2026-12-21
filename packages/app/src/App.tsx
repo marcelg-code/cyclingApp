@@ -1,26 +1,34 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import { VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
-import { ProfileScreen } from "./ProfileScreen";
+
 import { RideScreen } from "./RideScreen";
-import { DiaryScreen } from "./diary/DiaryScreen";
-import { PeriodScreen } from "./diary/PeriodScreen";
 import { TrainingsScreen } from "./trainings/TrainingsScreen";
 import { DeviceHub } from "./components/DeviceHub";
+import { IconBike } from "./components/icons";
+import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
 import { useRide } from "./useRide";
 import { useRides } from "./useLive";
 import { WORKOUTS } from "./workouts";
 import { autoUploadIfEnabled } from "./desktop/stravaSync";
-import { OutdoorScreen } from "./outdoor/OutdoorScreen";
+import { autoSyncWahoo } from "./desktop/wahooSync";
+ 
+// Bildschirme mit Diagramm-Bibliotheken (Recharts, uPlot) erst bei Bedarf laden – der Fahrmodus startet sofort
+const ProfileScreen = lazy(() => import("./ProfileScreen").then((m) => ({ default: m.ProfileScreen })));
+const DiaryScreen = lazy(() => import("./diary/DiaryScreen").then((m) => ({ default: m.DiaryScreen })));
+const PeriodScreen = lazy(() => import("./diary/PeriodScreen").then((m) => ({ default: m.PeriodScreen })));
+const OutdoorScreen = lazy(() => import("./outdoor/OutdoorScreen").then((m) => ({ default: m.OutdoorScreen })));
+const GarageScreen = lazy(() => import("./garage/GarageScreen").then((m) => ({ default: m.GarageScreen })));
 
-/** Rueckmeldung des Strava-Logins (?strava=...) einmalig auslesen und aus der Adresszeile entfernen. */
-function takeStravaNotice(): string | null {
-  if (typeof window === "undefined") return null;
+/** Rueckmeldung der Anmeldung (?strava=... / ?wahoo=...) einmalig auslesen und aus der Adresszeile entfernen. */
+function takeNotices(): { strava: string | null; wahoo: string | null } {
+  if (typeof window === "undefined") return { strava: null, wahoo: null };
   const p = new URLSearchParams(window.location.search);
-  const v = p.get("strava");
-  if (v) window.history.replaceState(null, "", window.location.pathname);
-  return v && /^[a-z]{1,16}$/.test(v) ? v : null;
+  const ok = (v: string | null) => (v && /^[a-z]{1,16}$/.test(v) ? v : null);
+  const r = { strava: ok(p.get("strava")), wahoo: ok(p.get("wahoo")) };
+  if (p.has("strava") || p.has("wahoo")) window.history.replaceState(null, "", window.location.pathname);
+  return r;
 }
 
 /** Kleine Einstellungen (zuletzt gewaehltes Workout/Strecke) im Browser merken. */
@@ -31,7 +39,7 @@ function usePersisted(key: string, initial: string, valid: (v: string) => boolea
   return [v, (nv: string) => { setV(nv); try { localStorage.setItem(key, nv); } catch { /* egal */ } }];
 }
 
-export type Tab = "ride" | "trainings" | "diary" | "period" | "outdoor" | "profile";
+export type Tab = "ride" | "trainings" | "diary" | "period" | "outdoor" | "profile" | "garage";
 const TABS: { id: Tab; label: string }[] = [
   { id: "ride", label: "Fahren" }, { id: "trainings", label: "Trainings" }, { id: "diary", label: "Tagebuch" },
   { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" },
@@ -46,6 +54,7 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
     return m;
   }, [injected]);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const bus = useMemo(() => new CommandBus(), []);
   useEffect(() => manager.subscribe(setDevices), [manager]);
 
   const [profile, setProfile] = useState<UserProfile>(loadProfile);
@@ -57,8 +66,15 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   const rides = useRides();
   const allTotals = useMemo(() => totals(rides), [rides]);
 
-  const [stravaNotice] = useState(takeStravaNotice);
-  const [tab, setTab] = useState<Tab>(stravaNotice ? "profile" : "ride");
+  const [notices] = useState(takeNotices);
+  const stravaNotice = notices.strava, wahooNotice = notices.wahoo;
+  const [tab, setTab] = useState<Tab>(stravaNotice || wahooNotice ? "profile" : "ride");
+  // Neue Wahoo-Fahrten beim Start abholen (falls verbunden und eingeschaltet)
+  const [syncNote, setSyncNote] = useState<string | null>(null);
+  useEffect(() => {
+    void autoSyncWahoo(profile).then((r) => { if (r?.imported.length) setSyncNote(`${r.imported.length} neue Wahoo-Fahrt${r.imported.length > 1 ? "en" : ""} im Tagebuch`); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [openRide, setOpenRide] = useState<string | null>(null);
 
   const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); };
@@ -76,22 +92,29 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
         {recording && tab !== "ride" && (
           <button className="rec" onClick={() => setTab("ride")} title="Zur laufenden Fahrt"><i />{ride.status === "running" ? "Aufnahme" : "Pause"}</button>
         )}
-        <DeviceHub manager={manager} devices={devices} />
+        <DeviceHub manager={manager} devices={devices} bus={bus} />
+        <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => setTab("garage")} title="Garage" aria-label="Garage öffnen">
+          <IconBike />
+        </button>
         <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => setTab("profile")} title="Profil" aria-label="Profil öffnen">
           <span className="avatar sm" style={{ background: profile.avatar?.color ?? "#3da5ff" }}>{profile.avatar?.emoji || profile.name.slice(0, 1)}</span>
         </button>
       </nav>
       <main className={tab === "ride" ? "wide" : ""}>
+        <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
           <RideScreen ride={ride} profile={profile} workout={workout} workouts={WORKOUTS} rides={rides} totalDrops={allTotals.drops}
-            routeId={routeId} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} />
+            routeId={routeId} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} bus={bus} />
         )}
-        {tab === "trainings" && <TrainingsScreen workouts={WORKOUTS} ftp={ride.ftp} selectedId={workoutId} onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }} />}
+        {tab === "trainings" && <TrainingsScreen workouts={WORKOUTS} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId} onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }} />}
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
-        {tab === "outdoor" && <OutdoorScreen profile={profile} />}
-        {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
+        {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
+        {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} />}
+        {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
+        </Suspense>
       </main>
+      {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); setTab("diary"); }}>Ansehen</button></div>}
     </div>
   );
 }

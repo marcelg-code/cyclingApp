@@ -1,0 +1,117 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DeviceManager, SimHeartRate, SimTrainer, SimZwiftController } from "@rideapp/devices";
+import { defaultProfile } from "@rideapp/core";
+import { App } from "../App";
+import { db, seedDemo } from "../db";
+import { saveProfile } from "../profileStore";
+
+async function tick(sec: number) { for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000); }); }
+const hud = () => document.querySelector(".hud-target")?.textContent ?? "";
+
+async function setup() {
+  const m = new DeviceManager();
+  const trainer = new SimTrainer(), hr = new SimHeartRate(), zc = new SimZwiftController();
+  m.add(trainer); m.add(hr); m.add(zc);
+  render(<App manager={m} />);
+  await act(async () => { await trainer.connect(); await hr.connect(); await zc.connect(); });
+  const press = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.press(b); }); };
+  return { trainer, press };
+}
+
+describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    await db.rides.clear(); await db.streams.clear();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it("Workout: Click +/− aendert die Intensitaet, Z ueberspringt den Block, A pausiert", { timeout: 60_000 }, async () => {
+    const { trainer, press } = await setup();
+    fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
+    expect(document.querySelector(".dev-pill.on[aria-label^='Steuerung']")).not.toBeNull(); // Controller blau
+    await press("a"); // Start (scharf)
+    await tick(3);
+    expect(document.querySelector(".overlay")).toBeNull(); // laeuft (Simulator tritt)
+    await press("plus"); await press("plus");
+    expect(document.querySelector(".intensity b")!.textContent).toBe("102 %");
+    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 102 %/);
+    await press("minus");
+    expect(document.querySelector(".intensity b")!.textContent).toBe("101 %");
+    // Z: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
+    await press("z");
+    await tick(2);
+    expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
+    expect(trainer.targetPower).toBe(232);
+    expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
+    await press("a"); // Pause
+    await tick(1);
+    expect(document.querySelector(".overlay")!.textContent).toMatch(/Pausiert/);
+    await press("b"); // weiter
+    await tick(1);
+    expect(document.querySelector(".overlay")).toBeNull();
+  });
+
+  it("Freie Fahrt: Y wechselt in den Strecken-Modus, Schalten aendert den Gang und den Widerstand", { timeout: 60_000 }, async () => {
+    const { trainer, press } = await setup();
+    fireEvent.change(screen.getByLabelText("Strecke wählen"), { target: { value: "waldwellen" } });
+    await press("a");
+    await tick(2);
+    await press("plus");
+    expect(trainer.targetPower).toBe(160); // ERG: +10 W
+    await press("y");
+    await tick(2);
+    expect(hud()).toMatch(/Gang · Strecke/);
+    expect(hud()).toMatch(/12\/24/);
+    expect(trainer.mode).toBe("sim");
+    const g0 = trainer.simGrade;
+    await press("plus"); await press("plus"); await press("plus");
+    await tick(1);
+    expect(hud()).toMatch(/15\/24/);
+    expect(trainer.simGrade).toBeCloseTo(g0 + 3 * 0.6, 1); // je Gang +0,6 % Widerstand
+    await press("up"); // grosser Schritt +3
+    await tick(1);
+    expect(hud()).toMatch(/18\/24/);
+    await press("y"); // zurueck zu ERG
+    await tick(1);
+    expect(trainer.mode).toBe("erg");
+  });
+
+  it("Verpflegung: Plan rechts, Erinnerung zur Einnahmezeit", { timeout: 60_000 }, async () => {
+    await setup();
+    fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "z2-90" } });
+    expect(document.querySelector(".fuel")!.textContent).toMatch(/KH\/h/);
+    fireEvent.keyDown(window, { code: "Space" });
+    await tick(905);
+    const rem = document.querySelector(".fuel-reminder");
+    expect(rem!.textContent).toMatch(/ml trinken/);
+    fireEvent.click(within(rem as HTMLElement).getByText("Erledigt"));
+    expect(document.querySelector(".fuel-reminder")).toBeNull();
+    expect(document.querySelector(".fuel-next")!.textContent).toMatch(/Nächste Einnahme/);
+  });
+});
+
+describe("Profil: Zeitraum im Track Record", () => {
+  it("Gesamt / 30 Tage / 7 Tage", async () => {
+    localStorage.clear();
+    await db.rides.clear(); await db.streams.clear();
+    const p = { ...defaultProfile(), ftpHistory: [{ date: "2026-01-01", watts: 250 }] };
+    saveProfile(p);
+    await seedDemo(p, 120);
+    render(<App manager={new DeviceManager()} />);
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    const km = () => Number(document.querySelector(".pc-stat b")!.textContent!.replace(/\D/g, ""));
+    await vi.waitFor(() => expect(km()).toBeGreaterThan(100));
+    const all = km();
+    fireEvent.click(screen.getByRole("radio", { name: "Letzte 30 Tage" }));
+    const d30 = km();
+    fireEvent.click(screen.getByRole("radio", { name: "Letzte 7 Tage" }));
+    const d7 = km();
+    console.log(`Track Record km: gesamt ${all}, 30 Tage ${d30}, 7 Tage ${d7}`);
+    expect(d30).toBeLessThan(all);
+    expect(d7).toBeLessThan(d30);
+    cleanup();
+  });
+});

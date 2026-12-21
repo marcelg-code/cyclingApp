@@ -9,10 +9,16 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s
 - Trainingskollektion mit 41 Workouts in Kategorien (Dauer, Erholung … Climb Academy) und Anstrengung in 1–5 Chilis
 - Geräte oben rechts: Trainer, Steuerung, Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
+- **Zwift Click / Play / Ride** wie in Zwift: schalten = schwerer/leichter (Intensität, Watt oder virtuelle Gänge im Strecken-Modus),
+  A/B/Y/Z für Start, Weiter, Modus, nächster Block – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
+- **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
+- **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
+- Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
+  Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr, Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
-- **Outdoor (Vorschau)**: GPX/FIT (z. B. Wahoo ELEMNT BOLT) laden, Leistung entlang der Strecke schätzen bzw. Routen planen
+- **Outdoor**: GPX/FIT laden, Leistung entlang der Strecke schätzen bzw. Routen planen, ins Tagebuch übernehmen
 
 ## Für Nutzer: Installation unter Windows
 
@@ -21,12 +27,13 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 3. Unter „Geräte“ KICKR und Garmin-Uhr koppeln.
 
 Ausführlich inkl. SmartScreen-Hinweis, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
-Strava verbinden: **[docs/STRAVA.md](docs/STRAVA.md)** · Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** ·
-Outdoor-Modell: **[docs/OUTDOOR.md](docs/OUTDOOR.md)**
+Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** ·
+Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
+Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)**
 
 ## Für Entwickler
 
-Voraussetzungen: Node.js ≥ 22, pnpm 9 (`corepack enable`).
+Voraussetzungen: Node.js ≥ 22, pnpm 9 (`corepack enable`). Getestet unter Windows 11 und Ubuntu (CI).
 
 ```bash
 pnpm install

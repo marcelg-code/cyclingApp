@@ -80,7 +80,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
               <tr>
                 <th aria-label="Vergleichen" />
                 <th>Datum</th><th>Training</th><th>Kategorie</th><th>Zonen</th>
-                <th className="num">Dauer</th><th className="num">km</th><th className="num">Ø W</th><th className="num">NP</th>
+                <th className="num">Dauer</th><th className="num">km</th><th className="num" title="Höhenmeter bergauf · steilste Stelle">↑ Hm</th><th className="num">Ø W</th><th className="num">NP</th>
                 <th className="num">IF</th><th className="num">TSS</th><th className="num">Ø HF</th><th className="num">💧</th>
               </tr>
             </thead>
@@ -95,17 +95,18 @@ export function DiaryScreen({ rides, profile, openId, onOpen }: Props) {
                         disabled={selIdx < 0 && selected.length >= MAX_COMPARE} style={selIdx >= 0 ? { accentColor: SERIES_COLORS[selIdx] } : undefined} />
                     </td>
                     <td className="nowrap">{fmtDateTime(r.startedAt)}</td>
-                    <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}</td>
+                    <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}{r.source === "outdoor" && <span className="chip demo" title={r.outdoor?.powerEstimated ? "Leistung geschätzt (kein Leistungsmesser)" : "Leistung gemessen"}>Outdoor{r.outdoor?.powerEstimated ? " · geschätzt" : ""}</span>}{r.route && <div className="muted small">{r.route.name}</div>}</td>
                     <td><CategoryBadge category={r.category} title={r.categoryReason} /></td>
                     <td className="zcell"><ZoneMiniBar seconds={s.powerZoneSec} /></td>
                     <td className="num">{fmtHours(s.durationSec)}</td>
                     <td className="num">{fmtNum(s.distanceKm, 1)}</td>
+                    <td className="num">{s.elevation ? <>{Math.round(s.elevation.gainM)}<div className="muted small">max {fmtNum(s.elevation.maxGradePct, 1)} %</div></> : "–"}</td>
                     <td className="num">{Math.round(s.avgPower)}</td>
                     <td className="num">{Math.round(s.np)}</td>
                     <td className="num">{fmtNum(s.intensityFactor, 2)}</td>
                     <td className="num">{Math.round(s.tss)}</td>
                     <td className="num">{s.avgHr ? Math.round(s.avgHr) : "–"}</td>
-                    <td className="num">{r.drops}</td>
+                    <td className="num">{fmtNum(r.drops)}</td>
                   </tr>
                 );
               })}

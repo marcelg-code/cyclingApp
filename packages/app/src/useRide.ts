@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  advanceVirtual, currentFtp, effectiveMaxHr, meanMaxPower, riderSetup, stepAt, stepPercentAt, summarizeRide, sweatDrops,
+  activeBike, advanceVirtual, bikeSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
   targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
   type RideRecord, type RideStreams, type Segment, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
-import { isErgTrainer, type DeviceInfo, type DeviceManager } from "@rideapp/devices";
+import { isErgTrainer, isSimModeTrainer, type DeviceInfo, type DeviceManager } from "@rideapp/devices";
+import type { Command } from "./controls/commands";
 import { saveRide } from "./db";
 
-export interface Sample { power: number; hr: number; cadence: number; speed: number; target: number | null }
+export interface Sample { power: number; hr: number; cadence: number; speed: number; target: number | null; ele: number; grade: number; /** Position im Workout-Plan (s) */ planT: number }
 
 /**
  * Ablauf einer Fahrt ("Attention Mode"):
@@ -47,6 +48,7 @@ export function toStreams(samples: Sample[]): RideStreams {
   return {
     power: samples.map((s) => s.power), hr: samples.map((s) => s.hr), cadence: samples.map((s) => s.cadence),
     speed: samples.map((s) => s.speed), target: samples.map((s) => s.target),
+    ele: samples.map((s) => s.ele), grade: samples.map((s) => s.grade),
   };
 }
 
@@ -71,7 +73,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const total = workoutDuration(workout);
   const segments = useMemo(() => workoutSegments(workout), [workout]);
   const route = virtualRoute(opts.routeId);
-  const rider = useMemo(() => riderSetup({ weightKg: profile.weightKg, bikeWeightKg: profile.bikeWeightKg, cda: 0.32, crr: 0.004 }), [profile.weightKg, profile.bikeWeightKg]);
+  const bike = activeBike(profile);
+  const rider = useMemo(() => bikeSetup(bike, profile.weightKg), [bike, profile.weightKg]);
 
   const [status, setStatus] = useState<RideStatus>("idle");
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -83,18 +86,28 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const [idleSec, setIdleSec] = useState(0);
   const [virtual, setVirtual] = useState<VirtualState>({ distM: 0, speedMs: 0 });
   const [lastFinished, setLastFinished] = useState<RideRecord | null>(null);
+  /** Uebersprungene Plan-Sekunden ("naechster Block") */
+  const [planOffset, setPlanOffset] = useState(0);
+  /** Freie Fahrt: ERG (feste Watt) oder Strecke (Widerstand folgt der Steigung, virtuelle Gaenge) */
+  const [freeMode, setFreeMode] = useState<"erg" | "sim">("erg");
+  const [gear, setGear] = useState(12);
 
   const elapsed = samples.length;
-  const pos = isFree ? null : stepAt(workout, Math.min(elapsed, Math.max(0, total - 1)));
-  const plan = isFree || elapsed >= total ? null : pos ? (stepPercentAt(pos.segment.step, pos.inStep) * ftp) / 100 : null;
+  const planT = elapsed + planOffset;
+  const pos = isFree ? null : stepAt(workout, Math.min(planT, Math.max(0, total - 1)));
+  const plan = isFree || planT >= total ? null : pos ? (stepPercentAt(pos.segment.step, pos.inStep) * ftp) / 100 : null;
   const target = plan === null ? null : Math.round((plan * intensity) / 100);
+  const simMode = isFree && freeMode === "sim";
+  const routeGradeNow = routeAt(route, route.profile.grade, virtual.distM) * 100;
+  /** Effektive Steigung fuer den Trainer: Strecke + virtueller Gang (je Gang 0,6 %) */
+  const effGrade = Math.max(-10, Math.min(20, routeGradeNow + (gear - 12) * 0.6));
 
   // Refs fuer den 1-Hz-Takt (immer aktuelle Werte, ohne den Takt neu zu starten)
-  const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt });
-  r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt };
+  const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt, planT });
+  r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt, planT };
   const finishRef = useRef<(auto: boolean) => Promise<RideRecord | null>>(async () => null);
 
-  const workoutDone = !isFree && elapsed >= total && elapsed > 0;
+  const workoutDone = !isFree && planT >= total && elapsed > 0;
   useEffect(() => { if (workoutDone && status === "running") setStatus("finished"); }, [workoutDone, status]);
 
   // 1-Hz-Takt: Aufzeichnung, Auto-Start/-Pause/-Ende, virtuelle Strecke
@@ -111,7 +124,9 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       if (c.status === "running") {
         const v = advanceVirtual(c.virtual, l.power, 1, c.route, c.rider);
         setVirtual(v);
-        setSamples((s) => [...s, { power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? l.targetPower ?? null }]);
+        const ele = Math.round(routeAt(c.route, c.route.profile.ele, v.distM) * 10) / 10;
+        const grade = Math.round(routeAt(c.route, c.route.profile.grade, v.distM) * 1000) / 10;
+        setSamples((s) => [...s, { power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT }]);
         if (pedal) { if (c.idleSec) setIdleSec(0); }
         else if (c.idleSec + 1 >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
         else setIdleSec(c.idleSec + 1);
@@ -135,6 +150,25 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (isErgTrainer(t) && t.targetPower !== target) void t.setTargetPower(target);
   }, [status, target, live.trainerId, manager]);
 
+  // Strecken-Modus: effektive Steigung an den Trainer (nur bei Aenderung ≥ 0,2 %)
+  const sentGrade = useRef<number | null>(null);
+  useEffect(() => {
+    if (!simMode || status === "idle") { sentGrade.current = null; return; }
+    const t = manager.get(live.trainerId ?? "");
+    const g = Math.round(effGrade * 10) / 10;
+    if (isSimModeTrainer(t) && (sentGrade.current === null || Math.abs(g - sentGrade.current) >= 0.2)) {
+      sentGrade.current = g;
+      void t.setSimulation(g);
+    }
+  }, [simMode, status, effGrade, live.trainerId, manager]);
+
+  // Zurueck in ERG: aktuelles Ziel erneut setzen
+  useEffect(() => {
+    if (simMode) return;
+    const t = manager.get(live.trainerId ?? "");
+    if (isFree && isErgTrainer(t) && t.info.values.simGrade !== undefined) void t.setTargetPower(t.targetPower);
+  }, [simMode, isFree, live.trainerId, manager]);
+
   const adjust = useCallback(async (delta: number, big = false) => {
     if (isFree) {
       const t = manager.get(liveRef.current.trainerId ?? "");
@@ -154,8 +188,54 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   }, []);
 
   const reset = useCallback(() => {
-    setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 });
+    setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); setPlanOffset(0);
   }, []);
+
+  /** Springt an den Anfang des naechsten Blocks. */
+  const skipBlock = useCallback(() => {
+    if (isFree) return;
+    const p = stepAt(workout, planT);
+    if (p) setPlanOffset((o) => o + p.remaining);
+  }, [isFree, workout, planT]);
+
+  /**
+   * Befehl ausfuehren (Tastatur, Zwift Controller). Gibt eine kurze Rueckmeldung fuer die Anzeige zurueck.
+   * Wie in Zwift: im Workout (ERG) verschiebt Schalten die Intensitaet, in der freien Fahrt die Watt (ERG)
+   * bzw. den virtuellen Gang (Strecke).
+   */
+  const command = useCallback((c: Command): string | null => {
+    const big = c === "bigUp" || c === "bigDown";
+    const dir = c === "shiftUp" || c === "bigUp" ? 1 : c === "shiftDown" || c === "bigDown" ? -1 : 0;
+    if (dir !== 0) {
+      if (!isFree) {
+        const next = Math.max(50, Math.min(150, intensity + dir * (big ? 5 : 1)));
+        setIntensity(next);
+        return `Intensität ${next} %`;
+      }
+      if (freeMode === "sim") {
+        const g = Math.max(1, Math.min(24, gear + dir * (big ? 3 : 1)));
+        setGear(g);
+        return `Gang ${g} / 24`;
+      }
+      const t = manager.get(liveRef.current.trainerId ?? "");
+      if (isErgTrainer(t)) {
+        const w = Math.max(0, t.targetPower + dir * (big ? 25 : 10));
+        void t.setTargetPower(w);
+        return `Ziel ${w} W`;
+      }
+      return null;
+    }
+    if (c === "startPause") { toggle(); return null; }
+    if (c === "back") { if (status === "confirmEnd" || status === "autoPaused" || status === "paused") { toggle(); return "Weiter"; } return null; }
+    if (c === "nextBlock") { if (!isFree) { skipBlock(); return "Nächster Block"; } return null; }
+    if (c === "toggleMode") {
+      if (!isFree) return "Im Workout immer ERG";
+      const m = freeMode === "erg" ? "sim" : "erg";
+      setFreeMode(m);
+      return m === "sim" ? "Strecken-Modus (Gänge)" : "ERG-Modus";
+    }
+    return null;
+  }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock]);
 
   /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. */
   const finish = useCallback(async (auto = false): Promise<RideRecord | null> => {
@@ -164,7 +244,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (c.samples.length < 30) { reset(); return null; }
     setSaving(true);
     try {
-      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout });
+      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout, route: { id: c.route.id, name: c.route.name } });
       reset();
       setLastFinished(auto ? rec : null);
       opts.onFinished?.(rec);
@@ -187,27 +267,27 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
 
   const blocks: Block[] = useMemo(() => segments.map((seg) => {
     const end = seg.startSec + seg.step.durationSec;
-    const status: Block["status"] = elapsed >= end ? "done" : elapsed >= seg.startSec ? "current" : "upcoming";
+    const status: Block["status"] = planT >= end ? "done" : planT >= seg.startSec ? "current" : "upcoming";
     let compliance: number | null = null;
     if (status !== "upcoming") {
-      const part = samples.slice(seg.startSec, Math.min(end, elapsed));
-      compliance = targetCompliance(part.map((x) => x.power), part.map((x) => x.target));
+      const part = samples.filter((x) => x.planT >= seg.startSec && x.planT < end);
+      compliance = part.length ? targetCompliance(part.map((x) => x.power), part.map((x) => x.target)) : 0;
     }
-    return { segment: seg, status, compliance, progress: status === "done" ? 1 : status === "current" ? (elapsed - seg.startSec) / seg.step.durationSec : 0 };
-  }), [segments, elapsed, samples]);
+    return { segment: seg, status, compliance, progress: status === "done" ? 1 : status === "current" ? (planT - seg.startSec) / seg.step.durationSec : 0 };
+  }), [segments, planT, samples]);
 
   const tail = samples.slice(-3);
   const recording = status === "running";
   const power3s = recording && tail.length ? tail.reduce((a, s) => a + s.power, 0) / tail.length : live.power;
-  const current = isFree || workoutDone ? null : stepAt(workout, elapsed);
+  const current = isFree || workoutDone ? null : stepAt(workout, planT);
 
   return {
     ftp, maxHr, live, status, elapsed, samples, analysis, power3s, target, intensity, isFree, total, saving, idleSec,
-    workoutDone, blocks, current, virtual, route, lastFinished,
-    targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, elapsed),
+    workoutDone, blocks, current, virtual, route, lastFinished, bike, rider, planT, freeMode, gear, simMode, effGrade,
+    targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, planT),
     plannedTarget: plan === null ? null : Math.round(plan),
     running: recording,
-    toggle, reset, adjust, finish, setIntensity, dismissFinished: () => setLastFinished(null),
+    toggle, reset, adjust, finish, setIntensity, skipBlock, command, setFreeMode, dismissFinished: () => setLastFinished(null),
   };
 }
 export type Ride = ReturnType<typeof useRide>;

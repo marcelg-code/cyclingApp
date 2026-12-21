@@ -15,7 +15,10 @@ export interface DesktopStatus {
     redirectUri: string;
     settings: StravaSettings;
   };
+  wahoo: WahooStatus;
 }
+export interface WahooStatus { configured: boolean; clientId: string | null; connected: boolean; redirectUri: string; settings: { autoImport: boolean; lastImport: number } }
+export interface WahooWorkout { id: number; name: string; starts: string; minutes: number; hasFile: boolean; distanceM: number | null }
 export interface UploadResult { uploadId: string; activityId: string | null; status: string; error: string | null; duplicate: boolean }
 
 export class DesktopApiError extends Error {
@@ -57,4 +60,11 @@ export const desktopApi = {
   disconnect: () => call<DesktopStatus & { revoked: boolean }>("/api/strava/disconnect", { method: "POST", body: "{}" }),
   upload: (p: { externalId: string; name: string; description?: string; trainer: boolean; tcx: string }) =>
     call<UploadResult>("/api/strava/upload", { method: "POST", body: JSON.stringify(p) }),
+  wahooSetClient: (clientId: string) => call<DesktopStatus>("/api/wahoo/client", { method: "PUT", body: JSON.stringify({ clientId }) }),
+  wahooForget: () => call<DesktopStatus & { revoked: boolean }>("/api/wahoo/client", { method: "DELETE" }),
+  wahooAuthorizeUrl: () => call<{ url: string }>("/api/wahoo/authorize", { method: "POST", body: "{}" }),
+  wahooDisconnect: () => call<DesktopStatus & { revoked: boolean }>("/api/wahoo/disconnect", { method: "POST", body: "{}" }),
+  wahooSettings: (s: Partial<{ autoImport: boolean; lastImport: number }>) => call<DesktopStatus>("/api/wahoo/settings", { method: "PUT", body: JSON.stringify(s) }),
+  wahooWorkouts: (page = 1) => call<{ workouts: WahooWorkout[]; total: number }>(`/api/wahoo/workouts?page=${page}`),
+  wahooFit: (id: number) => call<{ fitBase64: string }>(`/api/wahoo/workouts/${id}/fit`),
 };

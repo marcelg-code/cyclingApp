@@ -9,6 +9,10 @@ export interface RideStreams {
   /** km/h */
   speed: ArrayLike<number>;
   target: ArrayLike<number | null>;
+  /** Hoehe in m (virtuelle Strecke oder GPS), optional */
+  ele?: ArrayLike<number>;
+  /** Steigung in % je Sekunde, optional */
+  grade?: ArrayLike<number>;
 }
 
 /** Profilwerte zum Zeitpunkt der Fahrt (Architekturregel 5). */
@@ -47,6 +51,38 @@ export interface RideSummary {
   bestEfforts: Record<number, number | null>;
   /** Laengste zusammenhaengende Belastung >= Zone (Index 0 = Z1 ... 6 = Z7), 10-s-geglaettet */
   longestAtOrAboveZone: number[];
+  /** Hoehenmeter und Steigungen (nur mit Hoehendaten, sonst null/fehlend bei alten Fahrten) */
+  elevation?: ElevationStats | null;
+}
+
+export interface ElevationStats {
+  gainM: number;
+  lossM: number;
+  /** steilste Stelle (10-s-Mittel) in % */
+  maxGradePct: number;
+  /** steilstes Gefaelle (10-s-Mittel) in % (negativ) */
+  minGradePct: number;
+  /** Sekunden bergauf (≥ 2 %) */
+  climbingSec: number;
+  /** Ø Steigung waehrend des Kletterns in % */
+  avgClimbGradePct: number;
+}
+
+/** Hoehenmeter mit 0,5-m-Hysterese (filtert Rauschen) und Steigungskennzahlen. */
+export function elevationStats(ele: ArrayLike<number> | undefined, grade: ArrayLike<number> | undefined): ElevationStats | null {
+  if (!ele || ele.length < 2) return null;
+  let gain = 0, loss = 0, ref = ele[0]!;
+  for (let i = 1; i < ele.length; i++) {
+    const e = ele[i]!;
+    if (e - ref > 0.5) { gain += e - ref; ref = e; } else if (ref - e > 0.5) { loss += ref - e; ref = e; }
+  }
+  let maxG = 0, minG = 0, climb = 0, climbSum = 0;
+  if (grade && grade.length) {
+    const sm = rollingMean(grade, 10);
+    for (let i = 0; i < sm.length; i++) { maxG = Math.max(maxG, sm[i]!); minG = Math.min(minG, sm[i]!); }
+    for (let i = 0; i < grade.length; i++) if (grade[i]! >= 2) { climb++; climbSum += grade[i]!; }
+  }
+  return { gainM: gain, lossM: loss, maxGradePct: maxG, minGradePct: minG, climbingSec: climb, avgClimbGradePct: climb ? climbSum / climb : 0 };
 }
 
 export const sumOf = (a: ArrayLike<number>) => {
@@ -144,6 +180,7 @@ export function summarizeRide(s: RideStreams, snap: RideSnapshot): RideSummary {
     hrZoneSec,
     bestEfforts: meanMaxPower(s.power, [...EFFORT_WINDOWS]),
     longestAtOrAboveZone,
+    elevation: elevationStats(s.ele, s.grade),
   };
 }
 

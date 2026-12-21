@@ -1,6 +1,6 @@
 import { buildProfile, detectClimbs, type Climb, type CourseProfile } from "./course";
 import type { TrackPoint } from "./gpx";
-import { G, destination, forces, type RiderSetup } from "./physics";
+import { G, SIM_DT, destination, stepSpeed, type RiderSetup } from "./physics";
 
 /**
  * Virtuelle Strecken fuer das Indoor-Fahren (frei erfunden). Die Fahrerin/der Fahrer bewegt sich mit der
@@ -58,7 +58,7 @@ function makeRoute(id: string, name: string, description: string, scenery: Scene
   });
   const climbs = detectClimbs(profile);
   const climbPois = climbs.flatMap((c, i) => [
-    { atM: c.startDist, name: `Bergwertung ${i + 1}`, kind: "banner" as const },
+    { atM: c.startDist, name: `Bergwertung ${i + 1} · Ø ${(c.avgGrade * 100).toFixed(1).replace(".", ",")} %`, kind: "banner" as const },
     { atM: c.endDist, name: `Gipfel ${i + 1} · ${Math.round(profile.ele[Math.round(c.endDist / 10)] ?? 0)} m`, kind: "summit" as const },
   ]);
   return {
@@ -113,16 +113,13 @@ export interface VirtualState { distM: number; speedMs: number }
  */
 export function advanceVirtual(s: VirtualState, powerW: number, dt: number, r: VirtualRoute, rider: RiderSetup, rho = 1.2): VirtualState {
   let { distM, speedMs } = s;
-  const sub = Math.max(1, Math.ceil(dt / 0.25));
+  const sub = Math.max(1, Math.ceil(dt / SIM_DT));
   const h = dt / sub;
   for (let i = 0; i < sub; i++) {
     const grade = routeAt(r, r.profile.grade, distM);
-    const f = forces(speedMs, grade, 0, rider, rho);
-    const drive = (Math.max(0, powerW) * rider.eta) / Math.max(speedMs, 1);
-    let a = (drive - f.gravity - f.rolling - f.aero) / rider.massKg;
-    if (speedMs <= 0 && a < 0) a = 0; // kein Rueckwaertsrollen
-    speedMs = Math.max(0, Math.min(25, speedMs + a * h));
-    distM += speedMs * h;
+    const prev = speedMs;
+    speedMs = stepSpeed(speedMs, powerW, grade, rider, rho, h).v;
+    distM += ((prev + speedMs) / 2) * h;
   }
   return { distM, speedMs };
 }

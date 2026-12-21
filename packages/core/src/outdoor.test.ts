@@ -168,3 +168,26 @@ describe("Validierung: Leistungsschaetzung gegen bekannte Wahrheit", () => {
     expect(() => estimateRidePower(testCourse().points, T.rider, T.weather)).toThrow(/Zeitstempel/);
   });
 });
+
+describe("Outdoor-Fahrt ins Tagebuch", () => {
+  it("FIT vom Radcomputer → 1-Hz-Streams mit gemessener Leistung, HF, Hoehe; ohne Leistung geschaetzt", async () => {
+    const { outdoorToStreams, importActivityFile, encodeFitActivity, createRideRecord } = await import("./index");
+    const ride = testRide();
+    const act = importActivityFile("bolt.fit", encodeFitActivity(ride.points, { manufacturer: 32 }));
+    const o = outdoorToStreams(act, TEST_RIDE_TRUTH.rider, TEST_RIDE_TRUTH.weather);
+    expect(o.powerEstimated).toBe(false);
+    expect(o.streams.power.length).toBeGreaterThan(3000);
+    expect(o.streams.hr[1000]).toBeGreaterThan(90);
+    const rec = createRideRecord({ id: "x", userId: "u", startedAt: o.startedAt, name: act.name, snapshot: { ftp: 250, weightKg: 75, maxHr: 190 }, streams: o.streams, source: "outdoor", external: { kind: "file", id: "bolt.fit" }, outdoor: { device: act.source.device, powerEstimated: false } });
+    expect(rec.summary.elevation!.gainM).toBeGreaterThan(350);
+    expect(rec.summary.distanceKm).toBeGreaterThan(23);
+    expect(rec.summary.avgPower).toBeGreaterThan(150);
+    // ohne Leistungsmesser: geschaetzt
+    const noPower = importActivityFile("x.fit", encodeFitActivity(ride.points.map((p) => ({ ...p, power: undefined })), { manufacturer: 32 }));
+    const o2 = outdoorToStreams(noPower, TEST_RIDE_TRUTH.rider, TEST_RIDE_TRUTH.weather);
+    expect(o2.powerEstimated).toBe(true);
+    const avg = (a: ArrayLike<number>) => Array.from(a).reduce((s, v) => s + v, 0) / a.length;
+    expect(Math.abs(avg(o2.streams.power) - avg(o.streams.power)) / avg(o.streams.power)).toBeLessThan(0.06);
+    expect(() => outdoorToStreams(importActivityFile("r.gpx", new TextEncoder().encode(toGpx(testCourse()))), TEST_RIDE_TRUTH.rider, TEST_RIDE_TRUTH.weather)).toThrow(/Zeitstempel/);
+  });
+});

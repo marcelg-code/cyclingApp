@@ -9,6 +9,7 @@ import {
   type StravaSecrets, type StravaTokens,
 } from "./strava";
 import type { StaticSource } from "./static";
+import { WahooClient, WahooError, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
 export const CSP = [
@@ -27,8 +28,9 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 export interface StravaSettings { autoUpload: boolean; includeHr: boolean; hideFromHome: boolean }
-export interface Settings { strava: StravaSettings }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false } };
+export interface WahooSettings { autoImport: boolean; lastImport: number }
+export interface Settings { strava: StravaSettings; wahoo: WahooSettings }
+export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0 } };
 
 export interface ServerOptions {
   port: number;
@@ -36,6 +38,7 @@ export interface ServerOptions {
   staticSource: StaticSource;
   protector: Protector;
   strava?: StravaClient;
+  wahoo?: WahooClient;
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -77,6 +80,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const secrets = new SecretStore<StravaSecrets>(join(o.dataDir, "strava.secrets.json"), o.protector);
   const settingsFile = join(o.dataDir, "settings.json");
   const pendingStates = new Map<string, number>();
+  const wahoo = o.wahoo ?? new WahooClient();
+  const wahooSecrets = new SecretStore<WahooSecrets>(join(o.dataDir, "wahoo.secrets.json"), o.protector);
+  const wahooStates = new Map<string, { exp: number; verifier: string }>();
   let uploadChain: Promise<unknown> = Promise.resolve();
   let port = o.port;
   const own = () => originOf(port);
@@ -85,7 +91,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function loadSettings(): Promise<Settings> {
     try {
       const s = JSON.parse(await readFile(settingsFile, "utf8")) as Partial<Settings>;
-      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) } };
+      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) } };
     } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   async function saveSettings(s: Settings) {
@@ -105,8 +111,19 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     return t;
   }
 
+  /** Wahoo-Token holen, kurz vor Ablauf erneuern und verschluesselt speichern. */
+  async function wahooTokens(): Promise<WahooTokens> {
+    const s = await wahooSecrets.get();
+    if (!s?.clientId || !s.tokens) throw new HttpError(409, "Wahoo ist nicht verbunden");
+    if (!wahoo.needsRefresh(s.tokens)) return s.tokens;
+    const t = await wahoo.refresh(s.clientId, s.tokens);
+    await wahooSecrets.set({ ...s, tokens: t });
+    return t;
+  }
+
   async function status() {
     const s = await secrets.get();
+    const w = await wahooSecrets.get();
     const settings = await loadSettings();
     const scopes = (s?.tokens?.scope ?? "").split(/[ ,]/).filter(Boolean);
     return {
@@ -119,6 +136,13 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         scopeOk: scopes.includes(STRAVA_SCOPE),
         redirectUri: `${own()}/strava/callback`,
         settings: settings.strava,
+      },
+      wahoo: {
+        configured: !!w?.clientId,
+        clientId: w?.clientId ?? null,
+        connected: !!w?.tokens,
+        redirectUri: `${own()}/wahoo/callback`,
+        settings: settings.wahoo,
       },
     };
   }
@@ -145,9 +169,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (site !== undefined && site !== "same-origin") throw new HttpError(403, "Fremde Herkunft");
   }
 
-  async function handleApi(req: IncomingMessage, res: ServerResponse, path: string) {
+  async function handleApi(req: IncomingMessage, res: ServerResponse, path: string, url: URL) {
     checkApiRequest(req);
     const m = req.method ?? "GET";
+
+    // ---------- Wahoo ----------
+    if (path.startsWith("/api/wahoo/")) return handleWahoo(req, res, m, path, url);
 
     if (m === "GET" && path === "/api/status") return send(res, 200, await status());
 
@@ -233,6 +260,82 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     throw new HttpError(404, "Unbekannter Endpunkt");
   }
 
+  async function handleWahoo(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    if (m === "PUT" && path === "/api/wahoo/client") {
+      const b = await readJson(req);
+      const clientId = String(b.clientId ?? "").trim();
+      if (!isValidWahooClientId(clientId)) throw new HttpError(400, "Ungueltige Client-ID");
+      await wahooSecrets.update((cur) => ({ clientId, tokens: cur?.clientId === clientId ? cur.tokens : undefined }));
+      log("Wahoo-Client-ID gespeichert.");
+      return send(res, 200, await status());
+    }
+    if (m === "DELETE" && path === "/api/wahoo/client") {
+      const s = await wahooSecrets.get();
+      let revoked = true;
+      if (s?.tokens) await wahoo.revoke(s.tokens).catch(() => { revoked = false; });
+      await wahooSecrets.clear();
+      return send(res, 200, { ...(await status()), revoked });
+    }
+    if (m === "PUT" && path === "/api/wahoo/settings") {
+      const b = await readJson(req);
+      const cur = await loadSettings();
+      if ("autoImport" in b) { if (typeof b.autoImport !== "boolean") throw new HttpError(400, "autoImport muss true/false sein"); cur.wahoo.autoImport = b.autoImport; }
+      if ("lastImport" in b) { if (typeof b.lastImport !== "number" || !Number.isFinite(b.lastImport) || b.lastImport < 0) throw new HttpError(400, "lastImport ungueltig"); cur.wahoo.lastImport = b.lastImport; }
+      await saveSettings(cur);
+      return send(res, 200, await status());
+    }
+    if (m === "POST" && path === "/api/wahoo/authorize") {
+      const s = await wahooSecrets.get();
+      if (!s?.clientId) throw new HttpError(409, "Zuerst die Wahoo-Client-ID hinterlegen");
+      const now = Date.now();
+      for (const [k, v] of wahooStates) if (v.exp < now) wahooStates.delete(k);
+      const state = randomBytes(24).toString("base64url");
+      const { verifier, challenge } = pkcePair();
+      wahooStates.set(state, { exp: now + STATE_TTL_MS, verifier });
+      return send(res, 200, { url: wahoo.authorizeUrl(s.clientId, `${own()}/wahoo/callback`, state, challenge) });
+    }
+    if (m === "POST" && path === "/api/wahoo/disconnect") {
+      const s = await wahooSecrets.get();
+      let revoked = false;
+      if (s?.tokens) { try { await wahoo.revoke(s.tokens); revoked = true; } catch (e) { log(`Wahoo-Widerruf fehlgeschlagen: ${(e as Error).message}`); } }
+      if (s) await wahooSecrets.set({ clientId: s.clientId });
+      return send(res, 200, { ...(await status()), revoked });
+    }
+    if (m === "GET" && path === "/api/wahoo/workouts") {
+      const page = Number(url.searchParams.get("page") ?? "1");
+      if (!Number.isInteger(page) || page < 1 || page > 1000) throw new HttpError(400, "Ungueltige Seite");
+      return send(res, 200, await wahoo.listWorkouts(await wahooTokens(), page, 30));
+    }
+    const fit = /^\/api\/wahoo\/workouts\/(\d{1,15})\/fit$/.exec(path);
+    if (m === "GET" && fit) {
+      const bytes = await wahoo.downloadFit(await wahooTokens(), Number(fit[1]));
+      log(`Wahoo-Workout ${fit[1]} geladen (${Math.round(bytes.length / 1024)} KB).`);
+      return send(res, 200, { fitBase64: Buffer.from(bytes).toString("base64") });
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
+  async function handleWahooCallback(res: ServerResponse, url: URL) {
+    const state = url.searchParams.get("state") ?? "";
+    const pending = wahooStates.get(state);
+    wahooStates.delete(state);
+    if (!pending || pending.exp < Date.now()) return redirect(res, "/?wahoo=state");
+    if (url.searchParams.get("error")) return redirect(res, "/?wahoo=denied");
+    const code = url.searchParams.get("code") ?? "";
+    if (!/^[A-Za-z0-9._~-]{8,256}$/.test(code)) return redirect(res, "/?wahoo=error");
+    const s = await wahooSecrets.get();
+    if (!s?.clientId) return redirect(res, "/?wahoo=error");
+    try {
+      const tokens = await wahoo.exchangeCode(s.clientId, code, `${own()}/wahoo/callback`, pending.verifier);
+      await wahooSecrets.set({ ...s, tokens });
+      log("Wahoo verbunden.");
+      return redirect(res, "/?wahoo=connected");
+    } catch (e) {
+      log(`Wahoo-Token-Tausch fehlgeschlagen: ${(e as Error).message}`);
+      return redirect(res, "/?wahoo=error");
+    }
+  }
+
   async function handleCallback(req: IncomingMessage, res: ServerResponse, url: URL) {
     const state = url.searchParams.get("state") ?? "";
     const exp = pendingStates.get(state);
@@ -284,12 +387,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const url = new URL(req.url ?? "/", own());
       if (host.startsWith("localhost") && req.method === "GET") return redirect(res, `${own()}${url.pathname}${url.search}`);
       if (url.pathname === "/api/ping") return send(res, 200, { app: APP_NAME }); // fuer den Starter: laeuft schon?
-      if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url.pathname);
+      if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url.pathname, url);
+      if (url.pathname === "/wahoo/callback" && req.method === "GET") return await handleWahooCallback(res, url);
       if (url.pathname === "/strava/callback" && req.method === "GET") return await handleCallback(req, res, url);
       return await handleStatic(req, res, url.pathname);
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
       if (e instanceof StravaError) return send(res, e.status === 401 ? 409 : 502, { error: e.message, retryable: e.retryable });
+      if (e instanceof WahooError) return send(res, e.status === 401 ? 409 : 502, { error: e.message });
       log(`Interner Fehler: ${(e as Error).message}`);
       return send(res, 500, { error: "Interner Fehler" });
     }

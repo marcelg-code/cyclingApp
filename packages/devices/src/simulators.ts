@@ -26,10 +26,20 @@ const jitter = (base: number, amp: number) => Math.round(base + (Math.random() -
 export class SimTrainer extends SimBase implements ErgTrainer {
   targetPower = 150;
   async setTargetPower(watts: number) {
+    this.mode = "erg";
     this.targetPower = watts;
     this.set({ values: { ...this.info.values, targetPower: watts } });
   }
   constructor() { super("sim-trainer", "Simulierter Trainer", ["trainer", "power", "cadence"]); }
+  /** Simulationsmodus (Steigung statt Zielwatt) */
+  mode: "erg" | "sim" = "erg";
+  simGrade = 0;
+  async setSimulation(gradePercent: number) {
+    this.mode = "sim";
+    this.simGrade = gradePercent;
+    this.set({ values: { ...this.info.values, simGrade: Math.round(gradePercent * 10) / 10 } });
+    return true;
+  }
   /** Simuliert, ob getreten wird (zum Testen von Auto-Start/-Pause). */
   pedaling = true;
   setPedaling(on: boolean) { this.pedaling = on; }
@@ -38,8 +48,10 @@ export class SimTrainer extends SimBase implements ErgTrainer {
       const speed = Math.max(0, Math.round(((this.info.values.speed ?? 0) * 0.85) * 10) / 10);
       return { power: 0, cadence: 0, speed, targetPower: this.targetPower };
     }
-    const p = jitter(this.targetPower, 6);
-    return { power: p, cadence: jitter(88, 3), speed: Math.round(p / 7), targetPower: this.targetPower };
+    // ERG: haelt das Ziel. SIM: Leistung steigt mit der (effektiven) Steigung wie bei konstanter Kadenz
+    const base = this.mode === "sim" ? Math.max(40, Math.min(480, 150 + 16 * this.simGrade)) : this.targetPower;
+    const p = jitter(base, 6);
+    return { power: p, cadence: jitter(88, 3), speed: Math.round(p / 7), targetPower: this.targetPower, ...(this.mode === "sim" ? { simGrade: this.simGrade } : {}) };
   }
 }
 

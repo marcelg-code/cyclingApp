@@ -1,6 +1,6 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  VIRTUAL_ROUTES, bestEffortsLastDays, funUnit, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
+  VIRTUAL_ROUTES, bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
@@ -8,6 +8,8 @@ import { AUTO, LIVE_BEST_WINDOWS, type Block, type Ride, type Sample } from "./u
 import { World } from "./ride/World";
 import { WorkoutProfile } from "./ride/WorkoutProfile";
 import { ZoneDistribution } from "./components/ui";
+import { FuelPanel, FuelReminder } from "./ride/FuelPanel";
+import { useKeyboardCommands, type CommandBus } from "./controls/commands";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
 
 const W_STEP = 10;
@@ -23,23 +25,28 @@ interface Props {
   onRoute: (id: string) => void;
   onSelect: (id: string) => void;
   onOpenTrainings: () => void;
+  bus: CommandBus;
 }
 
-export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, onRoute, onSelect, onOpenTrainings }: Props) {
+export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, onRoute, onSelect, onOpenTrainings, bus }: Props) {
   const { ftp, live, status, elapsed, analysis, target, power3s, isFree, total, current, targetCadence, virtual, route } = ride;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
-      // Auch wenn ein Knopf den Fokus hat: Tasten steuern die Fahrt (Leertaste loest den Knopf nicht zusaetzlich aus)
-      if (e.code === "Space") { e.preventDefault(); ride.toggle(); }
-      if (e.key === "ArrowUp") { e.preventDefault(); void ride.adjust(W_STEP, e.shiftKey); }
-      if (e.key === "ArrowDown") { e.preventDefault(); void ride.adjust(-W_STEP, e.shiftKey); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [ride]);
+  // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
+  useKeyboardCommands(bus, true);
+  const [flash, setFlash] = useState<{ text: string; at: number } | null>(null);
+  useEffect(() => bus.subscribe((e) => {
+    const res = ride.command(e.command);
+    if (res) setFlash({ text: `${e.label} → ${res}`, at: Date.now() });
+  }), [bus, ride]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1800); return () => clearTimeout(t); }, [flash]);
+
+  // Verpflegung: Plan aus Workout, Trainingsstand und Vorlieben; Erinnerung zur Einnahmezeit
+  const fuel = useMemo(() => fuelPlanForWorkout(workout, {
+    ftp, weightKg: profile.weightKg, state: trainingState(rides), prefs: profile.fuel, indoor: true, freeRideSec: 5400,
+  }), [workout, ftp, profile.weightKg, profile.fuel, rides]);
+  const [fuelDone, setFuelDone] = useState<Set<number>>(new Set());
+  useEffect(() => { if (status === "idle") setFuelDone(new Set()); }, [status]);
+  const dueFuel = status === "running" ? fuel.events.find((e) => ride.planT >= e.atSec && ride.planT < e.atSec + 30 && !fuelDone.has(e.atSec)) : undefined;
 
   // Beim Start den Fokus von Auswahllisten/Knoepfen loesen, damit ↑ ↓ sofort die Intensitaet steuern
   useEffect(() => {
@@ -73,28 +80,40 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
           <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3" }}>
             <div className="hud-target">
-              <span className="hud-label">{isFree ? "Ziel (ERG)" : "Zielleistung"}</span>
-              <b>{shownTarget ?? "–"}<small>W</small></b>
-              {targetCadence && <span className="hud-sub">{targetCadence} rpm</span>}
+              {ride.simMode ? (
+                <>
+                  <span className="hud-label">Gang · Strecke</span>
+                  <b>{ride.gear}<small>/24</small></b>
+                  <span className="hud-sub">Widerstand {ride.effGrade >= 0 ? "+" : ""}{fmtNum(ride.effGrade, 1)} %</span>
+                </>
+              ) : (
+                <>
+                  <span className="hud-label">{isFree ? "Ziel (ERG)" : ride.intensity !== 100 ? `Ziel · ${ride.intensity} %` : "Zielleistung"}</span>
+                  <b>{shownTarget ?? "–"}<small>W</small></b>
+                  {targetCadence && <span className="hud-sub">{targetCadence} rpm</span>}
+                </>
+              )}
             </div>
             <div className="hud-time">
               <span className="hud-label">{isFree ? "Fahrzeit" : current ? (current.segment.step.label ?? "Abschnitt") : "Workout"}</span>
               <b>{isFree ? fmtTime(elapsed) : current ? fmtTime(current.remaining) : fmtTime(Math.max(0, total - elapsed))}</b>
               {!isFree && current?.next && <span className="hud-sub">danach {Math.round(((stepPercent(current.next.step) / 100) * ftp * ride.intensity) / 100)} W · {fmtDur(current.next.step.durationSec)}</span>}
             </div>
-            {shownTarget !== null && status === "running" && (
+            {shownTarget !== null && status === "running" && !ride.simMode && (
               <div className={`hud-diff ${onTarget ? "on" : "off"}`}>{onTarget ? "✓ im Ziel" : diff! > 0 ? `+${diff} W` : `${diff} W`}</div>
             )}
           </div>
 
-          <div className="hud-corner left"><IconMountain /> <b>{grade >= 0 ? "+" : ""}{fmtNum(grade, 1)} %</b><span>{route.name}</span></div>
+          <GradeBadge grade={grade} routeName={route.name} />
           <div className="hud-corner right"><IconRoute /> <b>{fmtNum(lapKm, 1)}</b><span>/ {fmtNum(route.lengthM / 1000, 1)} km</span></div>
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
+          {flash && <div className="hud-flash" role="status">{flash.text}</div>}
+          {dueFuel && <FuelReminder event={dueFuel} onDone={() => setFuelDone((s) => new Set(s).add(dueFuel.atSec))} />}
           <StatusOverlay ride={ride} />
         </div>
         <ElevationStrip ride={ride} />
-        {!isFree && <WorkoutProfile workout={workout} elapsed={elapsed} ftp={ftp} height={56} />}
+        {!isFree && <WorkoutProfile workout={workout} elapsed={ride.planT} ftp={ftp} height={56} />}
         <section className="panel ride-charts">
           <div className="chart-head"><span>Leistung · letzte 5 min</span><span className="muted">gestrichelt: Ziel · Linie: FTP {ftp} W</span></div>
           <PowerChart samples={ride.samples} ftp={ftp} />
@@ -105,6 +124,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
       <aside className="ride-right">
         <CompactStats ride={ride} profile={profile} totalDrops={totalDrops} />
+        <FuelPanel plan={fuel} planT={ride.planT} prefs={profile.fuel} started={status !== "idle"} />
         <section className="panel ride-zones">
           <div className="chart-head"><span>Zeit in Zonen</span></div>
           <ZoneDistribution seconds={s.powerZoneSec} />
@@ -120,10 +140,12 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         <span className="spacer" />
         {isFree && (
           <span className="adj">
-            <button className="btn" onClick={() => ride.adjust(-W_STEP)} disabled={!live.hasTrainer} aria-label="Zielwatt senken">− {W_STEP} W</button>
-            <button className="btn" onClick={() => ride.adjust(W_STEP)} disabled={!live.hasTrainer} aria-label="Zielwatt erhöhen">+ {W_STEP} W</button>
+            <button className="btn" onClick={() => ride.command("toggleMode")} title="M">{ride.freeMode === "erg" ? "→ Strecken-Modus" : "→ ERG-Modus"}</button>
+            <button className="btn" onClick={() => ride.command("shiftDown")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang runter" : "Zielwatt senken"}>{ride.simMode ? "Gang −" : `− ${W_STEP} W`}</button>
+            <button className="btn" onClick={() => ride.command("shiftUp")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang hoch" : "Zielwatt erhöhen"}>{ride.simMode ? "Gang +" : `+ ${W_STEP} W`}</button>
           </span>
         )}
+        {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="N">Block überspringen ⏭</button>}
         <select value={routeId} onChange={(e) => onRoute(e.target.value)} aria-label="Strecke wählen" disabled={elapsed > 0}>
           {VIRTUAL_ROUTES.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
         </select>
@@ -165,7 +187,14 @@ function PowerTile({ watts, zone, wkg }: { watts: number; zone: PowerZone; wkg: 
 export function BlocksPanel({ ride }: { ride: Ride }) {
   const { blocks, ftp, intensity, isFree } = ride;
   if (isFree) {
-    return <div className="panel blocks"><div className="blocks-head"><strong>Freie Fahrt</strong></div><p className="muted small">Keine Blöcke – Zielwatt mit ↑ ↓ steuern.</p></div>;
+    return (
+      <div className="panel blocks">
+        <div className="blocks-head"><strong>Freie Fahrt</strong><span className="chip">{ride.simMode ? "Strecke" : "ERG"}</span></div>
+        {ride.simMode
+          ? <p className="muted small">Der Widerstand folgt der Steigung. Schalten mit ↑ ↓ bzw. Click +/− (virtuelle Gänge 1–24, je Gang ±0,6 %). <kbd>M</kbd> oder Y: zurück zu ERG.</p>
+          : <p className="muted small">Fester Zielwert: ↑ ↓ bzw. Click +/− ±10 W, mit Shift ±25 W. <kbd>M</kbd> oder Y: Strecken-Modus mit Gängen.</p>}
+      </div>
+    );
   }
   const done = blocks.filter((b) => b.status === "done").length;
   const firstOpen = blocks.findIndex((b) => b.status !== "done");
@@ -254,16 +283,32 @@ function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: User
       </li>
       <li title="Geschwindigkeit (virtuell)"><IconSpeed /><b>{fmtNum(virtual.speedMs * 3.6, 1)}</b><small>km/h</small></li>
       <li title="Distanz (virtuell)"><IconRoute /><b>{fmtNum(analysis.summary.distanceKm, 1)}</b><small>km</small></li>
+      <li title="Höhenmeter bergauf"><IconMountain /><b>{Math.round(analysis.summary.elevation?.gainM ?? 0)}</b><small>Hm ↑{analysis.summary.elevation?.maxGradePct ? ` · max ${fmtNum(analysis.summary.elevation.maxGradePct, 1)} %` : ""}</small></li>
       <li title="Fahrzeit"><IconClock /><b>{fmtTime(elapsed)}</b><small>{isFree ? "" : `von ${fmtTime(total)}`}</small></li>
       <li className="flame" title={unit.id === "kcal" ? "Verbrannte Kalorien" : unit.hint}>
         {unit.id === "kcal" ? <IconFlame /> : <span className="emoji">{unit.icon}</span>}
         <b>{fmtNum(energy, unit.id === "kcal" ? 0 : 1)}</b><small>{unit.plural}</small>
       </li>
       <li className="drops" title={`Level ${lvl.level} · ${lvl.title}`}>
-        <IconDrop /><b>{analysis.drops}</b><small>Lvl {lvl.level}</small>
+        <IconDrop /><b>{fmtNum(analysis.drops)}</b><small>Lvl {lvl.level}</small>
         <i className="lvl-mini"><i style={{ width: `${lvl.progress * 100}%` }} /></i>
       </li>
     </ul>
+  );
+}
+
+/** Aktuelle Steigung, farbcodiert, mit Neigungssymbol (überhöht dargestellt). */
+export function GradeBadge({ grade, routeName }: { grade: number; routeName?: string }) {
+  const cls = grade <= -2 ? "down" : grade < 2 ? "flat" : grade < 5 ? "g1" : grade < 8 ? "g2" : grade < 12 ? "g3" : "g4";
+  const ang = Math.max(-35, Math.min(35, Math.atan(grade / 100) * (180 / Math.PI) * 3));
+  return (
+    <div className={`hud-grade ${cls}`} title="Aktuelle Steigung">
+      <svg viewBox="0 0 40 24" className="slope" aria-hidden>
+        <g transform={`rotate(${-ang} 20 18)`}><rect x="2" y="16" width="36" height="4" rx="2" fill="currentColor" /></g>
+      </svg>
+      <b>{grade >= 0.05 ? "+" : ""}{fmtNum(grade, 1)}<small>%</small></b>
+      {routeName && <span>{routeName}</span>}
+    </div>
   );
 }
 

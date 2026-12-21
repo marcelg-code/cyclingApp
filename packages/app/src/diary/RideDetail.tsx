@@ -50,6 +50,8 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
       hr: [{ label: "Herzfrequenz", color: "#ff6b8b", values: smoothForChart(streams.hr, 5, true) }],
       cad: [{ label: "Trittfrequenz", color: "#33d17a", values: smoothForChart(streams.cadence, 5, true) }],
       hasHr: streams.hr.some((v) => v > 0),
+      ele: streams.ele ? [{ label: "Höhe", color: "#a8b4cc", values: streams.ele }] : null,
+      grade: streams.grade ? [{ label: "Steigung", color: "#ff8519", values: smoothForChart(streams.grade, 10) }] : null,
       intervals: detectEfforts(streams.power, ftp, { lo: 0.88, smooth: 10, minSec: 30, gap: 5 }).slice(0, 24).map((e) => {
         const hr = streams.hr.slice(e.start, e.start + e.durationSec).filter((v) => v > 0);
         const cad = streams.cadence.slice(e.start, e.start + e.durationSec).filter((v) => v > 0);
@@ -69,6 +71,8 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
           <div className="muted">{fmtDateTime(ride.startedAt)} · FTP {ftp} W · {fmtNum(ride.snapshot.weightKg, 1)} kg{ride.source === "demo" ? " · Demo" : ""}</div>
         </div>
         <CategoryBadge category={ride.category} />
+        {ride.route && <span className="chip">⛰ {ride.route.name}</span>}
+        {ride.source === "outdoor" && <span className="chip" title="Outdoor-Fahrt">🌍 Outdoor{ride.outdoor?.device ? ` · ${ride.outdoor.device}` : ""}{ride.outdoor?.powerEstimated ? " · Leistung geschätzt" : ""}</span>}
         <span className="muted reason">{ride.categoryReason}</span>
         <span className="spacer" />
         <StravaStatus ride={ride} />
@@ -78,6 +82,10 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
       <section className="kpis">
         <Kpi label="Dauer" value={fmtHours(s.durationSec)} />
         <Kpi label="Distanz" value={fmtNum(s.distanceKm, 1)} unit="km" sub={`Ø ${fmtNum(s.avgSpeed, 1)} km/h`} />
+        {s.elevation && (
+          <Kpi label="Höhenmeter" value={`↑ ${Math.round(s.elevation.gainM)}`} unit="m"
+            sub={`max ${fmtNum(s.elevation.maxGradePct, 1)} % · ${fmtDur(s.elevation.climbingSec)} bergauf (Ø ${fmtNum(s.elevation.avgClimbGradePct, 1)} %)`} />
+        )}
         <Kpi label="Ø Leistung" value={Math.round(s.avgPower)} unit="W" sub={`${fmtNum(s.avgWkg, 2)} W/kg`} />
         <Kpi label="Normalized Power" value={Math.round(s.np)} unit="W" sub={`max. ${Math.round(s.maxPower)} W`} />
         <Kpi label="Intensität (IF)" value={fmtNum(s.intensityFactor, 2)} sub={`TSS ${Math.round(s.tss)}`} />
@@ -85,7 +93,7 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
         <Kpi label="Herzfrequenz" value={s.avgHr ? Math.round(s.avgHr) : "–"} unit={s.avgHr ? "bpm" : undefined} sub={s.maxHr ? `max. ${s.maxHr} bpm` : "kein Sensor"} />
         <Kpi label="Trittfrequenz" value={s.avgCadence ? Math.round(s.avgCadence) : "–"} unit={s.avgCadence ? "rpm" : undefined} />
         <Kpi label="Ziel-Treue" value={ride.compliance !== null ? `${Math.round(ride.compliance * 100)} %` : "–"} sub="Sekunden im Zielkorridor ±5 %" />
-        <Kpi label="Schweißtropfen" value={`💧 ${ride.drops}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
+        <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(ride.drops)}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
       </section>
 
       {workout && workout.steps.length > 0 && (
@@ -100,6 +108,8 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
         {!chart ? <p className="muted">Lade Rohdaten…</p> : (
           <>
             <TimeSeries x={chart.x} series={chart.power} unit="W" syncKey={ride.id} bands={chart.bands} height={200} ariaLabel="Leistung über die Zeit" />
+            {chart.ele && <TimeSeries x={chart.x} series={chart.ele} unit="m" syncKey={ride.id} height={150} yMin={Math.min(...(streams?.ele ?? [0])) - 10} ariaLabel="Höhenprofil über die Zeit" />}
+            {chart.grade && <TimeSeries x={chart.x} series={chart.grade} unit="%" syncKey={ride.id} height={130} yMin={Math.min(-2, ...chart.grade[0]!.values.map((v) => v ?? 0))} ariaLabel="Steigung über die Zeit" />}
             {chart.hasHr && <TimeSeries x={chart.x} series={chart.hr} unit="bpm" syncKey={ride.id} height={120} yMin={60} ariaLabel="Herzfrequenz über die Zeit" />}
             <TimeSeries x={chart.x} series={chart.cad} unit="rpm" syncKey={ride.id} height={100} ariaLabel="Trittfrequenz über die Zeit" />
           </>
@@ -191,8 +201,8 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
           <h3 style={{ marginTop: 16 }}>Schweißtropfen</h3>
           <table className="mini">
             <tbody>
-              {drops.map((d) => <tr key={d.label}><td>{d.label}</td><td className="num">{fmtNum(d.drops, 1)}</td></tr>)}
-              <tr className="total"><td>Summe (abgerundet)</td><td className="num">💧 {ride.drops}</td></tr>
+              {drops.map((d) => <tr key={d.label}><td>{d.label}</td><td className="num">{fmtNum(d.drops)}</td></tr>)}
+              <tr className="total"><td>Summe (abgerundet)</td><td className="num">💧 {fmtNum(ride.drops)}</td></tr>
             </tbody>
           </table>
         </section>

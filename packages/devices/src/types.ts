@@ -36,3 +36,11 @@ export interface ErgTrainer extends Device {
 
 export const isErgTrainer = (d: Device | undefined): d is ErgTrainer =>
   !!d && typeof (d as Partial<ErgTrainer>).setTargetPower === "function";
+
+/** Trainer mit Simulationsmodus: Widerstand folgt der Steigung (FTMS "Indoor Bike Simulation"). */
+export interface SimModeTrainer extends Device {
+  setSimulation(gradePercent: number): Promise<unknown>;
+}
+
+export const isSimModeTrainer = (d: Device | undefined): d is SimModeTrainer =>
+  !!d && typeof (d as Partial<SimModeTrainer>).setSimulation === "function";

@@ -49,13 +49,13 @@ describe("Trainingskollektion", () => {
 
 describe("Level-System", () => {
   it("am Anfang bringt eine mittlere 1-h-Fahrt (~80 Tropfen) je ein Level", () => {
-    for (let ride = 1; ride <= 4; ride++) expect(levelFor(80 * ride).level, `Fahrt ${ride}`).toBe(ride + 1);
-    expect(levelStep(1)).toBe(50);
+    for (let ride = 1; ride <= 4; ride++) expect(levelFor(8000 * ride).level, `Fahrt ${ride}`).toBe(ride + 1);
+    expect(levelStep(1)).toBe(5000);
   });
-  it("spaeter langsamer; nach ~6 Monaten (≈ 7500 Tropfen) deutlich ueber Level 9", () => {
+  it("spaeter langsamer; nach ~6 Monaten (≈ 750.000 Tropfen) deutlich ueber Level 9", () => {
     expect(levelStep(20)).toBeGreaterThan(levelStep(5) * 4);
-    const l = levelFor(7500).level;
-    console.log(`6 Monate ≈ Level ${l}, 1 Jahr ≈ Level ${levelFor(15000).level}, 2 Jahre ≈ Level ${levelFor(30000).level}`);
+    const l = levelFor(750_000).level;
+    console.log(`6 Monate ≈ Level ${l}, 1 Jahr ≈ Level ${levelFor(1_500_000).level}, 2 Jahre ≈ Level ${levelFor(3_000_000).level}`);
     expect(l).toBeGreaterThanOrEqual(15);
     expect(l).toBeLessThanOrEqual(25);
   });
@@ -64,7 +64,7 @@ describe("Level-System", () => {
     expect(levelTitle(1)).toBe("Stützradl");
     expect(levelTitle(50)).toBe("Radsport-Olymp");
     expect(levelTitle(52)).toBe("Radsport-Olymp +2");
-    const l = levelFor(dropsForLevel(7) + 10);
-    expect(l).toMatchObject({ level: 7, into: 10 });
+    const l = levelFor(dropsForLevel(7) + 1000);
+    expect(l).toMatchObject({ level: 7, into: 1000 });
   });
 });

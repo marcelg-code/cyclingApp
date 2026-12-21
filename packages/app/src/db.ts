@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
-  WORKOUT_LIBRARY, createRideRecord, currentFtp, effectiveMaxHr, generateDemoHistory,
-  type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Workout,
+  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory,
+  type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -12,6 +12,10 @@ export interface StoredStreams {
   cadence: Uint8Array;
   speed: Uint16Array;
   target: Int16Array;
+  /** Hoehe m (optional, ab v0.4) */
+  ele?: Float32Array;
+  /** Steigung in 0,1 % (optional, ab v0.4) */
+  grade?: Int16Array;
 }
 
 class RideDb extends Dexie {
@@ -20,6 +24,9 @@ class RideDb extends Dexie {
   constructor() {
     super("rideapp");
     this.version(1).stores({ rides: "id, startedAt, category, source", streams: "rideId" });
+    // v2: Schweisstropfen in feinerer Skala (×100) – aus den gespeicherten Kennzahlen neu berechnen
+    this.version(2).stores({ rides: "id, startedAt, category, source", streams: "rideId" }).upgrade((tx) =>
+      tx.table("rides").toCollection().modify((r: RideRecord) => { r.drops = sweatDrops(r.summary); }));
   }
 }
 
@@ -41,15 +48,19 @@ export function packStreams(rideId: string, s: RideStreams): StoredStreams {
     const t = s.target[i];
     out.target[i] = t === null || t === undefined ? -1 : clamp(t, 32767);
   }
+  if (s.ele && s.ele.length === n) out.ele = Float32Array.from(s.ele as ArrayLike<number>);
+  if (s.grade && s.grade.length === n) out.grade = Int16Array.from(Array.from(s.grade as ArrayLike<number>, (g) => Math.max(-3000, Math.min(3000, Math.round(g * 10)))));
   return out;
 }
 
-export interface UnpackedStreams { power: number[]; hr: number[]; cadence: number[]; speed: number[]; target: (number | null)[] }
+export interface UnpackedStreams { power: number[]; hr: number[]; cadence: number[]; speed: number[]; target: (number | null)[]; ele?: number[]; grade?: number[] }
 
 export function unpackStreams(s: StoredStreams): UnpackedStreams {
   return {
     power: Array.from(s.power), hr: Array.from(s.hr), cadence: Array.from(s.cadence),
     speed: Array.from(s.speed, (v) => v / 10), target: Array.from(s.target, (v) => (v < 0 ? null : v)),
+    ...(s.ele ? { ele: Array.from(s.ele, (v) => Math.round(v * 10) / 10) } : {}),
+    ...(s.grade ? { grade: Array.from(s.grade, (v) => v / 10) } : {}),
   };
 }
 
@@ -59,12 +70,12 @@ export function snapshotOf(p: UserProfile): RideSnapshot {
 
 export const newId = () => crypto.randomUUID();
 
-export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout }): Promise<RideRecord> {
+export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout; route?: RideRecord["route"] }): Promise<RideRecord> {
   const id = newId();
   const rec = createRideRecord({
     id, userId: i.profile.id, startedAt: i.startedAt,
     name: i.workout.steps.length ? i.workout.name : "Freie Fahrt",
-    workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live",
+    workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live", route: i.route,
   });
   await db.transaction("rw", db.rides, db.streams, async () => {
     await db.rides.put(rec);
@@ -101,7 +112,7 @@ export async function seedDemo(p: UserProfile, days = 182, endDate = new Date())
     recs.push(createRideRecord({
       id, userId: p.id, startedAt: d.startedAt, name: d.workout.steps.length ? d.workout.name : "Freie Fahrt",
       workoutId: d.workout.id, tags: d.workout.tags, snapshot: { ftp: d.ftp, weightKg: p.weightKg, maxHr },
-      streams: d.streams, source: "demo",
+      streams: d.streams, source: "demo", route: d.route,
     }));
     streams.push(packStreams(id, d.streams));
   }
@@ -122,3 +133,30 @@ export async function clearDemo(): Promise<number> {
 }
 
 export const workoutById = (id?: string) => WORKOUT_LIBRARY.find((w) => w.id === id);
+
+/** Standardwetter fuer die Leistungsschaetzung importierter Fahrten ohne Leistungsmesser. */
+export const DEFAULT_OUTDOOR_WEATHER: Weather = { temperatureC: 15, windSpeedMs: 0, windFromDeg: 0 };
+
+/** Bereits importiert? (gleiche externe ID) */
+export async function hasExternal(kind: string, id: string): Promise<boolean> {
+  return (await db.rides.filter((r) => r.external?.kind === kind && r.external.id === id).count()) > 0;
+}
+
+/**
+ * Speichert eine gefahrene Outdoor-Aktivitaet (FIT/GPX, Wahoo) im Tagebuch. Leistung gemessen oder geschaetzt.
+ * Gibt null zurueck, wenn sie schon importiert war.
+ */
+export async function saveOutdoorRide(a: OutdoorActivity, profile: UserProfile, external: { kind: string; id: string }, weather = DEFAULT_OUTDOOR_WEATHER): Promise<RideRecord | null> {
+  if (await hasExternal(external.kind, external.id)) return null;
+  const o = outdoorToStreams(a, bikeSetup(activeBike(profile), profile.weightKg), weather);
+  const id = newId();
+  const rec = createRideRecord({
+    id, userId: profile.id, startedAt: o.startedAt, name: a.name, snapshot: snapshotOf(profile), streams: o.streams, source: "outdoor",
+    external, outdoor: { device: a.source.device, powerEstimated: o.powerEstimated },
+  });
+  await db.transaction("rw", db.rides, db.streams, async () => {
+    await db.rides.put(rec);
+    await db.streams.put(packStreams(id, o.streams));
+  });
+  return rec;
+}

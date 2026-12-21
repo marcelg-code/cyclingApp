@@ -83,11 +83,12 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
         <div className="hero-kpis">
           <Kpi label="Fahrten" value={agg.rides} sub={delta(agg.rides, prev.rides)} />
           <Kpi label="Distanz" value={fmtNum(agg.distanceKm)} unit="km" sub={delta(agg.distanceKm, prev.distanceKm)} />
+          <Kpi label="Höhenmeter" value={`↑ ${fmtNum(agg.gainM)}`} unit="m" sub={delta(agg.gainM, prev.gainM)} />
           <Kpi label="Arbeit" value={fmtNum(agg.kwh, 2)} unit="kWh" sub={`${fmtNum(agg.workKj)} kJ`} />
           <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={delta(agg.tss, prev.tss)} />
           <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} />
           <Kpi label={u2.plural} value={`${u2.icon} ${fmtNum(inFunUnit(u2, agg.workKj))}`} sub={u2.hint} />
-          <Kpi label="Schweißtropfen" value={`💧 ${agg.drops}`} />
+          <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(agg.drops)}`} />
         </div>
       </section>
 

@@ -5,6 +5,13 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "scripts": { "test": "vitest run", "typecheck": "tsc -p ." },
-  "devDependencies": { "vitest": "^2.1.4", "typescript": "^5.6.3", "@types/web-bluetooth": "^0.0.20" }
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/web-bluetooth": "^0.0.20",
+    "typescript": "^5.6.3",
+    "vitest": "^4.1.12"
+  }
 }

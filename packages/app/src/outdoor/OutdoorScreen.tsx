@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import {
   buildProfile, currentFtp, defaultStrategy, detectClimbs, estimateRidePower, funUnit, importActivityFile, inFunUnit,
-  powerZoneRanges, riderSetup, simulateRoute, testCourse, testRide,
+  activeBike, bikeSetup, powerZoneRanges, simulateRoute, testCourse, testRide,
   type CourseResult, type OutdoorActivity, type UserProfile, type Weather,
 } from "@rideapp/core";
 import { Kpi } from "../components/ui";
 import { TimeSeries, type Band } from "../components/TimeSeries";
 import { ZONE_COLORS, fmtHours, fmtNum } from "../theme";
 import { RouteMap } from "./RouteMap";
+import { saveOutdoorRide } from "../db";
 
 const POSITIONS = [
   { id: "upright", label: "Aufrecht (Trekking)", cda: 0.4 },
@@ -41,9 +42,10 @@ function readBytes(f: File): Promise<Uint8Array> {
   });
 }
 
-interface Props { profile: UserProfile }
+interface Props { profile: UserProfile; onOpenRide?: (id: string) => void }
 
-export function OutdoorScreen({ profile }: Props) {
+export function OutdoorScreen({ profile, onOpenRide }: Props) {
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string; id?: string } | null>(null);
   const ftp = currentFtp(profile);
   const [act, setAct] = useState<OutdoorActivity | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -67,6 +69,7 @@ export function OutdoorScreen({ profile }: Props) {
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setErr(null);
+    setSaveMsg(null);
     if (f.size > 50 * 1024 * 1024) { setErr("Datei zu groß (max. 50 MB)"); return; }
     try { setAct(importActivityFile(f.name, await readBytes(f))); } catch (e) { setErr((e as Error).message); }
   };
@@ -75,10 +78,11 @@ export function OutdoorScreen({ profile }: Props) {
     temperatureC: temp, windSpeedMs: windKmh / 3.6, windFromDeg: windFrom, seaLevelHpa: hpa, relHumidity: 0.6,
     windFactor: SHELTER.find((s) => s.id === shelter)!.f,
   }), [temp, windKmh, windFrom, hpa, shelter]);
-  const rider = useMemo(() => riderSetup({
-    weightKg: profile.weightKg, bikeWeightKg: profile.bikeWeightKg,
-    cda: POSITIONS.find((p) => p.id === pos)!.cda, crr: SURFACES.find((s) => s.id === surface)!.crr,
-  }), [profile.weightKg, profile.bikeWeightKg, pos, surface]);
+  const bike = activeBike(profile);
+  const rider = useMemo(() => ({
+    ...bikeSetup(bike, profile.weightKg),
+    cda: POSITIONS.find((p) => p.id === pos)!.cda, crr: SURFACES.find((s) => s.id === surface)!.crr, crrV: 0,
+  }), [bike, profile.weightKg, pos, surface]);
 
   const analysis = useMemo(() => {
     if (!act) return null;
@@ -166,7 +170,7 @@ export function OutdoorScreen({ profile }: Props) {
             <label>Untergrund
               <select value={surface} onChange={(e) => setSurface(e.target.value)}>{SURFACES.map((s) => <option key={s.id} value={s.id}>{s.label} (Crr {s.crr})</option>)}</select>
             </label>
-            <p className="muted small">Systemgewicht {fmtNum(rider.massKg, 1)} kg (Fahrer {profile.weightKg} + Rad {profile.bikeWeightKg} + 1,5 kg Ausrüstung) · aus dem Profil</p>
+            <p className="muted small">Systemgewicht {fmtNum(rider.massKg, 1)} kg (Fahrer {profile.weightKg} + {bike.name} {fmtNum(bike.weightKg, 1)} + 1,5 kg Ausrüstung) · Rad aus der Garage</p>
           </div>
           {!act.recorded && (
             <div>
@@ -192,7 +196,21 @@ export function OutdoorScreen({ profile }: Props) {
               <span className="chip">{act.recorded ? "Gefahrene Tour" : "Geplante Route"}</span>
               {act.source.device && <span className="chip">{act.source.device}</span>}
               {act.startedAt && <span className="muted small">{new Date(act.startedAt).toLocaleString("de-DE")}</span>}
+              <span className="spacer" />
+              {act.recorded && act.source.device !== "Testdaten" && (
+                <button className="btn primary" onClick={async () => {
+                  try {
+                    const rec = await saveOutdoorRide(act, profile, { kind: "file", id: `${act.source.fileName ?? act.name}:${act.startedAt ?? 0}` }, weather);
+                    setSaveMsg(rec ? { ok: true, text: `„${rec.name}“ im Tagebuch gespeichert (${rec.outdoor?.powerEstimated ? "Leistung geschätzt" : "Leistung gemessen"}).`, id: rec.id } : { ok: false, text: "Diese Fahrt ist bereits im Tagebuch." });
+                  } catch (e) { setSaveMsg({ ok: false, text: (e as Error).message }); }
+                }}>Ins Tagebuch übernehmen</button>
+              )}
             </div>
+            {saveMsg && (
+              <div className={`notice ${saveMsg.ok ? "ok" : "bad"}`} role="status">{saveMsg.text}
+                {saveMsg.id && onOpenRide && <button className="btn sm" style={{ marginLeft: 10 }} onClick={() => onOpenRide(saveMsg.id!)}>Ansehen</button>}
+              </div>
+            )}
             <section className="kpis">
               <Kpi label="Distanz" value={km(s.distanceM)} sub={`↑ ${Math.round(s.gainM)} Hm · ↓ ${Math.round(s.lossM)} Hm`} />
               <Kpi label={act.recorded ? "Fahrzeit" : "Geschätzte Fahrzeit"} value={fmtHours(act.recorded ? s.movingS : s.durationS)} sub={`Ø ${fmtNum(s.avgSpeedMs * 3.6, 1)} km/h`} />

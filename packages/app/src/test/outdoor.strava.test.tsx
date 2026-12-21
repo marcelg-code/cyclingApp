@@ -20,7 +20,7 @@ describe("Outdoor-Ansicht", () => {
   it("Testfahrt: Schaetzung, Vergleich mit Leistungsmesser, Anstiege", async () => {
     render(<App manager={new DeviceManager()} />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Outdoor"));
-    fireEvent.click(screen.getByText("Testfahrt laden"));
+    fireEvent.click(await screen.findByText("Testfahrt laden"));
     expect(await screen.findByText("Gemessen (Leistungsmesser)")).toBeTruthy();
     const kpis = [...document.querySelectorAll(".kpis .kpi")].map((k) => k.textContent);
     console.log("Outdoor-KPIs:", kpis.join(" | "));
@@ -36,7 +36,7 @@ describe("Outdoor-Ansicht", () => {
   it("Route ohne Zeit: Planung mit Pacing; Datei-Import FIT und GPX", async () => {
     render(<App manager={new DeviceManager()} />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Outdoor"));
-    fireEvent.click(screen.getByText("Test-Route laden"));
+    fireEvent.click(await screen.findByText("Test-Route laden"));
     expect(await screen.findByText("Geschätzte Fahrzeit")).toBeTruthy();
     const t1 = document.querySelector(".kpis .kpi:nth-child(2) .kpi-value")!.textContent;
     fireEvent.change(document.querySelector('input[type="range"]')!, { target: { value: "85" } });
@@ -58,8 +58,8 @@ describe("Outdoor-Ansicht", () => {
 
 describe("Strava im Profil", () => {
   it("ohne Desktop-Dienst: Hinweis statt Eingabefeldern (Secret nie im Browser)", () => {
-    render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} />);
-    expect(screen.getByText("Desktop-App nötig")).toBeTruthy();
+    render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} stravaNotice="x" />);
+    expect(screen.getAllByText("Desktop-App nötig")).toHaveLength(2); // Strava + Wahoo
     expect(screen.queryByLabelText("Client-Secret")).toBeNull();
   });
 
@@ -80,8 +80,8 @@ describe("Strava im Profil", () => {
       return json(status());
     });
 
-    const { unmount } = render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} />);
-    expect(await screen.findByText("Nicht verbunden")).toBeTruthy();
+    const { unmount } = render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} stravaNotice="x" />);
+    expect((await screen.findAllByText("Nicht verbunden")).length).toBeGreaterThanOrEqual(1);
     fireEvent.change(screen.getByLabelText("Client-ID"), { target: { value: "123" } });
     const secretInput = screen.getByLabelText("Client-Secret") as HTMLInputElement;
     expect(secretInput.type).toBe("password");
@@ -95,7 +95,7 @@ describe("Strava im Profil", () => {
     unmount();
 
     state.connected = true;
-    render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} />);
+    render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} stravaNotice="x" />);
     expect(await screen.findByText(/Verbunden als Marcel/)).toBeTruthy();
     const hrSwitch = screen.getByRole("switch", { name: /Herzfrequenz mitsenden/ }) as HTMLInputElement;
     expect(hrSwitch.checked).toBe(false); // Gesundheitsdaten standardmaessig aus

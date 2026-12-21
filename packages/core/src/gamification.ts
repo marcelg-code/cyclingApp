@@ -1,15 +1,18 @@
 import type { RideSummary } from "./ride";
 
+/** Feinere Skala: alle Tropfen-Werte ×100 (ein "alter" Tropfen = 100 neue). */
+export const DROP_SCALE = 100;
+
 /**
- * Schweisstropfen fuer eine Fahrt (Dummy-Formel, bewusst einfach und nachvollziehbar):
- *  - 1 Tropfen je 20 kJ Arbeit
- *  - 1 Tropfen je 3 Minuten Fahrzeit
- *  - 1 Tropfen je 2 TSS-Punkte (Intensitaet)
- *  - Bonus: 1 Tropfen je Minute in Z4 und darueber
+ * Schweisstropfen fuer eine Fahrt (bewusst einfach und nachvollziehbar), je ×100:
+ *  - 5 Tropfen je kJ Arbeit (100 je 20 kJ)
+ *  - 100 Tropfen je 3 Minuten Fahrzeit
+ *  - 50 Tropfen je TSS-Punkt (Intensitaet)
+ *  - Bonus: 100 Tropfen je Minute in Z4 und darueber
  */
 export function sweatDrops(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): number {
   const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
-  return Math.floor(s.workKj / 20 + s.durationSec / 180 + s.tss / 2 + hardMin);
+  return Math.floor(DROP_SCALE * (s.workKj / 20 + s.durationSec / 180 + s.tss / 2 + hardMin));
 }
 
 export interface DropBreakdown { label: string; drops: number }
@@ -17,10 +20,10 @@ export interface DropBreakdown { label: string; drops: number }
 export function sweatDropBreakdown(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): DropBreakdown[] {
   const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
   return [
-    { label: "Arbeit (1 je 20 kJ)", drops: s.workKj / 20 },
-    { label: "Dauer (1 je 3 min)", drops: s.durationSec / 180 },
-    { label: "Intensität (1 je 2 TSS)", drops: s.tss / 2 },
-    { label: "Bonus Z4+ (1 je min)", drops: hardMin },
+    { label: "Arbeit (5 je kJ)", drops: (DROP_SCALE * s.workKj) / 20 },
+    { label: "Dauer (100 je 3 min)", drops: (DROP_SCALE * s.durationSec) / 180 },
+    { label: "Intensität (50 je TSS)", drops: (DROP_SCALE * s.tss) / 2 },
+    { label: "Bonus Z4+ (100 je min)", drops: DROP_SCALE * hardMin },
   ];
 }
 
@@ -42,7 +45,7 @@ export const LEVEL_TITLES = [
  * Tropfen fuer den Schritt von Level k auf k+1: am Anfang klein (eine mittlere 1-h-Fahrt ≈ 70–90 Tropfen
  * bringt in den ersten Leveln jeweils ein Level), spaeter progressiv groesser: 50 + 10·(k−1)^1,5, auf 5 gerundet.
  */
-export const levelStep = (k: number) => 5 * Math.round((50 + 10 * Math.pow(Math.max(0, k - 1), 1.5)) / 5);
+export const levelStep = (k: number) => DROP_SCALE * 5 * Math.round((50 + 10 * Math.pow(Math.max(0, k - 1), 1.5)) / 5);
 
 const LEVEL_CACHE: number[] = [0, 0];
 /** Benoetigte Gesamttropfen, um Level n zu erreichen (Level 1 = 0). */

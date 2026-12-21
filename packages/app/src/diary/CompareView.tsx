@@ -13,6 +13,8 @@ type Row = { label: string; get: (r: RideRecord) => number | null; fmt: (v: numb
 const ROWS: Row[] = [
   { label: "Dauer", get: (r) => r.summary.durationSec, fmt: fmtHours },
   { label: "Distanz", get: (r) => r.summary.distanceKm, fmt: (v) => `${fmtNum(v, 1)} km` },
+  { label: "Höhenmeter", get: (r) => r.summary.elevation?.gainM ?? null, fmt: (v) => `↑ ${Math.round(v)} m` },
+  { label: "Max. Steigung", get: (r) => r.summary.elevation?.maxGradePct ?? null, fmt: (v) => `${fmtNum(v, 1)} %` },
   { label: "Ø Leistung", get: (r) => r.summary.avgPower, fmt: (v) => `${Math.round(v)} W`, better: "high" },
   { label: "Normalized Power", get: (r) => r.summary.np, fmt: (v) => `${Math.round(v)} W`, better: "high" },
   { label: "Ø W/kg", get: (r) => r.summary.avgWkg, fmt: (v) => fmtNum(v, 2), better: "high" },

@@ -5,7 +5,7 @@ import {
 } from "@rideapp/core";
 import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum } from "./theme";
 import { withFtp } from "./profileStore";
-import { DemoDataControls } from "./diary/DemoDataControls";
+import { BackupSection } from "./profile/BackupSection";
 import { BestsSection } from "./profile/BestsSection";
 import { ConnectionsSection } from "./profile/ConnectionsSection";
 import { Segmented } from "./components/ui";
@@ -277,11 +277,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
 
       {!stravaNotice && !wahooNotice && <ConnectionsSection profile={profile} />}
 
-      <section className="panel">
-        <h3>Daten</h3>
-        <p className="muted small">{rides.length} Fahrten gespeichert (lokal im Browser). Nutzer-ID: <code>{profile.id.slice(0, 8)}</code></p>
-        <DemoDataControls profile={profile} rides={rides} />
-      </section>
+      <BackupSection profile={profile} rides={rides} onProfile={onChange} />
     </div>
   );
 }

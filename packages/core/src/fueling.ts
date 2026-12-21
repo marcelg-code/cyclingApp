@@ -1,6 +1,7 @@
 import type { RideRecord } from "./aggregate";
 import { workoutInfo, workoutPercentSeries } from "./catalog";
 import type { Workout } from "./workout";
+import { pmcSeries } from "./pmc";
 
 /**
  * Verpflegung waehrend des Trainings – Richtwerte nach gaengigen sportwissenschaftlichen Empfehlungen
@@ -32,9 +33,9 @@ export const CARB_SOURCES: Record<CarbSource, { label: string; icon: string; gra
 
 /** Trainingsstand aus den letzten Fahrten (Belastung = Summe TSS). */
 export interface TrainingState {
-  /** Ø TSS pro Tag der letzten 7 Tage ("akute Belastung") */
+  /** Ermuedung: TSS-Mittel mit 7-Tage-Zeitkonstante ("akute Belastung") */
   atl: number;
-  /** Ø TSS pro Tag der letzten 42 Tage ("chronische Belastung", Fitness) */
+  /** Fitness: TSS-Mittel mit 42-Tage-Zeitkonstante ("chronische Belastung") */
   ctl: number;
   /** Form = CTL − ATL; negativ = muede */
   tsb: number;
@@ -44,9 +45,10 @@ export interface TrainingState {
 
 export function trainingState(rides: RideRecord[], now = Date.now()): TrainingState {
   const DAY = 86_400_000;
-  const sumTss = (days: number) => rides.filter((r) => r.startedAt >= now - days * DAY && r.startedAt <= now).reduce((a, r) => a + r.summary.tss, 0);
-  const atl = sumTss(7) / 7, ctl = sumTss(42) / 42;
+  // gleiche Berechnung wie das Performance Management Chart (exponentiell gewichtet, 42/7 Tage)
+  const last = pmcSeries(rides, 1, now)[0];
   const hard = rides.filter((r) => r.summary.tss >= 70 && r.startedAt <= now && r.startedAt >= now - 2 * DAY).sort((a, b) => b.startedAt - a.startedAt)[0];
+  const ctl = last?.ctl ?? 0, atl = last?.atl ?? 0;
   return { atl, ctl, tsb: ctl - atl, hoursSinceHard: hard ? (now - hard.startedAt) / 3_600_000 : null };
 }
 

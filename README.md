@@ -16,7 +16,9 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
   Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
-- Auswertung nach Woche/Monat/Jahr, Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
+- Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
+- **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
+- Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: GPX/FIT laden, Leistung entlang der Strecke schätzen bzw. Routen planen, ins Tagebuch übernehmen
 

@@ -38,6 +38,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 
 ## Was liegt wo?
 - Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
+- Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**
 - `%APPDATA%\RideApp\settings.json`: Schalter (Auto-Upload, HF, Feed, Wahoo-Auto-Import) – keine Geheimnisse

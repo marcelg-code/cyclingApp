@@ -10,6 +10,7 @@ import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries"
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { StravaStatus } from "./StravaStatus";
+import { exportRideTcx } from "../backup";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void }
@@ -76,6 +77,7 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
         <span className="muted reason">{ride.categoryReason}</span>
         <span className="spacer" />
         <StravaStatus ride={ride} />
+        <button className="btn" onClick={() => void exportRideTcx(ride)} title="TCX für Garmin Connect, TrainingPeaks, Intervals.icu …">TCX ⬇</button>
         <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await deleteRide(ride.id); onBack(); }} />
       </div>
 

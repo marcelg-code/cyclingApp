@@ -4,6 +4,7 @@ import {
   isWebBluetoothAvailable, knownDevices, permittedDevices,
   type Device, type DeviceInfo, type DeviceManager, type DeviceRole, type KnownDevice, type ZwiftButton,
 } from "@rideapp/devices";
+import { isStale, useNow } from "../useRide";
 import { COMMAND_LABELS, loadControllerMap, saveControllerMap, type Command, type CommandBus } from "../controls/commands";
 import { IconGamepad, IconHeart, IconTrainer } from "./icons";
 
@@ -77,14 +78,16 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
       ?? list.find((d) => ["connecting", "scanning", "reconnecting"].includes(d.state)) ?? null;
   };
   const trainer = active("trainer"), hr = active("heartRate"), ctrl = active("controller");
+  const now = useNow();
 
   const pill = (slot: Slot, icon: ReactNode, label: string, d: DeviceInfo | null, value: string | null, fallback: string) => {
-    const st = d?.state === "connected" ? "on" : d && ["connecting", "scanning", "reconnecting"].includes(d.state) ? "busy" : "off";
+    const stale = slot !== "controller" && d?.state === "connected" && isStale(d.lastSeen, now);
+    const st = stale ? "busy" : d?.state === "connected" ? "on" : d && ["connecting", "scanning", "reconnecting"].includes(d.state) ? "busy" : "off";
     return (
       <button className={`dev-pill ${st} ${open === slot ? "open" : ""}`} onClick={() => setOpen(open === slot ? null : slot)}
         aria-expanded={open === slot} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : "nicht verbunden"}`}>
         <span className="dp-icon">{icon}</span>
-        <span className="dp-text"><b>{label}</b><small>{st === "on" ? d!.name : st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…") : fallback}</small></span>
+        <span className="dp-text"><b>{label}</b><small>{stale ? "keine Daten > 3 s" : st === "on" ? d!.name : st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…") : fallback}</small></span>
         {value && st === "on" && <span className="dp-val">{value}</span>}
       </button>
     );

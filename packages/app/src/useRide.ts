@@ -41,7 +41,21 @@ export function pickLive(devices: DeviceInfo[]) {
     speed: trainer?.values.speed ?? 0,
     targetPower: trainer?.values.targetPower as number | undefined,
     hr: hr?.values.heartRate ?? 0,
+    /** Zeitpunkt der letzten Messwerte (fuer "veraltet" nach > 3 s) */
+    trainerLastSeen: trainer?.lastSeen,
+    hrLastSeen: hr?.lastSeen,
   };
+}
+
+/** Grenze, ab der Live-Werte als veraltet gelten (CLAUDE.md: > 3 s ohne Update). */
+export const STALE_MS = 3000;
+export const isStale = (lastSeen: number | undefined, now: number) => lastSeen !== undefined && now - lastSeen > STALE_MS;
+
+/** Uhr, die jede Sekunde neu rendert (fuer Veraltet-Anzeigen). */
+export function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(id); }, [ms]);
+  return now;
 }
 
 export function toStreams(samples: Sample[]): RideStreams {

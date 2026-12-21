@@ -4,7 +4,7 @@ import {
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
-import { AUTO, LIVE_BEST_WINDOWS, type Block, type Ride, type Sample } from "./useRide";
+import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
 import { WorkoutProfile } from "./ride/WorkoutProfile";
 import { ZoneDistribution } from "./components/ui";
@@ -55,6 +55,9 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
     if (el && (el.tagName === "SELECT" || el.tagName === "BUTTON")) el.blur();
   }, [status]);
 
+  const now = useNow();
+  const trainerStale = live.hasTrainer && isStale(live.trainerLastSeen, now);
+
   const s = analysis.summary;
   const zone = powerZone(power3s, ftp);
   const color = ZONE_COLORS[zone];
@@ -69,7 +72,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   return (
     <div className="ride3" style={{ ["--zone" as string]: color }}>
       <aside className="ride-left">
-        <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} />
+        <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} stale={trainerStale} />
         <BlocksPanel ride={ride} />
         <BestsPanel ride={ride} rides={rides} />
       </aside>
@@ -165,9 +168,10 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   );
 }
 
-function PowerTile({ watts, zone, wkg }: { watts: number; zone: PowerZone; wkg: number }) {
+function PowerTile({ watts, zone, wkg, stale }: { watts: number; zone: PowerZone; wkg: number; stale?: boolean }) {
   return (
-    <div className="tile power compact">
+    <div className={`tile power compact ${stale ? "stale" : ""}`} title={stale ? "Keine Daten vom Trainer seit über 3 s" : undefined}>
+      {stale && <span className="stale-badge">veraltet</span>}
       <div className="pt-row">
         <div className="tile-value"><IconBolt className="pt-icon" />{Math.round(watts)}<span className="unit">W</span></div>
         <div className="pt-side">
@@ -268,6 +272,8 @@ function BestsPanel({ ride, rides }: { ride: Ride; rides: RideRecord[] }) {
 
 function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: UserProfile; totalDrops: number }) {
   const { live, analysis, targetCadence, virtual, elapsed, total, isFree } = ride;
+  const now = useNow();
+  const hrStale = live.hasHr && isStale(live.hrLastSeen, now);
   const hrZ = live.hr > 0 ? hrZone(live.hr, ride.maxHr) : null;
   const unit = funUnit(profile.rideEnergyUnit ?? "kcal");
   const energy = inFunUnit(unit, analysis.summary.workKj);
@@ -275,8 +281,8 @@ function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: User
   const cadOff = !!targetCadence && ride.running && Math.abs(live.cadence - targetCadence) > 8;
   return (
     <ul className="cstats">
-      <li style={{ color: hrZ ? HR_COLORS[hrZ - 1] : undefined }} title="Herzfrequenz">
-        <IconHeart /><b>{live.hr > 0 ? Math.round(live.hr) : "–"}</b><small>bpm{hrZ ? ` · Z${hrZ}` : ""}</small>
+      <li className={hrStale ? "stale" : ""} style={{ color: hrZ ? HR_COLORS[hrZ - 1] : undefined }} title={hrStale ? "Keine Herzfrequenz seit über 3 s" : "Herzfrequenz"}>
+        <IconHeart /><b>{live.hr > 0 ? Math.round(live.hr) : "–"}</b><small>{hrStale ? "veraltet" : `bpm${hrZ ? ` · Z${hrZ}` : ""}`}</small>
       </li>
       <li className={cadOff ? "warn" : ""} title="Trittfrequenz">
         <IconCadence /><b>{Math.round(live.cadence)}</b><small>rpm{targetCadence ? ` · Ziel ${targetCadence}` : ""}</small>

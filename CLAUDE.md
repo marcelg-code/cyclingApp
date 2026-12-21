@@ -67,6 +67,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8d. ✅ Garage + Fahrmodell (Trägheit m_rot, Crr(v), Lager, CdA; `docs/PHYSICS.md`), Höhe/Steigung aufzeichnen und anzeigen, Profil: Track Record / Einstellungen, Alter
 8b. ✅ Wahoo ELEMNT BOLT anbinden (Wahoo Cloud API, PKCE) – `docs/WAHOO.md`; Outdoor-Fahrten ins Tagebuch
 8e. ✅ Zwift Click/Play/Ride (`devices/zwift.ts`, Befehls-Bus `app/controls/commands.ts`), Strecken-Modus mit virtuellen Gängen (FTMS-Simulation), Verpflegungsplan (`core/fueling.ts`), Tropfen ×100, Track Record nach Zeitraum, `pnpm audit` ohne Befund, Lazy Loading
+8f. ✅ Fitness & Form (`core/pmc.ts`, CTL/ATL/TSB in der Auswertung), Datensicherung/Einspielen (`app/backup.ts`), TCX-Export je Fahrt, Veraltet-Markierung (> 3 s)
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

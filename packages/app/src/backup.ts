@@ -1,0 +1,102 @@
+import { rideToTcx, type RideRecord, type UserProfile } from "@rideapp/core";
+import { db, getStreams, type StoredStreams } from "./db";
+
+/**
+ * Datensicherung: alle Fahrten inkl. Rohdaten (und optional Profil/Garage) als eine JSON-Datei.
+ * Die Daten liegen sonst nur im Browser-Speicher einer Adresse – Sicherung schuetzt vor Verlust und erlaubt den Umzug.
+ */
+export interface BackupFile {
+  app: "RideApp";
+  version: 1;
+  exportedAt: number;
+  profile: UserProfile;
+  rides: RideRecord[];
+  /** Rohdaten je Fahrt, Typed Arrays als Base64 */
+  streams: Record<string, Record<string, string>>;
+}
+
+export const MAX_BACKUP_BYTES = 300 * 1024 * 1024;
+const STREAM_TYPES = { power: Uint16Array, hr: Uint8Array, cadence: Uint8Array, speed: Uint16Array, target: Int16Array, ele: Float32Array, grade: Int16Array } as const;
+type StreamKey = keyof typeof STREAM_TYPES;
+
+function toB64(a: ArrayBufferView): string {
+  const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64<T extends StreamKey>(b64: string, key: T): InstanceType<(typeof STREAM_TYPES)[T]> {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const Ctor = STREAM_TYPES[key];
+  if (u.length % Ctor.BYTES_PER_ELEMENT) throw new Error(`Rohdaten "${key}" beschädigt`);
+  return new Ctor(u.buffer) as InstanceType<(typeof STREAM_TYPES)[T]>;
+}
+
+export async function createBackup(profile: UserProfile): Promise<BackupFile> {
+  const rides = await db.rides.toArray();
+  const all = await db.streams.toArray();
+  const streams: BackupFile["streams"] = {};
+  for (const s of all) {
+    const e: Record<string, string> = {};
+    for (const k of Object.keys(STREAM_TYPES) as StreamKey[]) { const v = s[k]; if (v) e[k] = toB64(v); }
+    streams[s.rideId] = e;
+  }
+  return { app: "RideApp", version: 1, exportedAt: Date.now(), profile, rides, streams };
+}
+
+export interface ImportResult { added: number; skipped: number; profile: UserProfile | null }
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const validRide = (r: unknown): r is RideRecord => isObj(r) && typeof r.id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(r.id)
+  && typeof r.startedAt === "number" && Number.isFinite(r.startedAt) && isObj(r.summary) && typeof (r.summary as { durationSec?: unknown }).durationSec === "number"
+  && isObj(r.snapshot) && typeof r.name === "string" && ["live", "demo", "outdoor"].includes(String(r.source));
+
+/** Prueft und spielt eine Sicherung ein. Vorhandene Fahrten (gleiche ID) bleiben unveraendert. */
+export async function restoreBackup(text: string): Promise<ImportResult> {
+  if (text.length > MAX_BACKUP_BYTES) throw new Error("Datei zu groß");
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { throw new Error("Keine gültige Sicherungsdatei (JSON)"); }
+  if (!isObj(data) || data.app !== "RideApp" || data.version !== 1 || !Array.isArray(data.rides) || !isObj(data.streams)) {
+    throw new Error("Keine RideApp-Sicherung oder unbekannte Version");
+  }
+  const existing = new Set((await db.rides.toCollection().primaryKeys()) as string[]);
+  const rides: RideRecord[] = [], streams: StoredStreams[] = [];
+  let skipped = 0;
+  for (const r of data.rides) {
+    if (!validRide(r) || existing.has(r.id)) { skipped++; continue; }
+    const raw = (data.streams as Record<string, unknown>)[r.id];
+    if (!isObj(raw)) { skipped++; continue; }
+    const st: Partial<StoredStreams> = { rideId: r.id };
+    try {
+      for (const k of Object.keys(STREAM_TYPES) as StreamKey[]) if (typeof raw[k] === "string") (st as Record<string, unknown>)[k] = fromB64(raw[k] as string, k);
+    } catch { skipped++; continue; }
+    if (!st.power || !st.hr || !st.cadence || !st.speed || !st.target || st.power.length !== r.summary.durationSec) { skipped++; continue; }
+    rides.push(r); streams.push(st as StoredStreams);
+  }
+  await db.transaction("rw", db.rides, db.streams, async () => { await db.rides.bulkPut(rides); await db.streams.bulkPut(streams); });
+  const profile = isObj(data.profile) && typeof data.profile.id === "string" && typeof data.profile.weightKg === "number" ? (data.profile as unknown as UserProfile) : null;
+  return { added: rides.length, skipped, profile };
+}
+
+/** Datei im Browser speichern (Download). */
+export function downloadFile(name: string, content: string, type: string) {
+  if (typeof URL.createObjectURL !== "function") return;
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+const safeName = (s: string) => s.replace(/[^A-Za-z0-9ÄÖÜäöüß _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Fahrt";
+
+/** Einzelne Fahrt als TCX (fuer Garmin Connect, TrainingPeaks, Intervals u.a.). */
+export async function exportRideTcx(r: RideRecord) {
+  const s = await getStreams(r.id);
+  if (!s) throw new Error("Rohdaten fehlen");
+  const d = new Date(r.startedAt);
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  downloadFile(`RideApp-${date}-${safeName(r.name)}.tcx`, rideToTcx({ streams: s, startedAt: r.startedAt, includeHr: true, notes: r.name }), "application/vnd.garmin.tcx+xml");
+}

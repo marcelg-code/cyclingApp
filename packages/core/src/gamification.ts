@@ -24,13 +24,35 @@ export function sweatDropBreakdown(s: Pick<RideSummary, "workKj" | "durationSec"
   ];
 }
 
+/** 50 Level-Titel. Danach geht es mit "Radsport-Olymp +n" weiter. */
 export const LEVEL_TITLES = [
-  "Stützradl", "Sonntagsradler", "Pendler", "Kettenöler", "Grundlagen-Gourmet", "Tempomacher",
-  "Bergziege", "Schwellenkönig", "Kilometerfresser", "Watt-Maschine", "Gipfelstürmer", "Tour-Legende",
+  "Stützradl", "Laufradl", "Sonntagsradler", "Brötchenholer", "Pendler",
+  "Kettenöler", "Schlauchwechsler", "Kurbeldreher", "Grundlagen-Gourmet", "Windkanal-Neuling",
+  "Rollentrainer-Held", "Tempomacher", "Kadenzkünstler", "Hügelhüpfer", "Sweet-Spot-Sammler",
+  "Bergziege", "Windschattenfuchs", "Kehrenkönig", "Schwellenkönig", "Kilometerfresser",
+  "Intervall-Ninja", "Watt-Maschine", "Ausreißer", "Gipfelstürmer", "Passbezwinger",
+  "Laktat-Tänzer", "Zeitfahr-Ass", "Kapitän", "Bergfloh", "Edelhelfer",
+  "Sprintkanone", "Klassiker-Jäger", "Etappenjäger", "Bergwertungs-Held", "Rouleur",
+  "Grand-Tour-Finisher", "Kletterkönig", "Weltmeister der Herzen", "Tour-Legende", "Watt-Titan",
+  "Kurbelgott", "Alpenkönig", "Unaufhaltsam", "Laktat-Legende", "Asphaltpoet",
+  "Kettenblatt-Kaiser", "Ewiger Ausreißer", "Mythos", "Halbgott in Lycra", "Radsport-Olymp",
 ];
 
-/** Benoetigte Gesamttropfen, um Level n zu erreichen (Level 1 = 0). Progressiv: 100 · n · (n − 1). */
-export const dropsForLevel = (n: number) => 100 * n * (n - 1);
+/**
+ * Tropfen fuer den Schritt von Level k auf k+1: am Anfang klein (eine mittlere 1-h-Fahrt ≈ 70–90 Tropfen
+ * bringt in den ersten Leveln jeweils ein Level), spaeter progressiv groesser: 50 + 10·(k−1)^1,5, auf 5 gerundet.
+ */
+export const levelStep = (k: number) => 5 * Math.round((50 + 10 * Math.pow(Math.max(0, k - 1), 1.5)) / 5);
+
+const LEVEL_CACHE: number[] = [0, 0];
+/** Benoetigte Gesamttropfen, um Level n zu erreichen (Level 1 = 0). */
+export function dropsForLevel(n: number): number {
+  for (let k = LEVEL_CACHE.length; k <= n; k++) LEVEL_CACHE[k] = LEVEL_CACHE[k - 1]! + levelStep(k - 1);
+  return LEVEL_CACHE[Math.max(1, n)]!;
+}
+
+export const levelTitle = (n: number) =>
+  n <= LEVEL_TITLES.length ? LEVEL_TITLES[n - 1]! : `${LEVEL_TITLES[LEVEL_TITLES.length - 1]} +${n - LEVEL_TITLES.length}`;
 
 export interface LevelInfo {
   level: number;
@@ -49,7 +71,7 @@ export function levelFor(totalDrops: number): LevelInfo {
   const from = dropsForLevel(n), to = dropsForLevel(n + 1);
   return {
     level: n,
-    title: LEVEL_TITLES[Math.min(n - 1, LEVEL_TITLES.length - 1)]!,
+    title: levelTitle(n),
     into: totalDrops - from,
     span: to - from,
     progress: (totalDrops - from) / (to - from),
@@ -61,6 +83,7 @@ export function levelFor(totalDrops: number): LevelInfo {
 export interface FunUnit { id: string; singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number; hint: string }
 
 export const FUN_UNITS: FunUnit[] = [
+  { id: "kcal", singular: "kcal", plural: "kcal", icon: "🔥", basis: "kcal", per: 1, hint: "verbrannte Kilokalorien (≈ mechanische kJ)" },
   { id: "brezn", singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220, hint: "1 Brezn ≈ 220 kcal" },
   { id: "phone", singular: "Handyladung", plural: "Handyladungen", icon: "🔋", basis: "kwh", per: 0.015, hint: "1 Handyakku ≈ 15 Wh" },
   { id: "hummus", singular: "Hummusbrot", plural: "Hummusbrote", icon: "🥙", basis: "kcal", per: 250, hint: "1 Hummusbrot ≈ 250 kcal" },
@@ -70,7 +93,7 @@ export const FUN_UNITS: FunUnit[] = [
 ];
 
 export function funUnit(id: string): FunUnit {
-  return FUN_UNITS.find((u) => u.id === id) ?? FUN_UNITS[0]!;
+  return FUN_UNITS.find((u) => u.id === id) ?? FUN_UNITS.find((u) => u.id === "brezn")!;
 }
 
 /** Menge in der Spass-Einheit. kcal ≈ mechanische kJ (Wirkungsgrad ~24 % hebt den Faktor 4,184 auf). */

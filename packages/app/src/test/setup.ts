@@ -10,10 +10,9 @@ if (!window.matchMedia) {
   })) as unknown as typeof window.matchMedia;
 }
 
-if (!window.requestAnimationFrame) {
-  window.requestAnimationFrame = ((cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16)) as unknown as typeof window.requestAnimationFrame;
-  window.cancelAnimationFrame = ((id: number) => clearTimeout(id)) as typeof window.cancelAnimationFrame;
-}
+// jsdom (pretendToBeVisual) animiert mit 60 fps – im Test genuegt ein seltener Takt (Canvas ist nur nachgebaut)
+window.requestAnimationFrame = ((cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 250)) as unknown as typeof window.requestAnimationFrame;
+window.cancelAnimationFrame = ((id: number) => clearTimeout(id)) as typeof window.cancelAnimationFrame;
 
 // Node >= 22 hat ein eigenes (ohne --localstorage-file undefiniertes) localStorage, das jsdom ueberdeckt.
 if (typeof globalThis.localStorage?.clear !== "function") {
@@ -34,6 +33,7 @@ const fakeCtx = new Proxy({} as Record<string | symbol, unknown>, {
   get(target, prop) {
     if (prop in target) return target[prop];
     if (prop === "measureText") return () => ({ width: 0 });
+    if (prop === "createLinearGradient" || prop === "createRadialGradient") return () => ({ addColorStop() {} });
     if (prop === "canvas") return undefined;
     return () => {};
   },

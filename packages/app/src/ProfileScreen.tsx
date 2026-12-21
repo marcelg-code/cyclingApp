@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import {
-  FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, bmi, currentFtp, dropsForLevel, effectiveMaxHr, funUnit, inFunUnit,
+  FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit, inFunUnit,
   levelFor, nextMilestone, powerZoneRanges, totals, wattsPerKg, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum } from "./theme";
@@ -112,27 +112,42 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, stravaNoti
         </section>
 
         <section className="panel form">
-          <h3>Spaß-Einheiten</h3>
-          <label>Haupteinheit
+          <h3>Energie & Spaß-Einheiten</h3>
+          <label>Anzeige im Fahrmodus
+            <select value={profile.rideEnergyUnit ?? "kcal"} onChange={(e) => set({ rideEnergyUnit: e.target.value })}>
+              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.id === "kcal" ? "🔥 Kalorien (kcal)" : `${u.icon} ${u.plural}`}</option>)}
+            </select>
+          </label>
+          <label>Profil: Haupteinheit
             <select value={u1.id} onChange={(e) => set({ funUnit: e.target.value })}>
               {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
             </select>
           </label>
-          <label>Zweite Einheit
+          <label>Profil: zweite Einheit
             <select value={u2.id} onChange={(e) => set({ funUnit2: e.target.value })}>
               {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
             </select>
           </label>
           <p className="muted small">Mechanische Arbeit in kJ entspricht grob den verbrannten kcal (Wirkungsgrad ~24 %).</p>
 
-          <h3>Level-System <span className="chip">Vorschau</span></h3>
-          <p className="muted small">Pro Fahrt gibt es Schweißtropfen: 1 je 20 kJ · 1 je 3 min · 1 je 2 TSS · +1 je Minute in Z4 oder höher.</p>
+          <h3>Level-System</h3>
+          <p className="muted small">Schweißtropfen pro Fahrt: 1 je 20 kJ · 1 je 3 min · 1 je 2 TSS · +1 je Minute in Z4 oder höher.
+            Am Anfang bringt jede mittlere 1-h-Fahrt ein Level, später wird es Schritt für Schritt anspruchsvoller. {LEVEL_TITLES.length} Titel.</p>
           <ol className="levels">
-            {LEVEL_TITLES.map((title, i) => {
-              const n = i + 1;
-              return <li key={n} className={n === lvl.level ? "now" : n < lvl.level ? "done" : ""}><b>{n}</b><span>{title}</span><span className="muted">ab 💧 {fmtNum(dropsForLevel(n))}</span></li>;
-            })}
+            {Array.from({ length: 9 }, (_, k) => Math.max(1, lvl.level - 2) + k).map((n) => (
+              <li key={n} className={n === lvl.level ? "now" : n < lvl.level ? "done" : ""}>
+                <b>{n}</b><span>{levelTitle(n)}</span><span className="muted">ab 💧 {fmtNum(dropsForLevel(n))}</span>
+              </li>
+            ))}
           </ol>
+          <details>
+            <summary className="small muted">Alle {LEVEL_TITLES.length} Level anzeigen</summary>
+            <ol className="levels all">
+              {LEVEL_TITLES.map((title, i) => (
+                <li key={i} className={i + 1 === lvl.level ? "now" : i + 1 < lvl.level ? "done" : ""}><b>{i + 1}</b><span>{title}</span><span className="muted">💧 {fmtNum(dropsForLevel(i + 1))}</span></li>
+              ))}
+            </ol>
+          </details>
         </section>
       </div>
 

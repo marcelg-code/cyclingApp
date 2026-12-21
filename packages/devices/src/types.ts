@@ -11,6 +11,10 @@ export interface DeviceInfo {
   battery?: number;
   lastSeen?: number;
   error?: string;
+  /** Bluetooth-ID des gekoppelten Geraets (zum Wiederfinden) */
+  bluetoothId?: string;
+  /** Wiederverbindungsversuch (1..n) */
+  reconnectAttempt?: number;
   /** letzter Live-Wert, z.B. { heartRate: 132 } */
   values: Record<string, number>;
 }
@@ -18,7 +22,8 @@ export interface DeviceInfo {
 /** Jeder Treiber (echt oder Simulator) implementiert dieses Interface. */
 export interface Device {
   readonly info: DeviceInfo;
-  connect(): Promise<void>;
+  /** Ohne Argument: Auswahldialog (nur aus Klick). Mit bekanntem Geraet: direkt verbinden. */
+  connect(existing?: BluetoothDevice): Promise<void>;
   disconnect(): Promise<void>;
   onChange(cb: (info: DeviceInfo) => void): () => void;
 }

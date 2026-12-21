@@ -11,6 +11,10 @@ export interface Workout {
   description?: string;
   /** z.B. "ftptest", damit die Klassifizierung den Test erkennt */
   tags?: string[];
+  /** Kollektionen (Trainingsarten), ein Training kann in mehreren sein. Dauer-Kollektionen werden automatisch zugeordnet. */
+  collections?: string[];
+  /** Feste Chili-Bewertung 1–5 (sonst berechnet, siehe workoutChillies) */
+  chillies?: 1 | 2 | 3 | 4 | 5;
   steps: WorkoutStep[];
 }
 

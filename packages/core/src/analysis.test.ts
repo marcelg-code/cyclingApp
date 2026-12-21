@@ -150,10 +150,11 @@ describe("Gamification", () => {
     expect(levelFor(0).level).toBe(1);
     expect(levelFor(dropsForLevel(2)).level).toBe(2);
     expect(levelFor(dropsForLevel(3) - 1).level).toBe(2);
-    const l = levelFor(300); // Level 2: 200..600
-    expect(l.into).toBe(100);
-    expect(l.span).toBe(400);
-    expect(l.toNext).toBe(300);
+    const l = levelFor(80); // Level 2: 50..110
+    expect(l.level).toBe(2);
+    expect(l.into).toBe(30);
+    expect(l.span).toBe(60);
+    expect(l.toNext).toBe(30);
   });
   it("Spass-Einheiten", () => {
     expect(inFunUnit(funUnit("brezn"), 440)).toBeCloseTo(2);

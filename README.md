@@ -4,7 +4,11 @@ Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz vo
 und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
 
 **Funktionen**
-- Fahr-Dashboard: Zielleistung/-kadenz, Ø-Leistungen 3 s – 90 min in W und W/kg, Zonen, Workout-Profil, Animation mit Meilensteinen
+- Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit physikalischem Tempo, Zielleistung und Restzeit groß im Blick,
+  Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
+- Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s
+- Trainingskollektion mit 41 Workouts in Kategorien (Dauer, Erholung … Climb Academy) und Anstrengung in 1–5 Chilis
+- Geräte oben rechts: Trainer, Steuerung, Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr, Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt

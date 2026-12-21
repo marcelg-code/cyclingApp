@@ -1,0 +1,138 @@
+import { buildProfile, detectClimbs, type Climb, type CourseProfile } from "./course";
+import type { TrackPoint } from "./gpx";
+import { G, destination, forces, type RiderSetup } from "./physics";
+
+/**
+ * Virtuelle Strecken fuer das Indoor-Fahren (frei erfunden). Die Fahrerin/der Fahrer bewegt sich mit der
+ * Geschwindigkeit, die sich physikalisch aus der getretenen Leistung und der Steigung ergibt.
+ */
+export interface Leg { len: number; grade: number; turn: number }
+
+export type Scenery = "lake" | "forest" | "alpine";
+
+export interface VirtualRoute {
+  id: string;
+  name: string;
+  description: string;
+  scenery: Scenery;
+  profile: CourseProfile;
+  lengthM: number;
+  climbs: Climb[];
+  /** Orte entlang der Strecke (Banner/Bogen in der Welt) */
+  pois: { atM: number; name: string; kind: "banner" | "summit" | "sprint" }[];
+  /** Richtungsaenderung je Rasterschritt (Grad) fuer die Kurvendarstellung */
+  curve: number[];
+}
+
+/** Punkte entlang einer Folge von Abschnitten (alle ~5 m). */
+export function courseFromLegs(legs: Leg[], start = { lat: 47.9, lon: 8.0, ele: 400, heading: 80 }): TrackPoint[] {
+  const pts: TrackPoint[] = [{ lat: start.lat, lon: start.lon, ele: start.ele }];
+  let { lat, lon, ele, heading } = start;
+  for (const leg of legs) {
+    const steps = Math.max(1, Math.round(leg.len / 5));
+    const ds = leg.len / steps;
+    for (let s = 0; s < steps; s++) {
+      heading += leg.turn / steps;
+      [lat, lon] = destination(lat, lon, heading, ds);
+      ele += leg.grade * ds;
+      pts.push({ lat, lon, ele });
+    }
+  }
+  return pts;
+}
+
+/** Schliesst einen Rundkurs: letzter Abschnitt gleicht die Hoehe aus, damit die Runde nahtlos weitergeht. */
+function closeLoop(legs: Leg[], lastLen: number, lastTurn = 0): Leg[] {
+  const net = legs.reduce((a, l) => a + l.len * l.grade, 0);
+  return [...legs, { len: lastLen, grade: -net / lastLen, turn: lastTurn }];
+}
+
+function makeRoute(id: string, name: string, description: string, scenery: Scenery, legs: Leg[], pois: VirtualRoute["pois"] = []): VirtualRoute {
+  const profile = buildProfile(courseFromLegs(legs), 10);
+  const curve = profile.heading.map((h, i) => {
+    if (i === 0) return 0;
+    let d = h - profile.heading[i - 1]!;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    return d;
+  });
+  const climbs = detectClimbs(profile);
+  const climbPois = climbs.flatMap((c, i) => [
+    { atM: c.startDist, name: `Bergwertung ${i + 1}`, kind: "banner" as const },
+    { atM: c.endDist, name: `Gipfel ${i + 1} · ${Math.round(profile.ele[Math.round(c.endDist / 10)] ?? 0)} m`, kind: "summit" as const },
+  ]);
+  return {
+    id, name, description, scenery, profile, lengthM: profile.totalDist, climbs, curve,
+    pois: [...pois, ...climbPois].sort((a, b) => a.atM - b.atM),
+  };
+}
+
+export const VIRTUAL_ROUTES: VirtualRoute[] = [
+  makeRoute("seenrunde", "Seenrunde", "Flach am Wasser entlang, sanfte Kurven, zwei kleine Wellen – zum Rollen und für Intervalle", "lake",
+    closeLoop([
+      { len: 1500, grade: 0.0, turn: 0 }, { len: 800, grade: 0.0, turn: 40 }, { len: 1200, grade: 0.004, turn: -25 },
+      { len: 500, grade: 0.035, turn: 10 }, { len: 500, grade: -0.035, turn: 0 }, { len: 2000, grade: 0.0, turn: 70 },
+      { len: 900, grade: 0.0, turn: -30 }, { len: 700, grade: 0.03, turn: 20 }, { len: 700, grade: -0.03, turn: 0 },
+      { len: 1800, grade: 0.0, turn: 90 },
+    ], 1600, 50),
+    [{ atM: 3200, name: "Sprint", kind: "sprint" }, { atM: 7600, name: "Bootshaus", kind: "banner" }]),
+  makeRoute("waldwellen", "Waldwellen", "Wellige Runde durch den Wald: kurze Anstiege 3–6 %, nie lange flach", "forest",
+    closeLoop([
+      { len: 800, grade: 0.0, turn: 0 }, { len: 600, grade: 0.045, turn: 25 }, { len: 500, grade: -0.04, turn: -30 },
+      { len: 900, grade: 0.03, turn: 15 }, { len: 700, grade: -0.05, turn: 40 }, { len: 400, grade: 0.06, turn: -20 },
+      { len: 1200, grade: 0.01, turn: 30 }, { len: 600, grade: -0.045, turn: -35 }, { len: 1000, grade: 0.035, turn: 20 },
+      { len: 800, grade: -0.02, turn: 60 }, { len: 1500, grade: 0.0, turn: -40 }, { len: 700, grade: 0.05, turn: 30 },
+    ], 2500, 45),
+    [{ atM: 4300, name: "Lichtung", kind: "banner" }, { atM: 9800, name: "Sprint", kind: "sprint" }]),
+  makeRoute("kehrenberg", "Kehrenberg", "Anfahrt durchs Tal, dann 7 km Anstieg mit Kehren und eine schnelle Abfahrt", "alpine",
+    closeLoop([
+      { len: 2500, grade: 0.008, turn: 0 }, { len: 1500, grade: 0.02, turn: 30 },
+      ...Array.from({ length: 6 }, (_, i): Leg[] => [{ len: 900, grade: 0.065, turn: 0 }, { len: 60, grade: 0.05, turn: i % 2 ? -160 : 160 }]).flat(),
+      { len: 800, grade: 0.07, turn: 20 }, { len: 1000, grade: 0.0, turn: -40 },
+      ...Array.from({ length: 5 }, (_, i): Leg[] => [{ len: 700, grade: -0.07, turn: 0 }, { len: 80, grade: -0.04, turn: i % 2 ? -100 : 100 }]).flat(),
+    ], 3500, 60),
+    [{ atM: 1800, name: "Dorfdurchfahrt", kind: "banner" }]),
+];
+
+export const virtualRoute = (id: string) => VIRTUAL_ROUTES.find((r) => r.id === id) ?? VIRTUAL_ROUTES[0]!;
+
+/** Wert im Raster an Distanz d (Rundkurs: d wird modulo Laenge genommen). */
+export function routeAt(r: VirtualRoute, arr: number[], d: number): number {
+  const L = r.lengthM;
+  const x = (((d % L) + L) % L) / r.profile.step;
+  const i = Math.floor(x), f = x - i;
+  const a = arr[Math.min(i, arr.length - 1)]!, b = arr[Math.min(i + 1, arr.length - 1)]!;
+  return a + (b - a) * f;
+}
+
+export interface VirtualState { distM: number; speedMs: number }
+
+/**
+ * Ein Zeitschritt der virtuellen Fahrt: Antrieb aus der Leistung gegen Hangabtrieb, Roll- und Luftwiderstand.
+ * Explizites Euler-Verfahren mit kleinen Teilschritten (stabil auch bei Sprints).
+ */
+export function advanceVirtual(s: VirtualState, powerW: number, dt: number, r: VirtualRoute, rider: RiderSetup, rho = 1.2): VirtualState {
+  let { distM, speedMs } = s;
+  const sub = Math.max(1, Math.ceil(dt / 0.25));
+  const h = dt / sub;
+  for (let i = 0; i < sub; i++) {
+    const grade = routeAt(r, r.profile.grade, distM);
+    const f = forces(speedMs, grade, 0, rider, rho);
+    const drive = (Math.max(0, powerW) * rider.eta) / Math.max(speedMs, 1);
+    let a = (drive - f.gravity - f.rolling - f.aero) / rider.massKg;
+    if (speedMs <= 0 && a < 0) a = 0; // kein Rueckwaertsrollen
+    speedMs = Math.max(0, Math.min(25, speedMs + a * h));
+    distM += speedMs * h;
+  }
+  return { distM, speedMs };
+}
+
+/** Grobe Zeitschaetzung fuer eine Runde bei konstanter Leistung (fuer die Streckenauswahl). */
+export function lapTimeEstimate(r: VirtualRoute, powerW: number, rider: RiderSetup): number {
+  let s: VirtualState = { distM: 0, speedMs: 5 };
+  let t = 0;
+  while (s.distM < r.lengthM && t < 6 * 3600) { s = advanceVirtual(s, powerW, 1, r, rider); t++; }
+  return t;
+}
+
+export const gravityConst = G;

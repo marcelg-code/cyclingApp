@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { COLLECTIONS, WORKOUT_LIBRARY, dropsForLevel, levelFor, levelStep, levelTitle, workoutInfo, workoutsInCollection } from "./index";
+
+const byId = (id: string) => WORKOUT_LIBRARY.find((w) => w.id === id)!;
+
+describe("Trainingskollektion", () => {
+  it("Uebersicht aller Workouts (Dauer, IF, TSS, Chilis)", () => {
+    const rows = WORKOUT_LIBRARY.filter((w) => w.steps.length).map((w) => {
+      const i = workoutInfo(w);
+      return `${"🌶".repeat(i.chillies).padEnd(10)} ${w.name.padEnd(34)} ${String(Math.round(i.durationSec / 60)).padStart(4)} min  IF ${i.intensityFactor.toFixed(2)}  TSS ${String(Math.round(i.tss)).padStart(3)}  [${i.collections.join(", ")}]`;
+    });
+    console.log(rows.join("\n"));
+    expect(rows.length).toBeGreaterThanOrEqual(35);
+  });
+  it("eindeutige IDs, jedes Training in mindestens einer Trainingsart und einer Dauer-Kollektion", () => {
+    const ids = WORKOUT_LIBRARY.map((w) => w.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const typeIds = new Set(COLLECTIONS.filter((c) => !c.auto).map((c) => c.id));
+    for (const w of WORKOUT_LIBRARY.filter((x) => x.steps.length)) {
+      const cols = workoutInfo(w).collections;
+      expect(cols.some((c) => typeIds.has(c)), w.id).toBe(true);
+      expect(cols.filter((c) => !typeIds.has(c)), w.id).toHaveLength(1);
+      for (const c of w.collections ?? []) expect(typeIds.has(c), `${w.id}: ${c}`).toBe(true);
+    }
+  });
+  it("jede Kollektion hat Trainings; Mehrfachzuordnung", () => {
+    for (const c of COLLECTIONS) expect(workoutsInCollection(c.id, WORKOUT_LIBRARY).length, c.id).toBeGreaterThanOrEqual(2);
+    expect(workoutInfo(byId("climb-tt-20")).collections).toEqual(expect.arrayContaining(["climb", "threshold"]));
+  });
+  it("Chilis spiegeln die Anstrengung", () => {
+    const c = (id: string) => workoutInfo(byId(id)).chillies;
+    expect(c("recovery-30")).toBe(1);
+    expect(c("recovery-45")).toBe(1);
+    expect(c("z2-60")).toBe(2);
+    expect(c("ss-2x15")).toBeGreaterThanOrEqual(3);
+    expect(c("thr-2x20")).toBeGreaterThanOrEqual(4);
+    expect(c("vo2-5x3")).toBeGreaterThanOrEqual(4);
+    expect(c("ftp-20")).toBe(5);
+    expect(c("ftp-ramp")).toBe(5);
+    expect(c("z2-60")).toBeLessThan(c("thr-2x20"));
+  });
+  it("Kennzahlen: 1 h bei 100 % = IF 1, TSS 100", () => {
+    const i = workoutInfo({ version: 1, id: "x", name: "x", steps: [{ type: "steady", durationSec: 3600, percentFtp: 100 }] });
+    expect(i.intensityFactor).toBeCloseTo(1);
+    expect(i.tss).toBeCloseTo(100);
+    expect(i.collections).toEqual(["30-60"]);
+  });
+});
+
+describe("Level-System", () => {
+  it("am Anfang bringt eine mittlere 1-h-Fahrt (~80 Tropfen) je ein Level", () => {
+    for (let ride = 1; ride <= 4; ride++) expect(levelFor(80 * ride).level, `Fahrt ${ride}`).toBe(ride + 1);
+    expect(levelStep(1)).toBe(50);
+  });
+  it("spaeter langsamer; nach ~6 Monaten (≈ 7500 Tropfen) deutlich ueber Level 9", () => {
+    expect(levelStep(20)).toBeGreaterThan(levelStep(5) * 4);
+    const l = levelFor(7500).level;
+    console.log(`6 Monate ≈ Level ${l}, 1 Jahr ≈ Level ${levelFor(15000).level}, 2 Jahre ≈ Level ${levelFor(30000).level}`);
+    expect(l).toBeGreaterThanOrEqual(15);
+    expect(l).toBeLessThanOrEqual(25);
+  });
+  it("Kurve monoton, Titel ab Level 51 mit Zusatz", () => {
+    for (let n = 2; n < 60; n++) expect(dropsForLevel(n + 1)).toBeGreaterThan(dropsForLevel(n));
+    expect(levelTitle(1)).toBe("Stützradl");
+    expect(levelTitle(50)).toBe("Radsport-Olymp");
+    expect(levelTitle(52)).toBe("Radsport-Olymp +2");
+    const l = levelFor(dropsForLevel(7) + 10);
+    expect(l).toMatchObject({ level: 7, into: 10 });
+  });
+});

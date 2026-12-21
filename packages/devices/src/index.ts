@@ -3,3 +3,4 @@ export * from "./DeviceManager";
 export * from "./heartRate";
 export * from "./simulators";
 export * from "./ftms";
+export * from "./ble";

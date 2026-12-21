@@ -23,6 +23,8 @@ export interface UserProfile {
   funUnit?: string;
   /** zweite Spass-Einheit, Standard "phone" */
   funUnit2?: string;
+  /** Energie-Anzeige im Fahrmodus: "kcal" (Flamme, Standard) oder eine Spass-Einheit */
+  rideEnergyUnit?: string;
 }
 
 export const defaultProfile = (): UserProfile => ({

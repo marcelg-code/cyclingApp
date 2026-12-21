@@ -8,7 +8,8 @@ abstract class SimBase implements Device {
     this.info = { id, name, roles, state: "disconnected", values: {} };
   }
   protected abstract tick(): Record<string, number>;
-  async connect() {
+  async connect(_existing?: BluetoothDevice) {
+    clearInterval(this.timer);
     this.set({ state: "connected" });
     this.timer = setInterval(() => this.set({ lastSeen: Date.now(), values: this.tick() }), 1000);
   }
@@ -29,7 +30,14 @@ export class SimTrainer extends SimBase implements ErgTrainer {
     this.set({ values: { ...this.info.values, targetPower: watts } });
   }
   constructor() { super("sim-trainer", "Simulierter Trainer", ["trainer", "power", "cadence"]); }
+  /** Simuliert, ob getreten wird (zum Testen von Auto-Start/-Pause). */
+  pedaling = true;
+  setPedaling(on: boolean) { this.pedaling = on; }
   protected tick() {
+    if (!this.pedaling) {
+      const speed = Math.max(0, Math.round(((this.info.values.speed ?? 0) * 0.85) * 10) / 10);
+      return { power: 0, cadence: 0, speed, targetPower: this.targetPower };
+    }
     const p = jitter(this.targetPower, 6);
     return { power: p, cadence: jitter(88, 3), speed: Math.round(p / 7), targetPower: this.targetPower };
   }

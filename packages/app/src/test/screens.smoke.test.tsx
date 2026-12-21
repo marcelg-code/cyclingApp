@@ -67,18 +67,18 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(document.querySelectorAll(".cat-row").length + document.querySelectorAll(".hero").length).toBeGreaterThan(0);
 
     // Profil
-    fireEvent.click(within(nav).getByText("Profil"));
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
     const level = document.querySelector(".level-badge b")!.textContent;
     const stats = [...document.querySelectorAll(".pc-stat")].map((s) => s.textContent);
     console.log(`Profil: Level ${level} (${document.querySelector(".pc-level strong")!.textContent}) |`, stats.join(" | "));
-    expect(Number(level)).toBeGreaterThan(3);
-    expect(Number(level)).toBeLessThan(13);
+    expect(Number(level)).toBeGreaterThanOrEqual(12); // ~6 Monate regelmaessig -> deutlich ueber Level 9
+    expect(Number(level)).toBeLessThan(30);
     expect(stats.join(" ")).toMatch(/Brezn/);
     expect(stats.join(" ")).toMatch(/Handyladungen/);
     const weight = screen.getByLabelText("Gewicht (kg)") as HTMLInputElement;
     await act(async () => { fireEvent.change(weight, { target: { value: "62.5" } }); });
     expect(document.querySelector(".ro.big")!.textContent).toBe("4,00"); // 250 W / 62,5 kg
-    fireEvent.change(screen.getByLabelText("Haupteinheit"), { target: { value: "pizza" } });
+    fireEvent.change(screen.getByLabelText("Profil: Haupteinheit"), { target: { value: "pizza" } });
     expect([...document.querySelectorAll(".pc-stat")].map((s) => s.textContent).join(" ")).toMatch(/Pizzastücke/);
     expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).weightKg).toBe(62.5);
 
@@ -94,11 +94,29 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(document.querySelector(".ftp-hint, .bests")).not.toBeNull();
     fireEvent.click(row20.querySelector(".best-cell button")!);
     expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
-    fireEvent.click(within(nav).getByText("Profil"));
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
 
     // Fahren-Ansicht zeigt W/kg mit neuem Gewicht
     fireEvent.click(within(nav).getByText("Fahren"));
     expect(document.querySelector(".ride-left .wkg")).not.toBeNull();
+    expect(document.querySelector(".live-bests")).not.toBeNull(); // Bestwerte heute vs. 90 Tage
+    expect(document.querySelector(".cstats .flame")!.textContent).toMatch(/kcal/); // Standard: Flamme + kcal
+
+    // Trainings: Kollektionen, Chilis, Auswahl
+    fireEvent.click(within(nav).getByText("Trainings"));
+    expect(document.querySelectorAll(".wo-card").length).toBeGreaterThanOrEqual(35);
+    fireEvent.click(screen.getByRole("button", { name: /Climb Academy/ }));
+    const climbCards = document.querySelectorAll(".wo-card");
+    expect(climbCards.length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(screen.getByRole("button", { name: /Unter 30 min/ }));
+    const shortNames = [...document.querySelectorAll(".wo-card header strong")].map((e) => e.textContent);
+    console.log("Unter 30 min:", shortNames.join(", "));
+    expect(shortNames.length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(screen.getByText("Alle"));
+    const card = [...document.querySelectorAll(".wo-card")].find((c) => c.textContent?.includes("VO2max 4 × 4 min"))!;
+    expect(card.querySelector(".chillies")!.getAttribute("aria-label")).toBe("5 von 5 Chilis");
+    fireEvent.click(within(card as HTMLElement).getByText("Fahren"));
+    expect((screen.getByLabelText("Workout wählen") as HTMLSelectElement).value).toBe("vo2-4x4");
 
     const real = errors.filter((e) => !/width\(0\) and height\(0\)|not implemented: HTMLCanvasElement/i.test(e));
     if (real.length) console.log("Konsole-Fehler:", real);

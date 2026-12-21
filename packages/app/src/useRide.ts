@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  currentFtp, effectiveMaxHr, stepAt, summarizeRide, sweatDrops, targetCadenceAt, targetCompliance, targetPowerAt,
-  trailingAverages, workoutDuration, type RideRecord, type RideStreams, type UserProfile, type Workout,
+  advanceVirtual, currentFtp, effectiveMaxHr, meanMaxPower, riderSetup, stepAt, stepPercentAt, summarizeRide, sweatDrops,
+  targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
+  type RideRecord, type RideStreams, type Segment, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
 import { isErgTrainer, type DeviceInfo, type DeviceManager } from "@rideapp/devices";
 import { saveRide } from "./db";
 
 export interface Sample { power: number; hr: number; cadence: number; speed: number; target: number | null }
 
-/** Fenster fuer die Live-Durchschnitte links im Fahr-Dashboard. */
-export const LIVE_WINDOWS = [3, 15, 60, 300, 600, 1200, 3600, 5400] as const;
+/**
+ * Ablauf einer Fahrt ("Attention Mode"):
+ *  idle → (Start) → armed → (erster Tritt) → running
+ *  running → 10 s ohne Treten → autoPaused → +20 s → confirmEnd → +30 s → automatisch beendet
+ *  Treten setzt in jedem dieser Zustaende sofort fort. "paused" = manuell pausiert.
+ */
+export type RideStatus = "idle" | "armed" | "running" | "paused" | "autoPaused" | "confirmEnd" | "finished";
+export const AUTO = { pauseAfterSec: 10, askAfterSec: 20, endAfterSec: 30 } as const;
+
+/** Bestwert-Fenster fuer die Live-Anzeige (heute vs. 90 Tage). */
+export const LIVE_BEST_WINDOWS = [5, 60, 300, 1200, 3600] as const;
+
+/** Tritt der Fahrer? Kadenz oder Leistung ueber kleinen Schwellen. */
+export const isPedaling = (l: { cadence: number; power: number }) => l.cadence >= 15 || l.power >= 25;
 
 /** Waehlt aus allen Geraeten die aktuellen Live-Werte. Echte Geraete haben Vorrang vor Simulatoren. */
 export function pickLive(devices: DeviceInfo[]) {
@@ -37,7 +50,18 @@ export function toStreams(samples: Sample[]): RideStreams {
   };
 }
 
-export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, workout: Workout) {
+export interface Block {
+  segment: Segment;
+  status: "done" | "current" | "upcoming";
+  /** Anteil der Sekunden im Zielkorridor (nur fuer absolvierte/aktuelle Bloecke) */
+  compliance: number | null;
+  /** 0..1 Fortschritt im aktuellen Block */
+  progress: number;
+}
+
+export interface RideOptions { routeId: string; onFinished?: (rec: RideRecord) => void }
+
+export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, workout: Workout, opts: RideOptions) {
   const ftp = currentFtp(profile);
   const live = useMemo(() => pickLive(devices), [devices]);
   const liveRef = useRef(live);
@@ -45,63 +69,109 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
 
   const isFree = workout.steps.length === 0;
   const total = workoutDuration(workout);
-  const [running, setRunning] = useState(false);
-  const [offset, setOffset] = useState(0);
+  const segments = useMemo(() => workoutSegments(workout), [workout]);
+  const route = virtualRoute(opts.routeId);
+  const rider = useMemo(() => riderSetup({ weightKg: profile.weightKg, bikeWeightKg: profile.bikeWeightKg, cda: 0.32, crr: 0.004 }), [profile.weightKg, profile.bikeWeightKg]);
+
+  const [status, setStatus] = useState<RideStatus>("idle");
   const [samples, setSamples] = useState<Sample[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Intensitaet in % der geplanten Workout-Leistung (100 = wie geplant) */
+  const [intensity, setIntensity] = useState(100);
+  /** Sekunden ohne Treten (running) bzw. in Pause/Nachfrage */
+  const [idleSec, setIdleSec] = useState(0);
+  const [virtual, setVirtual] = useState<VirtualState>({ distM: 0, speedMs: 0 });
+  const [lastFinished, setLastFinished] = useState<RideRecord | null>(null);
 
-  const elapsed = samples.length; // Fahrzeit = Anzahl aufgezeichneter Sekunden
-  const plan = isFree ? null : targetPowerAt(workout, elapsed, ftp);
-  const target = plan === null ? null : Math.max(0, plan + offset);
-  const targetRef = useRef(target);
-  targetRef.current = target;
-  const finished = !isFree && elapsed >= total && elapsed > 0;
+  const elapsed = samples.length;
+  const pos = isFree ? null : stepAt(workout, Math.min(elapsed, Math.max(0, total - 1)));
+  const plan = isFree || elapsed >= total ? null : pos ? (stepPercentAt(pos.segment.step, pos.inStep) * ftp) / 100 : null;
+  const target = plan === null ? null : Math.round((plan * intensity) / 100);
 
-  // 1-Hz-Aufzeichnung
+  // Refs fuer den 1-Hz-Takt (immer aktuelle Werte, ohne den Takt neu zu starten)
+  const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt });
+  r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt };
+  const finishRef = useRef<(auto: boolean) => Promise<RideRecord | null>>(async () => null);
+
+  const workoutDone = !isFree && elapsed >= total && elapsed > 0;
+  useEffect(() => { if (workoutDone && status === "running") setStatus("finished"); }, [workoutDone, status]);
+
+  // 1-Hz-Takt: Aufzeichnung, Auto-Start/-Pause/-Ende, virtuelle Strecke
   useEffect(() => {
-    if (!running) return;
+    if (status === "idle" || status === "finished" || status === "paused") return;
     const id = setInterval(() => {
       const l = liveRef.current;
-      setSamples((s) => [...s, { power: l.power, hr: l.hr, cadence: l.cadence, speed: l.speed, target: targetRef.current ?? l.targetPower ?? null }]);
+      const c = r.current;
+      const pedal = isPedaling(l);
+      if (c.status === "armed") {
+        if (pedal) { setStatus("running"); setStartedAt((s) => s ?? Date.now()); setIdleSec(0); }
+        return;
+      }
+      if (c.status === "running") {
+        const v = advanceVirtual(c.virtual, l.power, 1, c.route, c.rider);
+        setVirtual(v);
+        setSamples((s) => [...s, { power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? l.targetPower ?? null }]);
+        if (pedal) { if (c.idleSec) setIdleSec(0); }
+        else if (c.idleSec + 1 >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
+        else setIdleSec(c.idleSec + 1);
+        return;
+      }
+      // autoPaused / confirmEnd: ausrollen lassen, bei Tritt sofort weiter
+      setVirtual(advanceVirtual(c.virtual, 0, 1, c.route, c.rider));
+      if (pedal) { setStatus("running"); setIdleSec(0); return; }
+      const next = c.idleSec + 1;
+      if (c.status === "autoPaused" && next >= AUTO.askAfterSec) { setStatus("confirmEnd"); setIdleSec(0); return; }
+      if (c.status === "confirmEnd" && next >= AUTO.endAfterSec) { void finishRef.current(true); return; }
+      setIdleSec(next);
     }, 1000);
     return () => clearInterval(id);
-  }, [running]);
+  }, [status]);
 
-  // Workout-Ziel an den Trainer senden (ERG)
+  // Workout-Ziel an den Trainer senden (ERG), auch schon im Bereit-Modus
   useEffect(() => {
-    if (!running || target === null) return;
+    if (status === "idle" || target === null) return;
     const t = manager.get(live.trainerId ?? "");
     if (isErgTrainer(t) && t.targetPower !== target) void t.setTargetPower(target);
-  }, [running, target, live.trainerId, manager]);
+  }, [status, target, live.trainerId, manager]);
 
-  useEffect(() => { if (running && finished) setRunning(false); }, [running, finished]);
-
-  const adjust = useCallback(async (delta: number) => {
+  const adjust = useCallback(async (delta: number, big = false) => {
     if (isFree) {
       const t = manager.get(liveRef.current.trainerId ?? "");
-      if (isErgTrainer(t)) await t.setTargetPower(Math.max(0, t.targetPower + delta));
-    } else setOffset((o) => o + delta);
+      if (isErgTrainer(t)) await t.setTargetPower(Math.max(0, t.targetPower + delta * (big ? 2.5 : 1)));
+    } else setIntensity((i) => Math.max(50, Math.min(150, i + Math.sign(delta) * (big ? 5 : 1))));
   }, [isFree, manager]);
 
+  /** Start/Pause-Knopf bzw. Leertaste. */
   const toggle = useCallback(() => {
-    if (finished) return;
-    setStartedAt((s) => s ?? Date.now());
-    setRunning((r) => !r);
-  }, [finished]);
-  const reset = useCallback(() => { setRunning(false); setSamples([]); setOffset(0); setStartedAt(null); }, []);
+    setStatus((s) => {
+      if (s === "idle") return "armed";
+      if (s === "armed") return "idle";
+      if (s === "running") return "paused";
+      if (s === "paused" || s === "autoPaused" || s === "confirmEnd") { setIdleSec(0); return "running"; }
+      return s;
+    });
+  }, []);
 
-  /** Speichert die Fahrt (ab 30 s) und setzt die Session zurueck. */
-  const finish = useCallback(async (): Promise<RideRecord | null> => {
-    setRunning(false);
-    if (samples.length < 30) { reset(); return null; }
+  const reset = useCallback(() => {
+    setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 });
+  }, []);
+
+  /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. */
+  const finish = useCallback(async (auto = false): Promise<RideRecord | null> => {
+    const c = r.current;
+    setStatus("idle");
+    if (c.samples.length < 30) { reset(); return null; }
     setSaving(true);
     try {
-      const rec = await saveRide({ streams: toStreams(samples), startedAt: startedAt ?? Date.now() - samples.length * 1000, profile, workout });
+      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout });
       reset();
+      setLastFinished(auto ? rec : null);
+      opts.onFinished?.(rec);
       return rec;
     } finally { setSaving(false); }
-  }, [samples, startedAt, profile, workout, reset]);
+  }, [profile, workout, reset, opts]);
+  finishRef.current = finish;
 
   const maxHr = effectiveMaxHr(profile);
   const analysis = useMemo(() => {
@@ -111,18 +181,33 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       summary,
       drops: sweatDrops(summary),
       compliance: targetCompliance(s.power, s.target),
-      averages: trailingAverages(s.power, LIVE_WINDOWS),
+      bests: meanMaxPower(s.power, [...LIVE_BEST_WINDOWS]),
     };
   }, [samples, ftp, profile.weightKg, maxHr]);
 
+  const blocks: Block[] = useMemo(() => segments.map((seg) => {
+    const end = seg.startSec + seg.step.durationSec;
+    const status: Block["status"] = elapsed >= end ? "done" : elapsed >= seg.startSec ? "current" : "upcoming";
+    let compliance: number | null = null;
+    if (status !== "upcoming") {
+      const part = samples.slice(seg.startSec, Math.min(end, elapsed));
+      compliance = targetCompliance(part.map((x) => x.power), part.map((x) => x.target));
+    }
+    return { segment: seg, status, compliance, progress: status === "done" ? 1 : status === "current" ? (elapsed - seg.startSec) / seg.step.durationSec : 0 };
+  }), [segments, elapsed, samples]);
+
   const tail = samples.slice(-3);
-  const power3s = running && tail.length ? tail.reduce((a, s) => a + s.power, 0) / tail.length : live.power;
+  const recording = status === "running";
+  const power3s = recording && tail.length ? tail.reduce((a, s) => a + s.power, 0) / tail.length : live.power;
+  const current = isFree || workoutDone ? null : stepAt(workout, elapsed);
 
   return {
-    ftp, maxHr, live, running, elapsed, samples, analysis, power3s, target, offset, isFree, total, finished, saving,
-    targetCadence: isFree ? null : targetCadenceAt(workout, elapsed),
-    current: isFree ? null : stepAt(workout, elapsed),
-    toggle, reset, adjust, finish,
+    ftp, maxHr, live, status, elapsed, samples, analysis, power3s, target, intensity, isFree, total, saving, idleSec,
+    workoutDone, blocks, current, virtual, route, lastFinished,
+    targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, elapsed),
+    plannedTarget: plan === null ? null : Math.round(plan),
+    running: recording,
+    toggle, reset, adjust, finish, setIntensity, dismissFinished: () => setLastFinished(null),
   };
 }
 export type Ride = ReturnType<typeof useRide>;

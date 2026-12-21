@@ -1,4 +1,5 @@
 /// <reference types="web-bluetooth" />
+import { RECONNECT_DELAYS, rememberDevice } from "./ble";
 import type { ErgTrainer, DeviceInfo } from "./types";
 
 // Fitness Machine Service (FTMS) – offener Bluetooth-Standard
@@ -86,64 +87,110 @@ export class FtmsTrainer implements ErgTrainer {
   private pending = new Map<number, (ok: boolean) => void>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  /** Muss aus einem Klick-Handler aufgerufen werden. */
-  async connect() {
-    this.set({ state: "scanning", error: undefined });
+  private device?: BluetoothDevice;
+  private manual = false;
+  private attempt = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+  /** zuletzt gesetztes ERG-Ziel – wird nach einem Reconnect erneut gesendet */
+  private ergActive = false;
+
+  /** Ohne Argument: Auswahldialog (muss aus einem Klick kommen). Mit Geraet: Wiederverbinden ohne Dialog. */
+  async connect(existing?: BluetoothDevice) {
+    this.manual = false;
+    clearTimeout(this.timer);
+    this.set({ state: existing ? "connecting" : "scanning", error: undefined });
     try {
-      const dev = await navigator.bluetooth.requestDevice({
+      const dev = existing ?? await navigator.bluetooth.requestDevice({
         filters: [{ services: [FTMS_SERVICE] }],
         optionalServices: ["battery_service"],
       });
-      this.set({ name: dev.name ?? "Trainer (FTMS)", state: "connecting" });
-      dev.addEventListener("gattserverdisconnected", () => this.set({ state: "disconnected" }));
-      this.gatt = await dev.gatt!.connect();
-      const svc = await this.gatt.getPrimaryService(FTMS_SERVICE);
-
-      // 1. Control Point (Indications) zuerst, damit Antworten ankommen
-      this.cp = await svc.getCharacteristic(FTMS_CONTROL_POINT);
-      this.cp.addEventListener("characteristicvaluechanged", () => {
-        const r = this.cp?.value ? parseControlResponse(this.cp.value) : null;
-        if (!r) return;
-        this.pending.get(r.requestOp)?.(r.ok);
-        this.pending.delete(r.requestOp);
-      });
-      await this.cp.startNotifications();
-
-      // 2. Live-Daten
-      const data = await svc.getCharacteristic(INDOOR_BIKE_DATA);
-      data.addEventListener("characteristicvaluechanged", () => {
-        if (!data.value) return;
-        const d = parseIndoorBikeData(data.value);
-        const values: Record<string, number> = { ...this.info.values };
-        if (d.powerW !== undefined) values.power = d.powerW;
-        if (d.cadenceRpm !== undefined) values.cadence = d.cadenceRpm;
-        if (d.speedKmh !== undefined) values.speed = Math.round(d.speedKmh * 10) / 10;
-        if (d.heartRate) values.heartRate = d.heartRate;
-        this.set({ state: "connected", lastSeen: Date.now(), values });
-      });
-      await data.startNotifications();
-
-      // 3. Steuerung uebernehmen und starten
-      const ok = await this.send(Uint8Array.of(OP.requestControl));
-      if (!ok) throw new Error("Trainer hat die Steuerung abgelehnt (laeuft noch Zwift oder die Wahoo-App?)");
-      await this.send(Uint8Array.of(OP.start));
-      this.set({ state: "connected" });
+      if (this.device !== dev) {
+        this.device = dev;
+        dev.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+      }
+      this.set({ name: dev.name ?? "Trainer (FTMS)", bluetoothId: dev.id });
+      await this.attach();
+      rememberDevice("trainer", dev.id, dev.name ?? "Trainer");
     } catch (e) {
       this.set({ state: "error", error: e instanceof Error ? e.message : String(e) });
     }
   }
 
+  /** GATT verbinden und Dienste einrichten (auch nach Reconnect). */
+  private async attach() {
+    this.set({ state: "connecting" });
+    this.pending.clear();
+    this.queue = Promise.resolve();
+    this.gatt = await this.device!.gatt!.connect();
+    const svc = await this.gatt.getPrimaryService(FTMS_SERVICE);
+
+    // 1. Control Point (Indications) zuerst, damit Antworten ankommen
+    const cp = await svc.getCharacteristic(FTMS_CONTROL_POINT);
+    this.cp = cp;
+    cp.addEventListener("characteristicvaluechanged", () => {
+      const r = cp.value ? parseControlResponse(cp.value) : null;
+      if (!r) return;
+      this.pending.get(r.requestOp)?.(r.ok);
+      this.pending.delete(r.requestOp);
+    });
+    await cp.startNotifications();
+
+    // 2. Live-Daten
+    const data = await svc.getCharacteristic(INDOOR_BIKE_DATA);
+    data.addEventListener("characteristicvaluechanged", () => {
+      if (!data.value) return;
+      const d = parseIndoorBikeData(data.value);
+      const values: Record<string, number> = { ...this.info.values };
+      if (d.powerW !== undefined) values.power = d.powerW;
+      if (d.cadenceRpm !== undefined) values.cadence = d.cadenceRpm;
+      if (d.speedKmh !== undefined) values.speed = Math.round(d.speedKmh * 10) / 10;
+      if (d.heartRate) values.heartRate = d.heartRate;
+      this.set({ state: "connected", lastSeen: Date.now(), values });
+    });
+    await data.startNotifications();
+
+    // 3. Steuerung uebernehmen und starten
+    const ok = await this.send(Uint8Array.of(OP.requestControl));
+    if (!ok) throw new Error("Trainer hat die Steuerung abgelehnt (laeuft noch Zwift oder die Wahoo-App?)");
+    await this.send(Uint8Array.of(OP.start));
+    this.attempt = 0;
+    this.set({ state: "connected", reconnectAttempt: undefined, error: undefined });
+    if (this.ergActive) await this.setTargetPower(this.targetPower); // ERG-Ziel wiederherstellen
+  }
+
+  private onDisconnected() {
+    if (this.manual) { this.set({ state: "disconnected" }); return; }
+    this.scheduleReconnect();
+  }
+
+  /** Wiederverbinden mit wachsenden Pausen (1, 2, 4, 8, 16 s). */
+  private scheduleReconnect() {
+    if (this.attempt >= RECONNECT_DELAYS.length) {
+      this.set({ state: "error", error: "Verbindung verloren – bitte neu verbinden", reconnectAttempt: undefined });
+      return;
+    }
+    const delay = RECONNECT_DELAYS[this.attempt]! * 1000;
+    this.attempt++;
+    this.set({ state: "reconnecting", reconnectAttempt: this.attempt });
+    this.timer = setTimeout(async () => {
+      try { await this.attach(); } catch { this.scheduleReconnect(); }
+    }, delay);
+  }
+
   async disconnect() {
+    this.manual = true;
+    clearTimeout(this.timer);
     try { await this.send(Uint8Array.of(OP.stop, 0x01)); } catch { /* egal */ }
     this.gatt?.disconnect();
-    this.set({ state: "disconnected" });
+    this.set({ state: "disconnected", reconnectAttempt: undefined });
   }
 
   async setTargetPower(watts: number) {
     const w = Math.max(0, Math.min(2000, Math.round(watts)));
+    this.targetPower = w;
+    this.ergActive = true;
     const ok = await this.send(encodeTargetPower(w));
     if (ok) {
-      this.targetPower = w;
       this.set({ values: { ...this.info.values, targetPower: w } });
     } else {
       this.set({ error: "Zielwatt wurde nicht akzeptiert" });

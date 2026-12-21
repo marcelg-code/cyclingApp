@@ -7,71 +7,96 @@ import { db } from "../db";
 async function tick(sec: number) {
   for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000); });
 }
+const overlay = () => document.querySelector(".overlay")?.textContent ?? "";
+const elapsedText = () => document.querySelector(".cstats li:nth-child(5) b")?.textContent;
+
+async function setup() {
+  const m = new DeviceManager();
+  const trainer = new SimTrainer(), hr = new SimHeartRate();
+  m.add(trainer); m.add(hr);
+  render(<App manager={m} />);
+  await act(async () => { await trainer.connect(); await hr.connect(); });
+  return { trainer };
+}
 
 describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
   beforeEach(async () => {
     localStorage.clear();
     await db.rides.clear(); await db.streams.clear();
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
   });
-  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-  it("VO2max-Workout: ERG folgt dem Plan, Dashboard zeigt Werte, Fahrt wird gespeichert", async () => {
-    const m = new DeviceManager();
-    const trainer = new SimTrainer(), hr = new SimHeartRate();
-    m.add(trainer); m.add(hr);
-    render(<App manager={m} />);
-    await act(async () => { await trainer.connect(); await hr.connect(); });
-
+  it("VO2max: Start mit dem ersten Tritt, Intensität 95 %, Blöcke mit Sternen, Auto-Pause → Nachfrage → Auto-Ende", { timeout: 60_000 }, async () => {
+    const { trainer } = await setup();
     fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
-    fireEvent.click(screen.getByText("Fahrt starten"));
+    fireEvent.change(screen.getByLabelText("Strecke wählen"), { target: { value: "kehrenberg" } });
 
-    await tick(300); // Einfahren-Rampe
-    expect(trainer.targetPower).toBeGreaterThan(90);
-    expect(trainer.targetPower).toBeLessThan(150);
-    await tick(320); // jetzt im 1. Intervall (600 s + 20 s)
+    // Aufmerksamkeitsmodus: Start-Knopf scharf, aber erst Treten startet
+    trainer.setPedaling(false);
+    fireEvent.click(screen.getByText("▶ Training starten"));
+    await tick(4);
+    expect(overlay()).toMatch(/Tritt in die Pedale/);
+    expect(elapsedText()).toBe("00:00");
+    trainer.setPedaling(true);
+    await tick(2);
+    expect(overlay()).toBe("");
+
+    await tick(620); // im 1. Intervall
     expect(trainer.targetPower).toBe(230); // 115 % von FTP 200
-    expect(document.querySelector(".target-step")?.textContent).toContain("Belastung");
-    expect(screen.getAllByText("Z5").length).toBeGreaterThan(0);
-    expect(document.querySelector(".scene-main b")?.textContent).toMatch(/\d/);
+    // Intensitaet senken: 5 × Pfeil runter = 95 %
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(window, { key: "ArrowDown" });
+    await tick(1);
+    expect(document.querySelector(".intensity b")!.textContent).toBe("95 %");
+    expect(trainer.targetPower).toBe(219); // 230 × 0,95
+    expect(document.querySelector(".hud-target b")!.textContent).toMatch(/^219/);
+    // Bloecke: Einfahren absolviert, aktueller Block markiert, max. 10 sichtbar
+    expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
+    expect(document.querySelectorAll(".block-list li.current")).toHaveLength(1);
+    expect(document.querySelectorAll(".block-list li:not(.more)").length).toBeLessThanOrEqual(10);
+    expect(document.querySelector(".stars .star.gold, .stars .star.silver")).not.toBeNull();
+    // virtuelle Strecke: Tempo aus der Physik
+    const speed = Number(document.querySelector(".cstats li:nth-child(3) b")!.textContent!.replace(",", "."));
+    expect(speed).toBeGreaterThan(10);
+    console.log("Links:", document.querySelector(".block-list")!.textContent!.slice(0, 160));
+    console.log("Bestwerte:", document.querySelector(".live-bests")!.textContent);
 
-    // Countdown in den letzten 5 s des Intervalls (Intervall endet bei 780 s)
-    await tick(156);
-    expect(document.querySelector(".countdown-overlay")).not.toBeNull();
-    await tick(10);
-    expect(trainer.targetPower).toBe(100); // Erholung 50 %
-
-    const avgRows = [...document.querySelectorAll(".avg-row")].map((r) => r.textContent);
-    console.log("Live-Durchschnitte:", avgRows.join(" | "));
-    console.log("Ziel-Box:", document.querySelector(".target-box")?.textContent);
-    console.log("Szene:", document.querySelector(".scene-overlay")?.textContent);
-
-    fireEvent.click(screen.getByText("Fahrt beenden"));
-    await act(async () => { fireEvent.click(screen.getByText("Speichern & analysieren")); });
+    // Aufhoeren zu treten: 10 s -> Pause, +20 s -> Nachfrage, +30 s -> automatisch beendet + gespeichert
+    trainer.setPedaling(false);
+    await tick(11);
+    expect(overlay()).toMatch(/Pause – du trittst gerade nicht/);
+    const frozen = elapsedText();
+    await tick(5);
+    expect(elapsedText()).toBe(frozen); // Zeit steht in der Pause
+    await tick(16);
+    expect(overlay()).toMatch(/Training beenden\?/);
+    await tick(31);
     await vi.waitFor(async () => expect(await db.rides.count()).toBe(1), { timeout: 5000 });
     const rec = (await db.rides.toArray())[0]!;
-    console.log(`Gespeichert: ${rec.name}, ${rec.summary.durationSec} s, ${rec.summary.distanceKm.toFixed(2)} km, NP ${Math.round(rec.summary.np)} W, Kategorie ${rec.category}, ${rec.drops} Tropfen, Ziel-Treue ${Math.round((rec.compliance ?? 0) * 100)} %`);
-    expect(rec.summary.durationSec).toBeGreaterThanOrEqual(785);
-    expect(rec.summary.avgHr).toBeGreaterThan(100);
-    expect(rec.compliance).toBeGreaterThan(0.9);
-    expect(await db.streams.count()).toBe(1);
+    console.log(`Auto-Ende: ${rec.name}, ${rec.summary.durationSec} s, ${rec.summary.distanceKm.toFixed(2)} km (virtuell), Ø ${Math.round(rec.summary.avgPower)} W`);
+    expect(rec.summary.durationSec).toBeGreaterThan(620);
+    expect(rec.summary.distanceKm).toBeGreaterThan(3);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy(); // Analyse geöffnet
   });
 
-  it("Free Ride: Pfeiltasten steuern ERG, kurze Fahrt wird verworfen", async () => {
-    const m = new DeviceManager();
-    const trainer = new SimTrainer();
-    m.add(trainer);
-    render(<App manager={m} />);
-    await act(async () => { await trainer.connect(); });
+  it("Free Ride: Pause durch Nichttreten, Weiterfahren durch Treten, kurze Fahrt wird nicht gespeichert", async () => {
+    const { trainer } = await setup();
     fireEvent.keyDown(window, { key: "ArrowUp" });
     fireEvent.keyDown(window, { key: "ArrowUp" });
     await act(async () => {});
     expect(trainer.targetPower).toBe(170);
-    fireEvent.keyDown(window, { code: "Space" });
-    await tick(10);
-    fireEvent.keyDown(window, { code: "Space" });
-    fireEvent.click(screen.getByText("Fahrt beenden"));
-    expect(await db.rides.count()).toBe(0);
-    expect(screen.getByText("Fahrt starten")).toBeTruthy();
+    fireEvent.keyDown(window, { code: "Space" }); // scharf
+    await tick(3);
+    trainer.setPedaling(false);
+    await tick(11);
+    expect(overlay()).toMatch(/Pause/);
+    trainer.setPedaling(true);
+    await tick(2);
+    expect(overlay()).toBe(""); // automatisch weiter
+    fireEvent.click(screen.getByText("Beenden & speichern"));
+    await act(async () => {});
+    expect(await db.rides.count()).toBe(0); // < 30 s
+    expect(screen.getByText("▶ Training starten")).toBeTruthy();
   });
 });

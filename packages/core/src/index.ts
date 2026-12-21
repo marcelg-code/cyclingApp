@@ -16,3 +16,5 @@ export * from "./fit";
 export * from "./course";
 export * from "./outdoorDemo";
 export * from "./activityImport";
+export * from "./catalog";
+export * from "./virtualRoutes";

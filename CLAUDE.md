@@ -37,7 +37,8 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
    - Externe Dienste (Strava, später Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
    - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
-9. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
+9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
+10. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
 
 ## Web-Bluetooth-Einschränkungen
 - Kein freier Scan: `requestDevice` zeigt den Browser-Dialog. Jede Rolle bekommt einen Verbinden-Button.
@@ -62,6 +63,7 @@ Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Im
 7. Workout-Builder/Player
 8. Zwift-Controller-Spike
 8a. ✅ Bestleistungen im Profil, Strava-Upload (Desktop-Dienst), Windows-EXE, Outdoor-Vorschau (GPX/FIT, Physik-Schätzung, Testdaten)
+8c. ✅ Trainingskollektion (Kategorien, Chilis), Geräte-Hub oben rechts (Wiederverbinden, Reconnect), Level-Kurve (50 Titel), Fahrmodus v3 (virtuelle Strecke, Blöcke/Sterne, Intensität %, Aufmerksamkeitsmodus)
 8b. Wahoo ELEMNT BOLT anbinden (Wahoo Cloud API, PKCE) – siehe `docs/OUTDOOR.md`
 9. FIT-Export, GPX/Physik, Multiplayer
 

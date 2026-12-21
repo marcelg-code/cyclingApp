@@ -82,6 +82,20 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect([...document.querySelectorAll(".pc-stat")].map((s) => s.textContent).join(" ")).toMatch(/Pizzastücke/);
     expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).weightKg).toBe(62.5);
 
+    // Bestleistungen: Tabelle, Vergleichsdatum, Klick oeffnet Fahrt
+    const bestRows = document.querySelectorAll(".bests-table tbody tr");
+    expect(bestRows.length).toBe(10);
+    const row20 = [...bestRows].find((r) => r.firstElementChild?.textContent === "20 min")!;
+    console.log("Bestwerte 20 min:", [...row20.children].map((c) => c.textContent).join(" | "));
+    expect(row20.querySelectorAll(".best-cell").length).toBeGreaterThanOrEqual(4);
+    fireEvent.change(document.querySelector(".bests input[type=date]")!, { target: { value: "2026-09-01" } });
+    expect(document.querySelector(".bests-table th.cmp")!.textContent).toContain("1.9.2026");
+    fireEvent.click(screen.getByRole("radio", { name: "30 Tage" }));
+    expect(document.querySelector(".ftp-hint, .bests")).not.toBeNull();
+    fireEvent.click(row20.querySelector(".best-cell button")!);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+    fireEvent.click(within(nav).getByText("Profil"));
+
     // Fahren-Ansicht zeigt W/kg mit neuem Gewicht
     fireEvent.click(within(nav).getByText("Fahren"));
     expect(document.querySelector(".ride-left .wkg")).not.toBeNull();

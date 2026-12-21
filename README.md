@@ -1,18 +1,47 @@
 # RideApp
 
-Trainings-App für Wahoo KICKR Core + Zwift Controller + Garmin-Uhr (HF-Broadcast).
-Läuft im Browser (Chrome/Edge) via Web Bluetooth.
+Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
+und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
 
-## Start
+**Funktionen**
+- Fahr-Dashboard: Zielleistung/-kadenz, Ø-Leistungen 3 s – 90 min in W und W/kg, Zonen, Workout-Profil, Animation mit Meilensteinen
+- Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
+- Auswertung nach Woche/Monat/Jahr, Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
+- **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
+- **Outdoor (Vorschau)**: GPX/FIT (z. B. Wahoo ELEMNT BOLT) laden, Leistung entlang der Strecke schätzen bzw. Routen planen
+
+## Für Nutzer: Installation unter Windows
+
+1. Unter [Releases](../../releases) die neueste `RideApp.exe` herunterladen (keine Installation nötig).
+2. Doppelklick → es öffnet sich ein App-Fenster (Edge oder Chrome). Das kleine Konsolenfenster offen lassen.
+3. Unter „Geräte“ KICKR und Garmin-Uhr koppeln.
+
+Ausführlich inkl. SmartScreen-Hinweis, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
+Strava verbinden: **[docs/STRAVA.md](docs/STRAVA.md)** · Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** ·
+Outdoor-Modell: **[docs/OUTDOOR.md](docs/OUTDOOR.md)**
+
+## Für Entwickler
+
+Voraussetzungen: Node.js ≥ 22, pnpm 9 (`corepack enable`).
+
 ```bash
-corepack enable
 pnpm install
-pnpm test
-pnpm dev
+pnpm test          # alle Tests (core, devices, app, desktop)
+pnpm typecheck
+pnpm dev           # Web-App mit Hot-Reload (ohne Strava, da ohne lokalen Dienst)
+pnpm desktop       # App + lokaler Dienst wie in der EXE (mit Strava); --rebuild baut die App neu
+pnpm build:exe     # erzeugt packages/desktop/release/RideApp.exe
 ```
-Standardmäßig starten Simulatoren (Trainer, Uhr). Echte Garmin-Uhr: Broadcast an der Uhr aktivieren, dann „Garmin-Uhr / HF-Sensor suchen".
 
-## Struktur
-- `packages/core` – Profil, Zonen, Metriken (NP/TSS/Mean-Max), Workout-Modell
-- `packages/devices` – DeviceManager, HF-Treiber, Simulatoren
-- `packages/app` – Vite + React UI
+Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne Rad.
+
+### Struktur
+- `packages/core` – reine Logik: Profil, Zonen, Metriken, Workouts, Kategorien, Bestwerte, TCX/GPX/FIT, Physik-Modell
+- `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HF), Simulatoren
+- `packages/app` – React-UI, Session, Persistenz (IndexedDB/Dexie), Strava-Client (spricht nur mit dem lokalen Dienst)
+- `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava; Build zur EXE
+- `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
+
+### Release bauen
+Tag pushen (`git tag v0.2.0 && git push --tags`) → GitHub Actions baut auf Windows die `RideApp.exe`
+samt SHA-256-Prüfsumme und hängt sie an das Release (`.github/workflows/release.yml`).

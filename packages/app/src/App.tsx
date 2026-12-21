@@ -10,10 +10,21 @@ import { loadProfile, saveProfile } from "./profileStore";
 import { useRide, pickLive } from "./useRide";
 import { useRides } from "./useLive";
 import { WORKOUTS } from "./workouts";
+import { autoUploadIfEnabled } from "./desktop/stravaSync";
+import { OutdoorScreen } from "./outdoor/OutdoorScreen";
 
-export type Tab = "ride" | "diary" | "period" | "profile" | "devices";
+/** Rueckmeldung des Strava-Logins (?strava=...) einmalig auslesen und aus der Adresszeile entfernen. */
+function takeStravaNotice(): string | null {
+  if (typeof window === "undefined") return null;
+  const p = new URLSearchParams(window.location.search);
+  const v = p.get("strava");
+  if (v) window.history.replaceState(null, "", window.location.pathname);
+  return v && /^[a-z]{1,16}$/.test(v) ? v : null;
+}
+
+export type Tab = "ride" | "diary" | "period" | "outdoor" | "profile" | "devices";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "ride", label: "Fahren" }, { id: "diary", label: "Tagebuch" }, { id: "period", label: "Auswertung" },
+  { id: "ride", label: "Fahren" }, { id: "diary", label: "Tagebuch" }, { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" },
   { id: "profile", label: "Profil" }, { id: "devices", label: "Geräte" },
 ];
 
@@ -38,7 +49,8 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   const rides = useRides();
   const allTotals = useMemo(() => totals(rides), [rides]);
 
-  const [tab, setTab] = useState<Tab>("ride");
+  const [stravaNotice] = useState(takeStravaNotice);
+  const [tab, setTab] = useState<Tab>(stravaNotice ? "profile" : "ride");
   const [openRide, setOpenRide] = useState<string | null>(null);
 
   return (
@@ -59,12 +71,13 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
       <main>
         {tab === "ride" && (
           <RideScreen ride={ride} profile={profile} workout={workout} workouts={WORKOUTS} totalDrops={allTotals.drops}
-            onSelect={setWorkoutId} onFinished={(rec) => { setOpenRide(rec.id); setTab("diary"); }} />
+            onSelect={setWorkoutId} onFinished={(rec) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); }} />
         )}
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "devices" && <DevicesScreen manager={manager} devices={devices} />}
-        {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} />}
+        {tab === "outdoor" && <OutdoorScreen profile={profile} />}
+        {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
       </main>
     </div>
   );

@@ -6,13 +6,15 @@ import {
 import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum } from "./theme";
 import { withFtp } from "./profileStore";
 import { DemoDataControls } from "./diary/DemoDataControls";
+import { BestsSection } from "./profile/BestsSection";
+import { ConnectionsSection } from "./profile/ConnectionsSection";
 
 const EMOJIS = ["🚴", "🚵", "🦊", "🐻", "🐺", "🦅", "🐢", "🐇", "⚡", "🔥", "🏔️", "🥨"];
 const COLORS = ["#3da5ff", "#33d17a", "#f6d32d", "#ff8519", "#e5304a", "#c45bff", "#8d99b3"];
 
-interface Props { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void }
+interface Props { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenRide: (id: string) => void; stravaNotice?: string | null }
 
-export function ProfileScreen({ profile, rides, onChange }: Props) {
+export function ProfileScreen({ profile, rides, onChange, onOpenRide, stravaNotice }: Props) {
   const ftp = currentFtp(profile);
   const t = useMemo(() => totals(rides), [rides]);
   const lvl = levelFor(t.drops);
@@ -59,6 +61,9 @@ export function ProfileScreen({ profile, rides, onChange }: Props) {
           <span className="muted">noch {fmtNum(goal.remainingM / 1000)} km</span>
         </div>
       </section>
+
+      {stravaNotice && <ConnectionsSection notice={stravaNotice} />}
+      <BestsSection rides={rides} ftp={ftp} onOpenRide={onOpenRide} onAdoptFtp={(w) => onChange(withFtp(profile, w))} />
 
       <div className="profile-grid">
         <section className="panel form">
@@ -130,6 +135,8 @@ export function ProfileScreen({ profile, rides, onChange }: Props) {
           </ol>
         </section>
       </div>
+
+      {!stravaNotice && <ConnectionsSection />}
 
       <div className="profile-grid two">
         <section className="panel">

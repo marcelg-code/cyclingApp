@@ -288,6 +288,70 @@ table.compare td { color: #c8d0e0; }
 .ftp-hist { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 2px; font-size: .85rem; }
 .ftp-hist li { display: flex; justify-content: space-between; }
 .zone-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.bests { display: grid; gap: 12px; }
+.inline-field { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); font-size: .88rem; }
+.inline-field input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--text); }
+.bests-table th.hl, .bests-table td.hl { background: color-mix(in srgb, #3da5ff 10%, transparent); }
+.bests-table th.cmp { color: #ffb070; }
+.best-cell button { background: none; border: 0; padding: 0; cursor: pointer; display: inline-grid; justify-items: end; line-height: 1.15; }
+.best-cell button:hover b { text-decoration: underline; }
+.best-cell b { font-family: var(--num); font-weight: 400; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.best-cell span { font-size: .72rem; color: var(--muted); }
+.delta.up { color: var(--good); }
+.delta.down { color: var(--bad); }
+.ftp-hint { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: .9rem; }
+/* Verbindungen */
+.connections { display: grid; gap: 12px; }
+.conn-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; align-items: start; }
+.conn-card { display: grid; gap: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.conn-head { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; }
+.conn-logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; font-weight: 800; font-size: 1.2rem; color: #fff; }
+.conn-logo.strava { background: #fc5200; }
+.conn-logo.wahoo { background: #1d1d1f; border: 1px solid #555; }
+.chip.ok { border-color: var(--good); color: var(--good); }
+.chip.bad { border-color: var(--bad); color: var(--bad); }
+.notice { padding: 8px 12px; border-radius: 8px; font-size: .88rem; }
+.notice.ok { background: #33d17a22; border: 1px solid #33d17a66; }
+.notice.bad { background: #ff5a5f22; border: 1px solid #ff5a5f66; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: .9rem; }
+.steps ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.cred-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.cred-form label { display: grid; gap: 4px; color: var(--muted); font-size: .85rem; }
+.cred-form input { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); }
+.cred-form .row-btns { grid-column: 1 / -1; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.conn-body { display: grid; gap: 10px; }
+.conn-body p { margin: 0; }
+.switches { display: grid; gap: 10px; }
+.switch { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; cursor: pointer; font-size: .9rem; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch-ui { width: 38px; height: 22px; border-radius: 11px; background: #3a4560; position: relative; margin-top: 1px; transition: background .2s; }
+.switch-ui::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch input:checked + .switch-ui { background: var(--good); }
+.switch input:checked + .switch-ui::after { transform: translateX(16px); }
+.switch input:focus-visible + .switch-ui { outline: 2px solid var(--zone); outline-offset: 2px; }
+.block { display: block; }
+.security-notes summary, .danger-zone summary { cursor: pointer; }
+.security-notes ul, .plan { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; color: #c8d0e0; }
+.strava-status { display: inline-flex; gap: 8px; align-items: center; }
+.strava-link { text-decoration: none; color: var(--good); }
+/* Outdoor */
+.outdoor { display: grid; gap: 14px; }
+.file-btn { position: relative; overflow: hidden; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.settings-grid label { display: grid; gap: 4px; color: var(--muted); font-size: .85rem; margin-bottom: 8px; }
+.settings-grid input, .settings-grid select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: var(--text); width: 100%; }
+.settings-grid input[type="range"] { padding: 0; accent-color: var(--zone); }
+.outdoor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px; align-items: start; }
+.route-map { width: 100%; height: auto; display: block; }
+.energy { display: grid; gap: 8px; }
+.energy-bar { display: flex; gap: 2px; height: 18px; border-radius: 5px; overflow: hidden; }
+.energy-bar i { display: block; }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.legend b { color: var(--text); font-weight: 600; }
+.model-notes summary { cursor: pointer; }
+.model-notes ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; color: #c8d0e0; }
 code { font-size: .85em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
 @media (max-width: 1100px) {
@@ -303,7 +367,7 @@ code { font-size: .85em; background: var(--panel-2); padding: 1px 5px; border-ra
   .hero-kpis, .kpis { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 960px) {
-  .two-col, .hero, .profile-grid, .profile-grid.two, .pc-id { grid-template-columns: 1fr; }
+  .two-col, .hero, .profile-grid, .profile-grid.two, .pc-id, .conn-grid, .cred-form, .outdoor-grid { grid-template-columns: 1fr; }
   .pc-stats { grid-template-columns: repeat(2, 1fr); }
   .ride-list button { grid-template-columns: 1fr auto; }
 }

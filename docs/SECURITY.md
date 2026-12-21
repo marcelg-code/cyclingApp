@@ -1,0 +1,54 @@
+# Sicherheit und Datenschutz
+
+Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht nur, was du ausdrücklich freigibst
+(Strava-Upload) – und nur an Strava.
+
+## Architektur
+
+```
+┌────────────── dein Rechner ──────────────────────────────────────────────┐
+│  App-Fenster (Edge/Chrome)            lokaler Dienst (RideApp.exe)       │
+│  http://127.0.0.1:5178                nur 127.0.0.1                      │
+│  ┌──────────────────────┐   API +     ┌──────────────────────────────┐   │
+│  │ UI, Fahrten (IndexedDB)│──Token──▶│ Strava-Secret & Tokens        │───┼──HTTPS──▶ www.strava.com
+│  │ CSP: nur 'self'       │           │ verschlüsselt (DPAPI)         │   │   (nur Upload/Login/Trennen)
+│  └──────────────────────┘           └──────────────────────────────┘   │
+│        ▲ Web Bluetooth: KICKR, Garmin-Uhr                                │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+## Maßnahmen
+
+| Risiko | Schutz |
+|---|---|
+| Daten fließen unbemerkt ins Netz (Tracker, CDNs, Fremd-Skripte) | Content-Security-Policy `connect-src 'self'`, `script-src 'self'`: die App-Seite kann technisch nur mit dem lokalen Dienst sprechen. Keine externen Schriften, Karten oder Bibliotheken zur Laufzeit. Getestet: 0 externe Anfragen. |
+| Strava-Secret/Tokens werden gestohlen | Liegen nur im lokalen Dienst, verschlüsselt mit Windows DPAPI (an dein Benutzerkonto gebunden; andere Benutzer/Rechner können sie nicht entschlüsseln). Unter Linux/macOS AES-256-GCM mit Schlüsseldatei (0600). Werden nie an die App-Seite zurückgegeben und nie geloggt. |
+| Zugriff aus dem Netzwerk | Dienst lauscht ausschließlich auf `127.0.0.1`. |
+| Fremde Webseite missbraucht den lokalen Dienst (CSRF) | Jede API-Anfrage braucht ein zufälliges Sitzungs-Token (256 Bit, pro Start neu, zeitkonstanter Vergleich), das nur in der eigenen Seite steckt. Zusätzlich Prüfung von `Origin` und `Sec-Fetch-Site`; kein CORS – Browser blockieren fremde Seiten. Getestet. |
+| DNS-Rebinding | `Host`-Header muss `127.0.0.1:<port>` oder `localhost:<port>` sein, sonst 421. |
+| Untergeschobene Strava-Anmeldung | OAuth-`state` ist ein Einmalwert (192 Bit, 10 min gültig). Fehlender Scope wird abgelehnt. |
+| Daten an falsche Server | Der Dienst sendet nur per HTTPS an eine feste Host-Liste (`www.strava.com`), folgt keinen Umleitungen, 30-s-Timeout. |
+| Zu viele Rechte | Strava-Scope nur `activity:write`. Keine Lese-Rechte. |
+| Gesundheitsdaten | Herzfrequenz geht nur nach ausdrücklicher Freigabe an Strava. Gewicht, Alter, Größe, FTP nie. Demo-Daten werden nie hochgeladen. |
+| Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, JSON-Pflicht. |
+| Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Bluetooth). |
+| Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
+
+## Was liegt wo?
+- Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
+- `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
+- `%APPDATA%\RideApp\settings.json`: Schalter (Auto-Upload, HF, Feed) – keine Geheimnisse
+
+## Grenzen (ehrlich)
+- Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.
+- Die EXE ist nicht mit einem kostenpflichtigen Zertifikat signiert (SmartScreen-Hinweis). Prüfsumme vergleichen.
+- Der lokale Dienst ist für eine Person auf einem Rechner gedacht, nicht als Server.
+
+## Tests
+`packages/desktop/test/server.test.ts` prüft u. a.: CSP/Sicherheits-Header, DNS-Rebinding, fehlendes/falsches Token,
+fremde Herkunft, Preflight, Pfad-Traversal, Eingabevalidierung, kompletten OAuth-Ablauf gegen einen nachgebauten Strava-Server
+(State-Einmalwert, Scope-Prüfung, Token-Erneuerung, Widerruf mit Basic-Auth), dass weder Secret noch Tokens im Klartext auf der Platte
+oder in Logs landen, sowie DPAPI unter Windows.
+
+## Sicherheitslücke gefunden?
+Bitte nicht öffentlich als Issue melden, sondern direkt an den Repository-Inhaber.

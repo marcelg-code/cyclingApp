@@ -13,12 +13,15 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
+- `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
 - `packages/core` – reine Logik ohne IO: Profil, Zonen, Metriken (NP/TSS/IF/Mean-Max/CTL/ATL), Workout-Schema, später GPX + Physik
 - `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HR, Zwift) und Simulatoren
-- `packages/app` – UI, Session Engine, Persistenz, Import/Export
+- `packages/app` – UI, Session Engine, Persistenz, Import/Export, Strava-Client (`src/desktop`, spricht nur mit dem lokalen Dienst)
+- `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert App aus, öffnet Edge/Chrome im App-Modus, kapselt Strava (OAuth, Upload), Geheimnisse per DPAPI; Build zur EXE (Node SEA)
+- `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT), siehe `docs/OUTDOOR.md`
 - `server/` – später: Multiplayer (WebSocket-Räume)
 
 ## Architekturregeln (verbindlich)
@@ -29,6 +32,12 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 5. **Snapshot pro Session**: FTP und Gewicht zum Zeitpunkt der Fahrt speichern. Zusammenfassung vorberechnen, Rohdaten (1 Hz, spaltenweise) behalten.
 6. **core bleibt rein**: keine Browser-APIs, keine Seiteneffekte, alles per Unit-Test abgedeckt.
 7. **RiderState** (Watt, HF, Cadence, Distanz, W/kg) ist das Objekt, das später über das Netz gesendet wird. Nutzer-ID im Profil von Anfang an.
+8. **Security zuerst** (Details `docs/SECURITY.md`):
+   - Die App-Seite spricht nur mit dem lokalen Dienst (CSP `connect-src 'self'`). Keine CDNs, externen Fonts/Karten/Skripte. CSP nie aufweichen.
+   - Externe Dienste (Strava, später Wahoo) nur im lokalen Dienst, nur HTTPS, feste Host-Allowlist, keine Redirects. Secrets/Tokens nie an die Seite, nie in Logs, nur verschlüsselt speichern (`SecretStore`).
+   - Jede API-Route im Dienst: Session-Token + Origin/Host-Prüfung, Eingaben validieren. Neue Routen bekommen Tests in `packages/desktop/test`.
+   - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
+9. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
 
 ## Web-Bluetooth-Einschränkungen
 - Kein freier Scan: `requestDevice` zeigt den Browser-Dialog. Jede Rolle bekommt einen Verbinden-Button.
@@ -52,6 +61,8 @@ Workout-Builder/-Player, Zwift Controller, CTL/ATL/TSB, FTP-Test, FIT-Export/-Im
 6. ✅ Auswertung Woche/Monat/Jahr + User-Profil (Level/Schweißtropfen als Dummy)
 7. Workout-Builder/Player
 8. Zwift-Controller-Spike
+8a. ✅ Bestleistungen im Profil, Strava-Upload (Desktop-Dienst), Windows-EXE, Outdoor-Vorschau (GPX/FIT, Physik-Schätzung, Testdaten)
+8b. Wahoo ELEMNT BOLT anbinden (Wahoo Cloud API, PKCE) – siehe `docs/OUTDOOR.md`
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

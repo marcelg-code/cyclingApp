@@ -19,10 +19,13 @@ interface Props {
   yMin?: number;
   yMax?: number;
   ariaLabel: string;
+  /** Beschriftung der x-Achse (Standard: Zeit mm:ss) */
+  xFormat?: (v: number) => string;
+  xName?: string;
 }
 
 /** Zeitreihen-Chart mit uPlot: eine y-Achse, Crosshair + Legende mit Werten unter dem Cursor. */
-export function TimeSeries({ x, series, height = 180, unit, syncKey, bands, yMin, yMax, ariaLabel }: Props) {
+export function TimeSeries({ x, series, height = 180, unit, syncKey, bands, yMin, yMax, ariaLabel, xFormat = fmtTime, xName = "Zeit" }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,11 +38,11 @@ export function TimeSeries({ x, series, height = 180, unit, syncKey, bands, yMin
       cursor: { sync: syncKey ? { key: syncKey } : undefined, drag: { x: true, y: false } },
       scales: { x: { time: false }, y: { range: (_u, lo, hi) => [yMin ?? Math.min(0, lo), yMax ?? hi * 1.05] } },
       axes: [
-        { stroke: "#8d99b3", grid: { stroke: "#26324d", width: 1 }, ticks: { stroke: "#26324d" }, values: (_u, v) => v.map((s) => fmtTime(s)) },
+        { stroke: "#8d99b3", grid: { stroke: "#26324d", width: 1 }, ticks: { stroke: "#26324d" }, values: (_u, v) => v.map((s) => xFormat(s)) },
         { stroke: "#8d99b3", grid: { stroke: "#26324d", width: 1 }, ticks: { stroke: "#26324d" }, size: 50, values: (_u, v) => v.map((n) => `${n}`) },
       ],
       series: [
-        { label: "Zeit", value: (_u, v) => (v == null ? "–" : fmtTime(v)) },
+        { label: xName, value: (_u, v) => (v == null ? "–" : xFormat(v)) },
         ...series.map((s) => ({
           label: s.label, stroke: s.color, width: s.width ?? 1.5, dash: s.dash, points: { show: false },
           value: (_u: uPlot, v: number | null) => (v == null ? "–" : `${Math.round(v)} ${unit}`),
@@ -67,7 +70,7 @@ export function TimeSeries({ x, series, height = 180, unit, syncKey, bands, yMin
     const ro = new ResizeObserver(() => plot?.setSize({ width: el.clientWidth, height }));
     ro.observe(el);
     return () => { ro.disconnect(); plot?.destroy(); };
-  }, [x, series, height, unit, syncKey, bands, yMin, yMax]);
+  }, [x, series, height, unit, syncKey, bands, yMin, yMax, xFormat, xName]);
 
   return <div ref={ref} className="uplot-wrap" role="img" aria-label={ariaLabel} />;
 }

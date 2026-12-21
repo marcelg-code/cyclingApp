@@ -6,7 +6,9 @@
     "dev": "pnpm --filter @rideapp/app dev",
     "build": "pnpm --filter @rideapp/app build",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "desktop": "pnpm --filter @rideapp/desktop start",
+    "build:exe": "pnpm --filter @rideapp/desktop build:exe"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

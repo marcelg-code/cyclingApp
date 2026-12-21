@@ -1,0 +1,46 @@
+# Baut RideApp.exe auf Windows und haengt sie (mit SHA-256) an ein GitHub-Release.
+# Ausloesen: Tag pushen, z.B.  git tag v0.2.0 && git push origin v0.2.0
+# Manuell (ohne Release, nur Artefakt): Actions -> Release -> Run workflow
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build:exe
+      - name: Smoke-Test der EXE
+        shell: pwsh
+        run: |
+          $env:RIDEAPP_DATA_DIR = "$env:RUNNER_TEMP\rideapp-data"
+          $p = Start-Process packages\desktop\release\RideApp.exe -ArgumentList "--no-browser","--port","5199" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) { Start-Sleep -Milliseconds 500; try { $r = Invoke-WebRequest http://127.0.0.1:5199/ -UseBasicParsing; $ok = $r.Headers["Content-Security-Policy"] -like "*connect-src 'self'*" } catch {} }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { throw "EXE liefert die App nicht korrekt aus" }
+      - name: Pruefsumme
+        shell: pwsh
+        run: (Get-FileHash packages\desktop\release\RideApp.exe -Algorithm SHA256).Hash.ToLower() + "  RideApp.exe" | Out-File -Encoding ascii packages\desktop\release\RideApp.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RideApp-windows
+          path: |
+            packages/desktop/release/RideApp.exe
+            packages/desktop/release/RideApp.exe.sha256
+      - name: GitHub-Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/desktop/release/RideApp.exe packages/desktop/release/RideApp.exe.sha256 --title "RideApp $GITHUB_REF_NAME" --generate-notes

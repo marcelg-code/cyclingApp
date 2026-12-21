@@ -19,6 +19,16 @@ export interface RideRecord {
   /** Anteil der Sekunden im Zielkorridor (0..1), null ohne Ziel */
   compliance: number | null;
   source: "live" | "demo";
+  /** Status der Uploads zu externen Diensten (z.B. Strava) */
+  uploads?: { strava?: UploadState };
+}
+
+export interface UploadState {
+  status: "uploading" | "done" | "duplicate" | "error";
+  /** ms seit Epoch */
+  at: number;
+  activityId?: string;
+  error?: string;
 }
 
 export type Period = "week" | "month" | "year";

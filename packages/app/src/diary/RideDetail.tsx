@@ -9,6 +9,7 @@ import { CategoryBadge, ConfirmButton, Kpi, ZoneDistribution } from "../componen
 import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
+import { StravaStatus } from "./StravaStatus";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void }
@@ -70,6 +71,7 @@ export function RideDetail({ ride, rides, profile, onBack }: Props) {
         <CategoryBadge category={ride.category} />
         <span className="muted reason">{ride.categoryReason}</span>
         <span className="spacer" />
+        <StravaStatus ride={ride} />
         <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await deleteRide(ride.id); onBack(); }} />
       </div>
 

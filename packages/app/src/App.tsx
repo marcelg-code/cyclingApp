@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import { VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
 
@@ -13,6 +13,7 @@ import { useRides } from "./useLive";
 import { WORKOUTS } from "./workouts";
 import { autoUploadIfEnabled } from "./desktop/stravaSync";
 import { autoSyncWahoo } from "./desktop/wahooSync";
+import { autoBackup } from "./desktop/autoBackup";
  
 // Bildschirme mit Diagramm-Bibliotheken (Recharts, uPlot) erst bei Bedarf laden – der Fahrmodus startet sofort
 const ProfileScreen = lazy(() => import("./ProfileScreen").then((m) => ({ default: m.ProfileScreen })));
@@ -59,6 +60,8 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
 
   const [profile, setProfile] = useState<UserProfile>(loadProfile);
   const updateProfile = (p: UserProfile) => { setProfile(p); saveProfile(p); };
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v));
   const [routeId, setRouteId] = usePersisted("rideapp.route", VIRTUAL_ROUTES[0]!.id, (v) => VIRTUAL_ROUTES.some((r) => r.id === v));
@@ -72,12 +75,17 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   // Neue Wahoo-Fahrten beim Start abholen (falls verbunden und eingeschaltet)
   const [syncNote, setSyncNote] = useState<string | null>(null);
   useEffect(() => {
-    void autoSyncWahoo(profile).then((r) => { if (r?.imported.length) setSyncNote(`${r.imported.length} neue Wahoo-Fahrt${r.imported.length > 1 ? "en" : ""} im Tagebuch`); });
+    void autoSyncWahoo(profile)
+      .then((r) => { if (r?.imported.length) setSyncNote(`${r.imported.length} neue Wahoo-Fahrt${r.imported.length > 1 ? "en" : ""} im Tagebuch`); })
+      .finally(() => void autoBackup(profileRef.current)); // Sicherung beim Start (inkl. neuer Wahoo-Fahrten)
+    // Regelmaessiger Lauf, solange die App offen ist: stuendlich pruefen, ob die letzte Sicherung > 24 h her ist
+    const t = setInterval(() => void autoBackup(profileRef.current, { onlyIfDue: true }), 60 * 60 * 1000);
+    return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [openRide, setOpenRide] = useState<string | null>(null);
 
-  const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); };
+  const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, onFinished }); // laeuft auch beim Tabwechsel weiter
   const recording = ride.status !== "idle" && ride.status !== "finished";
 

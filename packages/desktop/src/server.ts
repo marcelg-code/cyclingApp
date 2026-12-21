@@ -9,6 +9,7 @@ import {
   type StravaSecrets, type StravaTokens,
 } from "./strava";
 import type { StaticSource } from "./static";
+import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { WahooClient, WahooError, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
@@ -29,8 +30,9 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 export interface StravaSettings { autoUpload: boolean; includeHr: boolean; hideFromHome: boolean }
 export interface WahooSettings { autoImport: boolean; lastImport: number }
-export interface Settings { strava: StravaSettings; wahoo: WahooSettings }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0 } };
+export interface BackupSettings { auto: boolean }
+export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings }
+export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0 }, backup: { auto: true } };
 
 export interface ServerOptions {
   port: number;
@@ -39,6 +41,8 @@ export interface ServerOptions {
   protector: Protector;
   strava?: StravaClient;
   wahoo?: WahooClient;
+  /** Ordner der automatischen Sicherung (Standard: <dataDir>/backups) */
+  backupDir?: string;
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -83,6 +87,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const wahoo = o.wahoo ?? new WahooClient();
   const wahooSecrets = new SecretStore<WahooSecrets>(join(o.dataDir, "wahoo.secrets.json"), o.protector);
   const wahooStates = new Map<string, { exp: number; verifier: string }>();
+  const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
   let uploadChain: Promise<unknown> = Promise.resolve();
   let port = o.port;
   const own = () => originOf(port);
@@ -91,7 +96,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function loadSettings(): Promise<Settings> {
     try {
       const s = JSON.parse(await readFile(settingsFile, "utf8")) as Partial<Settings>;
-      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) } };
+      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) } };
     } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   async function saveSettings(s: Settings) {
@@ -144,6 +149,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         redirectUri: `${own()}/wahoo/callback`,
         settings: settings.wahoo,
       },
+      backup: { dir: backups.dir, settings: settings.backup },
     };
   }
 
@@ -175,6 +181,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
     // ---------- Wahoo ----------
     if (path.startsWith("/api/wahoo/")) return handleWahoo(req, res, m, path, url);
+    if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
 
     if (m === "GET" && path === "/api/status") return send(res, 200, await status());
 
@@ -315,6 +322,56 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     throw new HttpError(404, "Unbekannter Endpunkt");
   }
 
+  async function handleBackup(req: IncomingMessage, res: ServerResponse, m: string, path: string) {
+    if (m === "GET" && path === "/api/backup") return send(res, 200, { dir: backups.dir, users: await backups.users() });
+    if (m === "PUT" && path === "/api/backup/settings") {
+      const b = await readJson(req);
+      const cur = await loadSettings();
+      if ("auto" in b) { if (typeof b.auto !== "boolean") throw new HttpError(400, "auto muss true/false sein"); cur.backup.auto = b.auto; }
+      await saveSettings(cur);
+      return send(res, 200, await status());
+    }
+    const seg = path.split("/").slice(3); // [userId, ...]
+    const userId = seg[0] ?? "";
+    if (!ID_RE.test(userId)) throw new HttpError(400, "Ungueltige Nutzer-ID");
+    if (seg.length === 1 && m === "GET") {
+      const i = await backups.index(userId);
+      return send(res, 200, { userId, profileName: i.profileName, lastRun: i.lastRun, rides: Object.values(i.rides).sort((a, b) => b.startedAt - a.startedAt) });
+    }
+    if (seg.length === 2 && seg[1] === "done" && m === "POST") {
+      const i = await backups.markRun(userId);
+      return send(res, 200, { lastRun: i.lastRun, rides: Object.keys(i.rides).length });
+    }
+    if (seg.length === 2 && seg[1] === "profile") {
+      if (m === "GET") {
+        const p = await backups.getProfile(userId);
+        if (!p) throw new HttpError(404, "Kein Profil gesichert");
+        return send(res, 200, { profile: p });
+      }
+      if (m === "PUT") {
+        const b = await readJson(req);
+        const p = b.profile;
+        if (!p || typeof p !== "object" || Array.isArray(p) || (p as { id?: unknown }).id !== userId || typeof (p as { weightKg?: unknown }).weightKg !== "number") throw new HttpError(400, "Ungueltiges Profil");
+        await backups.putProfile(userId, p as Record<string, unknown>);
+        return send(res, 200, { ok: true });
+      }
+    }
+    if (seg.length === 3 && seg[1] === "rides") {
+      const rideId = seg[2]!;
+      if (!ID_RE.test(rideId)) throw new HttpError(400, "Ungueltige Fahrt-ID");
+      if (m === "GET") {
+        const e = await backups.getRide(userId, rideId);
+        if (!e) throw new HttpError(404, "Fahrt nicht in der Sicherung");
+        return send(res, 200, e);
+      }
+      if (m === "PUT") {
+        const entry = validateRideEntry(userId, rideId, await readJson(req));
+        return send(res, 200, await backups.putRide(userId, entry));
+      }
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
   async function handleWahooCallback(res: ServerResponse, url: URL) {
     const state = url.searchParams.get("state") ?? "";
     const pending = wahooStates.get(state);
@@ -393,6 +450,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       return await handleStatic(req, res, url.pathname);
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      if (e instanceof BackupError) return send(res, 400, { error: e.message });
       if (e instanceof StravaError) return send(res, e.status === 401 ? 409 : 502, { error: e.message, retryable: e.retryable });
       if (e instanceof WahooError) return send(res, e.status === 401 ? 409 : 502, { error: e.message });
       log(`Interner Fehler: ${(e as Error).message}`);

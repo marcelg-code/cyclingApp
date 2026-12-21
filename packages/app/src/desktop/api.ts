@@ -16,10 +16,16 @@ export interface DesktopStatus {
     settings: StravaSettings;
   };
   wahoo: WahooStatus;
+  backup?: { dir: string; settings: { auto: boolean } };
 }
 export interface WahooStatus { configured: boolean; clientId: string | null; connected: boolean; redirectUri: string; settings: { autoImport: boolean; lastImport: number } }
 export interface WahooWorkout { id: number; name: string; starts: string; minutes: number; hasFile: boolean; distanceM: number | null }
 export interface UploadResult { uploadId: string; activityId: string | null; status: string; error: string | null; duplicate: boolean }
+
+export interface BackupRideMeta { id: string; name: string; startedAt: number; durationSec: number; source: string; sig: string; savedAt: number }
+export interface BackupIndex { userId: string; profileName: string | null; lastRun: number; rides: BackupRideMeta[] }
+export interface BackupUser { userId: string; name: string | null; rides: number; lastRun: number }
+export interface BackupRideEntry { ride: unknown; streams: Record<string, string> }
 
 export class DesktopApiError extends Error {
   constructor(message: string, readonly status: number, readonly retryable = false) { super(message); }
@@ -66,5 +72,14 @@ export const desktopApi = {
   wahooDisconnect: () => call<DesktopStatus & { revoked: boolean }>("/api/wahoo/disconnect", { method: "POST", body: "{}" }),
   wahooSettings: (s: Partial<{ autoImport: boolean; lastImport: number }>) => call<DesktopStatus>("/api/wahoo/settings", { method: "PUT", body: JSON.stringify(s) }),
   wahooWorkouts: (page = 1) => call<{ workouts: WahooWorkout[]; total: number }>(`/api/wahoo/workouts?page=${page}`),
+  backupUsers: () => call<{ dir: string; users: BackupUser[] }>("/api/backup"),
+  backupSettings: (s: { auto: boolean }) => call<DesktopStatus>("/api/backup/settings", { method: "PUT", body: JSON.stringify(s) }),
+  backupIndex: (userId: string) => call<BackupIndex>(`/api/backup/${encodeURIComponent(userId)}`),
+  backupPutRide: (userId: string, entry: BackupRideEntry & { ride: { id: string }; sig: string }) =>
+    call<BackupRideMeta>(`/api/backup/${encodeURIComponent(userId)}/rides/${encodeURIComponent(entry.ride.id)}`, { method: "PUT", body: JSON.stringify(entry) }),
+  backupGetRide: (userId: string, rideId: string) => call<BackupRideEntry>(`/api/backup/${encodeURIComponent(userId)}/rides/${encodeURIComponent(rideId)}`),
+  backupPutProfile: (userId: string, profile: unknown) => call<{ ok: true }>(`/api/backup/${encodeURIComponent(userId)}/profile`, { method: "PUT", body: JSON.stringify({ profile }) }),
+  backupGetProfile: (userId: string) => call<{ profile: unknown }>(`/api/backup/${encodeURIComponent(userId)}/profile`),
+  backupDone: (userId: string) => call<{ lastRun: number; rides: number }>(`/api/backup/${encodeURIComponent(userId)}/done`, { method: "POST", body: "{}" }),
   wahooFit: (id: number) => call<{ fitBase64: string }>(`/api/wahoo/workouts/${id}/fit`),
 };

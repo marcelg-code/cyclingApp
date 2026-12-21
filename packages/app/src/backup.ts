@@ -34,15 +34,26 @@ function fromB64<T extends StreamKey>(b64: string, key: T): InstanceType<(typeof
   return new Ctor(u.buffer) as InstanceType<(typeof STREAM_TYPES)[T]>;
 }
 
+/** Rohdaten einer Fahrt als Base64 je Kanal (Format der Sicherung). */
+export function encodeStreams(s: StoredStreams): Record<string, string> {
+  const e: Record<string, string> = {};
+  for (const k of Object.keys(STREAM_TYPES) as StreamKey[]) { const v = s[k]; if (v) e[k] = toB64(v); }
+  return e;
+}
+
+/** Kurze Pruefsumme einer Fahrt (FNV-1a) – aendert sich, wenn Name, Kategorie o. ae. bearbeitet wurden. */
+export function rideSig(r: RideRecord): string {
+  const str = JSON.stringify(r);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${(h >>> 0).toString(16).padStart(8, "0")}${str.length.toString(16)}`;
+}
+
 export async function createBackup(profile: UserProfile): Promise<BackupFile> {
   const rides = await db.rides.toArray();
   const all = await db.streams.toArray();
   const streams: BackupFile["streams"] = {};
-  for (const s of all) {
-    const e: Record<string, string> = {};
-    for (const k of Object.keys(STREAM_TYPES) as StreamKey[]) { const v = s[k]; if (v) e[k] = toB64(v); }
-    streams[s.rideId] = e;
-  }
+  for (const s of all) streams[s.rideId] = encodeStreams(s);
   return { app: "RideApp", version: 1, exportedAt: Date.now(), profile, rides, streams };
 }
 
@@ -61,12 +72,22 @@ export async function restoreBackup(text: string): Promise<ImportResult> {
   if (!isObj(data) || data.app !== "RideApp" || data.version !== 1 || !Array.isArray(data.rides) || !isObj(data.streams)) {
     throw new Error("Keine RideApp-Sicherung oder unbekannte Version");
   }
+  const { added, skipped } = await importRides(data.rides, data.streams);
+  const profile = isObj(data.profile) && typeof data.profile.id === "string" && typeof data.profile.weightKg === "number" ? (data.profile as unknown as UserProfile) : null;
+  return { added, skipped, profile };
+}
+
+/**
+ * Prueft Fahrten samt Rohdaten und schreibt sie in die Datenbank.
+ * Ungueltige oder bereits vorhandene Fahrten (gleiche ID) werden uebersprungen – nichts wird ueberschrieben.
+ */
+export async function importRides(list: unknown[], streamMap: Record<string, unknown>): Promise<{ added: number; skipped: number; ids: string[] }> {
   const existing = new Set((await db.rides.toCollection().primaryKeys()) as string[]);
   const rides: RideRecord[] = [], streams: StoredStreams[] = [];
   let skipped = 0;
-  for (const r of data.rides) {
+  for (const r of list) {
     if (!validRide(r) || existing.has(r.id)) { skipped++; continue; }
-    const raw = (data.streams as Record<string, unknown>)[r.id];
+    const raw = streamMap[r.id];
     if (!isObj(raw)) { skipped++; continue; }
     const st: Partial<StoredStreams> = { rideId: r.id };
     try {
@@ -76,8 +97,7 @@ export async function restoreBackup(text: string): Promise<ImportResult> {
     rides.push(r); streams.push(st as StoredStreams);
   }
   await db.transaction("rw", db.rides, db.streams, async () => { await db.rides.bulkPut(rides); await db.streams.bulkPut(streams); });
-  const profile = isObj(data.profile) && typeof data.profile.id === "string" && typeof data.profile.weightKg === "number" ? (data.profile as unknown as UserProfile) : null;
-  return { added: rides.length, skipped, profile };
+  return { added: rides.length, skipped, ids: rides.map((r) => r.id) };
 }
 
 /** Datei im Browser speichern (Download). */

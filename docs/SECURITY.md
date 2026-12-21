@@ -38,6 +38,12 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 
 ## Was liegt wo?
 - Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
+- `%APPDATA%\RideAppackups\<Nutzer-ID>\`: automatische Sicherung (`rides\<Fahrt-ID>.rab`, `profile.rab`, `index.rab`).
+  Jede Datei AES-256-GCM-verschlüsselt (gzip vor der Verschlüsselung), Pfad „Nutzer-ID/Fahrt-ID“ als AAD – vertauschte oder manipulierte Dateien
+  werden erkannt. Der zufällige Schlüssel `backupsackup.key` ist per DPAPI an das Windows-Konto gebunden: Sicherungen sind nur unter diesem
+  Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
+  wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
+  nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**

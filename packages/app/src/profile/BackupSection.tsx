@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { RideRecord, UserProfile } from "@rideapp/core";
 import { createBackup, downloadFile, restoreBackup } from "../backup";
 import { DemoDataControls } from "../diary/DemoDataControls";
+import { AutoBackupPanel } from "./AutoBackupPanel";
 
 /** Daten: Sicherung herunterladen/einspielen, Demo-Daten. */
 export function BackupSection({ profile, rides, onProfile }: { profile: UserProfile; rides: RideRecord[]; onProfile: (p: UserProfile) => void }) {
@@ -40,6 +41,7 @@ export function BackupSection({ profile, rides, onProfile }: { profile: UserProf
         <label className="inline-field small"><input type="checkbox" checked={withProfile} onChange={(e) => setWithProfile(e.target.checked)} /> auch Profil & Garage übernehmen</label>
       </div>
       {msg && <div className={`notice ${msg.ok ? "ok" : "bad"}`} role="status">{msg.text}</div>}
+      <AutoBackupPanel profile={profile} rides={rides} onProfile={onProfile} />
       <h3 style={{ marginTop: 16 }}>Demo-Daten</h3>
       <DemoDataControls profile={profile} rides={rides} />
     </section>

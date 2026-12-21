@@ -97,7 +97,10 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
     if (!bus) return;
     const unsubs = controllerIds.split(",").filter(Boolean).map((id) => {
       const c = manager.get(id);
-      return c instanceof ZwiftController ? c.onButton((b) => bus.emit({ command: map[b], source: "zwift", label: ZWIFT_BUTTON_LABELS[b] })) : () => {};
+      if (!(c instanceof ZwiftController)) return () => {};
+      const offDown = c.onButton((b) => bus.press({ command: map[b], source: "zwift", label: ZWIFT_BUTTON_LABELS[b] }));
+      const offUp = c.onRelease((b) => bus.release({ command: map[b], source: "zwift" }));
+      return () => { offDown(); offUp(); };
     });
     return () => unsubs.forEach((u) => u());
   }, [bus, controllerIds, manager, map]);
@@ -316,7 +319,11 @@ function ControllerPanel({ manager, devices, map, onMap }: { manager: DeviceMana
         <div className="sim-pads">
           {[{ t: "Links", keys: SIM_LEFT }, { t: "Rechts", keys: SIM_RIGHT }, { t: "Click", keys: ["minus", "plus"] as ZwiftButton[] }].map((g) => (
             <div key={g.t} className="sim-keys"><span className="dev-sub">{g.t}</span>
-              {g.keys.map((b) => <button key={b} className="btn sm" onClick={() => simCtl.press(b)}>{ZWIFT_BUTTON_LABELS[b]}</button>)}
+              {g.keys.map((b) => (
+                <button key={b} className="btn sm" onPointerDown={() => simCtl.down(b)} onPointerUp={() => simCtl.up(b)} onPointerLeave={(e) => { if (e.buttons) simCtl.up(b); }}
+                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); e.stopPropagation(); simCtl.down(b); } }}
+                  onKeyUp={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); simCtl.up(b); } }}>{ZWIFT_BUTTON_LABELS[b]}</button>
+              ))}
             </div>
           ))}
         </div>

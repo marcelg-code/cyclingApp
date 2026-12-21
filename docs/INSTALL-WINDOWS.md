@@ -45,6 +45,7 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
 - Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
   automatisch beendet und **gespeichert**.
+- **Nächster Block** im Workout: Zwift-Taste **Z** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
 - **Beenden & speichern**: Fahrt landet im Tagebuch (und wird – falls eingerichtet – zu Strava hochgeladen und gesichert).
   Fahrten unter 30 s werden nicht gespeichert.
 - **Ohne Speichern beenden** (unten, im Pausen-Fenster und bei der Nachfrage): die Fahrt wird sofort angehalten, eine Rückfrage zeigt,

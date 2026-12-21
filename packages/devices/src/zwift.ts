@@ -124,14 +124,17 @@ export function parseZwiftMessage(data: Uint8Array): ZwiftMessage {
  */
 export class ButtonEdges {
   private state = new Map<string, Set<ZwiftButton>>();
-  update(msg: ZwiftMessage): ZwiftButton[] {
-    if (msg.kind !== "click" && msg.kind !== "play" && msg.kind !== "ride") return [];
+  /** Neu gedrueckte (down) und losgelassene (up) Tasten seit der letzten Meldung derselben Quelle. */
+  diff(msg: ZwiftMessage): { down: ZwiftButton[]; up: ZwiftButton[] } {
+    if (msg.kind !== "click" && msg.kind !== "play" && msg.kind !== "ride") return { down: [], up: [] };
     const key = msg.kind === "play" ? `play-${msg.side}` : msg.kind;
     const prev = this.state.get(key) ?? new Set();
-    const fresh = [...msg.pressed].filter((b) => !prev.has(b));
+    const down = [...msg.pressed].filter((b) => !prev.has(b));
+    const up = [...prev].filter((b) => !msg.pressed.has(b));
     this.state.set(key, new Set(msg.pressed));
-    return fresh;
+    return { down, up };
   }
+  update(msg: ZwiftMessage): ZwiftButton[] { return this.diff(msg).down; }
 }
 
 export const ZWIFT_BUTTON_LABELS: Record<ZwiftButton, string> = {
@@ -151,6 +154,7 @@ export class ZwiftController implements Device {
   info: DeviceInfo = { id: "zwift-controller", name: "Zwift Controller", roles: ["controller"], state: "disconnected", values: {} };
   private listeners = new Set<(i: DeviceInfo) => void>();
   private buttonListeners = new Set<(b: ZwiftButton) => void>();
+  private releaseListeners = new Set<(b: ZwiftButton) => void>();
   private device?: BluetoothDevice;
   private gatt?: BluetoothRemoteGATTServer;
   private rx?: BluetoothRemoteGATTCharacteristic;
@@ -221,14 +225,19 @@ export class ZwiftController implements Device {
     if (msg.kind === "battery" && msg.battery !== undefined) { this.set({ battery: msg.battery, lastSeen: Date.now() }); return; }
     if (msg.kind === "rideOn") { this.set({ lastSeen: Date.now() }); return; }
     if (msg.kind === "play" && msg.side && msg.side !== this.side) { this.side = msg.side; this.set({ lastSeen: Date.now() }); }
-    for (const b of this.edges.update(msg)) {
+    const { down, up } = this.edges.diff(msg);
+    for (const b of up) this.releaseListeners.forEach((l) => l(b));
+    for (const b of down) {
       this.lastButton = b;
       this.set({ lastSeen: Date.now(), values: { ...this.info.values, presses: (this.info.values.presses ?? 0) + 1 } });
       this.buttonListeners.forEach((l) => l(b));
     }
   }
 
+  /** Taste gedrueckt (Flanke) */
   onButton(cb: (b: ZwiftButton) => void) { this.buttonListeners.add(cb); return () => this.buttonListeners.delete(cb); }
+  /** Taste losgelassen – fuer Befehle, die gehalten werden muessen */
+  onRelease(cb: (b: ZwiftButton) => void) { this.releaseListeners.add(cb); return () => this.releaseListeners.delete(cb); }
 
   private onDisconnected() {
     clearInterval(this.keepalive);
@@ -257,6 +266,16 @@ export class SimZwiftController extends ZwiftController {
   constructor() { super("sim-zwift", "Simulierte Zwift Play + Click"); }
   override async connect() { this.set({ state: "connected", lastSeen: Date.now() }); }
   override async disconnect() { this.set({ state: "disconnected" }); }
+  /** Taste druecken und halten (bis release). */
+  down(b: ZwiftButton) { this.handle(this.message(b, true)); }
+  /** Gehaltene Taste loslassen. */
+  up(b: ZwiftButton) { this.handle(this.message(b, false)); }
+  private message(b: ZwiftButton, pressed: boolean): Uint8Array {
+    if (b === "plus" || b === "minus") return clickMessage(pressed && b === "plus", pressed && b === "minus");
+    if (b === "paddleLeft" || b === "paddleRight") return playMessage(b === "paddleLeft" ? "left" : "right", [], pressed ? 100 : 0);
+    if (PLAY_LEFT.includes(b) || PLAY_RIGHT.includes(b)) return playMessage(PLAY_LEFT.includes(b) ? "left" : "right", pressed ? [b] : []);
+    return rideMessage(pressed ? [b as keyof typeof RIDE_MASK] : []);
+  }
   /** Drueckt und loest eine Taste wie ein Click (+/−), eine Zwift Play (links/rechts) bzw. Ride (uebrige). */
   press(b: ZwiftButton) {
     if (b === "plus" || b === "minus") {

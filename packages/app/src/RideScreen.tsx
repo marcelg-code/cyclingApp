@@ -9,7 +9,7 @@ import { World } from "./ride/World";
 import { WorkoutProfile } from "./ride/WorkoutProfile";
 import { ZoneDistribution } from "./components/ui";
 import { FuelPanel, FuelReminder } from "./ride/FuelPanel";
-import { useKeyboardCommands, type CommandBus } from "./controls/commands";
+import { useKeyboardCommands, type CommandBus, type HoldState } from "./controls/commands";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
 
 const W_STEP = 10;
@@ -45,6 +45,10 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
     if (res) setFlash({ text: `${e.label} → ${res}`, at: Date.now() });
   }), [bus, ride, confirmDiscard]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1800); return () => clearTimeout(t); }, [flash]);
+  // Gehaltene Befehle (Block ueberspringen): Fortschritt anzeigen, Abbruch kurz melden
+  const [hold, setHold] = useState<HoldState | null>(null);
+  useEffect(() => bus.onHold((h) => setHold(h.status === "done" ? null : h)), [bus]);
+  useEffect(() => { if (hold?.status !== "cancelled") return; const t = setTimeout(() => setHold(null), 2200); return () => clearTimeout(t); }, [hold]);
 
   // Verpflegung: Plan aus Workout, Trainingsstand und Vorlieben; Erinnerung zur Einnahmezeit
   const fuel = useMemo(() => fuelPlanForWorkout(workout, {
@@ -118,6 +122,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
+          {hold && hold.command === "nextBlock" && !isFree && ride.current && status !== "idle" && !confirmDiscard && <HoldIndicator hold={hold} />}
           {dueFuel && <FuelReminder event={dueFuel} onDone={() => setFuelDone((s) => new Set(s).add(dueFuel.atSec))} />}
           {confirmDiscard
             ? <DiscardOverlay ride={ride} onConfirm={doDiscard} onCancel={() => setConfirmDiscard(false)} />
@@ -156,7 +161,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             <button className="btn" onClick={() => ride.command("shiftUp")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang hoch" : "Zielwatt erhöhen"}>{ride.simMode ? "Gang +" : `+ ${W_STEP} W`}</button>
           </span>
         )}
-        {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="N">Block überspringen ⏭</button>}
+        {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Z 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
         <select value={routeId} onChange={(e) => onRoute(e.target.value)} aria-label="Strecke wählen" disabled={elapsed > 0}>
           {VIRTUAL_ROUTES.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
         </select>
@@ -322,6 +327,26 @@ export function GradeBadge({ grade, routeName }: { grade: number; routeName?: st
       </svg>
       <b>{grade >= 0.05 ? "+" : ""}{fmtNum(grade, 1)}<small>%</small></b>
       {routeName && <span>{routeName}</span>}
+    </div>
+  );
+}
+
+/** Block ueberspringen: Taste muss gehalten werden – Ring fuellt sich, Sekunden zaehlen herunter. */
+function HoldIndicator({ hold }: { hold: HoldState }) {
+  const now = useNow(200);
+  const sec = Math.ceil(hold.ms / 1000);
+  if (hold.status === "cancelled") {
+    return <div className="hold-skip cancelled" role="status">Abgebrochen – {hold.label} {sec} s halten, um den Block zu überspringen</div>;
+  }
+  const left = Math.max(0, Math.min(sec, Math.ceil((hold.ms - (now - hold.since)) / 1000)));
+  return (
+    <div className="hold-skip" role="status" aria-label="Block überspringen">
+      <svg viewBox="0 0 36 36" className="hold-ring" aria-hidden>
+        <circle cx="18" cy="18" r="15.5" className="bg" />
+        <circle cx="18" cy="18" r="15.5" className="fg" style={{ animationDuration: `${hold.ms}ms` }} />
+      </svg>
+      <span className="hold-sec">{left}</span>
+      <div><b>{hold.label} halten …</b><small>Block wird in {left} s übersprungen – loslassen bricht ab</small></div>
     </div>
   );
 }

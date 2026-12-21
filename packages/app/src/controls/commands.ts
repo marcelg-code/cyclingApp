@@ -41,20 +41,60 @@ export function saveControllerMap(m: Record<ZwiftButton, Command>) {
 export interface CommandEvent { command: Command; source: "keyboard" | "zwift"; label: string }
 type Listener = (e: CommandEvent) => void;
 
-/** Einfacher Bus: Quellen senden, die Fahrt-Ansicht hoert zu. */
+/**
+ * Befehle, die gegen versehentliches Ausloesen gehalten werden muessen (ms) – gilt fuer jede Quelle (Controller und Tastatur).
+ * Die Bildschirm-Knoepfe sind bewusste Klicks und loesen sofort aus.
+ */
+export const HOLD_MS: Partial<Record<Command, number>> = { nextBlock: 5000 };
+
+export interface HoldState extends CommandEvent { ms: number; since: number; status: "holding" | "cancelled" | "done" }
+type HoldListener = (s: HoldState) => void;
+
+/** Bus: Quellen melden Druecken/Loslassen, die Fahrt-Ansicht hoert zu. Halte-Befehle feuern erst nach HOLD_MS. */
 export class CommandBus {
   private listeners = new Set<Listener>();
+  private holdListeners = new Set<HoldListener>();
+  private pending = new Map<string, { timer: ReturnType<typeof setTimeout>; state: HoldState }>();
+
+  /** Sofort ausloesen (ohne Halte-Pruefung). */
   emit(e: CommandEvent) { if (e.command !== "none") this.listeners.forEach((l) => l(e)); }
   subscribe(l: Listener) { this.listeners.add(l); return () => { this.listeners.delete(l); }; }
+  onHold(l: HoldListener) { this.holdListeners.add(l); return () => { this.holdListeners.delete(l); }; }
+
+  /** Taste gedrueckt: normale Befehle sofort, Halte-Befehle starten den Countdown. */
+  press(e: CommandEvent) {
+    const ms = HOLD_MS[e.command];
+    if (!ms) return this.emit(e);
+    const key = `${e.source}:${e.command}`;
+    if (this.pending.has(key)) return; // Tasten-Wiederholung
+    const state: HoldState = { ...e, ms, since: Date.now(), status: "holding" };
+    const timer = setTimeout(() => {
+      this.pending.delete(key);
+      this.emit(e);
+      this.notify({ ...state, status: "done" });
+    }, ms);
+    this.pending.set(key, { timer, state });
+    this.notify(state);
+  }
+
+  /** Taste losgelassen: laufender Halte-Countdown wird abgebrochen. */
+  release(e: Pick<CommandEvent, "command" | "source">) {
+    const key = `${e.source}:${e.command}`;
+    const p = this.pending.get(key);
+    if (!p) return;
+    clearTimeout(p.timer);
+    this.pending.delete(key);
+    this.notify({ ...p.state, status: "cancelled" });
+  }
+
+  private notify(s: HoldState) { this.holdListeners.forEach((l) => l(s)); }
 }
 
 /** Tastatur als Befehlsquelle (Leertaste, Pfeile, Shift+Pfeile, N, M, Esc). */
 export function useKeyboardCommands(bus: CommandBus, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
+    const toCommand = (e: KeyboardEvent): Command => {
       let command: Command = "none";
       if (e.code === "Space") command = "startPause";
       else if (e.key === "ArrowUp") command = e.shiftKey ? "bigUp" : "shiftUp";
@@ -62,11 +102,23 @@ export function useKeyboardCommands(bus: CommandBus, enabled: boolean) {
       else if (e.key === "n" || e.key === "N") command = "nextBlock";
       else if (e.key === "m" || e.key === "M") command = "toggleMode";
       else if (e.key === "Escape") command = "back";
+      return command;
+    };
+    const ignore = (e: KeyboardEvent) => ["SELECT", "INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName);
+    const onKey = (e: KeyboardEvent) => {
+      if (ignore(e)) return;
+      const command = toCommand(e);
       if (command === "none") return;
       e.preventDefault(); // auch wenn ein Knopf fokussiert ist: Taste steuert die Fahrt
-      bus.emit({ command, source: "keyboard", label: e.code === "Space" ? "Leertaste" : e.key });
+      if (e.repeat && HOLD_MS[command]) return; // gehaltene Taste: Countdown laeuft bereits
+      bus.press({ command, source: "keyboard", label: e.code === "Space" ? "Leertaste" : e.key.length === 1 ? e.key.toUpperCase() : e.key });
+    };
+    const onUp = (e: KeyboardEvent) => {
+      const command = toCommand(e);
+      if (command !== "none") bus.release({ command, source: "keyboard" });
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onUp);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); };
   }, [bus, enabled]);
 }

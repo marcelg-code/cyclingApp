@@ -9,12 +9,17 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 | **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
-| **Z** / N | nächster Block | – | – |
+| **Z** / N – **5 s halten** | nächster Block | – | – |
 | **Y** / M | – | → Strecken-Modus | → ERG |
 
 **Strecken-Modus** (freie Fahrt): Der Trainer bekommt per FTMS „Indoor Bike Simulation“ die Steigung der virtuellen Strecke
 plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24). So fühlt sich der Anstieg schwerer an – wie in Zwift ohne
 Smart-Frame. Im Workout bleibt der Trainer immer im ERG-Modus.
+
+**Block überspringen nur mit Halten:** Damit kein Block versehentlich übersprungen wird, muss **Z** (bzw. **N** auf der
+Tastatur) **5 Sekunden gehalten** werden. Im Fahrbild füllt sich dabei ein Ring und zählt die Sekunden herunter; wer vorher
+loslässt, bricht ab („Abgebrochen – Z 5 s halten …“). Gilt für jede Taste, der „Nächster Block“ zugeordnet ist. Der Knopf
+„Block überspringen“ am Bildschirm ist ein bewusster Klick und wirkt sofort.
 
 **Zwift Play = zwei Controller:** Die **linke** Seite schaltet runter (leichter) und hat das Steuerkreuz (Pfeiltasten),
 die **rechte** Seite schaltet hoch (schwerer) und hat A, B, Y, Z. Welche Seite meldet, steht in jeder Meldung – die Funktion
@@ -38,7 +43,8 @@ Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seit
 Protokoll aus Community-Reverse-Engineering (zwiftplay, BikeControl/SwiftControl, zwift-joypad):
 Service `00000001-19CA-4651-86E5-FA29DCDD09D1`, Handshake „RideOn“ auf `…0003`, Meldungen auf `…0002`/`…0004`
 (Typ `0x37` Click, `0x07` Play, `0x23` Ride, `0x19` Akku) als Protobuf; Tasten „active low“. Keepalive alle 3 s.
-Code: `packages/devices/src/zwift.ts`, Tests mit Rohbytes in `zwift.test.ts`.
+Code: `packages/devices/src/zwift.ts`, Tests mit Rohbytes in `zwift.test.ts`. Der Treiber meldet Drücken und Loslassen;
+die Halte-Logik liegt im Befehls-Bus (`app/src/controls/commands.ts`, `HOLD_MS`) und gilt damit für alle Eingabequellen.
 
 **Grenzen:** Unterstützt wird die unverschlüsselte Variante aktueller Firmware. Sehr alte, verschlüsselte Firmware wird nicht
 unterstützt – Controller in der Zwift Companion App aktualisieren. Analoge Hebel der Play werden als Taste erkannt (ab 40 % Ausschlag),

@@ -27,7 +27,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 ## Architekturregeln (verbindlich)
 1. **Hinter Interfaces**: Session Engine kennt nur `Device`, `CommandSource`, `RoomClient`. Jede Hardware hat einen Simulator, die App muss ohne Rad laufen.
 2. **Rollen statt Gerätetypen**: trainer, controller, heartRate, power, cadence. Pro Rolle eine aktive Quelle.
-3. **Commands**: Tastatur und Zwift Controller erzeugen dieselben Commands (`shiftUp/Down`, `bigUp/Down`, `startPause`, `back`, `nextBlock`, `toggleMode`) über den `CommandBus`; die Bedeutung legt `useRide.command` je Fahrmodus fest. Keine Logik in den Eingabequellen.
+3. **Commands**: Tastatur und Zwift Controller melden Drücken/Loslassen (`bus.press/release`) und erzeugen dieselben Commands (`shiftUp/Down`, `bigUp/Down`, `startPause`, `back`, `nextBlock`, `toggleMode`) über den `CommandBus`; die Bedeutung legt `useRide.command` je Fahrmodus fest. Keine Logik in den Eingabequellen.
 4. **Workouts in % FTP**, nie in absoluten Watt. Free Ride = Workout ohne Schritte.
 5. **Snapshot pro Session**: FTP und Gewicht zum Zeitpunkt der Fahrt speichern. Zusammenfassung vorberechnen, Rohdaten (1 Hz, spaltenweise) behalten.
 6. **core bleibt rein**: keine Browser-APIs, keine Seiteneffekte, alles per Unit-Test abgedeckt.
@@ -71,6 +71,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8g. ✅ Automatische Sicherung (`desktop/backupStore.ts`, `app/desktop/autoBackup.ts`): je Nutzer-ID, DPAPI-Schlüssel + AES-GCM, Start/nach Fahrt/täglich, Wiederherstellen, Profil wieder koppeln
 8h. ✅ Zwift Play mit beiden Seiten (zwei Controller-Plätze, Seitenerkennung, Hebel), Verbindungsmenü als Symbol neben der Garage
 8i. ✅ Training ohne Speichern beenden (Rückfrage, Fahrt angehalten; Leiste, Pause, Nachfrage, Abschluss), Doku/Anleitungen auf Verbindungs-Symbol aktualisiert
+8j. ✅ Halte-Befehle im CommandBus (`HOLD_MS`): Block überspringen nur nach 5 s Halten (Z/N), Ring-Anzeige im Fahrbild
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

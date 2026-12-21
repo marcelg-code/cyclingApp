@@ -657,3 +657,18 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .sim-pads { display: grid; gap: 6px; }
 .sim-keys .dev-sub { margin: 0 4px 0 0; align-self: center; min-width: 46px; }
 @media (max-width: 520px) { .slot-grid { grid-template-columns: 1fr; } }
+
+/* Block ueberspringen: Taste halten */
+.hold-skip { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px; border-radius: 16px; background: rgba(8,14,28,.9); border: 2px solid #ff8519; z-index: 6; }
+.hold-skip > div { display: grid; }
+.hold-skip b { font-size: 1.1rem; }
+.hold-skip small { color: #c8d0e0; font-size: .82rem; }
+.hold-skip.cancelled { border-color: var(--line); color: #c8d0e0; font-size: .92rem; }
+.hold-ring { width: 46px; height: 46px; transform: rotate(-90deg); flex: none; }
+.hold-ring circle { fill: none; stroke-width: 4; }
+.hold-ring .bg { stroke: #ffffff22; }
+.hold-ring .fg { stroke: #ff8519; stroke-linecap: round; stroke-dasharray: 97.4; stroke-dashoffset: 97.4; animation: hold-fill linear forwards; }
+@keyframes hold-fill { to { stroke-dashoffset: 0; } }
+.hold-sec { position: relative; margin-left: -46px; width: 46px; text-align: center; font-family: var(--num); font-size: 1.2rem; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .hold-ring .fg { animation: none; stroke-dashoffset: 0; } }

@@ -16,20 +16,22 @@ async function setup() {
   render(<App manager={m} />);
   await act(async () => { await trainer.connect(); await hr.connect(); await zc.connect(); });
   const press = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.press(b); }); };
-  return { trainer, press };
+  const down = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.down(b); }); };
+  const up = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.up(b); }); };
+  return { trainer, press, down, up };
 }
 
 describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => {
   beforeEach(async () => {
     localStorage.clear();
     await db.rides.clear(); await db.streams.clear();
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it("Workout: Click +/− aendert die Intensitaet, Z ueberspringt den Block, A pausiert", { timeout: 60_000 }, async () => {
-    const { trainer, press } = await setup();
+    const { trainer, press, down, up } = await setup();
     fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
     expect(document.querySelector(".conn-dots i:nth-child(2)")!.className).toBe("on"); // Statuspunkt Steuerung blau
     await press("a"); // Start (scharf)
@@ -40,9 +42,25 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 102 %/);
     await press("minus");
     expect(document.querySelector(".intensity b")!.textContent).toBe("101 %");
-    // Z: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
+    // Z kurz gedrueckt: nichts passiert (Schutz gegen versehentliches Ueberspringen)
     await press("z");
-    await tick(2);
+    await tick(1);
+    expect(document.querySelector(".hold-skip.cancelled")!.textContent).toMatch(/Abgebrochen – Z 5 s halten/);
+    expect(document.querySelector(".blocks-count")!.textContent).toMatch(/0 \/ 12/);
+    const before = document.querySelector(".hud-time")!.textContent;
+    expect(before).not.toMatch(/Belastung/);
+    // Z 3 s halten und loslassen: abgebrochen
+    await down("z");
+    await tick(3);
+    expect(document.querySelector(".hold-skip")!.textContent).toMatch(/Z halten …Block wird in 2 s übersprungen/);
+    await up("z");
+    await tick(1);
+    expect(document.querySelector(".hud-time")!.textContent).not.toMatch(/Belastung/);
+    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
+    await down("z");
+    await tick(5);
+    await up("z");
+    await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
     expect(trainer.targetPower).toBe(232);
     expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
@@ -95,6 +113,22 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(trainer.targetPower).toBe(140);
     await press("paddleLeft"); // Hebel: standardmaessig ohne Funktion
     expect(trainer.targetPower).toBe(140);
+  });
+
+  it("Tastatur: N antippen ueberspringt nicht, N 5 s halten (mit Tasten-Wiederholung) schon", { timeout: 60_000 }, async () => {
+    const { trainer } = await setup();
+    fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
+    fireEvent.keyDown(window, { code: "Space" });
+    await tick(3);
+    fireEvent.keyDown(window, { key: "n" }); fireEvent.keyUp(window, { key: "n" });
+    await tick(6);
+    expect(document.querySelector(".hud-time")!.textContent).not.toMatch(/Belastung/);
+    fireEvent.keyDown(window, { key: "n" });
+    for (let i = 0; i < 5; i++) { await tick(1); fireEvent.keyDown(window, { key: "n", repeat: true }); }
+    fireEvent.keyUp(window, { key: "n" });
+    await tick(2);
+    expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
+    expect(trainer.targetPower).toBe(230); // 115 % von 200 W
   });
 
   it("Verbindungsmenue: dezentes Symbol, zwei Controller-Plaetze (links/rechts)", async () => {

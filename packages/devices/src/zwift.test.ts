@@ -129,6 +129,16 @@ describe("Zwift-Treiber", () => {
     expect(JSON.parse(mem.get("rideapp.devices.v1")!).map((k: { id: string; slot: string }) => `${k.id}:${k.slot}`)).toEqual(["play-R:zwift-right", "play-L:zwift-left"]);
     await a.disconnect(); await b.disconnect();
   });
+  it("Druecken und Loslassen werden getrennt gemeldet (fuer Halte-Befehle)", async () => {
+    const s = new SimZwiftController();
+    const ev: string[] = [];
+    s.onButton((b) => ev.push(`down:${b}`)); s.onRelease((b) => ev.push(`up:${b}`));
+    await s.connect();
+    s.down("z"); s.down("z"); // gehalten: nur eine Druck-Flanke
+    s.up("z");
+    s.down("plus"); s.up("plus");
+    expect(ev).toEqual(["down:z", "up:z", "down:plus", "up:plus"]);
+  });
   it("Simulierter Controller erzeugt echte Protokoll-Meldungen", async () => {
     const s = new SimZwiftController();
     const got: string[] = [];

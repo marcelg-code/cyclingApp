@@ -11,7 +11,7 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - Trainingskollektion mit 41 Workouts in Kategorien (Dauer, Erholung … Climb Academy) und Anstrengung in 1–5 Chilis
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität, Watt oder virtuelle Gänge im Strecken-Modus),
-  A/B/Y/Z für Start, Weiter, Modus, nächster Block – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
+  A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,

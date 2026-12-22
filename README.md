@@ -37,6 +37,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
 - **Community** mit Freunden: Feed, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
+- **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
+  👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
 - **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;
   Trikots, Muster, Farben und Räder werden mit den Levels freigeschaltet; Höhenmeter als Berge („10× Zugspitze“)
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community

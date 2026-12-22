@@ -1,3 +1,4 @@
+import type { LiveUpdate } from "@rideapp/core";
 /**
  * Client fuer den lokalen RideApp-Dienst (nur in der Desktop-App vorhanden).
  * Der Browser kennt nur ein Sitzungs-Token fuer 127.0.0.1 – Strava-Secret und -Tokens bleiben im Dienst.
@@ -27,7 +28,7 @@ export interface IntervalsActivity { id: string; name: string; startedAt: number
 export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
 // ---------- Community ----------
-export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean }
+export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean }
 export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs }
 export interface CommunityAvatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: import("@rideapp/core").RiderLook }
 export interface CommunityAuthor { publicId: string; displayName: string; avatar: CommunityAvatar; level: number }
@@ -39,7 +40,10 @@ export interface CommunityAchievement { key: string; at: number; kind: string; i
 export type FeedItem =
   | { type: "activity"; at: number; author: CommunityAuthor; activity: CommunityActivity }
   | { type: "achievement"; at: number; author: CommunityAuthor; achievement: CommunityAchievement };
-export interface CommunityMember extends CommunityAuthor { joinedAt: number; isMe: boolean; following: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
+export interface CommunityMember extends CommunityAuthor { joinedAt: number; isMe: boolean; following: boolean; connected?: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
+/** Gemeinsam fahren: verbundener Mitfahrer (Werte wie gesendet, ageSec = Alter beim Abruf) */
+export interface LiveRider extends LiveUpdate { author: CommunityAuthor; ageSec: number }
+export interface LiveBoardView { sharing: boolean; riders: LiveRider[]; waves: { author: CommunityAuthor; at: number }[] }
 export interface LeaderRow { author: CommunityAuthor; value: number }
 export interface CommunityDashboard {
   weekStart: number; members: number; activeMembers: number; me: CommunityAuthor;
@@ -131,6 +135,10 @@ export const desktopApi = {
   communityFollow: (publicId: string, on: boolean) => call<{ following: boolean }>(`/api/community/follow/${encodeURIComponent(publicId)}`, { method: on ? "PUT" : "DELETE" }),
   communityShareActivity: (a: CommunityActivity) => call<{ ok: true }>(`/api/community/activities/${encodeURIComponent(a.clientId)}`, { method: "PUT", body: JSON.stringify(a) }),
   communityUnshareActivity: (clientId: string) => call<{ deleted: boolean }>(`/api/community/activities/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
+  communityLive: () => call<LiveBoardView>("/api/community/live"),
+  communityLivePut: (u: LiveUpdate) => call<{ ok: true }>("/api/community/live", { method: "PUT", body: JSON.stringify(u) }),
+  communityLiveStop: () => call<{ ok: true }>("/api/community/live", { method: "DELETE" }),
+  communityWave: (publicId: string) => call<{ ok: true }>(`/api/community/live/wave/${encodeURIComponent(publicId)}`, { method: "POST", body: "{}" }),
   communityShareAchievement: (a: CommunityAchievement) => call<{ added: boolean }>(`/api/community/achievements/${a.key.replace(/[^A-Za-z0-9:._-]/g, "")}`, { method: "PUT", body: JSON.stringify(a) }),
   wahooFit: (id: number) => call<{ fitBase64: string }>(`/api/wahoo/workouts/${id}/fit`),
   intervalsConnect: (apiKey: string) => call<DesktopStatus>("/api/intervals/key", { method: "PUT", body: JSON.stringify({ apiKey }) }),

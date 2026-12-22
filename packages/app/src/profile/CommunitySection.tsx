@@ -9,7 +9,12 @@ const SWITCHES: { k: keyof CommunityPrefs; label: string; hint: string }[] = [
   { k: "shareHr", label: "Herzfrequenz mitteilen", hint: "Ø HF ist ein Gesundheitswert – nur auf Wunsch." },
   { k: "shareWkg", label: "W/kg mitteilen", hint: "Zusammen mit Watt lässt sich daraus dein Gewicht berechnen." },
   { k: "shareImported", label: "Importierte Fahrten (z. B. Zwift) teilen", hint: "Sonst nur Fahrten mit RideApp und Outdoor-Fahrten." },
+  { k: "shareLive", label: "Gemeinsam fahren: live mit Verbundenen teilen", hint: "Während der Fahrt alle 15 s: km, Tempo, Fahrzeit und Name des Trainings/der Strecke – nur für Mitglieder, denen du folgst und die dir folgen. Nichts wird gespeichert, keine HF; Simulator-Fahrten nie. Dafür siehst du, wer von ihnen gerade fährt." },
+  { k: "liveWatts", label: "Leistung live zeigen", hint: "Zusätzlich deine aktuelle Leistung (auf 5 W gerundet)." },
 ];
+
+/** Schalter, die erst mit einem anderen Sinn ergeben */
+const DEPENDS: Partial<Record<keyof CommunityPrefs, keyof CommunityPrefs>> = { shareHr: "shareRides", shareWkg: "shareRides", liveWatts: "shareLive" };
 
 /** Einstellungen → Community: ID (nur fuer dich), was geteilt wird, Wiederherstellung, Austritt. */
 export function CommunitySection({ profile, onChange, onOpenCommunity }: { profile: UserProfile; onChange: (p: UserProfile) => void; onOpenCommunity?: () => void }) {
@@ -42,7 +47,7 @@ export function CommunitySection({ profile, onChange, onOpenCommunity }: { profi
           </div>
           {SWITCHES.map((s) => (
             <label key={s.k} className="switch">
-              <input type="checkbox" role="switch" checked={st.settings[s.k]} disabled={busy || (s.k !== "shareRides" && s.k !== "shareAchievements" && !st.settings.shareRides && s.k !== "shareImported")}
+              <input type="checkbox" role="switch" checked={st.settings[s.k]} disabled={busy || (DEPENDS[s.k] !== undefined && !st.settings[DEPENDS[s.k]!])}
                 onChange={() => void run(async () => { const n = await desktopApi.communitySettings({ [s.k]: !st.settings[s.k] }); setSt(n); void syncCommunity(profile); })} />
               <span className="switch-ui" aria-hidden />
               <span><span>{s.label}</span><span className="muted small block">{s.hint}</span></span>

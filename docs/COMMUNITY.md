@@ -48,6 +48,17 @@ Daten auf dem Server (Fahrten, Erfolge, Follower).
   neueste Erfolge (14 Tage).
 - **Mitglieder:** Level, Woche, folgen/entfolgen.
 
+## Gemeinsam fahren (live)
+Wer sich gegenseitig folgt, ist **verbunden** (Kennzeichen in der Mitgliederliste). Mit dem Schalter
+**Profil → Einstellungen → Community → „Gemeinsam fahren: live mit Verbundenen teilen“** zeigt das Fahrbild links unter den Bestwerten,
+welche Verbundenen gerade fahren – mit km, Tempo, Fahrzeit und Training/Strecke, auf Wunsch auch Watt. Ein 👋 winkt zu.
+
+- Gesendet wird alle 15 s ein kleines Paket (km, km/h, Fahrzeit, Modus, Pause, Name; Watt nur mit „Leistung live zeigen“) – nie HF, Gewicht oder GPS.
+- Nur Verbundene sehen es, und nur, wenn sie selbst gerade teilen. Der Server hält die Werte nur im Arbeitsspeicher, 60 s nach dem
+  letzten Update sind sie weg; Fahrtende oder Ausschalten löschen sofort.
+- Fahrten mit dem Simulator senden nichts.
+- Details und Entscheidungen: [LIVE-FAHREN-KONZEPT.md](LIVE-FAHREN-KONZEPT.md)
+
 ## Erfolge (lokal, unabhängig von der Community)
 Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im Profil („Erfolge“) und als Hinweis nach der Fahrt:
 - neuer **Allzeit-** bzw. **90-Tage-Bestwert** (5 s, 1, 5, 20, 60 min; erst ab 3 früheren Werten)
@@ -75,4 +86,4 @@ Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
 ## API (v1, Server zu Server)
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
-`GET /v1/dashboard` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.
+`GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.

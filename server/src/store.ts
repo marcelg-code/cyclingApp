@@ -156,6 +156,14 @@ export class Store {
   following(m: Member): Set<string> {
     return new Set(this.data.follows.filter(([a]) => a === m.communityId).map(([, b]) => b));
   }
+  followers(m: Member): Set<string> {
+    return new Set(this.data.follows.filter(([, b]) => b === m.communityId).map(([a]) => a));
+  }
+  /** Verbunden = gegenseitiges Folgen */
+  connected(m: Member): Set<string> {
+    const back = this.followers(m);
+    return new Set([...this.following(m)].filter((id) => back.has(id)));
+  }
   follow(m: Member, target: Member, on: boolean) {
     this.data.follows = this.data.follows.filter(([a, b]) => !(a === m.communityId && b === target.communityId));
     if (on && m.communityId !== target.communityId) this.data.follows.push([m.communityId, target.communityId]);

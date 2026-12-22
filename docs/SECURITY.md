@@ -64,7 +64,10 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 - intervals.icu (Desktop): persönlicher API-Schlüssel wird vor dem Speichern geprüft, liegt verschlüsselt in
   `%APPDATA%\RideApp\intervals.secrets.json`, nie an die Seite/in Logs; Status zeigt nur „verbunden" und den Namen. Nur HTTPS an
   `intervals.icu`, keine Umleitungen, Zeit-/Größenlimits, IDs/Datum/Schlüssel streng validiert, nur Indoor-Fahrten, nur lesend.
-- Gemeinsam fahren (Live): noch nicht umgesetzt – Konzept mit Datenschutz-Leitplanken in `docs/LIVE-FAHREN-KONZEPT.md`.
+- Gemeinsam fahren (Live): standardmäßig aus. Nur km, Tempo, Fahrzeit, Modus, Pause und Name des Trainings; Watt nur mit eigener Freigabe,
+  HF/Gewicht/GPS nie (die App erzeugt sie nicht, der Dienst filtert sie zusätzlich, der Server nimmt nur das Schema an). Sichtbar nur für
+  gegenseitig Verbundene, die selbst teilen; Server hält die Werte nur im RAM (60 s), nie auf der Platte oder im Log. Rate-Limits:
+  ein Update je 10 s, ein Winken je Paar und Minute. Simulator-Fahrten senden nichts. Details: `docs/LIVE-FAHREN-KONZEPT.md`.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**

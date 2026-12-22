@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import type { AchievementPost, Activity, Avatar, Member, Store } from "./store";
+import { LiveBoard, type LiveEntry } from "./live";
 
 /**
  * RideApp-Community-API (v1). Wird nur von den lokalen RideApp-Diensten aufgerufen (Server zu Server) – kein CORS,
@@ -87,6 +88,20 @@ function parseAchievement(b: Record<string, unknown>, key: string, now: number):
   };
 }
 
+const LIVE_MODES = new Set(["workout", "route", "free"]);
+/** Live-Update: nur diese Felder, grob begrenzt – keine HF, kein Gewicht, kein GPS. */
+function parseLive(b: Record<string, unknown>): Omit<LiveEntry, "at"> {
+  const mode = String(b.mode);
+  if (!LIVE_MODES.has(mode)) throw new HttpError(400, "mode ungueltig");
+  if (typeof b.paused !== "boolean") throw new HttpError(400, "paused ungueltig");
+  return {
+    km: Math.round(num(b.km, 0, 2000, "km")! * 10) / 10, kmh: Math.round(num(b.kmh, 0, 150, "kmh")!), sec: Math.round(num(b.sec, 0, 48 * 3600, "sec")!),
+    mode: mode as LiveEntry["mode"], paused: b.paused,
+    ...(b.name !== undefined ? { name: text(b.name, 60, "name", true) } : {}),
+    ...(b.watts !== undefined ? { watts: Math.round(num(b.watts, 0, 2500, "watts")!) } : {}),
+  };
+}
+
 // ---------- Hilfen ----------
 /** Montag 00:00 UTC der Woche von `at` */
 export function weekStart(at: number): number {
@@ -111,6 +126,7 @@ export function createCommunityApp(o: AppOptions) {
   const log = o.log ?? (() => {});
   const limit = o.rateLimitPerMin ?? 240;
   const hits = new Map<string, { n: number; t: number }>();
+  const live = new LiveBoard(now);
   const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, HEADERS); res.end(JSON.stringify(body)); };
 
   function rateLimit(key: string) {
@@ -129,11 +145,11 @@ export function createCommunityApp(o: AppOptions) {
     return member;
   }
 
-  function memberView(m: Member, me: Member, following: Set<string>) {
+  function memberView(m: Member, me: Member, following: Set<string>, connected: Set<string>) {
     const ws = weekStart(now());
     const week = (store.data.activities[m.communityId] ?? []).filter((a) => a.startedAt >= ws);
     return {
-      ...author(m), joinedAt: m.joinedAt, isMe: m.communityId === me.communityId, following: following.has(m.communityId),
+      ...author(m), joinedAt: m.joinedAt, isMe: m.communityId === me.communityId, following: following.has(m.communityId), connected: connected.has(m.communityId),
       week: { rides: week.length, hours: week.reduce((s, a) => s + a.durationSec, 0) / 3600, km: week.reduce((s, a) => s + a.distanceKm, 0) },
       total: { rides: (store.data.activities[m.communityId] ?? []).length },
     };
@@ -214,7 +230,7 @@ export function createCommunityApp(o: AppOptions) {
         await store.save();
         return send(res, 200, { ok: true });
       }
-      if (m === "DELETE") { store.remove(me); await store.save(); log("Mitglied ausgetreten, Daten geloescht."); return send(res, 200, { deleted: true }); }
+      if (m === "DELETE") { live.drop(me.communityId); store.remove(me); await store.save(); log("Mitglied ausgetreten, Daten geloescht."); return send(res, 200, { deleted: true }); }
     }
     if (m === "POST" && p === "/v1/me/recovery") { const code = store.newRecovery(me); await store.save(); return send(res, 200, { recoveryCode: code }); }
 
@@ -235,6 +251,39 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { following: m === "PUT" && target.communityId !== me.communityId });
     }
 
+    // ---- Gemeinsam fahren: nur RAM, nur Verbundene, nur wer selbst gerade teilt ----
+    if (p === "/v1/live") {
+      if (m === "PUT") {
+        if (!live.put(me.communityId, parseLive(await readJson(req)))) throw new HttpError(429, "Zu häufig – höchstens alle 10 s");
+        return send(res, 200, { ok: true, ttlSec: 60 });
+      }
+      if (m === "DELETE") { live.drop(me.communityId); return send(res, 200, { ok: true }); }
+      if (m === "GET") {
+        const sharing = live.isLive(me.communityId);
+        const connected = store.connected(me);
+        const riders: Record<string, unknown>[] = [];
+        if (sharing) {
+          for (const id of connected) {
+            const e = live.get(id), x = store.data.members[id];
+            if (!e || !x) continue;
+            const { at, ...vals } = e;
+            riders.push({ author: author(x), ...vals, ageSec: Math.max(0, Math.round((now() - at) / 1000)) });
+          }
+          riders.sort((a, b) => (b.sec as number) - (a.sec as number));
+        }
+        const waves = (sharing ? live.takeWaves(me.communityId) : []).filter((w) => connected.has(w.from) && store.data.members[w.from])
+          .map((w) => ({ author: author(store.data.members[w.from]!), at: w.at }));
+        return send(res, 200, { sharing, riders, waves });
+      }
+    }
+    const wave = /^\/v1\/live\/wave\/([A-Za-z0-9_-]{6,30})$/.exec(p);
+    if (wave && m === "POST") {
+      const target = store.memberByPublic(wave[1]!);
+      if (!target || !store.connected(me).has(target.communityId) || !live.isLive(target.communityId) || !live.isLive(me.communityId)) throw new HttpError(404, "Gerade nicht gemeinsam unterwegs");
+      if (!live.wave(me.communityId, target.communityId)) throw new HttpError(429, "Schon gewunken – gleich wieder");
+      return send(res, 200, { ok: true });
+    }
+
     if (m === "GET" && p === "/v1/feed") {
       const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
       const before = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
@@ -242,8 +291,8 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { items: feed(me, scope, Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, max) });
     }
     if (m === "GET" && p === "/v1/members") {
-      const following = store.following(me);
-      return send(res, 200, { members: Object.values(store.data.members).map((x) => memberView(x, me, following)).sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
+      const following = store.following(me), connected = store.connected(me);
+      return send(res, 200, { members: Object.values(store.data.members).map((x) => memberView(x, me, following, connected)).sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
     }
     if (m === "GET" && p === "/v1/dashboard") return send(res, 200, dashboard(me));
 

@@ -59,6 +59,8 @@ Pins auf der Karte, Rennrad-Routing (Straße statt Schotter), Höhenprofil, Fahr
 
 ## Community
 Feed (Alle/Gefolgt) mit Fahrten und Erfolgen, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen – nur mit Einladung.
+Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
+(km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
 
 ![Community-Feed](images/community-feed.jpg)
 ![Community-Dashboard](images/community-dashboard.jpg)

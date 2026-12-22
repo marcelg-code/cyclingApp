@@ -1,6 +1,6 @@
 # Konzept: Gemeinsam fahren (Live-Werte verbundener Fahrer)
 
-Status: **Entwurf zur Freigabe** – noch nicht umgesetzt. Offene Fragen stehen am Ende.
+Status: **umgesetzt** (v0.4). Die offenen Fragen sind am Ende entschieden. Bedienung und API: `docs/COMMUNITY.md`.
 
 ## Ziel
 
@@ -14,7 +14,7 @@ Community-Mitgliedern gerade ebenfalls fährt – mit wenigen, schlanken Werten
 |---|---|
 | Sichtbarkeit | Nur **gegenseitiges Folgen** = „verbunden". Einseitiges Folgen zeigt nichts live. |
 | Freiwilligkeit | Live-Teilen ist **aus**, bis man es in den Einstellungen einschaltet; zusätzlich pro Fahrt abschaltbar (Symbol im Fahrbild). |
-| Datensparsamkeit | Standard: Distanz, Tempo (virtuell), Fahrzeit, Fahrmodus (Training/Strecke/Free Ride). **Watt und W/kg nur nach eigenem Häkchen, HF nie live** (Gesundheitsdaten; Regel 8/11). Kein Gewicht, kein GPS, keine Strecke im Detail. |
+| Datensparsamkeit | Standard: Distanz, Tempo (virtuell), Fahrzeit, Fahrmodus (Training/Strecke/Free Ride). **Watt nur nach eigenem Häkchen (kein W/kg – daraus ließe sich das Gewicht berechnen), HF nie live** (Gesundheitsdaten; Regel 8/11). Kein Gewicht, kein GPS, keine Strecke im Detail. |
 | Flüchtig | Live-Daten liegen beim Server **nur im Arbeitsspeicher**, nie in `data.json`, verfallen nach 60 s ohne Update. Kein Verlauf, keine Logs mit Werten. |
 | Demo/Simulator | Fahrten mit Simulator oder Demo-Profil senden **nichts**. |
 | Sicherheitsweg | App → lokaler Dienst (Session-Token, Origin-Prüfung) → Server (Mitglieds-Token, HTTPS). Die Seite spricht weiterhin nur mit `'self'`; CSP bleibt unverändert. |
@@ -68,12 +68,25 @@ App ◄── lokaler Dienst ◄──(alle 30 s, ein GET, nur wenn Fahrbild off
 - *Risiko „Anwesenheit verrät Alltag"* (wer fährt wann): gemildert durch Opt-in, gegenseitige
   Verbindung, Abschalten pro Fahrt und keine Speicherung.
 
-## Offene Fragen an dich
+## Entscheidungen
 
-1. Welche Werte standardmäßig? Vorschlag: Distanz, Tempo, Fahrzeit (Watt opt-in, HF nie). Passt das?
-2. Soll ein Verbundener auch sehen, **welches Workout/welche Strecke** ich fahre (nur Name)?
-3. Soll man aus dem Panel heraus etwas tun können (z. B. 👋 „Daumen hoch", ohne Text)?
-4. Reicht eine Aktualisierung alle 15–30 s, oder ist „fast live" (≤ 5 s) wichtig?
-   (Kürzer ⇒ mehr Last; dann wäre WebSocket sinnvoller.)
-5. Läuft der Community-Server dauerhaft erreichbar (z. B. auf einem kleinen VPS), oder nur lokal?
-   Davon hängt ab, ob Live in der Praxis überhaupt Partner findet.
+1. **Werte**: Distanz, Tempo, Fahrzeit, Modus und Pause. Watt nur mit Häkchen „Leistung live zeigen“ (auf 5 W gerundet). HF nie.
+2. **Workout/Strecke**: ja, nur der Name (max. 60 Zeichen) – gibt Anlass zum Mitfahren und verrät wenig.
+3. **Reaktion**: 👋 Zuwinken ohne Text. Je Paar höchstens einmal pro Minute, nur unter Verbundenen, die beide gerade fahren;
+   wird einmal ausgeliefert und nicht gespeichert.
+4. **Takt**: Schreiben alle 15 s, Lesen alle 20 s. Zwischen den Abrufen schreibt die App die Distanz aus dem Tempo fort
+   (max. 30 s) – wirkt live, ohne WebSocket und ohne zusätzliche Last.
+5. **Server**: Für den Alltag dauerhaft betreiben (kleiner VPS hinter Caddy/HTTPS, siehe `docs/COMMUNITY.md`). Live-Daten
+   brauchen keine Datenbank und keinen Speicherplatz; fällt der Server aus, zeigt das Panel „offline“, die Fahrt läuft normal weiter.
+
+Zusätzlich: **Wer selbst nicht teilt, sieht niemanden** (Gegenseitigkeit) – der Dienst fragt dann gar nicht erst beim Server an.
+Ausschalten des Häkchens und Fahrtende nehmen die eigenen Werte sofort vom Server.
+
+## Umsetzung
+
+| Teil | Datei |
+|---|---|
+| Schnappschuss, Rundung, Fortschreiben | `packages/core/src/live.ts` (+ Tests) |
+| Server: RAM-Tafel, Verbunden, Routen | `server/src/live.ts`, `server/src/app.ts` (`/v1/live`, `/v1/live/wave/:publicId`), Tests `server/test/live.test.ts` |
+| Lokaler Dienst: Freigaben, Filter | `packages/desktop/src/community.ts` (`filterLive`), `server.ts` (`/api/community/live*`), Tests `packages/desktop/test/live.test.ts` |
+| App: Takt, Panel, Einstellungen | `community/useLiveRide.ts`, `community/LivePanel.tsx`, `profile/CommunitySection.tsx`, Tests `test/liveRide.test.tsx` |

@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
+import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, filterLive, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
@@ -569,10 +569,27 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       for (const k of Object.keys(DEFAULT_COMMUNITY_PREFS) as (keyof CommunityPrefs)[]) {
         if (k in b) { if (typeof b[k] !== "boolean") throw new HttpError(400, `${k} muss true/false sein`); settings.community[k] = b[k] as boolean; }
       }
+      // Live-Teilen ausgeschaltet: sofort vom Server nehmen (nicht erst nach 60 s)
+      if (b.shareLive === false) await api("/v1/live", { method: "DELETE" }).catch(() => {});
       await saveSettings(settings);
       return send(res, 200, await communityStatus(settings));
     }
     if (m === "GET" && path === "/api/community/me") return send(res, 200, await api("/v1/me"));
+    // ---- Gemeinsam fahren ----
+    if (path === "/api/community/live") {
+      if (m === "PUT") {
+        if (!settings.community.shareLive) throw new HttpError(409, "Live-Teilen ist ausgeschaltet");
+        return send(res, 200, await api("/v1/live", { method: "PUT", body: filterLive(await readJson(req), settings.community) }));
+      }
+      if (m === "DELETE") return send(res, 200, await api("/v1/live", { method: "DELETE" }));
+      // Wer nicht teilt, fragt gar nicht erst (spart Verkehr; der Server liefert ohnehin nur Teilenden etwas)
+      if (m === "GET") return send(res, 200, settings.community.shareLive ? await api("/v1/live") : { sharing: false, riders: [], waves: [] });
+    }
+    const wave = /^\/api\/community\/live\/wave\/([A-Za-z0-9_-]{6,30})$/.exec(path);
+    if (wave && m === "POST") {
+      if (!settings.community.shareLive) throw new HttpError(409, "Live-Teilen ist ausgeschaltet");
+      return send(res, 200, await api(`/v1/live/wave/${wave[1]}`, { method: "POST" }));
+    }
     if (m === "GET" && path === "/api/community/feed") {
       const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
       const before = Number(url.searchParams.get("before") ?? "");

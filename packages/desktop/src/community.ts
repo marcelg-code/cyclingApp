@@ -6,8 +6,8 @@ import { USER_AGENT } from "./mapServices";
  * zum lokalen Testen auch http://127.0.0.1 bzw. localhost. Keine Umleitungen, Zeit- und Groessenlimits.
  */
 export interface CommunitySecrets { url: string; communityId: string; publicId: string; token: string }
-export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean }
-export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false };
+export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean }
+export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false };
 export const MAX_COMMUNITY_RESPONSE = 2 * 1024 * 1024;
 
 export class CommunityError extends Error { constructor(m: string, readonly status = 502) { super(m); } }
@@ -57,5 +57,26 @@ export function filterActivity(b: Record<string, unknown>, p: CommunityPrefs): R
   for (const k of allowed) if (b[k] !== undefined) out[k] = b[k];
   if (p.shareHr && b.avgHr !== undefined) out.avgHr = b.avgHr;
   if (p.shareWkg && b.wkg !== undefined) out.wkg = b.wkg;
+  return out;
+}
+
+const LIVE_MODES = new Set(["workout", "route", "free"]);
+/**
+ * Gemeinsam fahren – zweite Sicherung im Dienst: nur km, Tempo, Fahrzeit, Modus, Pause und Name; Watt nur mit Freigabe.
+ * HF, Gewicht, GPS usw. werden verworfen, auch wenn die Seite sie schicken wuerde.
+ */
+export function filterLive(b: Record<string, unknown>, p: CommunityPrefs): Record<string, unknown> {
+  const n = (v: unknown, max: number, field: string) => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > max) throw new CommunityError(`${field} ungueltig`, 400);
+    return v;
+  };
+  if (!LIVE_MODES.has(String(b.mode))) throw new CommunityError("mode ungueltig", 400);
+  if (typeof b.paused !== "boolean") throw new CommunityError("paused ungueltig", 400);
+  const out: Record<string, unknown> = {
+    km: Math.round(n(b.km, 2000, "km") * 10) / 10, kmh: Math.round(n(b.kmh, 150, "kmh")), sec: Math.floor(n(b.sec, 48 * 3600, "sec") / 10) * 10,
+    mode: String(b.mode), paused: b.paused,
+  };
+  if (typeof b.name === "string") { const name = b.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60); if (name) out.name = name; }
+  if (p.liveWatts && b.watts !== undefined) out.watts = Math.round(n(b.watts, 2500, "watts") / 5) * 5;
   return out;
 }

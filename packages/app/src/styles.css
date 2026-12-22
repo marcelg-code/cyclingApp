@@ -962,3 +962,18 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .auto-src { display: grid; gap: 6px; align-content: start; padding: 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
 .auto-src code { word-break: break-all; }
 .auto-src input:not([type="checkbox"]) { flex: 1; min-width: 160px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--text); }
+
+/* Gemeinsam fahren (Fahrbild links) */
+.live-friends { display: grid; gap: 8px; }
+.lf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lf-list li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--panel-2); }
+.lf-list li.paused { opacity: .6; }
+.lf-main { display: grid; min-width: 0; line-height: 1.25; }
+.lf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-vals { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.lf-vals > span { white-space: nowrap; }
+.lf-what { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lf-wave { font-size: .9rem; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--good) 18%, transparent); animation: lf-pop .4s ease-out; }
+@keyframes lf-pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lf-wave { animation: none; } }

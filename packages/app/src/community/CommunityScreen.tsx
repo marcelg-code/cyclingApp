@@ -224,7 +224,7 @@ function Members() {
         {data.members.map((m) => (
           <li key={m.publicId}>
             <Avatar a={{ ...m.avatar, name: m.displayName }} />
-            <div className="ml-main"><b>{m.displayName}{m.isMe && <span className="chip">Du</span>}</b>
+            <div className="ml-main"><b>{m.displayName}{m.isMe && <span className="chip">Du</span>}{m.connected && <span className="chip ok" title="Ihr folgt euch gegenseitig – beim gemeinsamen Fahren seht ihr euch live">verbunden</span>}</b>
               <small>Level {m.level} · diese Woche {m.week.rides} Fahrt{m.week.rides === 1 ? "" : "en"}, {fmtNum(m.week.hours, 1)} h, {fmtNum(m.week.km)} km · seit {new Date(m.joinedAt).toLocaleDateString("de-DE")}</small></div>
             {!m.isMe && <button className={`btn sm ${m.following ? "" : "primary"}`} disabled={busy === m.publicId} onClick={() => void toggle(m)}
               aria-label={`${m.displayName} ${m.following ? "entfolgen" : "folgen"}`}>{m.following ? "Gefolgt ✓" : "Folgen"}</button>}

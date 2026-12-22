@@ -13,6 +13,8 @@ import { ZoneDistribution } from "./components/ui";
 import { FuelPanel, FuelReminder } from "./ride/FuelPanel";
 import { useKeyboardCommands, type CommandBus, type HoldState } from "./controls/commands";
 import { useAvatarProgress } from "./profile/useAvatarProgress";
+import { useLiveRide } from "./community/useLiveRide";
+import { LivePanel } from "./community/LivePanel";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
 
 const W_STEP = 10;
@@ -72,6 +74,15 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   }, [status]);
 
   const now = useNow();
+  // Gemeinsam fahren: schlanke Werte an Verbundene (nur echte Trainer, nur waehrend der Fahrt)
+  const liveRide = useLiveRide({
+    active: status === "running" || status === "paused" || status === "autoPaused" || status === "confirmEnd",
+    simulated: !live.trainerId || live.trainerId.startsWith("sim-"),
+    input: () => ({
+      distM: virtual.distM, speedMs: virtual.speedMs, elapsedSec: elapsed, paused: status !== "running", power3s,
+      mode: !isFree ? "workout" : ride.simMode ? "route" : "free", name: isFree ? route.name : `${workout.name} · ${route.name}`,
+    }),
+  });
   const trainerStale = live.hasTrainer && isStale(live.trainerLastSeen, now);
 
   const s = analysis.summary;
@@ -109,6 +120,8 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} stale={trainerStale} />
         <BlocksPanel ride={ride} />
         <BestsPanel ride={ride} rides={rides} onOpenRide={onOpenRide} onPr={(text) => setFlash({ text, at: Date.now() })} />
+        {/* Sekundentakt nur, wenn es Mitfahrer (Distanz fortschreiben) oder Winken gibt */}
+        <LivePanel live={liveRide} now={liveRide.riders.length || liveRide.waves.length ? now : 0} />
       </aside>
 
       <section className="ride-center">

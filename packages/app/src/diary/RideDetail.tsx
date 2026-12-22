@@ -13,6 +13,7 @@ import { StravaStatus } from "./StravaStatus";
 import { exportRideTcx } from "../backup";
 import { routeFromRide } from "../db";
 import { CommunityShare } from "../community/CommunityShare";
+import { RideRecap } from "./RideRecap";
 import { unshareRide } from "../community/sync";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 
@@ -72,18 +73,20 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
 
   return (
     <div className="detail">
-      <div className="toolbar">
+      <div className="detail-head">
         <button className="btn" onClick={onBack}>← Tagebuch</button>
-        <div>
+        <div className="dh-title">
           <h2>{ride.name}</h2>
           <div className="muted">{fmtDateTime(ride.startedAt)} · FTP {ftp} W · {fmtNum(ride.snapshot.weightKg, 1)} kg{ride.source === "demo" ? " · Demo" : ""}</div>
-        </div>
+          <div className="dh-chips">
         <CategoryBadge category={ride.category} />
         {ride.route && <span className="chip">⛰ {ride.route.name}</span>}
         {ride.source === "import" && <span className="chip" title="Aus Zwift importiert (FIT) – Werte wie von Zwift aufgezeichnet">🖥️ {ride.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}
         {ride.source === "outdoor" && <span className="chip" title="Outdoor-Fahrt">🌍 Outdoor{ride.outdoor?.device ? ` · ${ride.outdoor.device}` : ""}{ride.outdoor?.powerEstimated ? " · Leistung geschätzt" : ""}</span>}
         <span className="muted reason">{ride.categoryReason}</span>
-        <span className="spacer" />
+          </div>
+        </div>
+        <div className="dh-actions">
         <StravaStatus ride={ride} />
         <CommunityShare ride={ride} />
         {ride.source === "outdoor" && onRideRoute && (
@@ -92,7 +95,9 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
         )}
         <button className="btn" onClick={() => void exportRideTcx(ride)} title="TCX für Garmin Connect, TrainingPeaks, Intervals.icu …">TCX ⬇</button>
         <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await unshareRide(ride); await deleteRide(ride.id); onBack(); }} />
+        </div>
       </div>
+      <RideRecap ride={ride} rides={rides} profile={profile} />
       {routeErr && <div className="notice bad" role="status">{routeErr}</div>}
 
       <section className="kpis">

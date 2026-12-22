@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
-import { VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
+import { DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
 
 import { RideScreen } from "./RideScreen";
 import { TrainingsScreen } from "./trainings/TrainingsScreen";
@@ -11,7 +11,9 @@ import { IconBike } from "./components/icons";
 import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
 import { useRide } from "./useRide";
-import { useRides, useUserRoutes } from "./useLive";
+import { useRides, useRidesReady, useUserRoutes } from "./useLive";
+import { Celebration } from "./components/Celebration";
+import { useAvatarProgress } from "./profile/AvatarBuilder";
 import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { autoUploadIfEnabled } from "./desktop/stravaSync";
@@ -101,6 +103,32 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
 
   // Erfolge lokal nachfuehren (bei neuen Fahrten oder geaendertem Wochenziel); frische anzeigen; dann mit der Community abgleichen
   const [newAch, setNewAch] = useState<StoredAchievement[]>([]);
+  const ridesReady = useRidesReady();
+  const ridesReadyRef = useRef(false);
+  ridesReadyRef.current = ridesReady;
+  const [achSettled, setAchSettled] = useState(false);
+
+  // Neu freigeschaltete Sondertrikots erkennen (erst wenn Fahrten und Erfolge geladen sind – beim ersten Start keine Flut)
+  const avatarProgress = useAvatarProgress(rides);
+  const [newJerseys, setNewJerseys] = useState<SpecialJersey[]>([]);
+  useEffect(() => {
+    if (!achSettled) return;
+    const KEY = "rideapp.jerseys.known";
+    const unlocked = SPECIAL_JERSEYS.filter((j) => j.unlocked(avatarProgress)).map((j) => j.id);
+    let known: string[] | null = null;
+    try { known = JSON.parse(localStorage.getItem(KEY) ?? "null") as string[] | null; } catch { /* egal */ }
+    const save = (ids: string[]) => { try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch { /* egal */ } };
+    if (!Array.isArray(known)) { save(unlocked); return; }
+    const fresh = unlocked.filter((id) => !known!.includes(id));
+    if (fresh.length) {
+      setNewJerseys((cur) => [...cur, ...SPECIAL_JERSEYS.filter((j) => fresh.includes(j.id) && !cur.some((c) => c.id === j.id))]);
+      save([...new Set([...known, ...unlocked])]);
+    }
+  }, [avatarProgress, achSettled]);
+  const wearJersey = (id: string) => {
+    const a = profile.avatar ?? { color: "#3da5ff" };
+    updateProfile({ ...profile, avatar: { ...a, style: "rider", rider: { ...(a.rider ?? DEFAULT_RIDER), special: id } } });
+  };
   const goalKey = profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : "";
   // Bildschirme kurz nach dem Start im Hintergrund laden → Tab-Wechsel ohne Ladepause
   useEffect(() => { const t = setTimeout(() => void preloadScreens(), 1500); return () => clearTimeout(t); }, []);
@@ -111,6 +139,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
       // Jeder Lauf meldet seine neuen Erfolge – auch wenn inzwischen ein weiterer angestossen wurde (Laeufe sind serialisiert)
       void refreshAchievements(profileRef.current).then((added) => {
         if (!mounted.current) return;
+        if (ridesReadyRef.current) setAchSettled(true);
         const fresh = added.filter((a) => Date.now() - a.at < 12 * 3600_000);
         if (fresh.length) setNewAch((cur) => [...fresh, ...cur].slice(0, 6));
         void syncCommunity(profileRef.current);
@@ -164,15 +193,10 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")} />}
         </Suspense>
       </main>
-      {newAch.length > 0 && (
-        <div className="ach-toast" role="status" aria-label="Neue Erfolge">
-          <b>Neu{newAch.length > 1 ? `: ${newAch.length} Erfolge` : "er Erfolg"}!</b>
-          <ul>{newAch.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span> {a.title}{a.detail ? <small> · {a.detail}</small> : null}</li>)}</ul>
-          <div className="row-btns">
-            <button className="btn sm" onClick={() => { setNewAch([]); setProfileSection("record"); setTab("profile"); }}>Alle Erfolge</button>
-            <button className="btn sm" onClick={() => setNewAch([])}>OK</button>
-          </div>
-        </div>
+      {(newAch.length > 0 || newJerseys.length > 0) && (
+        <Celebration items={newAch} jerseys={newJerseys} profile={profile} onWear={wearJersey}
+          onShowAll={() => { setNewAch([]); setNewJerseys([]); setProfileSection("record"); setTab("profile"); }}
+          onClose={() => { setNewAch([]); setNewJerseys([]); }} />
       )}
       {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); setTab("diary"); }}>Ansehen</button></div>}
     </div>

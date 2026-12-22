@@ -4,7 +4,8 @@ Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispi
 
 ## Home
 Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und
-den letzten Tagen – „Los geht's“ startet sie direkt), Wochenziel in Minuten mit Balken je Tag, Form (Fitness/Ermüdung/Form),
+den letzten Tagen – „Los geht's“ startet sie direkt), Wochenziel in Minuten mit Balken je Tag, **Wochen-Challenges**
+(drei Aufgaben, jede Woche neu und an deine letzten vier Wochen angepasst – alle drei geschafft gibt einen Erfolg), Form (Fitness/Ermüdung/Form),
 nächste Ziele (Meilenstein, nächstes Trikot, Level), letzte Fahrten, neueste Erfolge, Bestwerte der letzten 90 Tage und
 die Community. Jede Kachel führt per Klick an die passende Stelle.
 
@@ -12,7 +13,8 @@ die Community. Jede Kachel führt per Klick an die passende Stelle.
 
 ## Fahren
 Virtuelle Strecke mit Physik (hier der Kehrenberg), Zielleistung und Restzeit groß, Belastungsblöcke mit Sternen und Intensität,
-Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert), kompakte Werte rechts, Verpflegungsplan.
+Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert; ein neuer Bestwert wird während der
+Fahrt sofort eingeblendet), kompakte Werte rechts, Verpflegungsplan.
 
 ![Fahrmodus](images/ride.jpg)
 
@@ -24,12 +26,15 @@ Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit de
 ## Tagebuch und Fahrt-Detail
 Alle Fahrten mit Kategorien, Zonen, Höhenmetern und TSS. Im Detail: Kennzahlen, Workout-Profil, Verlauf, Bestwerte dieser Fahrt
 im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teilen in die Community, TCX-Export.
+Direkt nach einer Fahrt zeigt die **Bilanz** oben verdiente Tropfen, Level-Fortschritt, Wochenziel, Challenges und die neuen Erfolge.
 
 ![Tagebuch](images/diary.jpg)
 ![Fahrt-Detail](images/ride-detail.jpg)
 
 ## Auswertung
 Woche, Monat, Jahr oder **Gesamt** – mit Trainingszeit, Spaß-Einheiten, Fitness & Form (CTL/ATL/TSB), Zonen und Kategorien.
+Der Vergleich mit dem Vorzeitraum ist fair: In einer laufenden Woche zählt vom Vorzeitraum nur derselbe Zeitabschnitt.
+Bestwerte im Zeitraum und Allzeit-Werte öffnen per Klick die Fahrt.
 
 ![Auswertung](images/period.jpg)
 
@@ -37,6 +42,7 @@ Woche, Monat, Jahr oder **Gesamt** – mit Trainingszeit, Spaß-Einheiten, Fitne
 Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
 Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
 **Sondertrikots** – Weiß, Grün, Berg, Gelb, Rosa, Meister, Regenbogen – schaltest du durch Fortschritt frei.
+Level-Aufstiege und neue Trikots werden mit einer kleinen Feier angekündigt; ein neues Trikot ziehst du dort mit „Jetzt tragen“ an.
 
 ![Profil](images/profile.jpg)
 ![Avatar-Baukasten](images/avatar.jpg)

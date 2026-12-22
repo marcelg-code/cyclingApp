@@ -79,6 +79,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8m. ✅ Wahoo-Anmeldung über HTTPS-Brücke (GitHub Pages `docs/oauth/wahoo/`, Port im `state`, Einstellung `wahoo.bridge`) – Wahoo verlangt https-Redirect
 8n. ✅ Community (Server `server/`, Dienst `desktop/community.ts`, App `community/`): Einladung, dauerhafte Community-ID, Feed/Dashboard/Mitglieder/Folgen, Teilen mit Datenschutz-Filter; Erfolge (Bestwerte 90 T/Allzeit, Level, Wochenziel, Meilensteine)
 8o. ✅ Home (Startseite: Empfehlung `core/suggest.ts`, Wochenziel, Level, Form, Links), Avatar-Baukasten (`core/avatar.ts`, Sondertrikots), Bestwerte mit Datum/Sprung zur Fahrt, Auswertung „Gesamt“, Doku-Bilder (`docs/images`, `docs/RUNDGANG.md`)
+8p. ✅ Gamification: Wochen-Challenges (`core/challenges.ts`, Erfolg „gemeistert“), Feier bei Level/Trikot (`components/Celebration.tsx`, „Jetzt tragen“), Bilanz nach der Fahrt (`diary/RideRecap.tsx`), Live-Bestwert-Hinweis, fairer Vorzeitraum-Vergleich, Bestwerte nur bei sichtbarer Steigerung (+1 W), Home in Haupt-/Seitenspalte, Dexie v5 (`achievements.rideId`)
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

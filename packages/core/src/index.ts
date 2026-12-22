@@ -28,3 +28,4 @@ export * from "./achievements";
 export * from "./community";
 export * from "./avatar";
 export * from "./suggest";
+export * from "./challenges";

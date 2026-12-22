@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
@@ -88,7 +88,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
       <aside className="ride-left">
         <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} stale={trainerStale} />
         <BlocksPanel ride={ride} />
-        <BestsPanel ride={ride} rides={rides} onOpenRide={onOpenRide} />
+        <BestsPanel ride={ride} rides={rides} onOpenRide={onOpenRide} onPr={(text) => setFlash({ text, at: Date.now() })} />
       </aside>
 
       <section className="ride-center">
@@ -272,8 +272,21 @@ export function BlocksPanel({ ride }: { ride: Ride }) {
 const starClass = (b: Block) => (b.status === "current" ? "star current" : b.status === "done" ? ((b.compliance ?? 1) >= 0.8 ? "star gold" : "star silver") : "star todo");
 
 /** Bestwerte dieser Fahrt vs. die letzten 90 Tage. */
-function BestsPanel({ ride, rides, onOpenRide }: { ride: Ride; rides: RideRecord[]; onOpenRide?: (id: string) => void }) {
+function BestsPanel({ ride, rides, onOpenRide, onPr }: { ride: Ride; rides: RideRecord[]; onOpenRide?: (id: string) => void; onPr?: (text: string) => void }) {
   const ref90 = useMemo(() => bestEffortsLastDays(rides, 90, Date.now(), [...LIVE_BEST_WINDOWS]), [rides]);
+  // Live: neuer 90-Tage-Bestwert → einmal je Dauer und Fahrt im Fahrbild melden (nur mit Vorgeschichte)
+  const announced = useRef(new Set<number>());
+  useEffect(() => { if (ride.elapsed === 0) announced.current.clear(); }, [ride.elapsed]);
+  useEffect(() => {
+    if (!ride.running || !onPr) return;
+    for (const w of LIVE_BEST_WINDOWS) {
+      const today = ride.analysis.bests[w], best = ref90[w]?.watts;
+      if (today != null && best != null && Math.round(today) > Math.round(best) && !announced.current.has(w)) {
+        announced.current.add(w);
+        onPr(`🏆 Neuer ${windowLabel(w)}-Bestwert: ${Math.round(today)} W (90 Tage: ${Math.round(best)} W)`);
+      }
+    }
+  }, [ride.analysis.bests, ride.running, ref90, onPr]);
   return (
     <div className="panel live-bests">
       <div className="blocks-head"><strong>Bestwerte</strong><span className="muted small">heute · 90 Tage</span></div>

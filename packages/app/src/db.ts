@@ -40,6 +40,8 @@ class RideDb extends Dexie {
     this.version(3).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId" });
     // v4: Erfolge (lokal berechnet, optional geteilt)
     this.version(4).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at" });
+    // v5: Erfolge je Fahrt abfragbar (Bilanz nach der Fahrt)
+    this.version(5).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at, rideId" });
   }
 }
 

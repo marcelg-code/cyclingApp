@@ -19,3 +19,13 @@ export const useRides = () => useLiveQuery<RideRecord[]>(() => db.rides.orderBy(
 
 /** Eigene Strecken, zuletzt geaenderte zuerst. */
 export const useUserRoutes = () => useLiveQuery<UserRoute[]>(() => db.routes.orderBy("updatedAt").reverse().toArray(), [], []);
+
+/** true, sobald die Fahrten einmal aus der Datenbank geladen wurden (unterscheidet „leer“ von „noch nicht geladen“). */
+export function useRidesReady(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const sub = liveQuery(() => db.rides.count()).subscribe({ next: () => setReady(true), error: () => setReady(true) });
+    return () => sub.unsubscribe();
+  }, []);
+  return ready;
+}

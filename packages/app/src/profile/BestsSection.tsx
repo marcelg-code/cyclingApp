@@ -57,7 +57,8 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
     return <section className="panel"><h3>Bestleistungen</h3><p className="muted">Noch keine Fahrten. Fahre eine Runde oder lade Demo-Daten.</p></section>;
   }
 
-  const Cell = ({ b, hl }: { b: BestEffort | null | undefined; hl?: boolean }) =>
+  // als Funktion, nicht als Komponente: sonst entsteht je Render ein neuer Typ und alle Zellen werden neu eingehaengt (Fokus/Klick gehen verloren)
+  const cell = (b: BestEffort | null | undefined, hl?: boolean) =>
     b ? (
       <td className={`num best-cell ${hl ? "hl" : ""}`}>
         <button onClick={() => onOpenRide(b.rideId)} title={`Fahrt vom ${deDate(b.startedAt)} öffnen`} aria-label={`${Math.round(b.watts)} W vom ${deDate(b.startedAt)} – Fahrt öffnen`}>
@@ -98,11 +99,11 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
               return (
                 <tr key={w}>
                   <td>{windowLabel(w)}</td>
-                  <Cell b={t.d30[w]} hl={win === "30"} />
-                  <Cell b={t.d90[w]} hl={win === "90"} />
-                  <Cell b={t.d180[w]} hl={win === "180"} />
-                  <Cell b={t.all[w]} />
-                  <Cell b={then[w]} />
+                  {cell(t.d30[w], win === "30")}
+                  {cell(t.d90[w], win === "90")}
+                  {cell(t.d180[w], win === "180")}
+                  {cell(t.all[w])}
+                  {cell(then[w])}
                   <td className={`num delta ${d === null ? "" : d >= 0 ? "up" : "down"}`}>
                     {d === null ? "–" : `${d >= 0 ? "▲ +" : "▼ "}${fmtNum(d * 100, 1)} %`}
                   </td>

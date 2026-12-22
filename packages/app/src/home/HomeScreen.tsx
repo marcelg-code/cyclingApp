@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  pmcSeries, suggestWorkout, totals, weeklyGoalValue, workoutInfo,
+  pmcSeries, suggestWorkout, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
   type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
@@ -60,6 +60,8 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const swInfo = sw ? workoutInfo(sw) : null;
   const pmc = useMemo(() => pmcSeries(rides, 1, now).at(-1), [rides, now]);
   const streak = useMemo(() => weekStreak(rides, now), [rides, now]);
+  const challenges = useMemo(() => weeklyChallenges(rides, now), [rides, now]);
+  const chDone = challenges.filter((c) => c.done).length;
   const bests = useMemo(() => bestEffortsLastDays(rides, 90, now, [5, 60, 300, 1200]), [rides, now]);
   const milestone = nextMilestone(t.distanceKm, LIFETIME_MILESTONES);
   const nextJersey = SPECIAL_JERSEYS.filter((j) => !j.unlocked(progress)).sort((a, b) => b.progress(progress) - a.progress(progress))[0];
@@ -103,118 +105,135 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
       </section>
 
       <div className="home-grid">
-        <section className="panel home-suggest">
-          <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
-          <h3>{suggestion.headline}</h3>
-          {sw && <p className="hs-workout"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}</p>}
-          <p className="muted small">{suggestion.reason}</p>
-          <div className="row-btns">
-            <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
-            <button className="btn" onClick={() => onTab("trainings")}>Anderes Training</button>
-            <button className="btn" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
-          </div>
-        </section>
-
-        <section className="panel home-week">
-          <div className="hs-head"><span className="dev-sub">Diese Woche</span><button className="link-btn small" onClick={() => onTab("period")}>Auswertung ↗</button></div>
-          <div className="hw-main">
-            <Ring value={goal ? done / goal.value : 0} label={goal ? `${Math.min(999, Math.round((done / goal.value) * 100))} %` : `${Math.round(done * 60)}`} sub={goal ? "Ziel" : "min"} color={goal && done >= goal.value ? "#33d17a" : "#3da5ff"} />
-            <div>
-              <b className="hw-big">{goalText}</b>
-              <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("settings")}>Wochenziel festlegen</button>}</small>
+        <div className="home-main">
+          <section className="panel home-suggest">
+            <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
+            <h3>{suggestion.headline}</h3>
+            {sw && <p className="hs-workout"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}</p>}
+            <p className="muted small">{suggestion.reason}</p>
+            <div className="row-btns">
+              <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
+              <button className="btn" onClick={() => onTab("trainings")}>Anderes Training</button>
+              <button className="btn" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
             </div>
+          </section>
+          <div className="home-pair">
+            <section className="panel home-challenges" aria-label="Wochen-Challenges">
+              <div className="hs-head"><span className="dev-sub">Wochen-Challenges</span><span className={`chip ${chDone === 3 ? "ok" : ""}`}>{chDone}/3{chDone === 3 ? " 🏅" : ""}</span></div>
+              <ul className="ch-list">
+                {challenges.map((c) => (
+                  <li key={c.id} className={c.done ? "done" : ""}>
+                    <span className="ch-icon" aria-hidden>{c.done ? "✅" : c.icon}</span>
+                    <div>
+                      <b>{c.title}</b>
+                      <span className="mini-bar wide"><i style={{ width: `${Math.min(100, (c.progress / c.target) * 100)}%`, background: c.done ? "#33d17a" : "#ff8519" }} /></span>
+                    </div>
+                    <small>{fmtNum(Math.min(c.progress, c.target), 0)} / {fmtNum(c.target)} {c.unit}</small>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">{chDone === 3 ? "Alle geschafft – stark! Der Erfolg ist dir sicher." : "Angepasst an deine letzten vier Wochen. Alle drei = Erfolg „Wochen-Challenges gemeistert“."}</p>
+            </section>
+            <section className="panel home-form">
+              <div className="hs-head"><span className="dev-sub">Form</span><button className="link-btn small" onClick={() => onTab("period")}>Fitness &amp; Form ↗</button></div>
+              {pmc && rides.length ? (
+                <>
+                  <div className="hf-vals">
+                    <div><b>{Math.round(pmc.ctl)}</b><small>Fitness</small></div>
+                    <div><b>{Math.round(pmc.atl)}</b><small>Ermüdung</small></div>
+                    <div><b>{pmc.tsb >= 0 ? "+" : ""}{Math.round(pmc.tsb)}</b><small>Form</small></div>
+                  </div>
+                  <p className="muted small">{FORM_LABELS[formState(pmc.tsb)]}</p>
+                </>
+              ) : <p className="muted small">Nach ein paar Fahrten siehst du hier Fitness, Ermüdung und Form.</p>}
+            </section>
           </div>
-          <div className="hw-days" aria-label="Minuten je Tag">
-            {perDay.map((m, i) => (
-              <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min`}>
-                <span className="hw-bar"><i style={{ height: `${(m / maxDay) * 100}%` }} /></span><small>{WEEKDAYS[i]}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="panel home-form">
-          <div className="hs-head"><span className="dev-sub">Form</span><button className="link-btn small" onClick={() => onTab("period")}>Fitness &amp; Form ↗</button></div>
-          {pmc && rides.length ? (
-            <>
-              <div className="hf-vals">
-                <div><b>{Math.round(pmc.ctl)}</b><small>Fitness</small></div>
-                <div><b>{Math.round(pmc.atl)}</b><small>Ermüdung</small></div>
-                <div><b>{pmc.tsb >= 0 ? "+" : ""}{Math.round(pmc.tsb)}</b><small>Form</small></div>
-              </div>
-              <p className="muted small">{FORM_LABELS[formState(pmc.tsb)]}</p>
-            </>
-          ) : <p className="muted small">Nach ein paar Fahrten siehst du hier Fitness, Ermüdung und Form.</p>}
-        </section>
-
-        <section className="panel home-goal">
-          <div className="hs-head"><span className="dev-sub">Nächste Ziele</span></div>
-          <div className="hg-row"><span>🗺️ {milestone.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(milestone.progress * 100)}%` }} /></span><small className="muted">noch {fmtNum(milestone.remainingM / 1000)} km</small></div>
-          {nextJersey && (
-            <button className="hg-row hg-link" onClick={() => onOpenProfile("settings")} title="Trikot im Avatar-Baukasten ansehen">
-              <span>👕 {nextJersey.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(nextJersey.progress(progress) * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">{nextJersey.hint}</small>
-            </button>
-          )}
-          <div className="hg-row"><span>⬆️ Level {lvl.level + 1}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(lvl.progress * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">💧 {fmtNum(lvl.toNext)}</small></div>
-        </section>
-
-        <section className="panel home-rides">
-          <div className="hs-head"><span className="dev-sub">Letzte Fahrten</span><button className="link-btn small" onClick={() => onTab("diary")}>Tagebuch ↗</button></div>
-          {last.length === 0 ? <p className="muted small">Noch keine Fahrten. <button className="link-btn" onClick={() => onTab("ride")}>Jetzt fahren</button></p> : (
-            <ul className="hr-list">
-              {last.map((r) => (
-                <li key={r.id}>
-                  <button onClick={() => onOpenRide(r.id)} style={{ ["--cat" as string]: CATEGORY_COLORS[r.category] }}>
-                    <span className="hr-date">{new Date(r.startedAt).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}</span>
-                    <span className="hr-name">{r.name}</span>
-                    <CategoryBadge category={r.category} title={CATEGORY_LABELS[r.category]} />
-                    <span className="hr-num">{fmtDur(r.summary.durationSec)}</span>
-                    <span className="hr-num">{Math.round(r.summary.tss)} TSS</span>
-                    <span className="hr-num muted">💧 {fmtNum(r.drops)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel home-ach">
-          <div className="hs-head"><span className="dev-sub">Neueste Erfolge</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
-          {ach.length === 0 ? <p className="muted small">Erfolge gibt es für neue Bestwerte, Level, Wochenziele und Meilensteine.</p> : (
-            <ul className="ach-list compact">
-              {ach.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span><div><b>{a.title}</b><small>{new Date(a.at).toLocaleDateString("de-DE")}{a.detail ? ` · ${a.detail}` : ""}</small></div>
-                <button className="btn sm" onClick={() => onOpenRide(a.rideId)} aria-label={`Fahrt zu „${a.title}“ öffnen`}>↗</button></li>)}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel home-bests">
-          <div className="hs-head"><span className="dev-sub">Bestwerte · 90 Tage</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
-          <div className="hb-grid">
-            {[5, 60, 300, 1200].map((w) => {
-              const b = bests[w];
-              return b ? (
-                <button key={w} className="hb-cell" onClick={() => onOpenRide(b.rideId)} title="Fahrt öffnen">
-                  <small>{windowLabel(w)}</small><b>{Math.round(b.watts)} W</b><small className="muted">{new Date(b.startedAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })} ↗</small>
-                </button>
-              ) : <div key={w} className="hb-cell empty"><small>{windowLabel(w)}</small><b>–</b></div>;
-            })}
-          </div>
-        </section>
-
-        {feed && (
-          <section className="panel home-community">
-            <div className="hs-head"><span className="dev-sub">Community</span><button className="link-btn small" onClick={() => onTab("community")}>Feed ↗</button></div>
-            {feed.length === 0 ? <p className="muted small">Noch nichts Neues.</p> : (
-              <ul className="hc-list">
-                {feed.map((i) => (
-                  <li key={`${i.author.publicId}-${i.at}`}><AvatarView avatar={i.author.avatar} name={i.author.displayName} size={28} />
-                    <span><b>{i.author.displayName}</b> {i.type === "activity" ? `fuhr „${i.activity.name}“ · ${fmtDur(i.activity.durationSec)}` : `${i.achievement.icon} ${i.achievement.title}`}</span></li>
+          <section className="panel home-rides">
+            <div className="hs-head"><span className="dev-sub">Letzte Fahrten</span><button className="link-btn small" onClick={() => onTab("diary")}>Tagebuch ↗</button></div>
+            {last.length === 0 ? <p className="muted small">Noch keine Fahrten. <button className="link-btn" onClick={() => onTab("ride")}>Jetzt fahren</button></p> : (
+              <ul className="hr-list">
+                {last.map((r) => (
+                  <li key={r.id}>
+                    <button onClick={() => onOpenRide(r.id)} style={{ ["--cat" as string]: CATEGORY_COLORS[r.category] }}>
+                      <span className="hr-date">{new Date(r.startedAt).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}</span>
+                      <span className="hr-name">{r.name}</span>
+                      <CategoryBadge category={r.category} title={CATEGORY_LABELS[r.category]} />
+                      <span className="hr-num">{fmtDur(r.summary.durationSec)}</span>
+                      <span className="hr-num">{Math.round(r.summary.tss)} TSS</span>
+                      <span className="hr-num muted">💧 {fmtNum(r.drops)}</span>
+                    </button>
+                  </li>
                 ))}
               </ul>
             )}
           </section>
-        )}
+          <div className="home-pair">
+            <section className="panel home-bests">
+              <div className="hs-head"><span className="dev-sub">Bestwerte · 90 Tage</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
+              <div className="hb-grid">
+                {[5, 60, 300, 1200].map((w) => {
+                  const b = bests[w];
+                  return b ? (
+                    <button key={w} className="hb-cell" onClick={() => onOpenRide(b.rideId)} title="Fahrt öffnen">
+                      <small>{windowLabel(w)}</small><b>{Math.round(b.watts)} W</b><small className="muted">{new Date(b.startedAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })} ↗</small>
+                    </button>
+                  ) : <div key={w} className="hb-cell empty"><small>{windowLabel(w)}</small><b>–</b></div>;
+                })}
+              </div>
+            </section>
+            {feed && (
+              <section className="panel home-community">
+                <div className="hs-head"><span className="dev-sub">Community</span><button className="link-btn small" onClick={() => onTab("community")}>Feed ↗</button></div>
+                {feed.length === 0 ? <p className="muted small">Noch nichts Neues.</p> : (
+                  <ul className="hc-list">
+                    {feed.map((i) => (
+                      <li key={`${i.author.publicId}-${i.at}`}><AvatarView avatar={i.author.avatar} name={i.author.displayName} size={28} />
+                        <span><b>{i.author.displayName}</b> {i.type === "activity" ? `fuhr „${i.activity.name}“ · ${fmtDur(i.activity.durationSec)}` : `${i.achievement.icon} ${i.achievement.title}`}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
+        </div>
+        <div className="home-side">
+          <section className="panel home-week">
+            <div className="hs-head"><span className="dev-sub">Diese Woche</span><button className="link-btn small" onClick={() => onTab("period")}>Auswertung ↗</button></div>
+            <div className="hw-main">
+              <Ring value={goal ? done / goal.value : 0} label={goal ? `${Math.min(999, Math.round((done / goal.value) * 100))} %` : `${Math.round(done * 60)}`} sub={goal ? "Ziel" : "min"} color={goal && done >= goal.value ? "#33d17a" : "#3da5ff"} />
+              <div>
+                <b className="hw-big">{goalText}</b>
+                <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("settings")}>Wochenziel festlegen</button>}</small>
+              </div>
+            </div>
+            <div className="hw-days" aria-label="Minuten je Tag">
+              {perDay.map((m, i) => (
+                <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min`}>
+                  <span className="hw-bar"><i style={{ height: `${(m / maxDay) * 100}%` }} /></span><small>{WEEKDAYS[i]}</small>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel home-goal">
+            <div className="hs-head"><span className="dev-sub">Nächste Ziele</span></div>
+            <div className="hg-row"><span>🗺️ {milestone.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(milestone.progress * 100)}%` }} /></span><small className="muted">noch {fmtNum(milestone.remainingM / 1000)} km</small></div>
+            {nextJersey && (
+              <button className="hg-row hg-link" onClick={() => onOpenProfile("settings")} title="Trikot im Avatar-Baukasten ansehen">
+                <span>👕 {nextJersey.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(nextJersey.progress(progress) * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">{nextJersey.hint}</small>
+              </button>
+            )}
+            <div className="hg-row"><span>⬆️ Level {lvl.level + 1}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(lvl.progress * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">💧 {fmtNum(lvl.toNext)}</small></div>
+          </section>
+          <section className="panel home-ach">
+            <div className="hs-head"><span className="dev-sub">Neueste Erfolge</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
+            {ach.length === 0 ? <p className="muted small">Erfolge gibt es für neue Bestwerte, Level, Wochenziele und Meilensteine.</p> : (
+              <ul className="ach-list compact">
+                {ach.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span><div><b>{a.title}</b><small>{new Date(a.at).toLocaleDateString("de-DE")}{a.detail ? ` · ${a.detail}` : ""}</small></div>
+                  <button className="btn sm" onClick={() => onOpenRide(a.rideId)} aria-label={`Fahrt zu „${a.title}“ öffnen`}>↗</button></li>)}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

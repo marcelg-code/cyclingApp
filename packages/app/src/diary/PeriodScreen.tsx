@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, allTimeRange, funUnit, inFunUnit, periodRange, shiftPeriod,
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, allTimeRange, bestEffortsAllTime, bestEffortsInRange, funUnit, inFunUnit, periodRange, shiftPeriod,
   type Period, type PeriodRange, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
@@ -34,10 +34,10 @@ function bucketLabel(d: Date, p: Period, byYear = false): string {
   return String(d.getDate());
 }
 
-function delta(now: number, prev: number): string | undefined {
+function deltaText(now: number, prev: number, suffix: string): string | undefined {
   if (!prev) return undefined;
   const p = Math.round(((now - prev) / prev) * 100);
-  return `${p >= 0 ? "+" : ""}${p} % zum Vorzeitraum`;
+  return `${p >= 0 ? "+" : ""}${p} % ${suffix}`;
 }
 
 interface Props { rides: RideRecord[]; profile: UserProfile; onOpenRide: (id: string) => void }
@@ -49,8 +49,20 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
   const byYear = period === "all" && allTimeByYear(range);
   const agg = useMemo(() => aggregateRides(rides, range), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
   // Gesamt hat keinen Vorzeitraum → leerer Vergleich (keine Prozentangaben)
-  const prev = useMemo(() => aggregateRides(rides, period === "all" ? { start: new Date(0), end: new Date(0), period: "week" } : shiftPeriod(range, -1)), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
-  const allBest = useMemo(() => aggregateRides(rides, { start: new Date(0), end: new Date(8.64e15), period: "year" }).bestEfforts, [rides]);
+  // Vergleich fair: laeuft der Zeitraum noch, nur bis zum gleichen Zeitpunkt im Vorzeitraum (22 Tage Dezember vs. 22 Tage November)
+  const nowMs = Date.now();
+  const running = period !== "all" && range.start.getTime() <= nowMs && nowMs < range.end.getTime();
+  const prev = useMemo(() => {
+    if (period === "all") return aggregateRides(rides, { start: new Date(0), end: new Date(0), period: "week" });
+    const p = shiftPeriod(range, -1);
+    return aggregateRides(rides, running ? { ...p, end: new Date(p.start.getTime() + (nowMs - range.start.getTime())) } : p);
+  }, [rides, range.start.getTime(), period, running]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allBest = useMemo(() => bestEffortsAllTime(rides), [rides]);
+  const rangeBest = useMemo(() => bestEffortsInRange(rides, range.start.getTime(), range.end.getTime()), [rides, range.start.getTime(), range.end.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dLabel = (t: number) => new Date(t).toLocaleDateString("de-DE");
+  // ausfuehrlich nur im Hauptwert, in den Kacheln kurz (Erklaerung steht im Tooltip)
+  const delta = (a: number, b: number) => deltaText(a, b, running ? "zum Vorzeitraum (gleicher Stand)" : "zum Vorzeitraum");
+  const shortDelta = (a: number, b: number) => deltaText(a, b, "zum Vorzeitraum");
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const weeks = (range.end.getTime() - range.start.getTime()) / (7 * 86_400_000);
 
@@ -88,11 +100,11 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <ZoneMiniBar seconds={agg.powerZoneSec} height={14} />
         </div>
         <div className="hero-kpis">
-          <Kpi label="Fahrten" value={agg.rides} sub={delta(agg.rides, prev.rides)} />
-          <Kpi label="Distanz" value={fmtNum(agg.distanceKm)} unit="km" sub={delta(agg.distanceKm, prev.distanceKm)} />
-          <Kpi label="Höhenmeter" value={`↑ ${fmtNum(agg.gainM)}`} unit="m" sub={delta(agg.gainM, prev.gainM)} />
+          <Kpi label="Fahrten" value={agg.rides} sub={shortDelta(agg.rides, prev.rides)} />
+          <Kpi label="Distanz" value={fmtNum(agg.distanceKm)} unit="km" sub={shortDelta(agg.distanceKm, prev.distanceKm)} />
+          <Kpi label="Höhenmeter" value={`↑ ${fmtNum(agg.gainM)}`} unit="m" sub={shortDelta(agg.gainM, prev.gainM)} />
           <Kpi label="Arbeit" value={fmtNum(agg.kwh, 2)} unit="kWh" sub={`${fmtNum(agg.workKj)} kJ`} />
-          <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={delta(agg.tss, prev.tss)} />
+          <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={shortDelta(agg.tss, prev.tss)} />
           <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} />
           <Kpi label={u2.plural} value={`${u2.icon} ${fmtNum(inFunUnit(u2, agg.workKj))}`} sub={u2.hint} />
           <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(agg.drops)}`} />
@@ -146,14 +158,14 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <table className="mini">
             <thead><tr><th>Dauer</th><th className="num">Zeitraum</th><th className="num">W/kg</th><th className="num">Allzeit</th></tr></thead>
             <tbody>
-              {EFFORT_WINDOWS.filter((w) => agg.bestEfforts[w]).map((w) => {
-                const v = agg.bestEfforts[w]!, a = allBest[w] ?? v;
+              {EFFORT_WINDOWS.filter((w) => rangeBest[w]).map((w) => {
+                const b = rangeBest[w]!, v = b.watts, ab = allBest[w], a = ab?.watts ?? v;
                 return (
                   <tr key={w}>
-                    <td>{windowLabel(w)} {v >= a - 0.5 && <span className="chip pr">PR</span>}</td>
-                    <td className="num">{Math.round(v)} W</td>
+                    <td>{windowLabel(w)} {Math.round(v) >= Math.round(a) && <span className="chip pr">PR</span>}</td>
+                    <td className="num"><button className="lb-ref strong" onClick={() => onOpenRide(b.rideId)} title={`Fahrt vom ${dLabel(b.startedAt)} öffnen`}>{Math.round(v)} W</button></td>
                     <td className="num">{fmtNum(v / profile.weightKg, 2)}</td>
-                    <td className="num muted">{Math.round(a)} W</td>
+                    <td className="num">{ab ? <button className="lb-ref" onClick={() => onOpenRide(ab.rideId)} title={`Allzeit-Bestwert vom ${dLabel(ab.startedAt)} öffnen`}>{Math.round(a)} W</button> : <span className="muted">{Math.round(a)} W</span>}</td>
                   </tr>
                 );
               })}

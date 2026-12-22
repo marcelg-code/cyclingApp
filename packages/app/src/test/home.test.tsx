@@ -80,7 +80,9 @@ describe("Bestwerte: Datum und Sprung zur Fahrt", () => {
     const r = await addRide(3, 5);
     render(<App manager={new DeviceManager()} />);
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
-    const cell = (await screen.findAllByRole("button", { name: new RegExp(`vom ${new Date(r.startedAt).toLocaleDateString("de-DE").replace(/\./g, "\\.")} – Fahrt öffnen`) }))[0]!;
+    // direkt ueber das Label (Rollen-Abfragen sind im grossen Profil-DOM sehr langsam)
+    const label = `vom ${new Date(r.startedAt).toLocaleDateString("de-DE")} – Fahrt öffnen`;
+    const cell = await waitFor(() => { const c = [...document.querySelectorAll<HTMLButtonElement>(".best-cell button")].find((b) => b.getAttribute("aria-label")?.endsWith(label)); expect(c).toBeTruthy(); return c!; });
     expect(cell.textContent).toMatch(/\d{2}\.\d{2}\.\d{2} ↗/);
     fireEvent.click(cell);
     expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();

@@ -1,12 +1,13 @@
 import type { RideRecord } from "./aggregate";
 import { levelFor } from "./gamification";
+import { weeklyChallenges } from "./challenges";
 
 /**
  * Erfolge: werden lokal aus den Fahrten berechnet (rein, ohne IO) und koennen optional in die Community geteilt werden.
  * Jede Fahrt wird in zeitlicher Reihenfolge bewertet – so lassen sich Erfolge auch rueckwirkend aus der Historie bestimmen.
  * Jeder Erfolg hat einen stabilen Schluessel (key), damit er nie doppelt entsteht.
  */
-export type AchievementKind = "pr" | "level" | "weeklyGoal" | "milestoneKm" | "milestoneHours" | "milestoneRides" | "firstRide" | "longestRide";
+export type AchievementKind = "pr" | "level" | "weeklyGoal" | "challenge" | "milestoneKm" | "milestoneHours" | "milestoneRides" | "firstRide" | "longestRide";
 
 export interface Achievement {
   key: string;
@@ -68,6 +69,8 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
   let km = 0, sec = 0, drops = 0, count = 0, longest = 0;
   const weekSum = new Map<string, number>();
   const goal = o.weeklyGoal && o.weeklyGoal.value > 0 ? o.weeklyGoal : null;
+  const seen: RideRecord[] = [];
+  const challengeWeeks = new Set<string>();
 
   for (const r of list) {
     const s = r.summary;
@@ -83,13 +86,13 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
       if (v == null || v <= 0) continue;
       const prevAll = allBest.get(w);
       const enough = (histCount.get(w) ?? 0) >= PR_MIN_HISTORY;
-      if (enough && prevAll !== undefined && v > prevAll) {
+      if (enough && prevAll !== undefined && Math.round(v) > Math.round(prevAll)) { // sichtbar besser (mind. +1 W), nicht nur Nachkommastellen
         out.push({ ...base, key: `pr:all:${w}:${r.id}`, kind: "pr", scope: "all", window: w, value: v, icon: "🏆",
           title: `Neuer Allzeit-Bestwert ${prWindowLabel(w)}`, detail: `${fmtInt(v)} W (vorher ${fmtInt(prevAll)} W)` });
       } else if (enough) {
         let prev90 = 0, n90 = 0;
         for (const q of recent) { const x = q.summary.bestEfforts[w]; if (x != null) { prev90 = Math.max(prev90, x); n90++; } }
-        if (n90 >= PR_MIN_HISTORY && v > prev90) {
+        if (n90 >= PR_MIN_HISTORY && Math.round(v) > Math.round(prev90)) {
           out.push({ ...base, key: `pr:90d:${w}:${r.id}`, kind: "pr", scope: "90d", window: w, value: v, icon: "🥇",
             title: `Neuer 90-Tage-Bestwert ${prWindowLabel(w)}`, detail: `${fmtInt(v)} W (vorher ${fmtInt(prev90)} W)` });
         }
@@ -123,6 +126,17 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
     for (const m of KM_MILESTONES) if (kmB < m && km >= m) out.push({ ...base, key: `km:${m}`, kind: "milestoneKm", icon: "🛣️", value: m, title: `${fmtInt(m)} km gesamt`, detail: m === 40_075 ? "Einmal um die Erde" : undefined });
     for (const m of HOUR_MILESTONES) if (hB < m && sec / 3600 >= m) out.push({ ...base, key: `hours:${m}`, kind: "milestoneHours", icon: "⌛", value: m, title: `${fmtInt(m)} Stunden auf dem Rad` });
     for (const m of RIDE_COUNT_MILESTONES) if (nB < m && count >= m) out.push({ ...base, key: `rides:${m}`, kind: "milestoneRides", icon: "🎉", value: m, title: `${fmtInt(m)}. Fahrt` });
+
+    // Wochen-Challenges: alle drei geschafft?
+    seen.push(r);
+    const cw = isoWeek(r.startedAt);
+    if (!challengeWeeks.has(cw)) {
+      const ch = weeklyChallenges(seen, r.startedAt);
+      if (ch.every((c) => c.done)) {
+        challengeWeeks.add(cw);
+        out.push({ ...base, key: `challenge:${cw}`, kind: "challenge", icon: "🏅", title: "Wochen-Challenges gemeistert", detail: ch.map((c) => c.title).join(" · ") });
+      }
+    }
 
     recent.push(r);
   }

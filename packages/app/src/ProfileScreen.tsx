@@ -47,7 +47,7 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
           <div>
             <h2>{profile.name || "Fahrer"}</h2>
             <div className="pc-facts">
-              <span><b>{age ?? "–"}</b> Jahre</span>
+              {age !== null && <span><b>{age}</b> Jahre</span>}
               <span><b>{fmtNum(profile.weightKg, 1)}</b> kg</span>
               {profile.heightCm && <span><b>{profile.heightCm}</b> cm</span>}
               <span><b>{ftp}</b> W FTP</span>

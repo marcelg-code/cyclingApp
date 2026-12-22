@@ -28,6 +28,7 @@ export function WeeklyProgress({ profile, rides }: { profile: UserProfile; rides
 export function AchievementsSection({ onOpenRide }: { onOpenRide: (id: string) => void }) {
   const list = useLiveQuery<StoredAchievement[]>(() => db.achievements.orderBy("at").reverse().toArray(), [], []);
   const [f, setF] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const [limit, setLimit] = useState(12);
   const shown = useMemo(() => list.filter((a) => f === "all" || a.kind === f || (f === "milestone" && (a.kind.startsWith("milestone") || a.kind === "firstRide" || a.kind === "longestRide"))), [list, f]);
   return (
     <section className="panel achievements">
@@ -36,12 +37,12 @@ export function AchievementsSection({ onOpenRide }: { onOpenRide: (id: string) =
         <span className="muted small">{list.length} insgesamt</span>
         <span className="spacer" />
         <div className="filters">
-          {FILTERS.map((x) => <button key={x.id} className={`filter ${f === x.id ? "on" : ""}`} aria-pressed={f === x.id} onClick={() => setF(x.id)}>{x.label}</button>)}
+          {FILTERS.map((x) => <button key={x.id} className={`filter ${f === x.id ? "on" : ""}`} aria-pressed={f === x.id} onClick={() => { setF(x.id); setLimit(12); }}>{x.label}</button>)}
         </div>
       </div>
       {shown.length === 0 ? <p className="muted">Noch keine Erfolge{f !== "all" ? " in dieser Kategorie" : ""} – fahr los!</p> : (
         <ul className="ach-list">
-          {shown.slice(0, 60).map((a) => (
+          {shown.slice(0, limit).map((a) => (
             <li key={a.key}>
               <span aria-hidden>{a.icon}</span>
               <div><b>{a.title}</b><small>{new Date(a.at).toLocaleDateString("de-DE")}{a.detail ? ` · ${a.detail}` : ""}{a.sharedAt ? " · in der Community geteilt" : ""}</small></div>
@@ -50,7 +51,9 @@ export function AchievementsSection({ onOpenRide }: { onOpenRide: (id: string) =
           ))}
         </ul>
       )}
-      {shown.length > 60 && <p className="muted small">… und {shown.length - 60} ältere</p>}
+      {shown.length > limit && (
+        <button className="btn sm" onClick={() => setLimit((l) => l + 24)}>{Math.min(24, shown.length - limit)} weitere anzeigen ({shown.length - limit} ältere)</button>
+      )}
     </section>
   );
 }

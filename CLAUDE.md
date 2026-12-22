@@ -14,6 +14,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
 - `pnpm check` (Typecheck, Tests, App- und Server-Build) · `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung; Betrieb im Internet: `docs/COMMUNITY-SERVER.md`) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
+- Smoke-Tests gegen die EXE immer mit eigenem Datenordner: Umgebungsvariable `RIDEAPP_DATA_DIR` (Achtung: `--app-dir` ist der Ordner der Web-App, nicht der Daten) und eigenem `--port`.
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
@@ -53,7 +54,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 Device Hub (KICKR, Garmin-Uhr, Tastatur) · Free Ride ERG per Tastatur · Profil (Gewicht, FTP, W/kg) · Recorder · Historie · Dashboard A (Umfang/Leistung) und B (Zeit pro Wattzone).
 
 ## Später
-Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Physik-Modell (Watt-Schätzung, SIM-Modus), Multiplayer (erst Gruppen-Dashboard, dann gemeinsames Workout, dann virtuelle Strecke).
+FIT-Export der Indoor-Fahrten (bisher TCX), Multiplayer (Gruppen-Dashboard ✅ über „Gemeinsam fahren“, dann gemeinsames Workout, dann virtuelle Strecke über WebSocket-Räume). Erledigt: Workout-Builder, CTL/ATL/TSB, FTP-Test, FIT-Import, GPX + Physik-Modell, SIM-Modus.
 
 ## Reihenfolge
 1. ✅ Setup + core + DeviceManager + Hub-UI mit Simulatoren + HR-Treiber
@@ -86,7 +87,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8t. ✅ Drei neue Welten (Küste, Canyon, Stadt bei Nacht; `Scenery`, `SCENERY_LABEL`) und 17 Kurse von 3–60 km (lazy gebaut, `gainM`), Strecken-Übersicht + Welt-Wahl für eigene Strecken; 100 Trainings mit `science` (`core/libraryResearch.ts`, Kollektionen `durability`/`race`); Trainingspläne (`core/plans.ts`: Vorlagen, `fitnessLevel`, 3:1, `adaptPlan`, `profile.plan`); Workout-Baukasten mit Drag & Drop (`core/customWorkout.ts`, `app/trainings/WorkoutBuilder.tsx`, `profile.customWorkouts`); Outdoor-Auswertung O(n²) → O(n) (200 km: 42 s → 0,08 s) – `docs/TRAINING.md`
 8u. ✅ Rad-Bilder (`core/bikeArt.ts` `bikeLook`, `app/components/BikeArt.tsx`, Rahmenfarbe `bike.color`), Rad im Fahrbild (Rückansicht in `ride/World.tsx`); Community neu gestaltet (Willkommen, Kopfbereich, Feed nach Tagen, Podium, Mitglieder-Karten); Fehler-Review: Simulator-Fahrten `simulated` + `isRealRide`, Fahrt-Entwurf (`rideapp.rideDraft.v1`), Tick-Nachholen, veraltete Werte = 0, Workout beim ersten Tritt eingefroren, Pausen in Outdoor-Schätzung, `adaptPlan` behält die laufende Woche, Server-Rate-Limit je IP/Mitglied + Beitritt 10/min (`COMMUNITY_TRUST_PROXY`), Fehlertexte geschwärzt, Token-Refresh single-flight
 8v. ✅ Physik-Prüfung (`core/physicsModel.test.ts`): Heun-Integration, η = 1 für Trainerleistung (`wheelPowerSetup`), ρ aus Streckenhöhe (`virtualRho`), FTMS-Simulation mit Crr/Cw des Rads (`trainerSimParams`); Trainer-Steuerung robust (Zeitgrenze je Befehl, Wiederholung, Steuerung neu anfordern, nur bestätigte Werte zählen, Hinweis im Fahrbild), Schaltschritt im Workout ±5 %/±10 %; Server-Betrieb (`server/deploy/`, `docs/COMMUNITY-SERVER.md`), X-Forwarded-For letzter Eintrag, CI mit Builds/Audit/Server-Start
-9. FIT-Export, GPX/Physik, Multiplayer
+9. Hardware-Tests mit echtem KICKR (Schritt 2: ERG, Strecken-Modus mit Crr/Cw des Rads, Schalten) und Garmin-Uhr (Schritt 3); FIT-Export; Multiplayer
 
 ## Konventionen
 - Kleine, testbare Funktionen. Für neue core-Logik zuerst Tests.

@@ -20,6 +20,9 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - Weitere Tests: 5-min-Test (MAP), Critical-Power-Test (3 + 12 min), Sprinttest, FTP-Bestätigung.
 - **Anpassen** öffnet ein eingebautes Training als Vorlage im Baukasten.
 
+**Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±5 % (Shift bzw. großer Schritt:
+±10 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Z bzw. N 5 s halten.
+
 ## Pläne: mehrwöchig und lernend
 
 | Plan einrichten | Aktiver Plan |

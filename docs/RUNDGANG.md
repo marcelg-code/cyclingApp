@@ -21,6 +21,13 @@ Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Ver
 
 ![Fahrmodus](images/ride.jpg)
 
+**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±5 % Intensität, in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Y)
+folgt der Widerstand der Steigung, die Gänge 1–24 verschieben sie um je 0,6 %. Der Trainer bekommt dazu Roll- und Luftwiderstand des
+aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“; lehnt er ab, erklärt ein
+roter Hinweis den Grund, und die App sendet automatisch erneut.
+
+![Strecken-Modus mit Gang und Widerstand](images/ride-gears.jpg)
+
 Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die gerade auch fahren (Beispieldaten):
 
 ![Gemeinsam fahren](images/live-panel.jpg)
@@ -112,9 +119,11 @@ gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein 
 **Mitglieder** erscheinen als Karten mit Avatar, Level und Wochenbalken.
 Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
 (km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
+Für Freunde außerhalb des eigenen Laptops läuft der Server im Internet: [Anleitung](COMMUNITY-SERVER.md).
 
 ![Community-Feed](images/community-feed.jpg)
 ![Community-Dashboard](images/community-dashboard.jpg)
 ![Community-Mitglieder](images/community-members.jpg)
 
-> Die Bilder lassen sich neu erzeugen: App und Community lokal starten (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen.
+> Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
+> (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

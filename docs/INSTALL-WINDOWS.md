@@ -45,7 +45,11 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
 - Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
   automatisch beendet und **gespeichert**.
+- **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±5 % Intensität (Shift: ±10 %), in der freien Fahrt ±10 W (Shift: ±25 W),
+  im Strecken-Modus (Taste M) ein virtueller Gang. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
 - **Nächster Block** im Workout: Zwift-Taste **Z** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
+- **Abgebrochen?** Stürzt der Rechner ab oder wird das Fenster geschlossen, ist die Fahrt bis auf höchstens 30 s gesichert. Beim nächsten
+  Öffnen von *Fahren* erscheint „Unterbrochene Fahrt gefunden“ → *Fahrt speichern* oder *Verwerfen*.
 - **Beenden & speichern**: Fahrt landet im Tagebuch (und wird – falls eingerichtet – zu Strava hochgeladen und gesichert).
   Fahrten unter 30 s werden nicht gespeichert.
 - **Ohne Speichern beenden** (unten, im Pausen-Fenster und bei der Nachfrage): die Fahrt wird sofort angehalten, eine Rückfrage zeigt,
@@ -55,7 +59,8 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
 | Was | Wo |
 |---|---|
 | Fahrten, Profil | im Browser-Speicher von Edge/Chrome für die Adresse `http://127.0.0.1:5178` |
-| Strava-/Wahoo-Zugang (verschlüsselt), Einstellungen | `%APPDATA%\RideApp` |
+| Zwischenstand der laufenden Fahrt | ebenda (LocalStorage), wird nach dem Speichern/Verwerfen gelöscht |
+| Strava-/Wahoo-/Community-Zugang (verschlüsselt), Einstellungen | `%APPDATA%\RideApp` |
 | Automatische Sicherung (verschlüsselt, je Nutzer) | `%APPDATA%\RideApp\backups` |
 
 Wichtig:
@@ -82,6 +87,8 @@ Neue `RideApp.exe` herunterladen und die alte Datei ersetzen. Fahrten, Profil un
 | Fenster öffnet sich nicht | Im Konsolenfenster steht die Adresse – im Edge/Chrome `http://127.0.0.1:5178` öffnen. |
 | „Bluetooth nicht verfügbar“ | Edge oder Chrome verwenden (nicht Firefox). Bluetooth in Windows einschalten. |
 | KICKR nicht gefunden | Andere Apps schließen, KICKR aus- und einschalten, näher ran. |
+| Schalten ändert den Widerstand nicht / roter Hinweis „Trainer übernimmt den Widerstand nicht“ | Der Grund steht im Hinweis. Meist hält eine andere App die Steuerung: Zwift, Wahoo-App (auch auf dem Handy) schließen. RideApp sendet alle 2 s erneut und holt sich die Steuerung zurück; sonst Trainer im Verbindungsmenü trennen und neu verbinden. Im ERG-Modus regelt der KICKR 2–3 s nach. |
+| „Trainer übernimmt …“ bleibt stehen | Der Trainer antwortet nicht: Verbindung prüfen (Abstand, Strom), ggf. neu verbinden. |
 | Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
 | Zweite Zwift Play lässt sich nicht wählen | Im Dialog die noch nicht verbundene „Zwift Play“ wählen und an ihr eine Taste drücken. |
 | Strava-Bereich sagt „Desktop-App nötig“ | Die App wurde nicht über `RideApp.exe` geöffnet (z. B. `pnpm dev`). |

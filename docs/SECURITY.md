@@ -102,20 +102,26 @@ Baukasten, Community-Oberfläche) und die Fahrt-Aufzeichnung. Ergebnis und Ände
 - Trainer-Steuerung: Ein hängender BLE-Schreibbefehl blockierte alle folgenden Befehle (Widerstand änderte sich nicht mehr).
   Jetzt hat jeder Befehl eine Zeitgrenze und wird einmal wiederholt. Hat der Trainer die Steuerung verloren, fordert die App sie neu
   an. Abgelehnte Werte erscheinen im Fahrbild.
+- Behoben: `COMMUNITY_ADMIN_TOKEN` wurde in beliebiger Länge akzeptiert. Kürzer als 32 Zeichen startet der Server jetzt nicht.
 - CI: Audit (`--prod`, ab „high“) als eigener Job; App- und Server-Build sowie ein Start-Test des Community-Servers bei jedem Push.
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.
 - Die EXE ist nicht mit einem kostenpflichtigen Zertifikat signiert (SmartScreen-Hinweis). Prüfsumme vergleichen.
 - Der lokale Dienst ist für eine Person auf einem Rechner gedacht, nicht als Server.
+- Der Community-Server ist für einen Freundeskreis gebaut (Daten in einer JSON-Datei, Live-Werte im Arbeitsspeicher), nicht für
+  Tausende Mitglieder. Wer ihn betreibt, ist für den Server verantwortlich (Updates, Sicherung, Datenschutz gegenüber den Mitgliedern).
 
 ## Tests
 `packages/desktop/test/server.test.ts` prüft u. a.: CSP/Sicherheits-Header, DNS-Rebinding, fehlendes/falsches Token,
 fremde Herkunft, Preflight, Pfad-Traversal, Eingabevalidierung, kompletten OAuth-Ablauf gegen einen nachgebauten Strava-Server
 (State-Einmalwert, Scope-Prüfung, Token-Erneuerung, Widerruf mit Basic-Auth), dass weder Secret noch Tokens im Klartext auf der Platte
 oder in Logs landen, sowie DPAPI unter Windows, kaputte %-Kodierung und das Schwärzen von Fehlertexten.
-`server/test/community.test.ts` prüft Rate-Limits (auch mit wechselnden `Authorization`-Headern), Sicherheits-Header und Datenlöschung beim Austritt;
-`packages/app/src/test/rideRobust.test.tsx` die Simulator-Markierung, das Nachtragen verpasster Sekunden und die Wiederherstellung nach Absturz.
+`server/test/community.test.ts` prüft Rate-Limits (auch mit wechselnden `Authorization`-Headern und gefälschtem `X-Forwarded-For`),
+Sicherheits-Header und Datenlöschung beim Austritt;
+`packages/app/src/test/rideRobust.test.tsx` die Simulator-Markierung, das Nachtragen verpasster Sekunden und die Wiederherstellung nach Absturz;
+`packages/devices/src/ble.test.ts` und `packages/app/src/test/trainerControl.test.tsx`, dass Trainer-Befehle nie hängen bleiben und
+abgelehnte Werte sichtbar gemeldet und erneut gesendet werden.
 
 ## Sicherheitslücke gefunden?
 Bitte nicht öffentlich als Issue melden, sondern direkt an den Repository-Inhaber.

@@ -26,12 +26,12 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
 - **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
-- **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität, Watt oder virtuelle Gänge im Strecken-Modus),
+- **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
-- Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
-  Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung;
+- Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – geprüftes Fahrmodell mit Trägheit,
+  Roll- und Luftwiderstand, Luftdichte nach Höhe; im Strecken-Modus bekommt der Trainer die Werte des aktiven Rads ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung;
   jedes Rad mit eigenem **Bild** (Rahmenform, Laufräder, Reifen, Lenker, frei wählbare Rahmenfarbe) – auch in der virtuellen Welt
 - **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
@@ -42,6 +42,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet (und zählen dann nicht mehr in die Aufzeichnung)
+- **Widerstand kommt sicher an**: Zielwatt und Steigung gelten erst, wenn der Trainer sie bestätigt; sonst „Trainer übernimmt …“
+  bzw. ein Hinweis mit Grund im Fahrbild, automatisches Neusenden, verlorene Steuerung wird zurückgeholt
 - **Robust beim Fahren**: Zwischenstand alle 30 s gesichert (nach Absturz/Neustart „Fahrt speichern“ oder „Verwerfen“),
   verpasste Sekunden nach einem gedrosselten Tab werden nachgetragen, Speicherfehler gehen nicht verloren;
   Simulator-Fahrten sind markiert und zählen nicht für Strava, Community, Erfolge und Trainingspläne
@@ -67,6 +69,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 Ausführlich inkl. SmartScreen-Hinweis, Training fahren/beenden, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
 Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** · Zwift-Fahrten übernehmen: **[docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md)** ·
+Community: **[docs/COMMUNITY.md](docs/COMMUNITY.md)** · eigener Community-Server: **[docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)** ·
 Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
 Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)** ·
 Trainings, Pläne, Baukasten, Welten: **[docs/TRAINING.md](docs/TRAINING.md)**
@@ -77,21 +80,33 @@ Voraussetzungen: Node.js ≥ 22, pnpm 9 (`corepack enable`). Getestet unter Wind
 
 ```bash
 pnpm install
-pnpm test          # alle Tests (core, devices, app, desktop)
+pnpm test          # alle Tests (core, devices, app, desktop, server)
 pnpm typecheck
+pnpm check         # Typecheck + Tests + App- und Server-Build (wie die CI)
 pnpm dev           # Web-App mit Hot-Reload (ohne Strava, da ohne lokalen Dienst)
 pnpm desktop       # App + lokaler Dienst wie in der EXE (mit Strava); --rebuild baut die App neu
+pnpm community     # Community-Server lokal (http://127.0.0.1:5280); "pnpm community invite" = neue Einladung
 pnpm build:exe     # erzeugt packages/desktop/release/RideApp.exe
+pnpm build:server  # erzeugt server/dist/server.mjs (Community-Server als eine Datei)
+pnpm audit:prod    # Abhängigkeiten auf bekannte Schwachstellen prüfen
 ```
 
 Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne Rad.
 
 ### Struktur
 - `packages/core` – reine Logik: Profil, Zonen, Metriken, Workouts, Kategorien, Bestwerte, TCX/GPX/FIT, Physik-Modell
-- `packages/devices` – DeviceManager, BLE-Treiber (FTMS, HF), Simulatoren
+- `packages/devices` – DeviceManager, BLE-Treiber (FTMS mit Bestätigung/Wiederholung, HF, Zwift), Simulatoren
 - `packages/app` – React-UI, Session, Persistenz (IndexedDB/Dexie), Strava-Client (spricht nur mit dem lokalen Dienst)
-- `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava; Build zur EXE
+- `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava, Wahoo,
+  Community, Karten; Build zur EXE
+- `server/` – Community-Server ohne Laufzeit-Abhängigkeiten; `server/deploy/` = Dateien für den Betrieb im Internet
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
+
+### Tests
+345 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+(Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
+Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung). Die CI
+(Windows + Ubuntu) baut zusätzlich App und Server, startet den Server einmal und prüft die Abhängigkeiten.
 
 ### Leistung (gemessen mit der EXE, 6 Monate Beispieldaten)
 Start bis Navigation ≈ 0,26 s · Tabwechsel 65–230 ms · Fahrbild 60 FPS ohne lange Aufgaben, ≈ 43 ms Skriptzeit je Sekunde
@@ -102,5 +117,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.3.0 && git push origin v0.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe`
-samt SHA-256-Prüfsumme und hängt sie an das Release (`.github/workflows/release.yml`).
+Tag pushen (`git tag v0.3.0 && git push origin v0.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
+(`.github/workflows/release.yml`).

@@ -17,8 +17,9 @@ Der Bereich **Outdoor** hat drei Teile:
   und in ≈ 0,06 s zur virtuellen Welt. Vorher waren es ≈ 42 s, weil Temperatur und Tempo je Sekunde neu aufgebaut wurden.
   Auch Spuren mit Hunderttausenden Punkten laufen ohne Stack-Überlauf (Test `core/src/outdoorPerf.test.ts`).
 - **Aus Datei oder Planung:** „Als Strecke speichern“ bzw. „Speichern“ im Planer.
-- **Im Strecken-Modus** (freie Fahrt, Taste M / Controller Y) stellt der KICKR die echte Steigung ein; im ERG-Modus bestimmt die Leistung
-  das virtuelle Tempo.
+- **Im Strecken-Modus** (freie Fahrt, Taste M / Controller Y) stellt der KICKR die echte Steigung ein (plus virtueller Gang, mit Roll- und
+  Luftwiderstand des aktiven Rads); im ERG-Modus bestimmt die Leistung das virtuelle Tempo. Die Luftdichte folgt der Höhe der Strecke –
+  auf einem Alpenpass fährt es sich in der Ebene etwas leichter (siehe [PHYSICS.md](PHYSICS.md)).
 - **A→B-Strecken** werden indoor als Hin- und Rückweg gefahren (Wendepunkt markiert), Rundkurse laufen als Runde.
 - Ältere Outdoor-Fahrten ohne gespeicherte GPS-Spur (vor dieser Version importiert) werden aus Strecke und Höhe nachgebildet –
   Höhenprofil echt, Kurven nachgebildet (gekennzeichnet). Neu importierte Fahrten speichern die Spur (alle ~15 m).
@@ -66,7 +67,9 @@ Kurbelleistung = v · (Hangabtrieb + Rollwiderstand + Luftwiderstand + m·a) / �
 | Kurven | Radius aus drei Punkten → Grenztempo √(μ·g·r), μ = 0,45 (mit Reserve); in der Planung vorausschauendes Bremsen mit 2,5 m/s² |
 | Wirkungsgrad η | 97,7 % |
 
-Rollen und Bremsen ergeben 0 W. Die Energieaufteilung zeigt, wofür die getretene Energie draufging (Steigung, Luft, Rollen, Beschleunigen).
+Rollen und Bremsen ergeben 0 W. **Pausen** (Lücke > 10 s mit < 1 m/s, z. B. Ampel, Café, Auto-Pause des Radcomputers) werden übersprungen und
+nicht mit erfundenen Werten gefüllt. GPS-Lücken während der Fahrt (Tunnel) werden linear überbrückt. Rollwiderstand und Sitzposition wählst du
+in der Analyse selbst (Untergrund, Haltung), Masse und Antrieb kommen aus der Garage. Die Energieaufteilung zeigt, wofür die getretene Energie draufging (Steigung, Luft, Rollen, Beschleunigen).
 
 ## Validierung (synthetischer Testdatensatz)
 `packages/core/test-data/` enthält eine erfundene ~25-km-Runde mit 6 Kehren, kurviger Abfahrt und Gegenwind-Rückweg,
@@ -90,14 +93,12 @@ ohne Barometer. Mit Leistungsmesser lässt sich die Schätzung kalibrieren (z. B
 - `ActivitySource` – Schnittstelle für Radcomputer/Cloud-Dienste (`listSince`, `fetchFile`)
 - `estimateRidePower`, `simulateRoute`, `buildProfile`, `detectClimbs` – Analyse
 
-## Nächster Schritt: Wahoo ELEMNT BOLT
-Geplanter Weg (Sicherheitskonzept wie bei Strava – alles im lokalen Dienst):
-1. Wahoo-Entwicklerzugang beantragen (<https://developers.wahooligan.com>), App mit Redirect `http://127.0.0.1:5178/wahoo/callback`.
-2. OAuth mit PKCE, Scope `workouts_read` (nur lesen); Tokens verschlüsselt wie bei Strava.
-3. `WahooSource implements ActivitySource`: neue Workouts seit letzter Synchronisierung auflisten, FIT-Datei laden → `importActivityFile`.
-4. Speicherung der Outdoor-Fahrten in IndexedDB neben den Indoor-Fahrten, Anzeige im Tagebuch.
+## Wahoo ELEMNT BOLT (umgesetzt)
+Outdoor-Fahrten kommen automatisch ins Tagebuch: OAuth mit PKCE über den lokalen Dienst (Anmeldung über eine HTTPS-Brücke, weil
+Wahoo eine https-Weiterleitung verlangt), Tokens verschlüsselt, `WahooSource` liefert neue Workouts als FIT → `importActivityFile`.
+Geplante Touren lassen sich als FIT-Kurs an den BOLT senden. Einrichtung und Details: [WAHOO.md](WAHOO.md).
 
-Alternativen ohne Wahoo-Freischaltung: FIT per USB vom BOLT kopieren oder in der ELEMNT-App exportieren und unter „Outdoor“ öffnen (funktioniert schon).
+Ohne Wahoo-Zugang: FIT per USB vom BOLT kopieren oder in der ELEMNT-App exportieren und unter „Outdoor“ öffnen.
 Weitere Geräte (Garmin Edge, Hammerhead Karoo) liefern ebenfalls FIT und passen in dieselbe Schnittstelle.
 
 Ideen für später: Wetter je Zeitpunkt/Ort aus einem Wetterdienst (über den lokalen Dienst, optional), Windschatten-Faktor,

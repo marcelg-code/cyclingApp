@@ -8,7 +8,8 @@ import { startCommunityServer } from "./app";
  * RideApp-Community-Server.
  *   node server.mjs [start]                 startet den Server (Standard: 127.0.0.1:5280, Daten in ./community-data)
  *   node server.mjs invite [--uses N] [--note Text]   erzeugt einen Einladungscode beim laufenden Server
- * Umgebung: COMMUNITY_PORT, COMMUNITY_HOST, COMMUNITY_DATA_DIR, COMMUNITY_ADMIN_TOKEN
+ * Umgebung: COMMUNITY_PORT, COMMUNITY_HOST, COMMUNITY_DATA_DIR, COMMUNITY_ADMIN_TOKEN (mind. 32 Zeichen), COMMUNITY_TRUST_PROXY, TZ
+ * Betrieb im Internet: docs/COMMUNITY-SERVER.md
  */
 const env = process.env;
 const port = Number(env.COMMUNITY_PORT ?? 5280);
@@ -16,7 +17,11 @@ const host = env.COMMUNITY_HOST ?? "127.0.0.1";
 const dataDir = resolve(env.COMMUNITY_DATA_DIR ?? "community-data");
 
 async function adminToken(): Promise<string> {
-  if (env.COMMUNITY_ADMIN_TOKEN) return env.COMMUNITY_ADMIN_TOKEN;
+  if (env.COMMUNITY_ADMIN_TOKEN) {
+    // kurze Schluessel waeren durchprobierbar: lieber gar nicht starten
+    if (env.COMMUNITY_ADMIN_TOKEN.trim().length < 32) { console.error("COMMUNITY_ADMIN_TOKEN muss mindestens 32 Zeichen lang sein."); process.exit(1); }
+    return env.COMMUNITY_ADMIN_TOKEN.trim();
+  }
   const file = join(dataDir, "admin.token");
   try { const t = (await readFile(file, "utf8")).trim(); if (t.length >= 32) return t; } catch { /* neu */ }
   const t = randomBytes(32).toString("base64url");

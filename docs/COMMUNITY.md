@@ -1,7 +1,8 @@
 # Community: Fahrten und Erfolge mit Freunden teilen
 
-Feed, Wochen-Dashboard, Mitglieder und Folgen – auf einem eigenen, kleinen Server. Zum Ausprobieren läuft er lokal; später reicht
-ein günstiger Host oder ein Raspberry Pi. Beitreten geht nur mit Einladungscode.
+Feed, Wochen-Dashboard, Mitglieder und Folgen auf einem eigenen, kleinen Server. Zum Ausprobieren läuft er lokal auf dem Laptop.
+Für Freunde läuft er auf einem günstigen Server im Internet: **[Anleitung in 12 Schritten](COMMUNITY-SERVER.md)**.
+Beitreten geht nur mit Einladungscode.
 
 ```
 RideApp (Seite) ──nur lokal──▶ lokaler Dienst ──HTTPS──▶ Community-Server (server/)
@@ -77,20 +78,32 @@ Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im 
 - **Meilensteine:** km gesamt (100 … 40.075), Stunden (10 … 2000), Anzahl Fahrten (10 … 1000), erste Fahrt, längste Fahrt
 
 ## Server betreiben (für Freunde)
-**Schritt-für-Schritt-Anleitung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md)** (VPS + Domain + Caddy + systemd, fertige Dateien in
-`server/deploy/`). Kurzfassung:
-Der Server ist eine einzelne Datei ohne Abhängigkeiten: `pnpm --filter @rideapp/server build` → `server/dist/server.mjs` (Node ≥ 22).
-```bash
-COMMUNITY_HOST=127.0.0.1 COMMUNITY_PORT=5280 COMMUNITY_DATA_DIR=/var/lib/rideapp node server.mjs
-```
-Davor **HTTPS** per Reverse-Proxy, z. B. Caddy (holt das Zertifikat selbst):
-```
-community.example.org {
-  reverse_proxy 127.0.0.1:5280
-}
-```
-Günstige Optionen: kleiner VPS (wenige €/Monat) oder Raspberry Pi zu Hause mit DynDNS. RideApp akzeptiert als Community-Adresse
-nur `https://…` (bzw. `http://127.0.0.1` zum Testen). Datensicherung: `COMMUNITY_DATA_DIR/community.json` (enthält keine Klartext-Zugänge).
+**Schritt-für-Schritt-Anleitung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md)**: kleiner Linux-Server, Domain, Caddy für HTTPS,
+systemd-Dienst. Fertige Dateien liegen in [`server/deploy/`](../server/deploy):
+
+| Datei | Zweck |
+|---|---|
+| `rideapp-community.service` | systemd-Dienst: eigener Benutzer, nur der Datenordner beschreibbar, keine Root-Rechte |
+| `Caddyfile` | HTTPS mit automatischem Zertifikat, nur `/v1/*` wird weitergereicht, HSTS, kein Zugriffs-Log |
+| `community.env.example` | Einstellungen (siehe unten) → `/etc/rideapp-community.env` |
+| `invite.sh` | Einladung auf dem Server erzeugen: `invite.sh 1 "Anna"` |
+| `backup.sh` | tägliche Kopie von `community.json`, 14 Tage aufbewahrt |
+
+Der Server ist eine einzelne Datei ohne Abhängigkeiten (Node ≥ 22): `pnpm build:server` erzeugt `server/dist/server.mjs`.
+Ab dem nächsten Release liegt sie auch als `rideapp-community-server.mjs` (mit SHA-256) im GitHub-Release.
+
+| Umgebungsvariable | Standard | Bedeutung |
+|---|---|---|
+| `COMMUNITY_HOST` | `127.0.0.1` | nur lokal lauschen, nach außen spricht nur der Reverse-Proxy |
+| `COMMUNITY_PORT` | `5280` | Port des Servers |
+| `COMMUNITY_DATA_DIR` | `./community-data` | Daten (`community.json`) und Admin-Schlüssel (`admin.token`) |
+| `COMMUNITY_ADMIN_TOKEN` | – | Admin-Schlüssel statt Datei (mind. 32 Zeichen) |
+| `COMMUNITY_TRUST_PROXY` | aus | `1` hinter Caddy/nginx: Client-IP aus `X-Forwarded-For` |
+| `TZ` | Systemzeit | Wochengrenze (Mo 00:00), z. B. `Europe/Berlin` |
+
+RideApp akzeptiert als Community-Adresse nur `https://…` (bzw. `http://127.0.0.1` zum Testen). **Vom lokalen auf den
+Internet-Server wechseln:** Profil → Einstellungen → Community → „Community verlassen“ (löscht nur die Testdaten), dann mit der
+neuen Adresse und einer neuen Einladung beitreten.
 
 **Schutz im Server:** nur mit Einladung; Token/Code nur gehasht; Eingaben geprüft (Typen, Bereiche, Längen, Steuerzeichen);
 max. 64 KB je Anfrage; keine CORS-, keine Cookie-, keine HTML-Ausgabe; Admin-Schnittstelle nur mit

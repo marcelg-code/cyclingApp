@@ -29,8 +29,28 @@ const CAM_H = 3.0;      // Kamerahoehe ueber der Strasse m (etwas erhoeht: Kurve
 const CAM_BACK = 5;     // Kamera m hinter dem Fahrer (Verfolgerperspektive)
 
 type RGB = [number, number, number];
-const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const mix = (a: RGB, b: RGB, t: number) => `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+// Farben werden pro Frame hundertfach gebraucht: geparst und gemischt nur einmal (Nebel in 64 Stufen – unsichtbarer Unterschied)
+const hexCache = new Map<string, RGB>();
+const hex = (h: string): RGB => {
+  let c = hexCache.get(h);
+  if (!c) { c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; hexCache.set(h, c); }
+  return c;
+};
+// Cache je Farbobjekt (hex() liefert immer dasselbe Array) – keine Schluessel-Strings pro Aufruf
+const mixCache = new WeakMap<RGB, WeakMap<RGB, string[]>>();
+const mix = (a: RGB, b: RGB, t: number) => {
+  const q = Math.round(Math.max(0, Math.min(1, t)) * 64);
+  let byB = mixCache.get(a);
+  if (!byB) { byB = new WeakMap(); mixCache.set(a, byB); }
+  let arr = byB.get(b);
+  if (!arr) { arr = []; byB.set(b, arr); }
+  let c = arr[q];
+  if (!c) {
+    const u = q / 64;
+    c = arr[q] = `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)},${Math.round(a[1] + (b[1] - a[1]) * u)},${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+  }
+  return c;
+};
 const hash = (k: number) => { let x = (k * 2654435761) >>> 0; x ^= x >>> 13; x = Math.imul(x, 1274126177) >>> 0; return (x >>> 0) / 4294967296; };
 
 const THEMES = {
@@ -128,10 +148,14 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
       } else { s.gateD = null; }
 
       const fogRGB = hex(theme.fog);
+      // Ferne Segmente sind oft < 0,5 px hoch: zu einem Streifen zusammenfassen statt je 5 unsichtbare Flaechen zu fuellen
+      let far: P | null = null;
       for (let n = VIEW - 1; n >= 0; n--) {
-        const a = pts[n]!, b = pts[n + 1]!;
-        if (b.y >= a.y + 0.01 && n > 0) { /* Segment hinter einer Kuppe: trotzdem zeichnen, vorne ueberdeckt */ }
-        const t = Math.min(1, b.z / (VIEW * SEG));
+        const a = pts[n]!, b0 = pts[n + 1]!;
+        const b: P = far ?? b0;
+        const merge: boolean = n > 0 && Math.abs(a.y - b.y) < 0.5;
+        far = merge ? b : null;
+        const t = Math.min(1, b0.z / (VIEW * SEG));
         const fog = t * t;
         const stripe = a.k % 6 < 3;
         // Seitenstreifen (Gras/Wasser/Fels)
@@ -139,12 +163,14 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
         let sideR: string = sideL;
         if (theme.side === "water") sideR = stripe ? "#3e7fb8" : "#3b79b0";
         if (theme.side === "rock") sideR = stripe ? "#7b8a7a" : "#748272";
-        quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideL), fogRGB, fog), W, true);
-        quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideR), fogRGB, fog), W, false);
-        // Rand (Rumble) und Strasse
-        trap(ctx, a.x, a.y, a.w * 1.12, b.x, b.y, b.w * 1.12, mix(hex(stripe ? "#d9dde5" : "#c0392b"), fogRGB, fog));
-        trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(stripe ? "#4a4f5a" : "#474c57"), fogRGB, fog));
-        if (a.k % 4 < 2) trap(ctx, a.x, a.y, a.w * 0.025, b.x, b.y, b.w * 0.025, mix(hex("#f2f2f2"), fogRGB, fog));
+        if (!merge) {
+          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideL), fogRGB, fog), W, true);
+          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideR), fogRGB, fog), W, false);
+          // Rand (Rumble) und Strasse
+          trap(ctx, a.x, a.y, a.w * 1.12, b.x, b.y, b.w * 1.12, mix(hex(stripe ? "#d9dde5" : "#c0392b"), fogRGB, fog));
+          trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(stripe ? "#4a4f5a" : "#474c57"), fogRGB, fog));
+          if (a.k % 4 < 2 && a.w * 0.025 > 0.15) trap(ctx, a.x, a.y, a.w * 0.025, b.x, b.y, b.w * 0.025, mix(hex("#f2f2f2"), fogRGB, fog));
+        }
 
         // Objekte am Rand (deterministisch je Segment)
         const h = hash(a.k);
@@ -169,14 +195,14 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
         }
         if (g && gateAt !== null && gateAt >= dHere - SEG && gateAt < dHere + SEG && a.z > 1) {
           // Band ueber die ganze Strasse (2 Segmente = 10 m) – bleibt auch nah am Fahrer gut sichtbar
-          trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(g.color), fogRGB, fog * 0.6));
+          trap(ctx, a.x, a.y, a.w, b0.x, b0.y, b0.w, mix(hex(g.color), fogRGB, fog * 0.6));
           const cells = 8;
           for (let i = 0; i < cells; i += 2) {
             const l = -1 + (2 * i) / cells, r2 = l + 2 / cells;
             ctx.fillStyle = "rgba(255,255,255,0.55)";
             ctx.beginPath();
             ctx.moveTo(a.x + l * a.w, a.y + 0.7); ctx.lineTo(a.x + r2 * a.w, a.y + 0.7);
-            ctx.lineTo(b.x + r2 * b.w, b.y); ctx.lineTo(b.x + l * b.w, b.y); ctx.closePath(); ctx.fill();
+            ctx.lineTo(b0.x + r2 * b0.w, b0.y); ctx.lineTo(b0.x + l * b0.w, b0.y); ctx.closePath(); ctx.fill();
           }
           if (gateAt >= dHere && a.z > CAM_BACK + 0.5) drawGate(ctx, a.x, a.y, a.w, f / a.z, g.label, g.color, fog);
         }

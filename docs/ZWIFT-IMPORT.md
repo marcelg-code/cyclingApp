@@ -18,6 +18,8 @@ Die Dateien werden **nur lokal im Browser gelesen**, nichts wird hochgeladen. Zw
 Ein erneuter Import desselben Ordners übernimmt nur, was neu dazugekommen ist – praktisch, um regelmäßig nachzuziehen.
 
 ## Automatisch holen (Desktop-App) – ohne Export von Hand
+![Import-Dialog](images/import.jpg)
+
 Im Import-Dialog gibt es in der Desktop-App zwei Quellen, die das Suchen und Exportieren ersparen:
 
 **Zwift-Ordner (empfohlen, wenn Zwift auf diesem Rechner läuft).** Der lokale Dienst findet `Dokumente\Zwift\Activities`

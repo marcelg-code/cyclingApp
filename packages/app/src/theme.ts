@@ -47,7 +47,13 @@ export function fmtDur(sec: number): string {
 /** Fensterlabel fuer Bestwerte: 5 s, 1 min, 20 min, 90 min */
 export const windowLabel = (w: number) => (w < 60 ? `${w} s` : `${w / 60} min`);
 
-const nf = (d: number) => new Intl.NumberFormat("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Intl.NumberFormat ist teuer anzulegen – je Nachkommastellen nur einmal (Tabellen formatieren hunderte Werte)
+const nfCache = new Map<number, Intl.NumberFormat>();
+const nf = (d: number) => {
+  let f = nfCache.get(d);
+  if (!f) { f = new Intl.NumberFormat("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }); nfCache.set(d, f); }
+  return f;
+};
 export const fmtNum = (v: number, d = 0) => nf(d).format(v);
 
 export const fmtDate = (t: number) =>

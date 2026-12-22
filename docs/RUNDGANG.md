@@ -21,6 +21,16 @@ Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Ver
 
 ![Fahrmodus](images/ride.jpg)
 
+Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die gerade auch fahren (Beispieldaten):
+
+![Gemeinsam fahren](images/live-panel.jpg)
+
+## Garage
+Räder mit Typ, Gewicht, Laufrädern, Reifen, Sitzposition und Antrieb – das Fahrmodell zeigt sofort, was das an Tempo bringt.
+Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40).
+
+![Garage](images/garage.jpg)
+
 ## Trainings
 41 Workouts in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis.
 
@@ -32,6 +42,10 @@ im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teile
 Direkt nach einer Fahrt zeigt die **Bilanz** oben verdiente Tropfen, Level-Fortschritt, Wochenziel, Challenges und die neuen Erfolge.
 
 ![Tagebuch](images/diary.jpg)
+
+**Zwift-Fahrten importieren**: in der Desktop-App direkt aus dem Zwift-Ordner oder über intervals.icu (auch Rouvy) – ohne Export von Hand.
+
+![Import](images/import.jpg)
 ![Fahrt-Detail](images/ride-detail.jpg)
 
 ## Auswertung
@@ -64,5 +78,6 @@ Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links i
 
 ![Community-Feed](images/community-feed.jpg)
 ![Community-Dashboard](images/community-dashboard.jpg)
+![Community-Mitglieder](images/community-members.jpg)
 
 > Die Bilder lassen sich neu erzeugen: App und Community lokal starten (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen.

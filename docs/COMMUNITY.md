@@ -59,6 +59,8 @@ welche Verbundenen gerade fahren – mit km, Tempo, Fahrzeit und Training/Streck
 - Fahrten mit dem Simulator senden nichts.
 - Details und Entscheidungen: [LIVE-FAHREN-KONZEPT.md](LIVE-FAHREN-KONZEPT.md)
 
+![Gemeinsam fahren (Beispieldaten)](images/live-panel.jpg)
+
 ## Erfolge (lokal, unabhängig von der Community)
 Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im Profil („Erfolge“) und als Hinweis nach der Fahrt:
 - neuer **Allzeit-** bzw. **90-Tage-Bestwert** (5 s, 1, 5, 20, 60 min; erst ab 3 früheren Werten)

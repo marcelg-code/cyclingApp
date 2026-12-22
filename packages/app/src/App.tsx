@@ -13,14 +13,18 @@ import { loadProfile, saveProfile } from "./profileStore";
 import { useRide } from "./useRide";
 import { useRides, useRidesReady, useUserRoutes } from "./useLive";
 import { Celebration } from "./components/Celebration";
-import { useAvatarProgress } from "./profile/AvatarBuilder";
+import { useAvatarProgress } from "./profile/useAvatarProgress";
 import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
-import { autoUploadIfEnabled } from "./desktop/stravaSync";
-import { autoSyncWahoo } from "./desktop/wahooSync";
-import { autoBackup } from "./desktop/autoBackup";
+import { isDesktop } from "./desktop/api";
 import { refreshAchievements, syncCommunity } from "./community/sync";
 import type { StoredAchievement } from "./db";
+
+// Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
+type BackupOpts = Parameters<typeof import("./desktop/autoBackup").autoBackup>[1];
+const autoSyncWahoo = async (p: UserProfile) => (isDesktop() ? (await import("./desktop/wahooSync")).autoSyncWahoo(p) : null);
+const autoBackup = async (p: UserProfile, o?: BackupOpts) => { if (isDesktop()) await (await import("./desktop/autoBackup")).autoBackup(p, o); };
+const autoUploadIfEnabled = async (rec: RideRecord) => { if (isDesktop()) await (await import("./desktop/stravaSync")).autoUploadIfEnabled(rec); };
  
 // Bildschirme mit Diagramm-Bibliotheken (Recharts, uPlot) erst bei Bedarf laden – der Fahrmodus startet sofort
 const ProfileScreen = lazyScreen(() => import("./ProfileScreen").then((m) => m.ProfileScreen));

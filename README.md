@@ -80,6 +80,11 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava; Build zur EXE
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
+### Leistung (gemessen mit der EXE, 6 Monate Beispieldaten)
+Start bis Navigation ≈ 0,26 s · Tabwechsel 65–230 ms · Fahrbild 60 FPS ohne lange Aufgaben, ≈ 43 ms Skriptzeit je Sekunde
+(ferne Strassensegmente unter 0,5 px werden zusammengefasst, Farben/Zahlenformate gecacht) · Hintergrund-Abgleiche (Wahoo, Strava,
+Sicherung) werden erst bei Bedarf geladen.
+
 ### Release bauen
 Tag pushen (`git tag v0.3.0 && git push origin v0.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe`
 samt SHA-256-Prüfsumme und hängt sie an das Release (`.github/workflows/release.yml`).

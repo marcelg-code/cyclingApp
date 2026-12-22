@@ -1,3 +1,5 @@
+import type { Workout } from "./workout";
+import type { TrainingPlan } from "./plans";
 import type { Avatar } from "./avatar";
 import { newBike, type Bike } from "./bike";
 import type { FuelPrefs } from "./fueling";
@@ -39,6 +41,10 @@ export interface UserProfile {
   weeklyGoal?: { metric: "hours" | "km" | "tss"; value: number };
   /** Community-ID: vergibt der Community-Server beim Beitritt, bleibt fuer immer gleich; nur fuer dich sichtbar */
   communityId?: string;
+  /** Eigene Workouts aus dem Baukasten (in % FTP) */
+  customWorkouts?: Workout[];
+  /** Aktiver Trainingsplan */
+  plan?: TrainingPlan;
 }
 
 export const defaultProfile = (): UserProfile => ({

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { isLoop, type UserRoute } from "@rideapp/core";
-import { deleteRoute, renameRoute } from "../db";
+import { SCENERY_LABEL, isLoop, type Scenery, type UserRoute } from "@rideapp/core";
+import { deleteRoute, renameRoute, setRouteScenery } from "../db";
 import { useUserRoutes } from "../useLive";
 import { desktopApi, isDesktop, type WahooStatus } from "../desktop/api";
 import { exportRouteFit, exportRouteGpx, sendRouteToWahoo } from "./routeActions";
@@ -70,6 +70,12 @@ export function MyRoutes({ onRide, onEdit, onAnalyse }: { onRide: (routeId: stri
               <small>{fmtNum(r.distanceM / 1000, 1)} km · ↑ {r.gainM} Hm · {isLoop(r) ? "Rundkurs" : "A → B (indoor hin & zurück)"} · <span className="chip">{ORIGIN[r.origin]}</span>
                 {r.synthetic && <span className="chip" title="Für diese Fahrt lag keine GPS-Spur vor – Höhenprofil echt, Kurven nachgebildet">Kurven nachgebildet</span>}
                 {r.wahoo && <span className="chip ok" title={new Date(r.wahoo.at).toLocaleString("de-DE")}>bei Wahoo</span>}</small>
+              <label className="ri-world small">Welt{" "}
+                <select value={r.scenery ?? ""} onChange={(e) => void setRouteScenery(r.id, (e.target.value || undefined) as Scenery | undefined)} aria-label={`Welt für ${r.name}`}>
+                  <option value="">Automatisch (passend zum Gelände)</option>
+                  {(Object.keys(SCENERY_LABEL) as Scenery[]).map((k) => <option key={k} value={k}>{SCENERY_LABEL[k]}</option>)}
+                </select>
+              </label>
             </div>
             <div className="ri-actions">
               <button className="btn sm primary" onClick={() => onRide(`user:${r.id}`)}>Indoor fahren</button>

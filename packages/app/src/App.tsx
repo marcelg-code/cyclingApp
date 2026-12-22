@@ -1,9 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
-import { DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, levelFor, totals, type RideRecord, type UserProfile } from "@rideapp/core";
+import {
+  DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, levelFor, sanitizeWorkouts, totals,
+  type RideRecord, type UserProfile,
+} from "@rideapp/core";
 
 import { RideScreen } from "./RideScreen";
-import { TrainingsScreen } from "./trainings/TrainingsScreen";
 import { DeviceHub } from "./components/DeviceHub";
 import { lazyScreen } from "./lazyScreen";
 import { AvatarView } from "./components/Avatar";
@@ -34,6 +36,8 @@ const OutdoorScreen = lazyScreen(() => import("./outdoor/OutdoorScreen").then((m
 const GarageScreen = lazyScreen(() => import("./garage/GarageScreen").then((m) => m.GarageScreen));
 const HomeScreen = lazyScreen(() => import("./home/HomeScreen").then((m) => m.HomeScreen));
 const CommunityScreen = lazyScreen(() => import("./community/CommunityScreen").then((m) => m.CommunityScreen));
+// Trainings (Kollektion, Plaene, Strecken, Baukasten) – die Unterbereiche laden beim Vorladen gleich mit
+const TrainingsScreen = lazyScreen(() => import("./trainings/TrainingsScreen").then(async (m) => { await m.preloadTrainingPanels(); return m.TrainingsScreen; }));
 
 /** Rueckmeldung der Anmeldung (?strava=... / ?wahoo=...) einmalig auslesen und aus der Adresszeile entfernen. */
 function takeNotices(): { strava: string | null; wahoo: string | null } {
@@ -54,7 +58,7 @@ function usePersisted(key: string, initial: string, valid: (v: string) => boolea
 }
 
 /** Alle nachgeladenen Bildschirme vorab laden (nach dem Start im Hintergrund; in Tests vorab). */
-export const preloadScreens = () => Promise.all([ProfileScreen, DiaryScreen, PeriodScreen, OutdoorScreen, GarageScreen, HomeScreen, CommunityScreen].map((c) => c.preload())).then(() => {});
+export const preloadScreens = () => Promise.all([ProfileScreen, DiaryScreen, PeriodScreen, OutdoorScreen, GarageScreen, HomeScreen, CommunityScreen, TrainingsScreen].map((c) => c.preload())).then(() => {});
 
 export type Tab = "home" | "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage";
 const TABS: { id: Tab; label: string }[] = [
@@ -79,12 +83,15 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
-  const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v));
+  // Eigene Workouts aus dem Baukasten (geprueft) + mitgelieferte Kollektion
+  const customWorkouts = useMemo(() => sanitizeWorkouts(profile.customWorkouts), [profile.customWorkouts]);
+  const workouts = useMemo(() => (customWorkouts.length ? [...WORKOUTS, ...customWorkouts] : WORKOUTS), [customWorkouts]);
+  const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v) || /^my-[A-Za-z0-9-]{4,64}$/.test(v));
   const [routeId, setRouteId] = usePersisted("rideapp.route", VIRTUAL_ROUTES[0]!.id, (v) => typeof v === "string" && v.length > 0);
   const userRoutes = useUserRoutes();
   const routes = useAllRoutes(userRoutes);
   const route = routes.all.find((r) => r.id === routeId) ?? VIRTUAL_ROUTES[0]!; // geloeschte Strecke → Standard
-  const workout = WORKOUTS.find((w) => w.id === workoutId) ?? WORKOUTS[0]!;
+  const workout = workouts.find((w) => w.id === workoutId) ?? WORKOUTS[0]!;
   const rides = useRides();
   const allTotals = useMemo(() => totals(rides), [rides]);
 
@@ -152,6 +159,19 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     return () => clearTimeout(t);
   }, [rides.length, goalKey]);
 
+  // Trainingsplan nach abgeschlossenen Wochen anpassen (Erfuellung, Form, FTP) – rein, nur bei Aenderung speichern
+  useEffect(() => {
+    if (!ridesReady || !profileRef.current.plan) return;
+    let alive = true;
+    void import("./trainings/planSync").then(({ syncPlan }) => {
+      const p = profileRef.current;
+      const next = alive ? syncPlan(p, rides, workouts) : null;
+      if (next) updateProfile({ ...p, plan: next });
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rides, ridesReady, workouts]);
+
   const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter
   const recording = ride.status !== "idle" && ride.status !== "finished";
@@ -180,15 +200,17 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
       <main className={tab === "ride" ? "wide" : ""}>
         <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
-          <RideScreen ride={ride} profile={profile} workout={workout} workouts={WORKOUTS} rides={rides} totalDrops={allTotals.drops}
+          <RideScreen ride={ride} profile={profile} workout={workout} workouts={workouts} rides={rides} totalDrops={allTotals.drops}
             routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} bus={bus} />
         )}
-        {tab === "trainings" && <TrainingsScreen workouts={WORKOUTS} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId} onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }} />}
+        {tab === "trainings" && <TrainingsScreen workouts={workouts} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId}
+          onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
+          profile={profile} rides={rides} onChange={updateProfile} routes={routes} routeId={route.id} onRideRoute={rideRoute} />}
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} />}
-        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={WORKOUTS}
+        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={workouts}
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}

@@ -86,7 +86,9 @@ export function buildProfile(points: TrackPoint[], step = 10): CourseProfile {
   const cd = cumulativeDistance(points);
   const total = cd[cd.length - 1]!;
   const hasElevation = points.some((p) => p.ele !== undefined);
-  const rawEle = points.map((p, i) => p.ele ?? (hasElevation ? points.slice(0, i).reverse().find((q) => q.ele !== undefined)?.ele ?? 0 : 0));
+  // fehlende Hoehe: letzten bekannten Wert uebernehmen (linear statt fuer jeden Punkt rueckwaerts zu suchen)
+  let lastEle = 0;
+  const rawEle = points.map((p) => (p.ele !== undefined ? (lastEle = p.ele) : hasElevation ? lastEle : 0));
   const lats = points.map((p) => p.lat), lons = points.map((p) => p.lon);
 
   const dist: number[] = [];
@@ -115,7 +117,7 @@ export function buildProfile(points: TrackPoint[], step = 10): CourseProfile {
     radius[i] = a < i && b > i ? circumradius(X(a), Y(a), X(i), Y(i), X(b), Y(b)) : Infinity;
   }
   // Kurvenradius: kleinster Wert in der Umgebung (Kurven ueber mehrere Punkte)
-  const rMin = radius.map((_, i) => Math.min(...radius.slice(Math.max(0, i - 1), i + 2)));
+  const rMin = radius.map((r, i) => Math.min(r, radius[i - 1] ?? Infinity, radius[i + 1] ?? Infinity));
   let gain = 0, loss = 0;
   for (let i = 1; i < n; i++) { const d = ele[i]! - ele[i - 1]!; if (d > 0) gain += d; else loss -= d; }
   return {
@@ -254,13 +256,16 @@ export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weath
   const dist = ts.map((s) => interp(tt, cd, s));
   // Geschwindigkeit: Geraetewert bevorzugt (Radsensor/Doppler), sonst aus der Distanz (geglaettet)
   const hasSpeed = pts.filter((p) => p.speed !== undefined).length > pts.length * 0.8;
+  const spd = hasSpeed ? pts.map((p) => p.speed ?? 0) : [];
   let speed = hasSpeed
-    ? ts.map((s) => interp(tt, pts.map((p) => p.speed ?? 0), s))
+    ? ts.map((s) => interp(tt, spd, s))
     : ts.map((_, i) => (dist[Math.min(ts.length - 1, i + 2)]! - dist[Math.max(0, i - 2)]!) / (Math.min(ts.length - 1, i + 2) - Math.max(0, i - 2) || 1));
   speed = movingAvg(speed, 2);
   const accel = movingAvg(speed.map((_, i) => (speed[Math.min(ts.length - 1, i + 1)]! - speed[Math.max(0, i - 1)]!) / 2), 1);
   const hasMeasured = pts.some((p) => p.power !== undefined);
   const hasTemp = pts.some((p) => p.temp !== undefined);
+  const temps = hasTemp ? pts.map((p) => p.temp ?? weather.temperatureC) : [];
+  const measuredW = hasMeasured ? pts.map((p) => p.power ?? 0) : [];
   const out = {
     t: ts, dist, ele: [] as number[], grade: [] as number[], speed, power: [] as number[], measured: [] as (number | null)[],
     headwind: [] as number[], rho: [] as number[], parts: { gravity: [] as number[], rolling: [] as number[], aero: [] as number[], inertia: [] as number[] },
@@ -268,7 +273,7 @@ export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weath
   for (let i = 0; i < ts.length; i++) {
     const d = dist[i]!;
     const ele = at(profile, profile.ele, d), grade = at(profile, profile.grade, d), head = at(profile, profile.heading, d);
-    const temp = hasTemp ? interp(tt, pts.map((p) => p.temp ?? weather.temperatureC), ts[i]!) : weather.temperatureC;
+    const temp = hasTemp ? interp(tt, temps, ts[i]!) : weather.temperatureC;
     const rho = airDensity(temp, ele, weather.seaLevelHpa, weather.relHumidity);
     const hw = headwindOf(weather.windSpeedMs, weather.windFromDeg, head, weather.windFactor ?? 0.7);
     const v = speed[i]!;
@@ -277,7 +282,7 @@ export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weath
     out.ele.push(ele); out.grade.push(grade); out.power.push(total); out.headwind.push(hw); out.rho.push(rho);
     out.parts.gravity.push(total > 0 ? pw.gravity : 0); out.parts.rolling.push(total > 0 ? pw.rolling : 0);
     out.parts.aero.push(total > 0 ? pw.aero : 0); out.parts.inertia.push(total > 0 ? pw.inertia : 0);
-    out.measured.push(hasMeasured ? interp(tt, pts.map((p) => p.power ?? 0), ts[i]!) : null);
+    out.measured.push(hasMeasured ? interp(tt, measuredW, ts[i]!) : null);
   }
   return finish("measured", profile, out, rider, ts.map(() => 1));
 }

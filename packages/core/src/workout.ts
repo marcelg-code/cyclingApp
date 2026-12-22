@@ -15,6 +15,10 @@ export interface Workout {
   collections?: string[];
   /** Feste Chili-Bewertung 1–5 (sonst berechnet, siehe workoutChillies) */
   chillies?: 1 | 2 | 3 | 4 | 5;
+  /** Wissenschaftliche Einordnung (Kurzverweis), z. B. "30/15-Intervalle (Rønnestad et al. 2020)" */
+  science?: string;
+  /** Eigenes Workout aus dem Baukasten */
+  custom?: boolean;
   steps: WorkoutStep[];
 }
 

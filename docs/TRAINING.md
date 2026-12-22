@@ -1,0 +1,107 @@
+# Trainings, Pläne, Baukasten und Welten
+
+Alles unter **Trainings** in vier Bereichen: **Workouts · Pläne · Strecken · Baukasten**.
+Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test), steigen alle Watt-Ziele automatisch mit, auch in Plänen und eigenen Workouts.
+
+## Workouts: 141 Trainings
+
+![Workout-Karte](images/workout-card.jpg)
+
+- 41 Grundtrainings und **100 Trainings auf Basis der Trainingswissenschaft**. Jedes zeigt unter 📚 eine kurze Einordnung, zum Beispiel:
+  - **30/15-Intervalle** nach Rønnestad et al. (2020): 3 × 13 × 30 s hart / 15 s locker
+  - **30/30** nach Billat (2001), **4 × 4 min** nach Helgerud et al. (2007), **4 × 8 min** nach Seiler et al. (2013)
+  - **Intervalle mit hartem Start** nach Bossi et al. (2020): erst kurz über VO2max, dann halten
+  - **Tabata 20/10** (Tabata et al. 1996), **Sprint-Intervalle 4–6 × 30 s** (Burgomaster & Gibala 2005)
+  - **Ermüdungsresistenz** („Durability“, Maunder et al. 2021): harte Blöcke erst nach langer Vorbelastung
+  - **Kraftausdauer** mit niedriger Trittfrequenz (Rønnestad et al. 2015)
+  - **Polarisierte** bzw. pyramidale Grundlage (Seiler 2010; Stöggl & Sperlich 2014)
+- Die Angaben sind Kurzverweise zur Einordnung, keine wörtlichen Studienprotokolle.
+- Neue Kategorien: **Ermüdungsresistenz** 🔋 und **Rennsimulation** 🏁 (Kriterium, Zeitfahren, Straßenrennen, Gruppenausfahrt, Bergrennen, Ausreißer).
+- Weitere Tests: 5-min-Test (MAP), Critical-Power-Test (3 + 12 min), Sprinttest, FTP-Bestätigung.
+- **Anpassen** öffnet ein eingebautes Training als Vorlage im Baukasten.
+
+## Pläne: mehrwöchig und lernend
+
+| Plan einrichten | Aktiver Plan |
+|---|---|
+| ![Plan einrichten](images/plan-setup.jpg) | ![Aktiver Plan](images/plan-active.jpg) |
+
+1. **Vorlage** wählen:
+
+   | Vorlage | Inhalt |
+   |---|---|
+   | Grundlage aufbauen | viel ruhige Ausdauer, etwas Tempo |
+   | FTP steigern | Sweet Spot und Schwelle, am Ende ein FTP-Test |
+   | Polarisiert 80/20 | locker oder richtig hart, kaum Mittelbereich |
+   | VO2max-Block | Blockperiodisierung: eine Woche mit vielen harten Intervallen |
+   | Berge & Gran Fondo | Kraftausdauer am Berg, Sweet Spot, lange Ausfahrten mit hartem Finale |
+   | Wiedereinstieg | nach Pause oder Krankheit, sanft zurück |
+
+2. **Level** wird erkannt aus W/kg (FTP ÷ Gewicht) und Fitness (CTL). Du kannst es ändern.
+   - **Einsteiger**: unter 2,5 W/kg oder CTL unter 20.
+   - **Ambitioniert**: ab 3,6 W/kg und CTL ab 50.
+   - Sonst **Fortgeschritten**.
+3. **Trainingstage** (2–7), **Dauer** (4–12 Wochen) und **Start** (diese oder nächste Woche) wählen.
+   Die Vorschau zeigt die Belastung (TSS) je Woche und die erste Woche.
+
+**Aufbau**
+- Mesozyklus **3:1**: drei Aufbauwochen, dann eine Entlastungswoche. Einsteiger trainieren im Rhythmus **2:1**.
+- Jede Aufbauwoche wird eine Stufe anspruchsvoller, zum Beispiel Sweet Spot 3 × 10 → 4 × 8 → 2 × 15 → 3 × 15 min.
+- Harte Tage liegen nicht direkt hintereinander.
+- In der letzten Woche steht der FTP-Test, mit Vorbelastung am Vortag.
+
+**Anpassung nach jeder abgeschlossenen Woche** (nachvollziehbare Regeln, keine Blackbox):
+
+| Beobachtung | Folge |
+|---|---|
+| weniger als die Hälfte der Einheiten gefahren | die nächsten Wochen werden eine Stufe leichter |
+| stark ermüdet (Form/TSB unter −30) | die nächste Woche wird zur Entlastungswoche |
+| alles gefahren, Form ok und Intervalle im Ziel (mindestens 90 % der geplanten Intensität) | die nächsten Wochen werden eine Stufe anspruchsvoller |
+| FTP gestiegen | Hinweis; die Watt steigen ohnehin automatisch mit |
+
+- Eine Einheit gilt als **erledigt**, wenn am Tag (oder am Folgetag) das geplante Training gefahren wurde.
+- Sie gilt als **ersetzt**, wenn stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
+- Vergangene Wochen bleiben unverändert. Jede Anpassung steht mit Begründung unter „Anpassungen“.
+- Auf **Home** steht die heutige Plan-Einheit über der Tagesempfehlung.
+
+Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt im Profil und ist damit Teil der Sicherung.
+
+## Baukasten: eigene Workouts per Drag & Drop
+
+![Baukasten](images/builder.jpg)
+
+- **Bausteine** aus der Palette in den Ablauf **ziehen**, zum Beispiel Einfahren, Grundlage, Sweet Spot, Schwelle, VO2max, Sprint, Rampe,
+  Intervalle oder 30/15. Ein Klick hängt den Baustein ans Ende.
+- **Umsortieren** per Ziehen am Griff ⠿ oder mit ↑ ↓. Mit ⧉ duplizieren, mit ✕ entfernen.
+- Jeder Abschnitt hat Dauer, Ziel in **% FTP** und optional eine Zielkadenz. Daneben steht der Watt-Wert für deine FTP.
+- Bei Intervallen stellst du Wiederholungen sowie Belastung und Erholung ein.
+- **Watt-Vorschau bei FTP**: zeigt, wie das Workout bei einer anderen FTP aussähe (nur Anzeige).
+- Oben siehst du Profil, Dauer, TSS, IF, NP und Chilis live.
+- **Speichern** legt das Workout unter Workouts → ⭐ Meine ab. **Speichern & fahren** startet es direkt.
+- Grenzen: höchstens 60 Bausteine, 6 h und 200 eigene Workouts. Beim Laden und Einspielen wird jedes Workout geprüft
+  (`core/customWorkout.ts`): nur bekannte Felder, Werte begrenzt, keine tiefe Verschachtelung.
+
+## Strecken: 6 Welten, 17 Kurse
+
+| Stadt bei Nacht | Küste | Canyon |
+|---|---|---|
+| ![Stadt bei Nacht](images/world-city.jpg) | ![Küste](images/world-coast.jpg) | ![Canyon](images/world-desert.jpg) |
+
+![Welten & Strecken](images/routes.jpg)
+
+| Welt | Kurse |
+|---|---|
+| 🏞 Seenland | Seenrunde 12 km flach · Uferweg lang 34 km flach |
+| 🌲 Wald | Waldmauer 7 km (1 km mit 8–10 %) · Waldwellen 12 km wellig · Hügelmarathon 46 km mit zwölf Hügeln |
+| 🏔 Alpen | Kehrenberg 19 km (7 km Anstieg) · Gipfelsturm 24 km (11 km, Ø 7 %) · Doppelpass 46 km (1150 Hm) |
+| 🌴 Küste | Hafensprint 5 km flach · Küstenstraße 17 km mit Leuchtturm-Anstieg · Küstenklassiker 60 km mit elf Rampen |
+| 🏜 Canyon | Dünenwellen 10 km Achterbahn · Canyon-Pass 22 km (5 km Pass) · Canyon-Treppe 32 km in fünf Stufen |
+| 🌃 Stadt bei Nacht | Stadtpark-Kriterium 3 km · Neonstadt 9 km Kriterium mit 90°-Ecken · Ringstraße 20 km mit Brücken |
+
+- Unter **Strecken** lassen sich die Kurse nach Welt, Länge (bis 12 / 12–30 / über 30 km) und Gelände (flach / wellig / bergig) filtern.
+  Jeder Kurs zeigt sein Höhenprofil.
+- Im Fahrbild ist die Streckenauswahl nach Welten gruppiert.
+- **Eigene Strecken** (Outdoor-Fahrten, GPX/FIT, geplante Touren): unter Outdoor → Meine Strecken lässt sich die **Welt frei wählen**.
+  Standard ist automatisch passend zum Gelände.
+- Die Welten zeichnet derselbe Renderer: Sterne, Skyline und Fenster werden gebündelt bzw. einmal vorgerendert.
+  Die Kurse werden erst beim ersten Fahren berechnet, das spart Startzeit.

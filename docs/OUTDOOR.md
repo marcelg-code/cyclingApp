@@ -11,7 +11,11 @@ Der Bereich **Outdoor** hat drei Teile:
 ## Indoor nachfahren
 - **Aus dem Tagebuch:** Outdoor-Fahrt öffnen → **„Indoor nachfahren“**. Aus der GPS-Spur entsteht sofort eine virtuelle Welt mit den echten
   Kurven und dem echten Höhenprofil, Anstiegen mit Bergwertung und einer Landschaft passend zum Gelände (flach → See, wellig → Wald,
-  Berge → alpin). Die Strecke steht danach beim Fahren unter „Meine Strecken“.
+  Berge → alpin). Unter Outdoor → Meine Strecken lässt sich die **Welt frei wählen** (auch Küste, Canyon, Stadt bei Nacht).
+  Die Strecke steht danach beim Fahren unter „Meine Strecken“.
+- **Auch lange Fahrten** sind schnell übernommen: eine 7-h-Ausfahrt (≈ 200 km, 1-Hz-Daten mit Temperatur) wird in ≈ 0,1 s ausgewertet
+  und in ≈ 0,06 s zur virtuellen Welt. Vorher waren es ≈ 42 s, weil Temperatur und Tempo je Sekunde neu aufgebaut wurden.
+  Auch Spuren mit Hunderttausenden Punkten laufen ohne Stack-Überlauf (Test `core/src/outdoorPerf.test.ts`).
 - **Aus Datei oder Planung:** „Als Strecke speichern“ bzw. „Speichern“ im Planer.
 - **Im Strecken-Modus** (freie Fahrt, Taste M / Controller Y) stellt der KICKR die echte Steigung ein; im ERG-Modus bestimmt die Leistung
   das virtuelle Tempo.

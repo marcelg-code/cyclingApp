@@ -1,7 +1,7 @@
 import { buildProfile, detectClimbs } from "./course";
 import type { TrackPoint } from "./gpx";
 import { destination, haversine } from "./physics";
-import { buildVirtualRoute, type Scenery, type VirtualRoute } from "./virtualRoutes";
+import { SCENERY_LABEL, buildVirtualRoute, type Scenery, type VirtualRoute } from "./virtualRoutes";
 
 /**
  * Eigene Strecken: aus Outdoor-Fahrten, GPX/FIT-Dateien oder der Tourenplanung.
@@ -28,6 +28,8 @@ export interface UserRoute {
   wahoo?: { id: string; at: number };
   /** true, wenn keine GPS-Spur vorlag und Kurven nachgebildet wurden */
   synthetic?: boolean;
+  /** Gewaehlte Welt (sonst automatisch passend zum Gelaende) */
+  scenery?: Scenery;
 }
 
 export const ROUTE_STEP_M = 15;
@@ -81,8 +83,9 @@ export function virtualFromUserRoute(r: UserRoute): VirtualRoute {
   const pts = routePoints(r);
   const loop = isLoop(r);
   const course = loop ? pts : [...pts, ...pts.slice(0, -1).reverse()];
-  const maxEle = Math.max(...r.track.map((t) => t[2]));
-  const scenery = pickScenery(r.distanceM, r.gainM, maxEle);
+  let maxEle = -Infinity;
+  for (const t of r.track) if (t[2] > maxEle) maxEle = t[2]; // Schleife statt Math.max(...): lange Spuren sprengen sonst den Stack
+  const scenery = r.scenery ?? pickScenery(r.distanceM, r.gainM, maxEle);
   const pois: VirtualRoute["pois"] = loop ? [] : [{ atM: r.distanceM, name: "Wendepunkt – zurück zum Start", kind: "banner" }];
   const desc = `${r.origin === "planned" ? "Geplante Tour" : r.origin === "ride" ? "Deine Outdoor-Fahrt" : "Aus Datei"} · ${loop ? "Rundkurs" : "Hin & zurück"}`
     + `${r.synthetic ? " · Kurven nachgebildet" : ""}`;
@@ -132,5 +135,6 @@ export function sanitizeUserRoute(r: unknown): UserRoute | null {
     createdAt: num(o.createdAt, Date.now()), updatedAt: num(o.updatedAt, Date.now()), distanceM: num(o.distanceM), gainM: num(o.gainM),
     ...(wp ? { waypoints: wp } : {}), ...(o.roundTrip === true ? { roundTrip: true } : {}), ...(o.synthetic === true ? { synthetic: true } : {}),
     ...(typeof o.rideId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(o.rideId) ? { rideId: o.rideId } : {}),
+    ...(typeof o.scenery === "string" && o.scenery in SCENERY_LABEL ? { scenery: o.scenery as Scenery } : {}),
   };
 }

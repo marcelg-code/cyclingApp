@@ -3,7 +3,7 @@ import { courseFromLegs } from "./virtualRoutes";
 import { decodeFit, encodeFitCourse } from "./fit";
 import { parseGpx, toGpx } from "./gpx";
 import { advanceVirtual, routeAt } from "./virtualRoutes";
-import { isLoop, makeUserRoute, pickScenery, routePoints, simplifyTrack, trackFromElevation, virtualFromUserRoute } from "./userRoutes";
+import { isLoop, makeUserRoute, pickScenery, sanitizeUserRoute, routePoints, simplifyTrack, trackFromElevation, virtualFromUserRoute } from "./userRoutes";
 
 const rider = { massKg: 82, cda: 0.32, crr: 0.004, eta: 0.977 };
 /** 8 km A→B mit 3 km Anstieg 6 % und einer Kurve */
@@ -86,5 +86,13 @@ describe("Eigene Strecken", () => {
     expect(back.name).toBe("Zum Pass");
     expect(back.points).toHaveLength(r.track.length);
     expect(Math.abs(simplifyTrack(back.points).distanceM - r.distanceM) / r.distanceM).toBeLessThan(0.005);
+  });
+  it("Welt fuer eigene Strecke waehlbar, sonst automatisch; aus Sicherung nur bekannte Welten", () => {
+    const pts = Array.from({ length: 200 }, (_, i) => ({ lat: 47.9 + i * 0.0002, lon: 8 + Math.sin(i / 20) * 0.001, ele: 300 }));
+    const r = makeUserRoute({ id: "abcdefgh", name: "Flach", origin: "file", points: pts });
+    expect(virtualFromUserRoute(r).scenery).toBe("lake");
+    expect(virtualFromUserRoute({ ...r, scenery: "city" }).scenery).toBe("city");
+    expect(sanitizeUserRoute({ ...r, scenery: "desert" })!.scenery).toBe("desert");
+    expect("scenery" in sanitizeUserRoute({ ...r, scenery: "mars" })!).toBe(false);
   });
 });

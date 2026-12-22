@@ -25,6 +25,13 @@ Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die 
 
 ![Gemeinsam fahren](images/live-panel.jpg)
 
+**Sechs Welten**: Seenland, Wald und Alpen, dazu **Küste** (Palmen, Meer, Inseln), **Canyon** (Tafelberge, Kakteen, Abendsonne) und
+**Stadt bei Nacht** (Sterne, Mond, Skyline mit erleuchteten Fenstern, Laternen). Die Streckenauswahl ist nach Welten gruppiert.
+
+| Stadt bei Nacht | Küste | Canyon |
+|---|---|---|
+| ![Stadt bei Nacht](images/world-city.jpg) | ![Küste](images/world-coast.jpg) | ![Canyon](images/world-desert.jpg) |
+
 ## Garage
 Räder mit Typ, Gewicht, Laufrädern, Reifen, Sitzposition und Antrieb – das Fahrmodell zeigt sofort, was das an Tempo bringt.
 Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40).
@@ -32,9 +39,25 @@ Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike a
 ![Garage](images/garage.jpg)
 
 ## Trainings
-41 Workouts in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis.
+Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINING.md](TRAINING.md).
+
+**Workouts**: 141 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
+Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
 
 ![Trainings](images/trainings.jpg)
+
+**Pläne**: Ziel wählen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg). Das Level wird aus W/kg und Fitness erkannt;
+der Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfüllung, Form und FTP an.
+
+![Aktiver Plan](images/plan-active.jpg)
+
+**Baukasten**: eigene Workouts per Drag & Drop aus Bausteinen, alle Ziele in % FTP mit Watt-Anzeige für deine FTP.
+
+![Baukasten](images/builder.jpg)
+
+**Strecken**: 17 Kurse von 3 bis 60 km in sechs Welten, filterbar nach Länge und Gelände, mit Höhenprofil.
+
+![Welten & Strecken](images/routes.jpg)
 
 ## Tagebuch und Fahrt-Detail
 Alle Fahrten mit Kategorien, Zonen, Höhenmetern und TSS. Im Detail: Kennzahlen, Workout-Profil, Verlauf, Bestwerte dieser Fahrt

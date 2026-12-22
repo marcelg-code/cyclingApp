@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  inMountains, mountain, nextAscent, nextUnlocks, pmcSeries, suggestWorkout, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
+  KIND_LABEL, currentWeek, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
   type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
@@ -60,6 +60,11 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const suggestion = useMemo(() => suggestWorkout(rides, workouts, now), [rides, workouts, now]);
   const sw = workouts.find((w) => w.id === suggestion.workoutId);
   const swInfo = sw ? workoutInfo(sw) : null;
+  // Aktiver Trainingsplan: heutige Einheit hat Vorrang vor der allgemeinen Empfehlung
+  const plan = isValidPlan(profile.plan) ? profile.plan : null;
+  const planned = useMemo(() => (plan ? planToday(plan, rides, workouts, now) : null), [plan, rides, workouts, now]);
+  const pw = planned ? workouts.find((w) => w.id === planned.session.workoutId) : undefined;
+  const pwInfo = pw ? workoutInfo(pw) : null;
   const pmc = useMemo(() => pmcSeries(rides, 1, now).at(-1), [rides, now]);
   const streak = useMemo(() => weekStreak(rides, now), [rides, now]);
   const challenges = useMemo(() => weeklyChallenges(rides, now), [rides, now]);
@@ -110,6 +115,24 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
 
       <div className="home-grid">
         <div className="home-main">
+          {plan && (
+            <section className="panel home-plan" aria-label="Trainingsplan heute">
+              <div className="hs-head"><span className="dev-sub">{templateById(plan.templateId)?.icon} {templateById(plan.templateId)?.name}</span>
+                <span className="muted small">{currentWeek(plan, now) < plan.weeks.length ? `Woche ${Math.max(1, currentWeek(plan, now) + 1)} von ${plan.weeks.length}` : "abgeschlossen"}</span></div>
+              {pw && planned ? (
+                <>
+                  <h3>Heute laut Plan: {KIND_LABEL[planned.session.kind]}</h3>
+                  <p className="hs-workout"><b>{pw.name}</b>{pwInfo && <span className="muted"> · {fmtDur(pwInfo.durationSec)} · {Math.round(pwInfo.tss)} TSS</span>}</p>
+                  <div className="row-btns">
+                    <button className="btn primary" onClick={() => onRideWorkout(pw.id)}>▶ Plan-Einheit fahren</button>
+                    <button className="btn" onClick={() => onTab("trainings")}>Zum Plan</button>
+                  </div>
+                </>
+              ) : (
+                <p className="muted small">Heute kein Training im Plan – Ruhetag oder schon erledigt. <button className="btn sm" onClick={() => onTab("trainings")}>Zum Plan</button></p>
+              )}
+            </section>
+          )}
           <section className="panel home-suggest">
             <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
             <h3>{suggestion.headline}</h3>

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
   WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type Achievement, type IndoorRideFile, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
+  type Achievement, type IndoorRideFile, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -119,6 +119,8 @@ export async function deleteRide(id: string) {
 // ---------- Eigene Strecken ----------
 export const saveRoute = (r: UserRoute) => db.routes.put({ ...r, updatedAt: Date.now() });
 export const deleteRoute = (id: string) => db.routes.delete(id);
+/** Welt einer eigenen Strecke waehlen (leer = automatisch passend zum Gelaende). */
+export const setRouteScenery = (id: string, scenery: Scenery | undefined) => db.routes.update(id, { scenery, updatedAt: Date.now() });
 export const renameRoute = (id: string, name: string) => db.routes.update(id, { name: name.trim().slice(0, 80) || "Meine Strecke", updatedAt: Date.now() });
 
 /**

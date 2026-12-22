@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VIRTUAL_ROUTES, advanceVirtual, lapTimeEstimate, routeAt, steadySpeed, type RiderSetup } from "./index";
+import { SCENERY_LABEL, VIRTUAL_ROUTES, advanceVirtual, lapTimeEstimate, routeAt, steadySpeed, type RiderSetup } from "./index";
 
 const rider: RiderSetup = { massKg: 85, cda: 0.32, crr: 0.004, eta: 0.977 };
 
@@ -8,12 +8,37 @@ describe("Virtuelle Strecken", () => {
     for (const r of VIRTUAL_ROUTES) {
       const t = lapTimeEstimate(r, 200, rider);
       console.log(`${r.name}: ${(r.lengthM / 1000).toFixed(1)} km, ↑ ${Math.round(r.profile.gain)} Hm, ${r.climbs.length} Anstiege, ${Math.round(t / 60)} min bei 200 W, POIs: ${r.pois.map((p) => p.name).join(", ")}`);
-      expect(r.lengthM).toBeGreaterThan(8000);
+      expect(r.lengthM).toBeGreaterThan(3000);
       // Rundkurs: Hoehe am Ende ≈ Anfang
       expect(Math.abs(r.profile.ele[r.profile.ele.length - 1]! - r.profile.ele[0]!)).toBeLessThan(3);
       expect(r.curve.length).toBe(r.profile.dist.length);
+      // Laenge/Hoehenmeter aus den Abschnitten passen zum gebauten Profil
+      expect(Math.abs(r.lengthM - r.profile.totalDist)).toBeLessThan(2);
+      expect(Math.abs(r.gainM - r.profile.gain)).toBeLessThan(Math.max(10, r.gainM * 0.1));
     }
     expect(VIRTUAL_ROUTES.find((r) => r.id === "kehrenberg")!.climbs.some((c) => c.gainM > 350)).toBe(true);
+  });
+  it("Sechs Welten, Kurse von kurz bis lang mit verschiedenen Profilen", () => {
+    const sceneries = VIRTUAL_ROUTES.map((r) => r.scenery);
+    expect(new Set(sceneries).size).toBe(6);
+    for (const s of sceneries) expect(SCENERY_LABEL[s]).toBeTruthy();
+    // jede Welt hat mindestens zwei Strecken; Laengen von unter 5 km bis ueber 50 km
+    for (const s of Object.keys(SCENERY_LABEL)) expect(sceneries.filter((x) => x === s).length).toBeGreaterThanOrEqual(2);
+    const km = VIRTUAL_ROUTES.map((r) => r.lengthM / 1000);
+    expect(Math.min(...km)).toBeLessThan(5);
+    expect(Math.max(...km)).toBeGreaterThan(50);
+    // Profile: flach (< 5 Hm/km) bis bergig (> 25 Hm/km)
+    const perKm = VIRTUAL_ROUTES.map((r) => r.profile.gain / (r.lengthM / 1000));
+    expect(perKm.some((v) => v < 5)).toBe(true);
+    expect(perKm.some((v) => v > 25)).toBe(true);
+    const byId = (id: string) => VIRTUAL_ROUTES.find((r) => r.id === id)!;
+    // Kueste: Anstieg zum Leuchtturm; Canyon: langer Pass; Stadt: flach mit vielen engen Ecken
+    expect(byId("kuestenstrasse").climbs.some((c) => c.gainM >= 80)).toBe(true);
+    expect(byId("canyonpass").climbs.some((c) => c.gainM >= 200)).toBe(true);
+    const city = byId("neonstadt");
+    expect(city.profile.gain).toBeLessThan(60);
+    expect(city.curve.filter((c) => Math.abs(c) >= 15).length).toBeGreaterThanOrEqual(10);
+    expect(new Set(VIRTUAL_ROUTES.map((r) => r.id)).size).toBe(VIRTUAL_ROUTES.length);
   });
   it("Physik: konstante Leistung in der Ebene → Gleichgewichtstempo", () => {
     const flat = { ...VIRTUAL_ROUTES[0]!, profile: { ...VIRTUAL_ROUTES[0]!.profile, grade: VIRTUAL_ROUTES[0]!.profile.grade.map(() => 0) } };

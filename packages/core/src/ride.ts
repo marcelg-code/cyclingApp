@@ -173,7 +173,7 @@ export function summarizeRide(s: RideStreams, snap: RideSnapshot): RideSummary {
     tss: tss(n, np, snap.ftp),
     avgWkg: snap.weightKg > 0 ? avgPower / snap.weightKg : 0,
     avgHr: hrs.length ? mean(hrs) : null,
-    maxHr: hrs.length ? Math.max(...hrs) : null,
+    maxHr: hrs.length ? hrs.reduce((m, v) => (v > m ? v : m), 0) : null,
     avgCadence: cads.length ? mean(cads) : null,
     avgSpeed: n ? (distanceKm / n) * 3600 : 0,
     powerZoneSec: timeInPowerZones(s.power, snap.ftp),

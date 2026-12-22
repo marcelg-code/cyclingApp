@@ -4,7 +4,7 @@ import {
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
-import type { VirtualRoute } from "@rideapp/core";
+import { SCENERY_LABEL, type VirtualRoute } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
@@ -218,12 +218,15 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         )}
         {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Z 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
         <select value={routeId} onChange={(e) => onRoute(e.target.value)} aria-label="Strecke wählen" disabled={elapsed > 0}>
-          <optgroup label="Strecken">
-            {routes.builtIn.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
-          </optgroup>
+          {(Object.keys(SCENERY_LABEL) as (keyof typeof SCENERY_LABEL)[]).map((sc) => (
+            <optgroup key={sc} label={`Welt: ${SCENERY_LABEL[sc]}`}>
+              {routes.builtIn.filter((r) => r.scenery === sc).sort((a, b) => a.lengthM - b.lengthM)
+                .map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.gainM)} Hm</option>)}
+            </optgroup>
+          ))}
           {routes.mine.length > 0 && (
             <optgroup label="Meine Strecken">
-              {routes.mine.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.profile.gain)} Hm</option>)}
+              {routes.mine.map((r) => <option key={r.id} value={r.id}>{r.name} · {fmtNum(r.lengthM / 1000, 1)} km · ↑ {Math.round(r.gainM)} Hm</option>)}
             </optgroup>
           )}
         </select>

@@ -1,0 +1,154 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DeviceManager } from "@rideapp/devices";
+import { VIRTUAL_ROUTES, WORKOUT_LIBRARY, createPlan, defaultProfile, isValidPlan, targetPowerAt, templateById, type UserProfile } from "@rideapp/core";
+import { App } from "../App";
+import { db } from "../db";
+import { loadProfile, saveProfile } from "../profileStore";
+
+/** Minimaler DataTransfer fuer Drag & Drop in jsdom */
+const dataTransfer = () => {
+  const data: Record<string, string> = {};
+  return { data, effectAllowed: "", dropEffect: "", setData: (k: string, v: string) => { data[k] = v; }, getData: (k: string) => data[k] ?? "" };
+};
+const start = (p: Partial<UserProfile> = {}) => {
+  saveProfile({ ...defaultProfile(), name: "Alex", weightKg: 75, ftpHistory: [{ date: "2026-01-01", watts: 200 }], ...p });
+  render(<App manager={new DeviceManager()} initialTab="trainings" />);
+};
+const tab = async (name: string) => fireEvent.click(await screen.findByRole("tab", { name }));
+
+describe("Trainings: Baukasten, Pläne, Strecken", () => {
+  beforeEach(async () => { localStorage.clear(); await db.rides.clear(); await db.routes.clear(); });
+  afterEach(() => cleanup());
+
+  it("Kollektion: über 140 Trainings mit wissenschaftlicher Einordnung", async () => {
+    start();
+    expect(await screen.findByText(/14\d Workouts/)).toBeTruthy();
+    expect(screen.getAllByText(/📚/).length).toBeGreaterThan(50);
+    expect(screen.getByText(/Ermüdungsresistenz/, { selector: "button" })).toBeTruthy();
+  });
+
+  it("Baukasten: Bausteine per Drag & Drop, Werte in % FTP mit Watt, speichern und fahren", async () => {
+    start();
+    await tab("Baukasten");
+    expect(await screen.findByText("Workout-Baukasten")).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Ablauf" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3); // Einfahren, Ausfahren + Ablagezone
+    // Sweet Spot aus der Palette vor das Ausfahren ziehen
+    const dt = dataTransfer();
+    fireEvent.dragStart(screen.getByRole("button", { name: "Baustein Sweet Spot anhängen" }), { dataTransfer: dt });
+    const rows = within(list).getAllByRole("listitem");
+    fireEvent.dragOver(rows[1]!, { dataTransfer: dt, clientY: 0 });
+    fireEvent.drop(list, { dataTransfer: dt });
+    let names = within(list).getAllByLabelText("Name des Abschnitts").map((i) => (i as HTMLInputElement).value);
+    expect(names).toEqual(["Einfahren", "Sweet Spot", "Ausfahren"]);
+    // Intervalle per Klick anhaengen und per Drag & Drop an den Anfang verschieben
+    fireEvent.click(screen.getByRole("button", { name: "Baustein Intervalle anhängen" }));
+    const dt2 = dataTransfer();
+    const items = within(list).getAllByRole("listitem");
+    fireEvent.dragStart(items[3]!, { dataTransfer: dt2 });
+    fireEvent.dragOver(items[0]!, { dataTransfer: dt2, clientY: 0 });
+    fireEvent.drop(list, { dataTransfer: dt2 });
+    expect(within(list).getAllByLabelText("Wiederholungen")).toHaveLength(1);
+    expect(within(list).getAllByRole("listitem")[0]!.querySelector("[aria-label='Wiederholungen']")).toBeTruthy();
+    // Wert in % FTP aendern → Watt folgen der FTP (200 W)
+    const sweet = within(list).getAllByLabelText("Ziel in % FTP")[0] as HTMLInputElement;
+    fireEvent.change(sweet, { target: { value: "95" } });
+    expect(screen.getAllByText("= 190 W").length).toBeGreaterThan(0);
+    // Vorschau mit anderer FTP: nur die Anzeige aendert sich
+    fireEvent.change(screen.getByLabelText(/Watt-Vorschau bei FTP/), { target: { value: "300" } });
+    expect(screen.getAllByText("= 285 W").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByDisplayValue("Mein Workout"), { target: { value: "Mein Dienstag" } });
+    fireEvent.click(screen.getByText("Speichern"));
+    expect(await screen.findByText(/„Mein Dienstag“ gespeichert/)).toBeTruthy();
+    const saved = loadProfile().customWorkouts!;
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.id).toMatch(/^my-/);
+    const w = saved[0]!;
+    // relativ zur FTP: Sweet-Spot-Abschnitt ergibt bei 200 W und 300 W unterschiedliche Watt
+    const ssStart = (5 * 360) + 600; // 5 × (3+3 min) Intervalle + 10 min Einfahren
+    expect(targetPowerAt(w, ssStart + 10, 200)).toBe(190);
+    expect(targetPowerAt(w, ssStart + 10, 300)).toBe(285);
+    // in der Liste unter „Meine“ und fahrbar
+    await tab("Workouts");
+    fireEvent.click(screen.getByText(/⭐ Meine/));
+    const card = (await screen.findByText("Mein Dienstag")).closest("article")!;
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Fahren" }));
+    await waitFor(() => expect((screen.getByLabelText("Workout wählen") as HTMLSelectElement).value).toBe(w.id));
+  });
+
+  it("Eingebautes Workout als Vorlage anpassen, eigenes löschen", async () => {
+    start();
+    await screen.findByText(/Workouts ·/);
+    fireEvent.change(screen.getByLabelText("Trainings durchsuchen"), { target: { value: "Rønnestad" } });
+    fireEvent.click((await screen.findAllByText("Anpassen"))[0]!);
+    expect(await screen.findByDisplayValue(/\(angepasst\)/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Speichern"));
+    await screen.findByText(/gespeichert/);
+    expect(loadProfile().customWorkouts).toHaveLength(1);
+    await tab("Workouts");
+    fireEvent.click(screen.getByText(/⭐ Meine/));
+    fireEvent.click(await screen.findByRole("button", { name: /löschen$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(loadProfile().customWorkouts).toHaveLength(0));
+  });
+
+  it("Trainingsplan: Level erkannt, Vorschau, starten, Wochenansicht, Home zeigt Plan", async () => {
+    start({ weightKg: 75, ftpHistory: [{ date: "2026-01-01", watts: 150 }] });
+    await tab("Pläne");
+    expect(await screen.findByText("Trainingsplan")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Einsteiger (erkannt)" })).toBeTruthy(); // 2 W/kg → Einsteiger
+    fireEvent.click(screen.getByRole("button", { name: /FTP steigern/ }));
+    fireEvent.click(screen.getByRole("button", { name: "5 Tage" }));
+    fireEvent.click(screen.getByRole("button", { name: "diese Woche" }));
+    expect(screen.getByRole("img", { name: "Belastung (TSS) je Woche" }).children).toHaveLength(8);
+    fireEvent.click(screen.getByText("▶ Plan starten"));
+    expect(await screen.findByText(/📈 FTP steigern/)).toBeTruthy();
+    const plan = loadProfile().plan;
+    expect(isValidPlan(plan)).toBe(true);
+    expect(plan!.level).toBe("beginner");
+    expect(plan!.weeks[0]!.sessions).toHaveLength(5);
+    expect(screen.getByText(/Woche 1 von 8/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Fahren" }).length).toBeGreaterThan(0);
+    // Home: Plan-Karte
+    fireEvent.click(within(screen.getByRole("navigation")).getByText("Home"));
+    expect(await screen.findByRole("region", { name: "Trainingsplan heute" })).toBeTruthy();
+    // Plan beenden
+    fireEvent.click(within(screen.getByRole("navigation")).getByText("Trainings"));
+    await tab("Pläne");
+    fireEvent.click(await screen.findByText("Plan beenden"));
+    fireEvent.click(screen.getByRole("button", { name: "Ja" }));
+    await waitFor(() => expect(loadProfile().plan).toBeUndefined());
+  });
+
+  it("Plan passt sich beim Start an: verpasste Woche → leichter, Hinweis im Plan", async () => {
+    const plan = createPlan({ id: "p1", template: templateById("ftp")!, level: "intermediate", daysPerWeek: 3, weeks: 8, start: Date.now() - 7 * 86_400_000, /* Montag der Vorwoche → genau eine Woche abgeschlossen */ ftp: 200, lib: WORKOUT_LIBRARY });
+    start({ plan });
+    await waitFor(() => expect(loadProfile().plan!.evaluated).toBe(1));
+    const adapted = loadProfile().plan!;
+    expect(adapted.shift).toBe(-1);
+    expect(adapted.weeks[0]).toEqual(plan.weeks[0]);
+    await tab("Pläne");
+    expect(await screen.findByText("Anpassungen")).toBeTruthy();
+    expect(screen.getByText(/0 von 3 Einheiten/)).toBeTruthy();
+  });
+
+  it("Strecken: alle Welten, Filter nach Länge/Gelände, Strecke wählen und fahren", async () => {
+    start();
+    await tab("Strecken");
+    expect(await screen.findByText("Welten & Strecken")).toBeTruthy();
+    expect(document.querySelectorAll(".route-card")).toHaveLength(VIRTUAL_ROUTES.length);
+    fireEvent.click(screen.getByRole("button", { name: "über 30 km" }));
+    const long = document.querySelectorAll(".route-card").length;
+    expect(long).toBeGreaterThanOrEqual(3);
+    expect(long).toBeLessThan(VIRTUAL_ROUTES.length);
+    fireEvent.click(screen.getByRole("button", { name: "Jede Länge" }));
+    fireEvent.click(screen.getByRole("button", { name: /Stadt bei Nacht/ }));
+    expect(screen.getByText("Neonstadt")).toBeTruthy();
+    fireEvent.click(within(screen.getByText("Neonstadt").closest("article")!).getByRole("button", { name: "Fahren" }));
+    await waitFor(() => expect((screen.getByLabelText("Strecke wählen") as HTMLSelectElement).value).toBe("neonstadt"));
+    expect(screen.getByRole("img", { name: "Virtuelle Strecke Neonstadt" })).toBeTruthy();
+    // Auswahl im Fahrbild nach Welten gruppiert
+    expect(document.querySelectorAll("select[aria-label='Strecke wählen'] optgroup").length).toBe(6);
+  });
+});

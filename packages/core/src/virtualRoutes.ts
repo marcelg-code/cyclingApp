@@ -8,7 +8,12 @@ import { G, SIM_DT, destination, stepSpeed, type RiderSetup } from "./physics";
  */
 export interface Leg { len: number; grade: number; turn: number }
 
-export type Scenery = "lake" | "forest" | "alpine";
+export type Scenery = "lake" | "forest" | "alpine" | "coast" | "desert" | "city";
+
+/** Name der Welt fuer die Streckenauswahl */
+export const SCENERY_LABEL: Record<Scenery, string> = {
+  lake: "Seenland", forest: "Wald", alpine: "Alpen", coast: "Küste", desert: "Canyon", city: "Stadt bei Nacht",
+};
 
 export interface VirtualRoute {
   id: string;
@@ -17,6 +22,8 @@ export interface VirtualRoute {
   scenery: Scenery;
   profile: CourseProfile;
   lengthM: number;
+  /** Hoehenmeter je Runde (fuer Listen, ohne das Profil zu bauen) */
+  gainM: number;
   climbs: Climb[];
   /** Orte entlang der Strecke (Banner/Bogen in der Welt) */
   pois: { atM: number; name: string; kind: "banner" | "summit" | "sprint" }[];
@@ -47,8 +54,23 @@ function closeLoop(legs: Leg[], lastLen: number, lastTurn = 0): Leg[] {
   return [...legs, { len: lastLen, grade: -net / lastLen, turn: lastTurn }];
 }
 
+/**
+ * Eingebaute Strecke, erst bei Bedarf gebaut: Name, Laenge und Hoehenmeter stehen sofort aus den Abschnitten fest,
+ * Profil/Kurven/Anstiege entstehen beim ersten Zugriff (z. B. wenn die Strecke gefahren wird). Spart beim Start
+ * das Berechnen aller Strecken.
+ */
 function makeRoute(id: string, name: string, description: string, scenery: Scenery, legs: Leg[], pois: VirtualRoute["pois"] = []): VirtualRoute {
-  return buildVirtualRoute(id, name, description, scenery, courseFromLegs(legs), pois);
+  let built: VirtualRoute | null = null;
+  const get = () => (built ??= buildVirtualRoute(id, name, description, scenery, courseFromLegs(legs), pois));
+  return {
+    id, name, description, scenery,
+    lengthM: legs.reduce((a, l) => a + l.len, 0),
+    gainM: legs.reduce((a, l) => a + Math.max(0, l.len * l.grade), 0),
+    get profile() { return get().profile; },
+    get climbs() { return get().climbs; },
+    get curve() { return get().curve; },
+    get pois() { return get().pois; },
+  };
 }
 
 /**
@@ -77,7 +99,7 @@ export function buildVirtualRoute(id: string, name: string, description: string,
     { atM: c.endDist, name: `Gipfel ${i + 1} · ${Math.round(profile.ele[Math.round(c.endDist / 10)] ?? 0)} m`, kind: "summit" as const },
   ]);
   return {
-    id, name, description, scenery, profile, lengthM: profile.totalDist, climbs, curve,
+    id, name, description, scenery, profile, lengthM: profile.totalDist, gainM: profile.gain, climbs, curve,
     pois: [...pois, ...climbPois].sort((a, b) => a.atM - b.atM),
   };
 }
@@ -107,6 +129,111 @@ export const VIRTUAL_ROUTES: VirtualRoute[] = [
       ...Array.from({ length: 5 }, (_, i): Leg[] => [{ len: 700, grade: -0.07, turn: 0 }, { len: 80, grade: -0.04, turn: i % 2 ? -100 : 100 }]).flat(),
     ], 3500, 60),
     [{ atM: 1800, name: "Dorfdurchfahrt", kind: "banner" }]),
+  makeRoute("kuestenstrasse", "Küstenstraße", "Am Meer entlang mit Palmen, weiten Bögen und dem Anstieg zum Leuchtturm (2 km, 5 %)", "coast",
+    closeLoop([
+      { len: 1800, grade: 0.0, turn: 20 }, { len: 1200, grade: 0.012, turn: -35 }, { len: 900, grade: -0.012, turn: 25 },
+      { len: 1400, grade: 0.0, turn: 45 }, { len: 2000, grade: 0.05, turn: -30 }, { len: 300, grade: 0.0, turn: 60 },
+      { len: 1100, grade: -0.06, turn: -20 }, { len: 1500, grade: -0.02, turn: 40 }, { len: 1600, grade: 0.0, turn: -25 },
+      { len: 600, grade: 0.03, turn: 30 }, { len: 600, grade: -0.03, turn: 0 }, { len: 1800, grade: 0.0, turn: 90 },
+    ], 2000, 60),
+    [{ atM: 2200, name: "Hafen", kind: "banner" }, { atM: 5600, name: "Sprint", kind: "sprint" }, { atM: 13500, name: "Strandbar", kind: "banner" }]),
+  makeRoute("canyonpass", "Canyon-Pass", "Durch rote Felsen und Tafelberge: lange Anfahrt mit 1–2 %, kurz hinab zur Oase, dann 5 km Pass mit 4–5 % und eine weite Abfahrt", "desert",
+    closeLoop([
+      { len: 3000, grade: 0.01, turn: 0 }, { len: 2000, grade: 0.018, turn: 25 }, { len: 1500, grade: 0.012, turn: -30 },
+      { len: 700, grade: -0.025, turn: 15 }, { len: 2500, grade: 0.045, turn: 35 }, { len: 2500, grade: 0.05, turn: -40 }, { len: 1500, grade: 0.0, turn: 20 },
+      { len: 2500, grade: -0.05, turn: 50 }, { len: 2000, grade: -0.035, turn: -30 },
+    ], 3500, 70),
+    [{ atM: 4000, name: "Sprint", kind: "sprint" }, { atM: 7000, name: "Oase", kind: "banner" }, { atM: 14300, name: "Aussichtspunkt", kind: "banner" }]),
+  makeRoute("neonstadt", "Neonstadt", "Kriterium bei Nacht: flach, viele 90°-Ecken, Brücke mit 4 % – ideal für kurze, harte Intervalle", "city",
+    closeLoop([
+      { len: 900, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: 90 }, { len: 600, grade: 0.0, turn: 0 },
+      { len: 40, grade: 0.0, turn: -90 }, { len: 400, grade: 0.04, turn: 0 }, { len: 400, grade: -0.04, turn: 0 },
+      { len: 700, grade: 0.0, turn: 15 }, { len: 40, grade: 0.0, turn: 90 }, { len: 1000, grade: 0.0, turn: -10 },
+      { len: 40, grade: 0.0, turn: 90 }, { len: 500, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: -90 },
+      { len: 600, grade: 0.01, turn: 0 }, { len: 40, grade: 0.0, turn: 90 }, { len: 1100, grade: 0.0, turn: 5 },
+      { len: 60, grade: 0.0, turn: 90 }, { len: 800, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: -90 },
+      { len: 500, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: 90 },
+    ], 700, 80),
+    [{ atM: 1200, name: "Altstadt", kind: "banner" }, { atM: 2600, name: "Brücke", kind: "banner" }, { atM: 4900, name: "Sprint", kind: "sprint" }]),
+
+  // ---------- Kurse: unterschiedliche Laengen und Hoehenprofile ----------
+  makeRoute("parkkriterium", "Stadtpark-Kriterium", "3 km kurze Runde mit vier Ecken – für Sprints und Rennsimulation", "city",
+    closeLoop([
+      { len: 700, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: 90 }, { len: 500, grade: 0.015, turn: 0 }, { len: 40, grade: 0.0, turn: 90 },
+      { len: 700, grade: 0.0, turn: 0 }, { len: 40, grade: 0.0, turn: 90 }, { len: 500, grade: -0.015, turn: 0 }, { len: 40, grade: 0.0, turn: 80 },
+    ], 600, 10),
+    [{ atM: 1300, name: "Sprint", kind: "sprint" }]),
+  makeRoute("hafensprint", "Hafensprint", "5 km flach am Hafen mit zwei kurzen Brücken – schnell und rhythmisch", "coast",
+    closeLoop([
+      { len: 900, grade: 0.0, turn: 10 }, { len: 200, grade: 0.04, turn: 0 }, { len: 200, grade: -0.04, turn: 0 }, { len: 1000, grade: 0.0, turn: 60 },
+      { len: 600, grade: 0.0, turn: 40 }, { len: 150, grade: 0.05, turn: 0 }, { len: 150, grade: -0.05, turn: 0 }, { len: 1000, grade: 0.0, turn: 120 },
+    ], 800, 130),
+    [{ atM: 2500, name: "Sprint", kind: "sprint" }, { atM: 3800, name: "Fischmarkt", kind: "banner" }]),
+  makeRoute("waldmauer", "Waldmauer", "7 km mit der „Mauer“: 1 km mit 8–10 % – kurz und brutal", "forest",
+    closeLoop([
+      { len: 1500, grade: 0.0, turn: 20 }, { len: 800, grade: 0.015, turn: -30 }, { len: 500, grade: 0.08, turn: 15 }, { len: 500, grade: 0.1, turn: -10 },
+      { len: 600, grade: 0.0, turn: 40 }, { len: 1200, grade: -0.04, turn: -30 },
+    ], 2000, 60),
+    [{ atM: 2300, name: "Die Mauer", kind: "banner" }]),
+  makeRoute("duenenwellen", "Dünenwellen", "10 km Achterbahn durch die Dünen: ständig 3–6 % rauf und runter", "desert",
+    closeLoop(Array.from({ length: 8 }, (_, i): Leg[] => [
+      { len: 450 + (i % 3) * 100, grade: 0.035 + (i % 3) * 0.012, turn: i % 2 ? -25 : 25 }, { len: 500 + (i % 2) * 150, grade: -0.04, turn: i % 2 ? 20 : -15 },
+    ]).flat(), 1500, 40),
+    [{ atM: 5000, name: "Sprint", kind: "sprint" }]),
+  makeRoute("ringstrasse", "Ringstraße", "21 km um die Stadt: lange Geraden, drei Brücken und ein langer Tunnelausgang mit 3 %", "city",
+    closeLoop([
+      ...Array.from({ length: 3 }, (): Leg[] => [
+        { len: 2500, grade: 0.0, turn: 20 }, { len: 60, grade: 0.0, turn: 90 }, { len: 350, grade: 0.045, turn: 0 }, { len: 350, grade: -0.045, turn: 0 },
+        { len: 1800, grade: 0.0, turn: -10 },
+      ]).flat(),
+      { len: 1200, grade: -0.02, turn: 0 }, { len: 1500, grade: 0.03, turn: 30 },
+    ], 2000, 30),
+    [{ atM: 2600, name: "Brücke Nord", kind: "banner" }, { atM: 8000, name: "Sprint", kind: "sprint" }, { atM: 13200, name: "Brücke Süd", kind: "banner" }]),
+  makeRoute("gipfelsturm", "Gipfelsturm", "24 km: 11 km Anstieg mit Ø 7 % und zehn Kehren, dann eine lange Abfahrt", "alpine",
+    closeLoop([
+      { len: 1500, grade: 0.01, turn: 0 },
+      ...Array.from({ length: 10 }, (_, i): Leg[] => [{ len: 1050, grade: 0.072 + (i % 3) * 0.006, turn: 0 }, { len: 50, grade: 0.05, turn: i % 2 ? -150 : 150 }]).flat(),
+      { len: 800, grade: 0.0, turn: 30 },
+      ...Array.from({ length: 8 }, (_, i): Leg[] => [{ len: 1000, grade: -0.075, turn: 0 }, { len: 80, grade: -0.04, turn: i % 2 ? -120 : 120 }]).flat(),
+    ], 2500, 40),
+    [{ atM: 1200, name: "Fuß des Bergs", kind: "banner" }]),
+  makeRoute("canyontreppe", "Canyon-Treppe", "32 km: fünf Stufen mit je 1,5 km Anstieg und flachen Plateaus – Rhythmuswechsel", "desert",
+    closeLoop([
+      { len: 2000, grade: 0.0, turn: 0 },
+      ...Array.from({ length: 5 }, (_, i): Leg[] => [{ len: 1500, grade: 0.05 + (i % 2) * 0.01, turn: i % 2 ? 30 : -25 }, { len: 2200, grade: -0.006, turn: i % 2 ? -20 : 35 }]).flat(),
+      { len: 3000, grade: -0.04, turn: 50 }, { len: 3000, grade: -0.03, turn: -40 },
+    ], 5500, 60),
+    [{ atM: 1500, name: "Sprint", kind: "sprint" }, { atM: 21000, name: "Hochplateau", kind: "banner" }]),
+  makeRoute("uferweg", "Uferweg lang", "34 km fast flach um den großen See – ideal für lange Grundlage und Tempo", "lake",
+    closeLoop(Array.from({ length: 6 }, (_, i): Leg[] => [
+      { len: 3500, grade: 0.0, turn: 25 + (i % 2) * 15 }, { len: 800, grade: 0.012, turn: -15 }, { len: 800, grade: -0.012, turn: 20 },
+    ]).flat(), 3500, 60),
+    [{ atM: 6000, name: "Sprint", kind: "sprint" }, { atM: 17000, name: "Strandbad", kind: "banner" }, { atM: 28000, name: "Fähranleger", kind: "banner" }]),
+  makeRoute("huegelmarathon", "Hügelmarathon", "46 km wellig durch Wald und Felder: zwölf Hügel mit 3–7 % – für lange Ausdauer mit Biss", "forest",
+    closeLoop(Array.from({ length: 12 }, (_, i): Leg[] => [
+      { len: 1200, grade: 0.0, turn: i % 2 ? 30 : -20 }, { len: 600 + (i % 4) * 150, grade: 0.03 + (i % 3) * 0.02, turn: i % 2 ? -15 : 25 },
+      { len: 900, grade: -0.035, turn: i % 3 ? 20 : -30 }, { len: 700, grade: 0.0, turn: 0 },
+    ]).flat(), 3000, 50),
+    [{ atM: 11000, name: "Sprint", kind: "sprint" }, { atM: 23000, name: "Dorfplatz", kind: "banner" }, { atM: 36000, name: "Sprint", kind: "sprint" }]),
+  makeRoute("doppelpass", "Doppelpass", "46 km Königsetappe: zwei Pässe (9 und 7 km) mit Tal dazwischen", "alpine",
+    closeLoop([
+      { len: 4000, grade: 0.008, turn: 0 },
+      ...Array.from({ length: 9 }, (_, i): Leg[] => [{ len: 950, grade: 0.068, turn: 0 }, { len: 50, grade: 0.05, turn: i % 2 ? -140 : 140 }]).flat(),
+      ...Array.from({ length: 6 }, (_, i): Leg[] => [{ len: 1100, grade: -0.07, turn: i % 2 ? 40 : -40 }]).flat(),
+      { len: 6000, grade: 0.0, turn: 60 },
+      ...Array.from({ length: 7 }, (_, i): Leg[] => [{ len: 950, grade: 0.075, turn: 0 }, { len: 50, grade: 0.05, turn: i % 2 ? 150 : -150 }]).flat(),
+      ...Array.from({ length: 6 }, (_, i): Leg[] => [{ len: 1200, grade: -0.07, turn: i % 2 ? -35 : 35 }]).flat(),
+    ], 6000, 80),
+    [{ atM: 3500, name: "Sprint", kind: "sprint" }, { atM: 21000, name: "Talort", kind: "banner" }]),
+  makeRoute("kuestenklassiker", "Küstenklassiker", "60 km Eintagesklassiker an der Küste: kurze, steile Rampen, Wind und ein Leuchtturm-Finale", "coast",
+    closeLoop([
+      ...Array.from({ length: 10 }, (_, i): Leg[] => [
+        { len: 2500, grade: 0.0, turn: i % 2 ? 35 : -25 }, { len: 400 + (i % 3) * 200, grade: 0.06 + (i % 2) * 0.02, turn: 10 },
+        { len: 900, grade: -0.04, turn: i % 2 ? -20 : 30 }, { len: 1500, grade: 0.0, turn: 0 },
+      ]).flat(),
+      { len: 1500, grade: 0.055, turn: 40 },
+    ], 4000, 70),
+    [{ atM: 15000, name: "Sprint", kind: "sprint" }, { atM: 30000, name: "Fischerdorf", kind: "banner" }, { atM: 45000, name: "Sprint", kind: "sprint" }]),
 ];
 
 export const isBuiltInRoute = (id: string) => VIRTUAL_ROUTES.some((r) => r.id === id);
@@ -168,7 +295,8 @@ export function routeOutline(r: VirtualRoute, maxPts = 240, closeLoop = isBuiltI
     xs = xs.map((v, i) => v - (ex * i) / (n - 1));
     ys = ys.map((v, i) => v - (ey * i) / (n - 1));
   }
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity; // Schleife: lange Spuren sprengen Math.min(...) den Stack
+  for (let i = 0; i < n; i++) { const x = xs[i]!, y = ys[i]!; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
   const span = Math.max(maxX - minX, maxY - minY) || 1;
   const offX = (1 - (maxX - minX) / span) / 2, offY = (1 - (maxY - minY) / span) / 2;
   const norm = (i: number): [number, number] => [offX + (xs[i]! - minX) / span, offY + (ys[i]! - minY) / span];

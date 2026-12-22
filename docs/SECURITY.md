@@ -68,6 +68,10 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   HF/Gewicht/GPS nie (die App erzeugt sie nicht, der Dienst filtert sie zusätzlich, der Server nimmt nur das Schema an). Sichtbar nur für
   gegenseitig Verbundene, die selbst teilen; Server hält die Werte nur im RAM (60 s), nie auf der Platte oder im Log. Rate-Limits:
   ein Update je 10 s, ein Winken je Paar und Minute. Simulator-Fahrten senden nichts. Details: `docs/LIVE-FAHREN-KONZEPT.md`.
+- Eigene Workouts und Trainingspläne liegen im Profil (lokal, Teil der Sicherung, nie im Netz). Beim Laden/Einspielen werden sie geprüft:
+  Workouts per `sanitizeWorkout` (nur bekannte Felder, IDs `my-…` – eingebaute Trainings sind nicht überschreibbar, Werte begrenzt,
+  Steuerzeichen entfernt, max. eine Verschachtelungsebene, ≤ 6 h, ≤ 200 Stück), Pläne per `isValidPlan`; Ungültiges wird ignoriert.
+  Eigene Strecken: gewählte Welt nur aus der festen Liste.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**

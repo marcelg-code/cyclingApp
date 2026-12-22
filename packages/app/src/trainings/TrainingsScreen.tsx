@@ -1,10 +1,26 @@
-import { useMemo, useState } from "react";
-import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutsInCollection, type FuelPrefs, type Workout } from "@rideapp/core";
+import { Suspense, useMemo, useState } from "react";
+import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutsInCollection, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 
-interface Props { workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void }
+interface Props {
+  workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void;
+  profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void;
+  routes: { builtIn: VirtualRoute[]; mine: VirtualRoute[] }; routeId: string; onRideRoute: (id: string) => void;
+}
+
+// Plaene, Strecken und Baukasten erst bei Bedarf laden (nicht im Start-Bundle)
+const PlansPanel = lazyScreen(() => import("./PlansPanel").then((m) => m.PlansPanel));
+const RoutesPanel = lazyScreen(() => import("./RoutesPanel").then((m) => m.RoutesPanel));
+const WorkoutBuilder = lazyScreen(() => import("./WorkoutBuilder").then((m) => m.WorkoutBuilder));
+export const preloadTrainingPanels = () => Promise.all([PlansPanel, RoutesPanel, WorkoutBuilder].map((c) => c.preload())).then(() => {});
+
+type View = "workouts" | "plans" | "routes" | "builder";
+const VIEWS: { id: View; label: string }[] = [
+  { id: "workouts", label: "Workouts" }, { id: "plans", label: "Pläne" }, { id: "routes", label: "Strecken" }, { id: "builder", label: "Baukasten" },
+];
 
 export function Chillies({ n, size = "1em" }: { n: number; size?: string }) {
   return (
@@ -14,15 +30,36 @@ export function Chillies({ n, size = "1em" }: { n: number; size?: string }) {
   );
 }
 
-/** Trainingskollektion: Kategorien, Dauer, Anstrengung (Chilis). */
-export function TrainingsScreen({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide }: Props) {
+/** Trainings: Kollektion, Plaene, Strecken und Baukasten. */
+export function TrainingsScreen(props: Props) {
+  const [view, setView] = useState<View>("workouts");
+  const [editId, setEditId] = useState<string | null>(null);
+  const { profile, onChange, workouts, ftp } = props;
+  const openBuilder = (id: string | null) => { setEditId(id); setView("builder"); };
+  return (
+    <div className="trainings">
+      <nav className="subtabs" role="tablist" aria-label="Trainings-Bereiche">
+        {VIEWS.map((v) => <button key={v.id} role="tab" aria-selected={view === v.id} className={view === v.id ? "subtab on" : "subtab"} onClick={() => { setView(v.id); if (v.id === "builder") setEditId(null); }}>{v.label}</button>)}
+      </nav>
+      <Suspense fallback={<p className="muted">Lade…</p>}>
+        {view === "workouts" && <WorkoutList {...props} onEdit={openBuilder} />}
+        {view === "plans" && <PlansPanel profile={profile} rides={props.rides} workouts={workouts} ftp={ftp} onChange={onChange} onRide={props.onRide} />}
+        {view === "routes" && <RoutesPanel routes={props.routes} routeId={props.routeId} onRide={props.onRideRoute} />}
+        {view === "builder" && <WorkoutBuilder key={editId ?? "new"} profile={profile} ftp={ftp} editId={editId} onChange={onChange}
+          onRide={props.onRide} onDone={() => setView("workouts")} />}
+      </Suspense>
+    </div>
+  );
+}
+
+function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, onEdit, profile, onChange }: Props & { onEdit: (id: string | null) => void }) {
   const [col, setCol] = useState<string>("all");
   const [chili, setChili] = useState<Set<number>>(new Set());
   const [q, setQ] = useState("");
   const all = useMemo(() => workouts.filter((w) => w.steps.length > 0), [workouts]);
 
   const list = useMemo(() => {
-    const base = col === "all" ? all : workoutsInCollection(col, all);
+    const base = col === "all" ? all : col === "mine" ? all.filter((w) => w.custom) : workoutsInCollection(col, all);
     const term = q.trim().toLowerCase();
     return base.filter((w) => (chili.size === 0 || chili.has(workoutInfo(w).chillies))
       && (!term || w.name.toLowerCase().includes(term) || (w.description ?? "").toLowerCase().includes(term)));
@@ -33,21 +70,26 @@ export function TrainingsScreen({ workouts, ftp, weightKg, fuelPrefs, selectedId
   const count = (id: string) => workoutsInCollection(id, all).length;
   const toggleChili = (n: number) => setChili((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
   const free = workouts.find((w) => w.steps.length === 0);
+  const mineCount = all.filter((w) => w.custom).length;
+  const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
   return (
-    <div className="trainings">
+    <>
       <div className="toolbar">
         <h2>Trainings</h2>
         <span className="muted">{all.length} Workouts · in % deiner FTP ({ftp} W)</span>
         <span className="spacer" />
         <input className="search" type="search" placeholder="Suchen…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Trainings durchsuchen" />
         {free && <button className="btn" onClick={() => onRide(free.id)}>Freies Fahren</button>}
+        <button className="btn" onClick={() => onEdit(null)}>＋ Eigenes Workout</button>
       </div>
 
       <div className="col-groups">
         <div className="filters" role="group" aria-label="Dauer">
           <button className={`filter ${col === "all" ? "on" : ""}`} onClick={() => setCol("all")}>Alle <span className="muted">{all.length}</span></button>
           {durCols.map((c) => <button key={c.id} className={`filter ${col === c.id ? "on" : ""}`} onClick={() => setCol(c.id)}>{c.icon} {c.name} <span className="muted">{count(c.id)}</span></button>)}
+          <button className={`filter ${col === "mine" ? "on" : ""}`} onClick={() => setCol("mine")}>⭐ Meine <span className="muted">{mineCount}</span></button>
         </div>
         <div className="filters" role="group" aria-label="Trainingsart">
           {typeCols.map((c) => <button key={c.id} className={`filter ${col === c.id ? "on" : ""}`} onClick={() => setCol(c.id)} title={c.description}>{c.icon} {c.name} <span className="muted">{count(c.id)}</span></button>)}
@@ -60,7 +102,8 @@ export function TrainingsScreen({ workouts, ftp, weightKg, fuelPrefs, selectedId
         </div>
       </div>
 
-      {col !== "all" && <p className="muted">{COLLECTIONS.find((c) => c.id === col)?.description}</p>}
+      {col !== "all" && col !== "mine" && <p className="muted">{COLLECTIONS.find((c) => c.id === col)?.description}</p>}
+      {col === "mine" && mineCount === 0 && <p className="muted">Noch keine eigenen Workouts – im Baukasten per Drag &amp; Drop zusammenstellen.</p>}
 
       <div className="wo-grid">
         {list.map((w) => {
@@ -78,16 +121,24 @@ export function TrainingsScreen({ workouts, ftp, weightKg, fuelPrefs, selectedId
                 <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
               </div>
               {w.description && <p className="small muted">{w.description}</p>}
+              {w.science && <p className="small wo-science" title="Wissenschaftliche Einordnung">📚 {w.science}</p>}
               <p className="small wo-fuel" title="Verpflegung während des Trainings">🍌 {fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }).headline}</p>
               <div className="wo-tags">
                 {i.collections.map((c) => { const cc = COLLECTIONS.find((x) => x.id === c); return cc ? <span key={c} className="chip">{cc.icon} {cc.name}</span> : null; })}
               </div>
-              <button className="btn primary" onClick={() => onRide(w.id)}>{w.id === selectedId ? "Ausgewählt – fahren" : "Fahren"}</button>
+              <div className="row-btns">
+                <button className="btn primary" onClick={() => onRide(w.id)}>{w.id === selectedId ? "Ausgewählt – fahren" : "Fahren"}</button>
+                {w.custom && <button className="btn" onClick={() => onEdit(w.id)}>Bearbeiten</button>}
+                {w.custom && (confirmDel === w.id
+                  ? <span className="confirm">Löschen? <button className="btn sm danger" onClick={() => { removeCustom(w.id); setConfirmDel(null); }}>Ja</button><button className="btn sm" onClick={() => setConfirmDel(null)}>Nein</button></span>
+                  : <button className="btn danger" onClick={() => setConfirmDel(w.id)} aria-label={`${w.name} löschen`}>Löschen</button>)}
+                {!w.custom && <button className="btn" onClick={() => onEdit(`copy:${w.id}`)} title="Als Vorlage im Baukasten öffnen">Anpassen</button>}
+              </div>
             </article>
           );
         })}
-        {list.length === 0 && <p className="muted">Keine Trainings für diese Auswahl.</p>}
+        {list.length === 0 && col !== "mine" && <p className="muted">Keine Trainings für diese Auswahl.</p>}
       </div>
-    </div>
+    </>
   );
 }

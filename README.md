@@ -13,12 +13,18 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 **Funktionen**
 - **Home**: Tageszusammenfassung mit Empfehlung für heute, Wochenziel, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
-- Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe
+- Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
+  (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe
   des nächsten Blocks; Zielbox mit Zeitbalken und Vorschau „Danach“,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
   jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
-- Trainingskollektion mit 41 Workouts in Kategorien (Dauer, Erholung … Climb Academy) und Anstrengung in 1–5 Chilis
+- Trainingskollektion mit **141 Workouts**, davon 100 auf Basis der Trainingswissenschaft (30/15 nach Rønnestad, 4 × 8 nach Seiler,
+  Hard-Start-Intervalle, Ermüdungsresistenz, Rennsimulation …), in Kategorien und mit Anstrengung in 1–5 Chilis
+- **Trainingspläne** über mehrere Wochen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg): Level aus W/kg und Fitness,
+  3:1-Rhythmus, FTP-Test am Ende; der Plan **passt sich wöchentlich an** (verpasst → leichter, alles geschafft → anspruchsvoller,
+  stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
+- **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität, Watt oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
@@ -56,7 +62,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 Ausführlich inkl. SmartScreen-Hinweis, Training fahren/beenden, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
 Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** · Zwift-Fahrten übernehmen: **[docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md)** ·
 Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
-Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)**
+Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)** ·
+Trainings, Pläne, Baukasten, Welten: **[docs/TRAINING.md](docs/TRAINING.md)**
 
 ## Für Entwickler
 
@@ -84,6 +91,9 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 Start bis Navigation ≈ 0,26 s · Tabwechsel 65–230 ms · Fahrbild 60 FPS ohne lange Aufgaben, ≈ 43 ms Skriptzeit je Sekunde
 (ferne Strassensegmente unter 0,5 px werden zusammengefasst, Farben/Zahlenformate gecacht) · Hintergrund-Abgleiche (Wahoo, Strava,
 Sicherung) werden erst bei Bedarf geladen.
+Alle sechs Welten laufen mit 60 FPS (Sterne/Fenster/Laternen gebündelt gezeichnet, Skyline vorgerendert). Kurse werden erst beim
+ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdoor-Fahrten (7 h, ≈ 200 km) werden in ≈ 0,1 s
+ausgewertet statt ≈ 42 s.
 
 ### Release bauen
 Tag pushen (`git tag v0.3.0 && git push origin v0.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe`

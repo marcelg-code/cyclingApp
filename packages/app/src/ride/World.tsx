@@ -53,11 +53,38 @@ const mix = (a: RGB, b: RGB, t: number) => {
 };
 const hash = (k: number) => { let x = (k * 2654435761) >>> 0; x ^= x >>> 13; x = Math.imul(x, 1274126177) >>> 0; return (x >>> 0) / 4294967296; };
 
-const THEMES = {
-  lake: { sky: ["#1b3d73", "#7fb4e0"], fog: "#9cc3e6", grass: ["#3f8f4e", "#3a8548"], far: "#4d6f9a", side: "water" as const, tree: 0.25 },
-  forest: { sky: ["#244b6e", "#a7c9d9"], fog: "#a9c4cc", grass: ["#2f7a3c", "#2b7037"], far: "#2e5a46", side: "grass" as const, tree: 0.75 },
-  alpine: { sky: ["#18365e", "#9fc2e8"], fog: "#b7cde3", grass: ["#5e8f4a", "#578645"], far: "#6c7f99", side: "rock" as const, tree: 0.35 },
-} as const;
+type Obj = "tree" | "conifer" | "palm" | "cactus" | "building";
+type Far = "hills" | "snowy" | "islands" | "mesa" | "skyline";
+interface Theme {
+  sky: readonly [string, string]; fog: string;
+  /** Seitenstreifen links/rechts (je zwei Toene fuer die Bewegung) */
+  left: readonly [string, string]; right: readonly [string, string];
+  road: readonly [string, string]; rumble: readonly [string, string]; line: string;
+  far: string; farKind: Far;
+  obj: Obj; objColor: string; density: number;
+  /** Objekte nur links (rechts liegt Wasser) */
+  leftOnly?: boolean;
+  night?: boolean;
+  /** Laternen alle n Segmente (beide Seiten) */
+  lamps?: number;
+}
+const ROAD_DAY = { road: ["#4a4f5a", "#474c57"], rumble: ["#d9dde5", "#c0392b"], line: "#f2f2f2" } as const;
+const THEMES: Record<VirtualRoute["scenery"], Theme> = {
+  lake: { sky: ["#1b3d73", "#7fb4e0"], fog: "#9cc3e6", left: ["#3f8f4e", "#3a8548"], right: ["#3e7fb8", "#3b79b0"], ...ROAD_DAY, far: "#4d6f9a", farKind: "hills", obj: "tree", objColor: "#2f6b3c", density: 0.25, leftOnly: true },
+  forest: { sky: ["#244b6e", "#a7c9d9"], fog: "#a9c4cc", left: ["#2f7a3c", "#2b7037"], right: ["#2f7a3c", "#2b7037"], ...ROAD_DAY, far: "#2e5a46", farKind: "hills", obj: "conifer", objColor: "#1f5a3a", density: 0.75 },
+  alpine: { sky: ["#18365e", "#9fc2e8"], fog: "#b7cde3", left: ["#5e8f4a", "#578645"], right: ["#7b8a7a", "#748272"], ...ROAD_DAY, far: "#6c7f99", farKind: "snowy", obj: "conifer", objColor: "#1f5a3a", density: 0.35 },
+  // Kueste: tuerkises Meer rechts, Sandstreifen links, Palmen, Inseln am Horizont
+  coast: { sky: ["#1570b8", "#9fe0f5"], fog: "#bfe8f2", left: ["#e3cf98", "#dcc68c"], right: ["#1ba3b8", "#1898ad"], ...ROAD_DAY, far: "#5f97a8", farKind: "islands", obj: "palm", objColor: "#2f8a43", density: 0.3, leftOnly: true },
+  // Canyon: Abendhimmel, Sand und roter Fels, Kakteen, Tafelberge
+  desert: { sky: ["#3a3f8f", "#f5a25a"], fog: "#f1b98a", left: ["#d79b5e", "#cf9357"], right: ["#b8623f", "#ad5b3a"], road: ["#5a4f4a", "#564b46"], rumble: ["#efe2cf", "#b03a2e"], line: "#f6e7c8", far: "#a4533a", farKind: "mesa", obj: "cactus", objColor: "#4d7a3c", density: 0.22 },
+  // Stadt bei Nacht: Sterne, Mond, beleuchtete Skyline, Gehweg, Hochhaeuser und Laternen
+  city: { sky: ["#050816", "#1c2550"], fog: "#141a36", left: ["#2b2f3d", "#272b38"], right: ["#2b2f3d", "#272b38"], road: ["#23262f", "#21242c"], rumble: ["#8f96a8", "#d94b8c"], line: "#ffd75e", far: "#161b33", farKind: "skyline", obj: "building", objColor: "#2a3150", density: 0.55, night: true, lamps: 8 },
+};
+// Sterne einmal festlegen (deterministisch), in drei Helligkeitsstufen – je Stufe ein einziger Pfad
+const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
+  color: `rgba(230,236,255,${a})`,
+  pts: Array.from({ length: 24 }, (_, i) => [hash(k * 100 + i * 3 + 1), hash(k * 100 + i * 3 + 2) * 0.9] as const),
+}));
 
 export function World({ route, distM, speedMs, cadence, color, moving, look, gate }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -111,9 +138,23 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
       const sky = ctx.createLinearGradient(0, 0, 0, horizon);
       sky.addColorStop(0, theme.sky[0]); sky.addColorStop(1, theme.sky[1]);
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon + 2);
-      ctx.fillStyle = "rgba(255,244,200,0.85)";
-      ctx.beginPath(); ctx.arc(W * 0.78 - s.bgShift * 0.1, horizon * 0.35, 22, 0, Math.PI * 2); ctx.fill();
-      drawMountains(ctx, W, horizon, s.bgShift, theme.far, r.scenery === "alpine");
+      const sunX = W * 0.78 - s.bgShift * 0.1;
+      if (theme.night) {
+        for (const g of STARS) {
+          ctx.fillStyle = g.color;
+          ctx.beginPath();
+          for (const [sx, sy] of g.pts) ctx.rect(((sx * W * 1.5 - s.bgShift * 0.05) % W + W) % W, sy * horizon * 0.8, 1.6, 1.6);
+          ctx.fill();
+        }
+        ctx.fillStyle = "rgba(245,243,225,0.95)";
+        ctx.beginPath(); ctx.arc(sunX, horizon * 0.3, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = theme.sky[0];
+        ctx.beginPath(); ctx.arc(sunX + 7, horizon * 0.3 - 4, 13, 0, Math.PI * 2); ctx.fill(); // Sichelmond
+      } else {
+        ctx.fillStyle = r.scenery === "desert" ? "rgba(255,214,150,0.9)" : "rgba(255,244,200,0.85)";
+        ctx.beginPath(); ctx.arc(sunX, r.scenery === "desert" ? horizon * 0.62 : horizon * 0.35, r.scenery === "desert" ? 30 : 22, 0, Math.PI * 2); ctx.fill();
+      }
+      drawBackdrop(ctx, W, horizon, s.bgShift, theme.far, theme.farKind);
 
       // Projektion der Segmente
       type P = { x: number; y: number; w: number; z: number; k: number };
@@ -131,7 +172,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
         pts.push({ x: cx + (x * f) / z, y: horizon - (y * f) / z, w: (ROAD * f) / z, z, k: Math.floor(d / SEG) });
       }
       // Boden bis zum Horizont
-      ctx.fillStyle = theme.grass[0];
+      ctx.fillStyle = theme.left[0];
       ctx.fillRect(0, horizon, W, H - horizon);
 
       // Tor: Position aus Tempo × Restzeit, weich nachgefuehrt (kein Springen bei Tempowechsel)
@@ -158,30 +199,29 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
         const t = Math.min(1, b0.z / (VIEW * SEG));
         const fog = t * t;
         const stripe = a.k % 6 < 3;
-        // Seitenstreifen (Gras/Wasser/Fels)
-        const sideL: string = stripe ? theme.grass[0] : theme.grass[1];
-        let sideR: string = sideL;
-        if (theme.side === "water") sideR = stripe ? "#3e7fb8" : "#3b79b0";
-        if (theme.side === "rock") sideR = stripe ? "#7b8a7a" : "#748272";
+        // Seitenstreifen (Gras/Wasser/Fels/Sand/Gehweg)
+        const si = stripe ? 0 : 1;
         if (!merge) {
-          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideL), fogRGB, fog), W, true);
-          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(sideR), fogRGB, fog), W, false);
+          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(theme.left[si]), fogRGB, fog), W, true);
+          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(theme.right[si]), fogRGB, fog), W, false);
           // Rand (Rumble) und Strasse
-          trap(ctx, a.x, a.y, a.w * 1.12, b.x, b.y, b.w * 1.12, mix(hex(stripe ? "#d9dde5" : "#c0392b"), fogRGB, fog));
-          trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(stripe ? "#4a4f5a" : "#474c57"), fogRGB, fog));
-          if (a.k % 4 < 2 && a.w * 0.025 > 0.15) trap(ctx, a.x, a.y, a.w * 0.025, b.x, b.y, b.w * 0.025, mix(hex("#f2f2f2"), fogRGB, fog));
+          trap(ctx, a.x, a.y, a.w * 1.12, b.x, b.y, b.w * 1.12, mix(hex(theme.rumble[si]), fogRGB, fog));
+          trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(theme.road[si]), fogRGB, fog));
+          if (a.k % 4 < 2 && a.w * 0.025 > 0.15) trap(ctx, a.x, a.y, a.w * 0.025, b.x, b.y, b.w * 0.025, mix(hex(theme.line), fogRGB, fog));
         }
 
         // Objekte am Rand (deterministisch je Segment)
         const h = hash(a.k);
-        if (h < theme.tree && a.z > 6) {
+        if (h < theme.density && a.z > 6) {
           const side = hash(a.k + 7) < 0.5 ? -1 : 1;
-          if (!(theme.side === "water" && side === 1)) {
+          if (!(theme.leftOnly && side === 1)) {
             const off = (ROAD + 3 + hash(a.k + 3) * 10) * side;
             const sx = a.x + (off / ROAD) * a.w, sz = (f / a.z);
-            drawTree(ctx, sx, a.y, sz, mix(hex(r.scenery === "lake" ? "#2f6b3c" : "#1f5a3a"), fogRGB, fog), r.scenery !== "lake");
+            drawObject(ctx, theme.obj, sx, a.y, sz, mix(hex(theme.objColor), fogRGB, fog), hash(a.k + 11), fog, side);
           }
         }
+        // Laternen (Stadt): beide Seiten, warmes Licht
+        if (theme.lamps && a.k % theme.lamps === 0 && a.z > 4) drawLamps(ctx, a.x, a.y, a.w, f / a.z, fog);
         // Kilometerschild
         const dHere = a.k * SEG;
         if (Math.floor(dHere / 1000) !== Math.floor((dHere - SEG) / 1000) && a.z > 5) {
@@ -236,26 +276,141 @@ function trap(ctx: CanvasRenderingContext2D, x1: number, y1: number, w1: number,
   ctx.moveTo(x1 - w1, y1); ctx.lineTo(x1 + w1, y1); ctx.lineTo(x2 + w2, y2); ctx.lineTo(x2 - w2, y2);
   ctx.closePath(); ctx.fill();
 }
-function drawMountains(ctx: CanvasRenderingContext2D, W: number, horizon: number, shift: number, color: string, snowy: boolean) {
+/** Hintergrund am Horizont (verschiebt sich langsam mit den Kurven). */
+function drawBackdrop(ctx: CanvasRenderingContext2D, W: number, horizon: number, shift: number, color: string, kind: Far) {
   const period = 520;
   const off = -(((shift * 0.25) % period) + period) % period;
   for (let x0 = off - period; x0 < W + period; x0 += period) {
     ctx.fillStyle = color;
+    if (kind === "skyline") { drawSkyline(ctx, x0, horizon, color); continue; }
     ctx.beginPath();
     ctx.moveTo(x0, horizon);
-    const peaks = [[60, 0.45], [150, 0.75], [240, 0.5], [330, 0.9], [430, 0.55], [520, 0]] as const;
-    for (const [px, ph] of peaks) ctx.lineTo(x0 + px, horizon - ph * horizon * 0.55);
+    if (kind === "mesa") {
+      // Tafelberge: flache Kuppen mit steilen Flanken
+      const mesas = [[20, 70, 0.32], [130, 260, 0.5], [300, 360, 0.24], [380, 500, 0.4]] as const;
+      for (const [a, b, ht] of mesas) {
+        const y = horizon - ht * horizon * 0.55;
+        ctx.lineTo(x0 + a, horizon); ctx.lineTo(x0 + a + 12, y); ctx.lineTo(x0 + b - 12, y); ctx.lineTo(x0 + b, horizon);
+      }
+    } else if (kind === "islands") {
+      // flache Inseln weit draussen auf dem Meer
+      const isl = [[40, 180, 0.12], [260, 330, 0.07], [390, 500, 0.16]] as const;
+      for (const [a, b, ht] of isl) {
+        ctx.lineTo(x0 + a, horizon);
+        ctx.quadraticCurveTo(x0 + (a + b) / 2, horizon - ht * horizon * 1.1, x0 + b, horizon);
+      }
+    } else {
+      const peaks = [[60, 0.45], [150, 0.75], [240, 0.5], [330, 0.9], [430, 0.55], [520, 0]] as const;
+      for (const [px, ph] of peaks) ctx.lineTo(x0 + px, horizon - ph * horizon * 0.55);
+      ctx.lineTo(x0 + period, horizon);
+      ctx.closePath(); ctx.fill();
+      if (kind === "snowy") {
+        ctx.fillStyle = "rgba(240,246,255,0.85)";
+        for (const [px, ph] of peaks) {
+          if (ph < 0.7) continue;
+          const tx = x0 + px, ty = horizon - ph * horizon * 0.55;
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - 22, ty + 26); ctx.lineTo(tx + 22, ty + 26); ctx.closePath(); ctx.fill();
+        }
+      }
+      continue;
+    }
     ctx.lineTo(x0 + period, horizon);
     ctx.closePath(); ctx.fill();
-    if (snowy) {
-      ctx.fillStyle = "rgba(240,246,255,0.85)";
-      for (const [px, ph] of peaks) {
-        if (ph < 0.7) continue;
-        const tx = x0 + px, ty = horizon - ph * horizon * 0.55;
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - 22, ty + 26); ctx.lineTo(tx + 22, ty + 26); ctx.closePath(); ctx.fill();
+  }
+}
+/** Skyline mit erleuchteten Fenstern (feste Anordnung je Periode). */
+const SKYLINE = Array.from({ length: 14 }, (_, i) => ({ x: i * 37 + hash(i + 40) * 8, w: 24 + hash(i + 50) * 14, h: 0.15 + hash(i + 60) * 0.55 }));
+// Einmal gezeichnet und nur noch kopiert (statt hunderter Fenster je Bild)
+let skyCache: { key: string; img: HTMLCanvasElement } | null = null;
+function drawSkyline(ctx: CanvasRenderingContext2D, x0: number, horizon: number, color: string) {
+  const key = `${Math.round(horizon)}|${color}`;
+  if (!skyCache || skyCache.key !== key) {
+    const img = document.createElement("canvas");
+    img.width = 520; img.height = Math.max(1, Math.ceil(horizon));
+    const c = img.getContext("2d");
+    if (!c) return;
+    for (const b of SKYLINE) {
+      const top = horizon - b.h * horizon * 0.6;
+      c.fillStyle = color;
+      c.fillRect(b.x, top, b.w, horizon - top);
+      c.fillStyle = "rgba(255,214,120,0.55)";
+      for (let wy = top + 5; wy < horizon - 4; wy += 9) {
+        for (let wx = 4; wx < b.w - 4; wx += 7) if (hash(Math.round(b.x * 13 + wx * 7 + wy)) < 0.32) c.fillRect(b.x + wx, wy, 2.5, 3);
       }
     }
+    skyCache = { key, img };
   }
+  ctx.drawImage(skyCache.img, x0, 0);
+}
+function drawObject(ctx: CanvasRenderingContext2D, kind: Obj, x: number, y: number, s: number, color: string, rnd: number, fog: number, side: number) {
+  if (kind === "tree" || kind === "conifer") return drawTree(ctx, x, y, s, color, kind === "conifer");
+  if (kind === "palm") return drawPalm(ctx, x, y, s, color, rnd);
+  if (kind === "cactus") return rnd < 0.4 ? drawRock(ctx, x, y, s, fog) : drawCactus(ctx, x, y, s, color);
+  return drawBuilding(ctx, x, y, s, rnd, fog, side);
+}
+function drawPalm(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, rnd: number) {
+  const h = (10 + rnd * 4) * s;
+  if (h < 3) return;
+  const bend = (rnd - 0.5) * 3 * s;
+  ctx.strokeStyle = "#8a6a45"; ctx.lineWidth = Math.max(1, 0.4 * s); ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + bend * 0.2, y - h * 0.6, x + bend, y - h); ctx.stroke();
+  ctx.fillStyle = color;
+  const tx = x + bend, ty = y - h, l = 3.4 * s;
+  for (const a of [-2.7, -2.1, -1.3, -0.4, 0.4]) {
+    const ex = tx + Math.cos(a) * l * (a < -2 || a > 0 ? 1 : 0.8), ey = ty + Math.sin(a) * l * 0.5 + l * 0.35;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo((tx + ex) / 2, ty - l * 0.35, ex, ey); ctx.quadraticCurveTo((tx + ex) / 2, ty - l * 0.1, tx, ty); ctx.fill();
+  }
+}
+function drawCactus(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
+  const h = 5 * s, w = 0.7 * s;
+  if (h < 3) return;
+  ctx.fillStyle = color;
+  ctx.fillRect(x - w / 2, y - h, w, h);
+  ctx.fillRect(x - w * 2.2, y - h * 0.55, w * 1.7, w * 0.6); ctx.fillRect(x - w * 2.2, y - h * 0.85, w * 0.6, h * 0.32);
+  ctx.fillRect(x + w * 0.5, y - h * 0.4, w * 1.6, w * 0.6); ctx.fillRect(x + w * 1.5, y - h * 0.7, w * 0.6, h * 0.32);
+}
+function drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, fog: number) {
+  const w = 2.6 * s, h = 1.6 * s;
+  if (w < 3) return;
+  ctx.globalAlpha = 1 - fog * 0.6;
+  ctx.fillStyle = "#9b4d33";
+  ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x - w * 0.7, y - h); ctx.lineTo(x + w * 0.5, y - h * 1.1); ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function drawBuilding(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, rnd: number, fog: number, side: number) {
+  const w = (6 + rnd * 6) * s, h = (12 + rnd * 22) * s;
+  if (w < 3) return;
+  // nach aussen versetzt, damit die Fassade die Strasse nicht verdeckt
+  const left = side < 0 ? x - w : x;
+  ctx.globalAlpha = 1 - fog * 0.85;
+  ctx.fillStyle = rnd < 0.5 ? "#232a45" : "#2c2440";
+  ctx.fillRect(left, y - h, w, h);
+  if (w > 14) {
+    // alle Fenster eines Hauses als ein Pfad (ein fill statt bis zu 28)
+    ctx.fillStyle = rnd < 0.3 ? "rgba(120,220,255,0.7)" : "rgba(255,214,120,0.7)";
+    const cw = w / 5, ch = h / 9, seed = Math.floor(rnd * 1000);
+    ctx.beginPath();
+    for (let r = 1; r < 8; r += 1) for (let c = 0; c < 4; c++) if (hash(seed + r * 7 + c) < 0.45) ctx.rect(left + cw * (c + 0.6), y - h + ch * r, cw * 0.5, ch * 0.5);
+    ctx.fill();
+  }
+  if (rnd > 0.8 && w > 10) { ctx.fillStyle = "#d94b8c"; ctx.fillRect(left + w * 0.15, y - h * 0.35, w * 0.7, Math.max(1, s * 0.6)); } // Neonband
+  ctx.globalAlpha = 1;
+}
+function drawLamps(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: number, s: number, fog: number) {
+  const h = 5.5 * s;
+  if (h < 3) return;
+  ctx.globalAlpha = 1 - fog * 0.7;
+  // beide Masten, beide Lichthoefe und beide Lampen je als ein Pfad
+  const L = x - roadW * 1.35, R = x + roadW * 1.35, pw = Math.max(1, 0.16 * s), r = Math.max(1, 0.4 * s);
+  ctx.fillStyle = "#59607a";
+  ctx.fillRect(L - pw / 2, y - h, pw, h); ctx.fillRect(R - pw / 2, y - h, pw, h);
+  if (s > 1.2) { // Lichthof erst, wenn er sichtbar ist
+    ctx.fillStyle = "rgba(255,210,110,0.18)";
+    ctx.beginPath(); ctx.arc(L + 0.5 * s, y - h, 2.2 * s, 0, Math.PI * 2); ctx.moveTo(R - 0.5 * s + 2.2 * s, y - h); ctx.arc(R - 0.5 * s, y - h, 2.2 * s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#ffe3a1";
+  ctx.beginPath(); ctx.arc(L + 0.5 * s, y - h, r, 0, Math.PI * 2); ctx.moveTo(R - 0.5 * s + r, y - h); ctx.arc(R - 0.5 * s, y - h, r, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
 }
 function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, conifer: boolean) {
   const h = 9 * s, w = 3.2 * s;

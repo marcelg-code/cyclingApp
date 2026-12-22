@@ -1,4 +1,5 @@
 import type { Workout, WorkoutStep } from "./workout";
+import { RESEARCH_WORKOUTS } from "./libraryResearch";
 
 // ---- Bausteine (alle Ziele in % FTP) ----
 const warm = (min = 10, to = 75): WorkoutStep => ({ type: "ramp", durationSec: min * 60, fromPercent: 45, toPercent: to, cadence: 88, label: "Einfahren" });
@@ -10,7 +11,7 @@ const ramp = (sec: number, from: number, to: number, label: string, cadence?: nu
 const min = (m: number) => m * 60;
 
 /** Mitgelieferte Trainingskollektion (in % FTP). Wird auch vom Demo-Generator genutzt. */
-export const WORKOUT_LIBRARY: Workout[] = [
+const BASE_LIBRARY: Workout[] = [
   { version: 1, id: "free", name: "Freies Fahren", description: "Zielwatt frei mit ↑ ↓ steuern", steps: [] },
 
   // ---------- Erholung ----------
@@ -256,6 +257,9 @@ export const WORKOUT_LIBRARY: Workout[] = [
   },
 ];
 
+/** Mitgelieferte Trainingskollektion: Grundbestand + 100 Trainings auf Basis der Trainingswissenschaft. */
+export const WORKOUT_LIBRARY: Workout[] = [...BASE_LIBRARY, ...RESEARCH_WORKOUTS];
+
 /** Kollektionen. "auto" = nach Dauer automatisch zugeordnet. */
 export interface WorkoutCollection { id: string; name: string; description: string; icon: string; auto?: (minutes: number) => boolean }
 
@@ -272,5 +276,7 @@ export const COLLECTIONS: WorkoutCollection[] = [
   { id: "anaerobic", name: "Anaerob & Sprint", description: "Kurze Maximalbelastungen", icon: "💥" },
   { id: "ftp-tests", name: "FTP-Tests", description: "Formstand messen und Zonen anpassen", icon: "🎯" },
   { id: "climb", name: "Climb Academy", description: "Kraftausdauer, niedrige Kadenz, Bergsimulationen", icon: "⛰" },
+  { id: "durability", name: "Ermüdungsresistenz", description: "Harte Reize nach langer Vorbelastung – entscheidet lange Rennen", icon: "🔋" },
+  { id: "race", name: "Rennsimulation", description: "Kriterium, Zeitfahren, Straßenrennen, Gruppenausfahrt", icon: "🏁" },
   { id: "cadence", name: "Kadenz & Technik", description: "Runder Tritt, hohe und niedrige Trittfrequenz", icon: "🔄" },
 ];

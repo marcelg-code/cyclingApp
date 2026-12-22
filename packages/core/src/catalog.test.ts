@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLECTIONS, WORKOUT_LIBRARY, dropsForLevel, levelFor, levelStep, levelTitle, workoutInfo, workoutsInCollection } from "./index";
+import { COLLECTIONS, RESEARCH_WORKOUTS, WORKOUT_LIBRARY, dropsForLevel, levelFor, levelStep, levelTitle, workoutInfo, workoutsInCollection } from "./index";
 
 const byId = (id: string) => WORKOUT_LIBRARY.find((w) => w.id === id)!;
 
@@ -10,7 +10,21 @@ describe("Trainingskollektion", () => {
       return `${"🌶".repeat(i.chillies).padEnd(10)} ${w.name.padEnd(34)} ${String(Math.round(i.durationSec / 60)).padStart(4)} min  IF ${i.intensityFactor.toFixed(2)}  TSS ${String(Math.round(i.tss)).padStart(3)}  [${i.collections.join(", ")}]`;
     });
     console.log(rows.join("\n"));
-    expect(rows.length).toBeGreaterThanOrEqual(35);
+    expect(rows.length).toBeGreaterThanOrEqual(140);
+  });
+  it("100 Trainings mit wissenschaftlicher Einordnung, sinnvolle Intensitaeten", () => {
+    expect(RESEARCH_WORKOUTS).toHaveLength(100);
+    for (const w of RESEARCH_WORKOUTS) {
+      expect(w.science, w.id).toBeTruthy();
+      const i = workoutInfo(w);
+      expect(i.durationSec, w.id).toBeGreaterThanOrEqual(15 * 60);
+      expect(i.durationSec, w.id).toBeLessThanOrEqual(4.5 * 3600);
+      expect(i.peakPct, w.id).toBeLessThanOrEqual(250);
+      expect(i.intensityFactor, w.id).toBeLessThan(1.05);
+    }
+    // Erholung bleibt locker, VO2max ist hart
+    for (const w of workoutsInCollection("recovery", RESEARCH_WORKOUTS)) expect(workoutInfo(w).intensityFactor, w.id).toBeLessThan(0.66);
+    for (const w of workoutsInCollection("vo2max", RESEARCH_WORKOUTS)) expect(workoutInfo(w).chillies, w.id).toBeGreaterThanOrEqual(3);
   });
   it("eindeutige IDs, jedes Training in mindestens einer Trainingsart und einer Dauer-Kollektion", () => {
     const ids = WORKOUT_LIBRARY.map((w) => w.id);

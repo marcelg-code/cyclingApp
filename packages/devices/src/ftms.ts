@@ -113,6 +113,9 @@ export class FtmsTrainer implements ErgTrainer {
       await this.attach();
       rememberDevice("trainer", dev.id, dev.name ?? "Trainer");
     } catch (e) {
+      // Einrichtung fehlgeschlagen: GATT-Verbindung wieder freigeben (der KICKR hat nur wenige Plaetze), kein Auto-Reconnect
+      this.manual = true;
+      try { if (this.gatt?.connected) this.gatt.disconnect(); } catch { /* egal */ }
       this.set({ state: "error", error: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -161,7 +164,7 @@ export class FtmsTrainer implements ErgTrainer {
   }
 
   private onDisconnected() {
-    if (this.manual) { this.set({ state: "disconnected" }); return; }
+    if (this.manual) { if (this.info.state !== "error") this.set({ state: "disconnected" }); return; } // Fehlermeldung stehen lassen
     this.scheduleReconnect();
   }
 

@@ -24,7 +24,7 @@ describe("Community-Server", () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "rideapp-community-"));
     store = new Store(join(dir, "community.json"));
-    const s = await startCommunityServer({ store, adminToken: ADMIN, port: 0, now: () => NOW, rateLimitPerMin: 1000 });
+    const s = await startCommunityServer({ store, adminToken: ADMIN, port: 0, now: () => NOW, rateLimitPerMin: 1000, authLimitPerMin: 1000 });
     base = `http://127.0.0.1:${s.port}`; close = s.close;
   });
   afterAll(async () => { await close(); await rm(dir, { recursive: true, force: true }); });
@@ -121,5 +121,24 @@ describe("Community-Server", () => {
     expect(h.headers.get("access-control-allow-origin")).toBeNull();
     expect((await call("/v1/admin/invites", { method: "POST", body: "{}" })).status).toBe(403);
     await s2.close();
+  });
+
+  it("Rate-Limit lässt sich nicht mit wechselnden Authorization-Headern umgehen; Beitreten max. 10/min je IP", async () => {
+    const s3 = await startCommunityServer({ store: new Store(null), port: 0, rateLimitPerMin: 1000 });
+    const u = `http://127.0.0.1:${s3.port}`;
+    const codes: number[] = [];
+    for (let i = 0; i < 13; i++) {
+      const r = await fetch(`${u}/v1/join`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer random${i}xxxxxxxxxxxxxxxxxxxxxx` }, body: JSON.stringify({ invite: `RIDE-WRONG${i}`, displayName: "X" }) });
+      codes.push(r.status);
+    }
+    expect(codes.slice(0, 10).every((c) => c === 403)).toBe(true);
+    expect(codes.slice(10)).toEqual([429, 429, 429]);
+    // wechselnde, ungueltige Zugaenge auf anderen Routen: zaehlen auf die IP
+    const s4 = await startCommunityServer({ store: new Store(null), port: 0, rateLimitPerMin: 5 });
+    const st: number[] = [];
+    for (let i = 0; i < 7; i++) st.push((await fetch(`http://127.0.0.1:${s4.port}/v1/me`, { headers: { Authorization: `Bearer random${i}yyyyyyyyyyyyyyyyyyyyyy` } })).status);
+    expect(st).toEqual([401, 401, 401, 401, 401, 429, 429]);
+    await s4.close();
+    await s3.close();
   });
 });

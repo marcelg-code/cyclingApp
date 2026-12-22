@@ -15,24 +15,40 @@ export async function importWahooWorkout(w: WahooWorkout, profile: UserProfile):
 
 export interface SyncResult { imported: RideRecord[]; skipped: number; errors: string[] }
 
-/** Neue Wahoo-Workouts seit dem letzten Import abholen (erste Seite = neueste 30). */
+/** Hoechstens so viele Seiten (je 30) werden beim Nachholen gelesen */
+const MAX_PAGES = 10;
+
+/**
+ * Neue Wahoo-Workouts seit dem letzten Import abholen. Bei onlyNew wird weitergeblaettert, bis aeltere Workouts kommen.
+ * Der Merker „zuletzt importiert“ rueckt nie ueber ein fehlgeschlagenes Workout hinaus – es wird beim naechsten Mal erneut versucht.
+ */
 export async function syncWahoo(profile: UserProfile, opts: { onlyNew?: boolean } = {}): Promise<SyncResult> {
   const res: SyncResult = { imported: [], skipped: 0, errors: [] };
   const st = await desktopApi.status();
   if (!st.wahoo.connected) return res;
   const since = opts.onlyNew ? st.wahoo.settings.lastImport : 0;
-  const { workouts } = await desktopApi.wahooWorkouts(1);
   let newest = st.wahoo.settings.lastImport;
-  for (const w of workouts) {
-    const t = Date.parse(w.starts);
-    if (!w.hasFile || (since && t <= since)) { res.skipped++; continue; }
-    try {
-      const rec = await importWahooWorkout(w, profile);
-      if (rec) res.imported.push(rec); else res.skipped++;
-      newest = Math.max(newest, t);
-    } catch (e) { res.errors.push(`${w.name}: ${(e as Error).message}`); }
+  let oldestFailed = Infinity;
+  for (let page = 1; page <= (since ? MAX_PAGES : 1); page++) {
+    const { workouts } = await desktopApi.wahooWorkouts(page);
+    let older = false;
+    for (const w of workouts) {
+      const t = Date.parse(w.starts);
+      if (since && t <= since) { older = true; res.skipped++; continue; }
+      if (!w.hasFile) { res.skipped++; continue; }
+      try {
+        const rec = await importWahooWorkout(w, profile);
+        if (rec) res.imported.push(rec); else res.skipped++;
+        if (Number.isFinite(t)) newest = Math.max(newest, t);
+      } catch (e) {
+        res.errors.push(`${w.name}: ${(e as Error).message}`);
+        if (Number.isFinite(t)) oldestFailed = Math.min(oldestFailed, t);
+      }
+    }
+    if (older || workouts.length < 30) break;
   }
-  if (newest > st.wahoo.settings.lastImport) await desktopApi.wahooSettings({ lastImport: newest });
+  const mark = Math.min(newest, oldestFailed - 1);
+  if (mark > st.wahoo.settings.lastImport) await desktopApi.wahooSettings({ lastImport: mark });
   return res;
 }
 

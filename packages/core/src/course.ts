@@ -238,6 +238,11 @@ const smooth30 = (a: number[]) => {
   return out;
 };
 
+/** Luecke in der Aufzeichnung, ab der (ohne Bewegung) eine Pause angenommen wird (s) */
+export const PAUSE_GAP_SEC = 10;
+/** Unter diesem Ø-Tempo ueber die Luecke gilt sie als Pause (m/s) */
+const PAUSE_SPEED_MS = 1;
+
 /**
  * Schaetzt die Leistung einer GEFAHRENEN Strecke (GPX/FIT mit Zeitstempeln):
  * gemessene Geschwindigkeit + Beschleunigung + Steigung + Luftdichte + Gegenwind entlang der Fahrtrichtung.
@@ -250,9 +255,15 @@ export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weath
   const cd = cumulativeDistance(pts);
   const t0 = pts[0]!.time!;
   const tt = pts.map((p) => (p.time! - t0) / 1000);
-  const end = tt[tt.length - 1]!;
-  const ts: number[] = [];
-  for (let s = 0; s <= end; s++) ts.push(s);
+  // 1-Hz-Zeitachse ohne Pausen: Luecken > PAUSE_GAP_SEC ohne nennenswerte Bewegung (Auto-Pause, Cafe-Stopp)
+  // werden ausgelassen statt mit interpolierten Werten gefuellt; GPS-Luecken mit Bewegung (Tunnel) bleiben.
+  const ts: number[] = [0];
+  for (let i = 1; i < tt.length; i++) {
+    const gap = tt[i]! - tt[i - 1]!;
+    const paused = gap > PAUSE_GAP_SEC && (cd[i]! - cd[i - 1]!) / gap < PAUSE_SPEED_MS;
+    let s = paused ? tt[i]! : ts[ts.length - 1]! + 1;
+    for (; s <= tt[i]!; s++) ts.push(s);
+  }
   const dist = ts.map((s) => interp(tt, cd, s));
   // Geschwindigkeit: Geraetewert bevorzugt (Radsensor/Doppler), sonst aus der Distanz (geglaettet)
   const hasSpeed = pts.filter((p) => p.speed !== undefined).length > pts.length * 0.8;

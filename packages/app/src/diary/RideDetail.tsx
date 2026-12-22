@@ -26,7 +26,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
 
   const s = ride.summary;
   const ftp = ride.snapshot.ftp;
-  const workout = workoutById(ride.workoutId);
+  const workout = workoutById(ride.workoutId, profile.customWorkouts);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
 
   // Bestwerte aller anderen Fahrten bis einschliesslich dieser

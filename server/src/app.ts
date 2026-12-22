@@ -20,8 +20,12 @@ export interface AppOptions {
   store: Store;
   /** Admin-Schluessel fuer Einladungen (leer = Admin-Schnittstelle aus) */
   adminToken?: string;
-  /** Anfragen je Zugang/IP und Minute */
+  /** Anfragen je IP bzw. Mitglied und Minute */
   rateLimitPerMin?: number;
+  /** Beitreten/Wiederherstellen je IP und Minute (Schutz gegen Durchprobieren von Codes) */
+  authLimitPerMin?: number;
+  /** Hinter einem Reverse Proxy: Client-IP aus X-Forwarded-For (nur aktivieren, wenn der Proxy den Header setzt) */
+  trustProxy?: boolean;
   now?: () => number;
   log?: (m: string) => void;
 }
@@ -104,10 +108,11 @@ function parseLive(b: Record<string, unknown>): Omit<LiveEntry, "at"> {
 
 // ---------- Hilfen ----------
 /** Montag 00:00 UTC der Woche von `at` */
+/** Wochenbeginn Montag 00:00 in der Zeitzone des Servers (TZ-Umgebungsvariable, z. B. TZ=Europe/Berlin). */
 export function weekStart(at: number): number {
   const d = new Date(at);
-  const day = (d.getUTCDay() + 6) % 7;
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+  const day = (d.getDay() + 6) % 7;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - day).getTime();
 }
 const author = (m: Member) => ({ publicId: m.publicId, displayName: m.displayName, avatar: m.avatar, level: m.level });
 
@@ -125,22 +130,34 @@ export function createCommunityApp(o: AppOptions) {
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   const limit = o.rateLimitPerMin ?? 240;
+  const authLimit = o.authLimitPerMin ?? 10;
   const hits = new Map<string, { n: number; t: number }>();
   const live = new LiveBoard(now);
   const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, HEADERS); res.end(JSON.stringify(body)); };
 
-  function rateLimit(key: string) {
+  // Feste Minuten-Fenster je Schluessel. Schluessel kommen nur aus IP bzw. gepruefter Mitglieds-ID –
+  // nie aus frei waehlbaren Headern (sonst bekaeme jede Anfrage einen neuen Zaehler).
+  function rateLimit(key: string, max = limit) {
     const t = Math.floor(now() / 60_000);
     const h = hits.get(key);
-    if (!h || h.t !== t) { hits.set(key, { n: 1, t }); if (hits.size > 10_000) hits.clear(); return; }
-    if (++h.n > limit) throw new HttpError(429, "Zu viele Anfragen – bitte kurz warten");
+    if (!h || h.t !== t) {
+      if (hits.size > 10_000) for (const [k, v] of hits) if (v.t !== t) hits.delete(k); // nur abgelaufene Fenster entfernen
+      hits.set(key, { n: 1, t });
+      return;
+    }
+    if (++h.n > max) throw new HttpError(429, "Zu viele Anfragen – bitte kurz warten");
   }
+  const clientIp = (req: IncomingMessage) => {
+    if (o.trustProxy) { const f = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim(); if (f) return f.slice(0, 64); }
+    return req.socket.remoteAddress ?? "?";
+  };
 
   function auth(req: IncomingMessage): Member {
     const h = req.headers.authorization ?? "";
     const m = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(h);
     const member = m ? store.memberByToken(m[1]!) : null;
-    if (!member) throw new HttpError(401, "Nicht angemeldet");
+    if (!member) { rateLimit(`ip:${clientIp(req)}`); throw new HttpError(401, "Nicht angemeldet"); } // falsche Zugaenge zaehlen auf die IP
+    rateLimit(`m:${member.communityId}`);
     member.lastSeen = now();
     return member;
   }
@@ -189,7 +206,10 @@ export function createCommunityApp(o: AppOptions) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://x");
     const p = url.pathname, m = req.method ?? "GET";
-    rateLimit(req.headers.authorization ?? req.socket.remoteAddress ?? "?");
+    // Ohne Zugang: Limit je IP. Mit Zugang: je Mitglieds-ID (in auth); ungueltige Zugaenge zaehlen dort ebenfalls auf die IP.
+    const ip = clientIp(req);
+    if (!req.headers.authorization) rateLimit(`ip:${ip}`);
+    if (m === "POST" && (p === "/v1/join" || p === "/v1/recover")) rateLimit(`auth:${ip}`, authLimit);
     if (m === "GET" && p === "/v1/health") return send(res, 200, { ok: true, api: API_VERSION, name: "RideApp Community" });
 
     // Admin: Einladungen erzeugen (nur mit Admin-Schluessel)

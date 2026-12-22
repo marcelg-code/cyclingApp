@@ -15,14 +15,15 @@ export function stravaDescription(r: RideRecord): string {
 }
 
 /** Darf diese Fahrt hochgeladen werden? Demo-Daten nie. */
-export const canUpload = (r: RideRecord) => r.source === "live";
+/** Nur echte, in RideApp gefahrene Fahrten – nie Demo, Simulator oder Importe (CLAUDE.md). */
+export const canUpload = (r: RideRecord) => r.source === "live" && !r.simulated;
 
 /**
  * Laedt eine Fahrt als TCX ueber den lokalen Dienst zu Strava hoch und speichert den Status an der Fahrt.
  * Herzfrequenz nur, wenn in den Einstellungen freigegeben.
  */
 export async function uploadToStrava(r: RideRecord, includeHr: boolean): Promise<UploadState> {
-  if (!canUpload(r)) throw new Error("Demo-Fahrten werden nicht hochgeladen");
+  if (!canUpload(r)) throw new Error("Demo-, Simulator- und importierte Fahrten werden nicht hochgeladen");
   const streams = await getStreams(r.id);
   if (!streams) throw new Error("Rohdaten der Fahrt fehlen");
   await setState(r.id, { status: "uploading", at: Date.now() });

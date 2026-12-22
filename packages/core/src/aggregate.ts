@@ -20,6 +20,8 @@ export interface RideRecord {
   compliance: number | null;
   /** live = in RideApp gefahren, import = aus einer anderen App (z. B. Zwift, siehe external.kind) */
   source: "live" | "demo" | "outdoor" | "import";
+  /** Mit dem simulierten Trainer gefahren (Test ohne Rad): nie hochladen/teilen, keine Erfolge */
+  simulated?: boolean;
   /** Herkunft ausserhalb der App (z.B. Wahoo-Workout-ID) – verhindert doppelte Importe */
   external?: { kind: string; id: string };
   /** Outdoor: Geraet und ob die Leistung geschaetzt wurde */
@@ -37,6 +39,9 @@ export interface UploadState {
   activityId?: string;
   error?: string;
 }
+
+/** Echte Fahrt: weder Demo-Daten noch mit dem Simulator gefahren (zaehlt fuer Erfolge, Teilen, Upload, Plan). */
+export const isRealRide = (r: Pick<RideRecord, "source" | "simulated">) => r.source !== "demo" && !r.simulated;
 
 /** "all" = Gesamt (erste Fahrt bis heute), siehe allTimeRange */
 export type Period = "week" | "month" | "year" | "all";
@@ -199,6 +204,7 @@ export interface NewRideInput {
   route?: RideRecord["route"];
   external?: RideRecord["external"];
   outdoor?: RideRecord["outdoor"];
+  simulated?: boolean;
 }
 
 /** Baut den vollstaendigen Datensatz (Zusammenfassung, Kategorie, Tropfen) aus den Rohdaten. */
@@ -212,5 +218,6 @@ export function createRideRecord(i: NewRideInput): RideRecord {
     ...(i.route ? { route: i.route } : {}),
     ...(i.external ? { external: i.external } : {}),
     ...(i.outdoor ? { outdoor: i.outdoor } : {}),
+    ...(i.simulated ? { simulated: true } : {}),
   };
 }

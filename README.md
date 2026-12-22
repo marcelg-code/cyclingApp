@@ -31,17 +31,22 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
-  Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung
+  Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung;
+  jedes Rad mit eigenem **Bild** (Rahmenform, Laufräder, Reifen, Lenker, frei wählbare Rahmenfarbe) – auch in der virtuellen Welt
 - **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
   (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
-- **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideAppackups`, je Nutzer-ID;
+- **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideApp\backups`, je Nutzer-ID;
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
-- Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
-- **Community** mit Freunden: Feed, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen; nur mit Einladung, Teilen per Häkchen,
+- Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet (und zählen dann nicht mehr in die Aufzeichnung)
+- **Robust beim Fahren**: Zwischenstand alle 30 s gesichert (nach Absturz/Neustart „Fahrt speichern“ oder „Verwerfen“),
+  verpasste Sekunden nach einem gedrosselten Tab werden nachgetragen, Speicherfehler gehen nicht verloren;
+  Simulator-Fahrten sind markiert und zählen nicht für Strava, Community, Erfolge und Trainingspläne
+- **Community** mit Freunden: Willkommensseite, Feed nach Tagen mit Wochen-Ziel und den Fleißigsten, Dashboard mit Podium,
+  Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch

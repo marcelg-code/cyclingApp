@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import {
+  sanitizeWorkouts,
   WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
   type Achievement, type IndoorRideFile, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
@@ -85,12 +86,12 @@ export function snapshotOf(p: UserProfile): RideSnapshot {
 
 export const newId = () => crypto.randomUUID();
 
-export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout; route?: RideRecord["route"] }): Promise<RideRecord> {
+export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout; route?: RideRecord["route"]; simulated?: boolean }): Promise<RideRecord> {
   const id = newId();
   const rec = createRideRecord({
     id, userId: i.profile.id, startedAt: i.startedAt,
     name: i.workout.steps.length ? i.workout.name : "Freie Fahrt",
-    workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live", route: i.route,
+    workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live", route: i.route, simulated: i.simulated,
   });
   await db.transaction("rw", db.rides, db.streams, async () => {
     await db.rides.put(rec);
@@ -178,7 +179,8 @@ export async function clearDemo(): Promise<number> {
   });
 }
 
-export const workoutById = (id?: string) => WORKOUT_LIBRARY.find((w) => w.id === id);
+/** Workout zur Fahrt: Bibliothek und eigene Workouts aus dem Profil */
+export const workoutById = (id?: string, custom?: Workout[]) => WORKOUT_LIBRARY.find((w) => w.id === id) ?? sanitizeWorkouts(custom).find((w) => w.id === id);
 
 /** Standardwetter fuer die Leistungsschaetzung importierter Fahrten ohne Leistungsmesser. */
 export const DEFAULT_OUTDOOR_WEATHER: Weather = { temperatureC: 15, windSpeedMs: 0, windFromDeg: 0 };

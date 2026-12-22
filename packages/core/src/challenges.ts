@@ -1,4 +1,4 @@
-import type { RideRecord } from "./aggregate";
+import { isRealRide, type RideRecord } from "./aggregate";
 import { isoWeek } from "./achievements";
 
 /**
@@ -28,7 +28,7 @@ export function weekStartOf(at: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - day).getTime();
 }
 
-const counts = (r: RideRecord) => r.source !== "demo";
+const counts = (r: RideRecord) => isRealRide(r);
 const roundTo = (v: number, step: number) => Math.max(step, Math.round(v / step) * step);
 /** Woche als Zahl fuer die Rotation (stabil, ohne Zufall) */
 const weekNumber = (wk: string) => Number(wk.slice(0, 4)) * 53 + Number(wk.slice(6));

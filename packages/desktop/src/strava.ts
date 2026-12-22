@@ -53,7 +53,8 @@ export interface UploadInput {
 export interface UploadResult { uploadId: string; activityId: string | null; status: string; error: string | null; duplicate: boolean }
 
 /** Entfernt HTML aus Strava-Fehlertexten und kuerzt sie. */
-export const cleanError = (s: string) => s.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 300);
+/** Fehlertext externer Dienste fuer Anzeige/Log: ohne HTML, gekuerzt, token-artige Zeichenketten (≥ 24 Zeichen) geschwaerzt. */
+export const cleanError = (s: string) => s.replace(/<[^>]*>/g, "").replace(/[A-Za-z0-9_\-.~+/=]{24,}/g, "[…]").replace(/\s+/g, " ").trim().slice(0, 300);
 
 export class StravaClient {
   private allowedHosts: Set<string>;

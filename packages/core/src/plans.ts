@@ -1,4 +1,4 @@
-import type { RideRecord } from "./aggregate";
+import { isRealRide, type RideRecord } from "./aggregate";
 import { workoutInfo } from "./catalog";
 import { pmcSeries } from "./pmc";
 import type { Workout } from "./workout";
@@ -213,7 +213,12 @@ export function createPlan(o: { id: string; template: PlanTemplate; level: Fitne
 
 const DAY = 86_400_000;
 /** Index der aktuellen Woche (kann < 0 vor dem Start oder ≥ Laenge nach dem Ende sein). */
-export const currentWeek = (p: TrainingPlan, now = Date.now()) => Math.floor((now - parseYmd(p.startDate)) / (7 * DAY) + 1e-9);
+export const currentWeek = (p: TrainingPlan, now = Date.now()) => {
+  // ueber Kalendertage rechnen (Sommer-/Winterzeit: Tage haben 23 bzw. 25 h)
+  const d = new Date(now);
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - parseYmd(p.startDate)) / DAY);
+  return Math.floor(days / 7);
+};
 
 export type SessionState = "done" | "replaced" | "missed" | "today" | "planned";
 export interface SessionStatus { week: number; session: PlanSession; date: number; state: SessionState; rideId?: string }
@@ -226,7 +231,7 @@ export function planStatus(p: TrainingPlan, rides: RideRecord[], lib: Workout[],
   const today = new Date(now); const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const start = parseYmd(p.startDate);
   const end = start + p.weeks.length * 7 * DAY + DAY;
-  const pool = rides.filter((r) => r.startedAt >= start && r.startedAt < end && r.source !== "demo").sort((a, b) => a.startedAt - b.startedAt);
+  const pool = rides.filter((r) => r.startedAt >= start && r.startedAt < end && isRealRide(r)).sort((a, b) => a.startedAt - b.startedAt);
   const used = new Set<string>();
   const byId = new Map(lib.map((w) => [w.id, w]));
   const out: SessionStatus[] = [];
@@ -280,7 +285,7 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
       return !!r && !!w && r.summary.intensityFactor >= workoutInfo(w).intensityFactor * 0.9;
     });
     const weekEnd = sessionDate(plan, wk, 6) + DAY - 1;
-    const tsb = pmcSeries(rides.filter((r) => r.source !== "demo"), 1, weekEnd).at(-1)?.tsb ?? 0;
+    const tsb = pmcSeries(rides.filter((r) => isRealRide(r)), 1, weekEnd).at(-1)?.tsb ?? 0;
     const focus = plan.weeks[wk]?.focus;
     let delta = 0, note = "";
     if (tsb < -30 && wk + 1 < plan.weeks.length && focus !== "recovery") {
@@ -301,9 +306,18 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
     if (note) plan.adjustments.push({ at: now, week: wk, note, delta });
     plan.evaluated = wk + 1;
   }
-  // Zukuenftige Wochen (ab der aktuellen) neu erzeugen; Vergangenes bleibt
+  // Zukuenftige Wochen (ab der aktuellen) neu erzeugen; Vergangenes bleibt.
+  // In der laufenden Woche bleiben die Einheiten bis einschliesslich heute stehen (schon gefahren oder heute geplant).
   const from = Math.max(0, cur);
-  plan.weeks = plan.weeks.map((w) => (w.index < from ? w : buildWeek(t, plan.level, plan.daysPerWeek, w.index, plan.weeks.length, plan.shift, plan.forcedRecovery, lib)));
+  const d = new Date(now), todayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  plan.weeks = plan.weeks.map((w) => {
+    if (w.index < from) return w;
+    const fresh = buildWeek(t, plan.level, plan.daysPerWeek, w.index, plan.weeks.length, plan.shift, plan.forcedRecovery, lib);
+    if (w.index !== cur) return fresh;
+    const keep = w.sessions.filter((s) => sessionDate(plan, w.index, s.day) <= todayStart);
+    const kept = new Set(keep.map((s) => s.day));
+    return { ...fresh, sessions: [...keep, ...fresh.sessions.filter((s) => !kept.has(s.day) && sessionDate(plan, w.index, s.day) > todayStart)].sort((a, b) => a.day - b.day) };
+  });
   return plan;
 }
 
@@ -313,8 +327,11 @@ export function isValidPlan(v: unknown): v is TrainingPlan {
   const p = v as TrainingPlan;
   return p.version === 1 && typeof p.id === "string" && !!templateById(p.templateId) && typeof p.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.startDate)
     && Array.isArray(p.weeks) && p.weeks.length > 0 && p.weeks.length <= 16
-    && p.weeks.every((w) => w && Array.isArray(w.sessions) && w.sessions.every((s) => s && typeof s.workoutId === "string" && typeof s.day === "number"))
-    && Array.isArray(p.adjustments) && Array.isArray(p.forcedRecovery) && typeof p.shift === "number" && typeof p.evaluated === "number";
+    && p.level in LEVEL_LABEL && Number.isInteger(p.daysPerWeek) && p.daysPerWeek >= 2 && p.daysPerWeek <= 7
+    && p.weeks.every((w, i) => w && w.index === i && Array.isArray(w.sessions) && w.sessions.length <= 7
+      && w.sessions.every((s) => s && typeof s.workoutId === "string" && s.workoutId.length <= 80 && Number.isInteger(s.day) && s.day >= 0 && s.day <= 6 && s.kind in KIND_LABEL))
+    && Array.isArray(p.adjustments) && Array.isArray(p.forcedRecovery) && p.forcedRecovery.every((x) => Number.isInteger(x))
+    && Number.isFinite(p.shift) && Number.isInteger(p.evaluated) && p.evaluated >= 0;
 }
 
 /** Fortschritt fuer die Anzeige. */

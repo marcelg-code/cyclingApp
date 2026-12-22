@@ -48,7 +48,7 @@ if (cmd === "invite") {
     first = store.createInvite(5, "Erster Start").code;
     await store.save();
   }
-  const s = await startCommunityServer({ store, adminToken: admin, port, host, log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
+  const s = await startCommunityServer({ store, adminToken: admin, port, host, trustProxy: env.COMMUNITY_TRUST_PROXY === "1", log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
   console.log(`RideApp Community läuft: http://${host}:${s.port}  (Daten: ${dataDir})`);
   console.log(`Mitglieder: ${Object.keys(store.data.members).length}`);
   const open = Object.values(store.data.invites).filter((i) => i.uses < i.maxUses);

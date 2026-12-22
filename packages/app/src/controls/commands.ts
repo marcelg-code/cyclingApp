@@ -77,6 +77,9 @@ export class CommandBus {
     this.notify(state);
   }
 
+  /** Alle laufenden Halte-Countdowns abbrechen (Fenster verliert den Fokus, Loslassen kommt nie an). */
+  cancelAll() { for (const [key, p] of [...this.pending]) { clearTimeout(p.timer); this.pending.delete(key); this.notify({ ...p.state, status: "cancelled" }); } }
+
   /** Taste losgelassen: laufender Halte-Countdown wird abgebrochen. */
   release(e: Pick<CommandEvent, "command" | "source">) {
     const key = `${e.source}:${e.command}`;
@@ -110,15 +113,20 @@ export function useKeyboardCommands(bus: CommandBus, enabled: boolean) {
       const command = toCommand(e);
       if (command === "none") return;
       e.preventDefault(); // auch wenn ein Knopf fokussiert ist: Taste steuert die Fahrt
-      if (e.repeat && HOLD_MS[command]) return; // gehaltene Taste: Countdown laeuft bereits
+      // Tasten-Wiederholung nur fuers Schalten; Leertaste, Esc, M usw. loesen je Druck genau einmal aus
+      if (e.repeat && !["shiftUp", "shiftDown", "bigUp", "bigDown"].includes(command)) return;
+      // Esc schliesst zuerst ein offenes Menue/Fenster und setzt dabei nicht die Fahrt fort
+      if (command === "back" && document.querySelector("[data-esc-closes]")) return;
       bus.press({ command, source: "keyboard", label: e.code === "Space" ? "Leertaste" : e.key.length === 1 ? e.key.toUpperCase() : e.key });
     };
     const onUp = (e: KeyboardEvent) => {
       const command = toCommand(e);
       if (command !== "none") bus.release({ command, source: "keyboard" });
     };
+    const onBlur = () => bus.cancelAll();
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onUp);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); };
+    window.addEventListener("blur", onBlur);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
   }, [bus, enabled]);
 }

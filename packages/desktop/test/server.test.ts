@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { request } from "node:http";
 import { AesFileKeyProtector, DpapiProtector, SecretStore } from "../src/secrets";
 import { CSP, startServer, type RunningServer } from "../src/server";
-import { StravaClient, STRAVA_ENDPOINTS } from "../src/strava";
+import { StravaClient, STRAVA_ENDPOINTS, cleanError } from "../src/strava";
 import type { StaticSource } from "../src/static";
 import { startMockStrava } from "./mockStrava";
 
@@ -127,6 +127,7 @@ describe("Lokaler Dienst: Sicherheit und Strava-Ablauf", () => {
 
   it("Pfad-Traversal und unbekannte Dateien", async () => {
     expect((await raw(srv.port, "/..%2F..%2Fsecret", { Host: `127.0.0.1:${srv.port}` })).status).toBe(400);
+    expect((await raw(srv.port, "/%E0%A4%A", { Host: `127.0.0.1:${srv.port}` })).status).toBe(400); // kaputte %-Kodierung: 400 statt 500
     expect((await fetch(`${srv.origin}/assets/app.js`)).headers.get("cache-control")).toContain("immutable");
     expect((await fetch(`${srv.origin}/nope.txt`)).status).toBe(404);
   });
@@ -224,5 +225,9 @@ describe("Lokaler Dienst: Sicherheit und Strava-Ablauf", () => {
 
     // Logs enthalten keine Geheimnisse
     expect(logs.join("\n")).not.toMatch(/access-|refresh-|aaaaaaaa/);
+  });
+  it("Fehlertexte externer Dienste: kein HTML, keine token-artigen Zeichenketten", () => {
+    const t = cleanError("<b>invalid</b> refresh_token a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6 for user");
+    expect(t).toBe("invalid refresh_token […] for user");
   });
 });

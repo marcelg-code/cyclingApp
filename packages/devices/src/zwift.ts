@@ -135,6 +135,13 @@ export class ButtonEdges {
     return { down, up };
   }
   update(msg: ZwiftMessage): ZwiftButton[] { return this.diff(msg).down; }
+  /** Alle gehaltenen Tasten (z. B. bei Verbindungsverlust) – danach ist der Zustand leer. */
+  releaseAll(): ZwiftButton[] {
+    const all = new Set<ZwiftButton>();
+    for (const s of this.state.values()) s.forEach((b) => all.add(b));
+    this.state.clear();
+    return [...all];
+  }
 }
 
 export const ZWIFT_BUTTON_LABELS: Record<ZwiftButton, string> = {
@@ -239,8 +246,12 @@ export class ZwiftController implements Device {
   /** Taste losgelassen – fuer Befehle, die gehalten werden muessen */
   onRelease(cb: (b: ZwiftButton) => void) { this.releaseListeners.add(cb); return () => this.releaseListeners.delete(cb); }
 
+  /** Gehaltene Tasten loslassen – sonst loest ein Halte-Befehl (Block ueberspringen) nach dem Abbruch trotzdem aus. */
+  protected releaseHeld() { for (const b of this.edges.releaseAll()) this.releaseListeners.forEach((l) => l(b)); }
+
   private onDisconnected() {
     clearInterval(this.keepalive);
+    this.releaseHeld();
     if (this.manual) { this.set({ state: "disconnected" }); return; }
     if (this.attempt >= RECONNECT_DELAYS.length) { this.set({ state: "error", error: "Verbindung verloren – bitte neu verbinden" }); return; }
     const delay = RECONNECT_DELAYS[this.attempt]! * 1000;
@@ -254,6 +265,7 @@ export class ZwiftController implements Device {
     clearInterval(this.keepalive);
     clearTimeout(this.timer);
     this.gatt?.disconnect();
+    this.releaseHeld();
     this.set({ state: "disconnected" });
   }
 
@@ -265,7 +277,7 @@ export class ZwiftController implements Device {
 export class SimZwiftController extends ZwiftController {
   constructor() { super("sim-zwift", "Simulierte Zwift Play + Click"); }
   override async connect() { this.set({ state: "connected", lastSeen: Date.now() }); }
-  override async disconnect() { this.set({ state: "disconnected" }); }
+  override async disconnect() { this.releaseHeld(); this.set({ state: "disconnected" }); }
   /** Taste druecken und halten (bis release). */
   down(b: ZwiftButton) { this.handle(this.message(b, true)); }
   /** Gehaltene Taste loslassen. */

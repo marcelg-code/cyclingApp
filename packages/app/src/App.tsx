@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import {
-  DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, levelFor, sanitizeWorkouts, totals,
+  DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, activeBike, levelFor, sanitizeWorkouts, totals,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 
@@ -9,7 +9,7 @@ import { RideScreen } from "./RideScreen";
 import { DeviceHub } from "./components/DeviceHub";
 import { lazyScreen } from "./lazyScreen";
 import { AvatarView } from "./components/Avatar";
-import { IconBike } from "./components/icons";
+import { BikeArt } from "./components/BikeArt";
 import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
 import { useRide } from "./useRide";
@@ -159,6 +159,15 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     return () => clearTimeout(t);
   }, [rides.length, goalKey]);
 
+  // Tageswechsel erkennen (App bleibt ueber Nacht offen): stuendlich und beim Zurueckkehren ins Fenster
+  const [dayKey, setDayKey] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const check = () => setDayKey(new Date().toDateString());
+    const id = setInterval(check, 3_600_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", check); };
+  }, []);
+
   // Trainingsplan nach abgeschlossenen Wochen anpassen (Erfuellung, Form, FTP) – rein, nur bei Aenderung speichern
   useEffect(() => {
     if (!ridesReady || !profileRef.current.plan) return;
@@ -170,7 +179,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rides, ridesReady, workouts]);
+  }, [rides, ridesReady, workouts, dayKey]);
 
   const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter
@@ -191,7 +200,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         )}
         <DeviceHub manager={manager} devices={devices} bus={bus} />
         <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => setTab("garage")} title="Garage" aria-label="Garage öffnen">
-          <IconBike />
+          <BikeArt bike={activeBike(profile)} width={34} className="bike-mini" title="Garage" />
         </button>
         <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => { setProfileSection("record"); setTab("profile"); }} title="Profil" aria-label="Profil öffnen">
           <AvatarView avatar={profile.avatar} name={profile.name} size={32} className="sm" />
@@ -200,8 +209,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
       <main className={tab === "ride" ? "wide" : ""}>
         <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
-          <RideScreen ride={ride} profile={profile} workout={workout} workouts={workouts} rides={rides} totalDrops={allTotals.drops}
-            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} bus={bus} />
+          <RideScreen ride={ride} profile={profile} workout={ride.workout} workouts={workouts} rides={rides} totalDrops={allTotals.drops}
+            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenGarage={() => setTab("garage")} bus={bus} />
         )}
         {tab === "trainings" && <TrainingsScreen workouts={workouts} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId}
           onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}

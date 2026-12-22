@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  BIKE_LEVEL, BIKE_TYPES, DRIVETRAINS, bikeUnlocked, POSITIONS, TYRES, WHEELSETS, activeBike, bikePerformance, bikeSetup, garage, newBike, powerCurve,
+  BIKE_LEVEL, BIKE_TYPES, BIKE_VISUALS, DRIVETRAINS, FRAME_COLORS, bikeLook, bikeUnlocked, POSITIONS, TYRES, WHEELSETS, activeBike, bikePerformance, bikeSetup, garage, newBike, powerCurve,
   type Bike, type BikeType, type UserProfile,
 } from "@rideapp/core";
 import { Kpi } from "../components/ui";
+import { BikeArt, BikeTypeArt } from "../components/BikeArt";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum } from "../theme";
 
 interface Props { profile: UserProfile; onChange: (p: UserProfile) => void; /** aktuelles Level – Radtypen werden mit Fahrpraxis freigeschaltet */ level?: number }
 
-const BIKE_ICON: Record<BikeType, string> = { road: "🚴", aero: "💨", tt: "⏱", gravel: "🪨", mtb: "⛰", city: "🚲", superbike: "💎", retro: "🎩" };
 const TYPES = (Object.keys(BIKE_TYPES) as BikeType[]).sort((a, b) => BIKE_LEVEL[a] - BIKE_LEVEL[b]);
 
 export function GarageScreen({ profile, onChange, level = 1 }: Props) {
@@ -63,7 +63,7 @@ export function GarageScreen({ profile, onChange, level = 1 }: Props) {
       <div className="bike-unlocks" aria-label="Radtypen nach Level">
         {TYPES.map((t) => (
           <span key={t} className={`bu ${ok(t) ? "on" : "off"}`} title={ok(t) ? `${BIKE_TYPES[t].label} – freigeschaltet` : `${BIKE_TYPES[t].label} – ab Level ${BIKE_LEVEL[t]}`}>
-            <i aria-hidden>{ok(t) ? BIKE_ICON[t] : "🔒"}</i>{BIKE_TYPES[t].label}<small>{ok(t) ? "frei" : `Level ${BIKE_LEVEL[t]}`}</small>
+            <BikeTypeArt type={t} width={44} className="bu-art" title={BIKE_TYPES[t].label} />{!ok(t) && <i aria-hidden>🔒</i>}{BIKE_TYPES[t].label}<small>{ok(t) ? "frei" : `Level ${BIKE_LEVEL[t]}`}</small>
           </span>
         ))}
       </div>
@@ -71,13 +71,30 @@ export function GarageScreen({ profile, onChange, level = 1 }: Props) {
       <div className="bike-list">
         {compare.map(({ b, p }) => (
           <button key={b.id} className={`bike-card ${b.id === sel.id ? "sel" : ""}`} onClick={() => setSelId(b.id)}>
-            <span className="bike-ico" aria-hidden>{BIKE_ICON[b.type]}</span>
+            <BikeArt bike={b} width={84} className="bike-ico" />
             <span className="bike-txt"><b>{b.name}</b><small>{BIKE_TYPES[b.type].label} · {fmtNum(b.weightKg, 1)} kg</small></span>
             <span className="bike-perf"><b>{fmtNum(p.flat200, 1)}</b><small>km/h @200 W</small></span>
             {b.id === active.id && <span className="chip ok">Aktiv</span>}
           </button>
         ))}
       </div>
+
+      <section className="panel bike-hero" aria-label="Vorschau">
+        <BikeArt bike={sel} width={420} className="bike-hero-art" />
+        <div className="bike-hero-txt">
+          <h3>{sel.name}</h3>
+          <p className="muted small">{BIKE_TYPES[sel.type]?.label ?? sel.type} · {fmtNum(sel.weightKg, 1)} kg · {WHEELSETS[sel.wheels]?.label} · {TYRES[sel.tyres]?.label}</p>
+          <p className="muted small">So fährst du in der virtuellen Welt{sel.id === active.id ? "" : " (wenn du dieses Rad aktiv setzt)"}: Laufräder, Reifen, Lenker und Sitzposition sind im Fahrbild zu sehen.</p>
+          <div className="frame-colors" role="group" aria-label="Rahmenfarbe">
+            <button type="button" className={`fc auto ${!sel.color ? "on" : ""}`} aria-pressed={!sel.color} title="Farbe der Vorlage" aria-label="Rahmenfarbe: Vorlage"
+              style={{ background: BIKE_VISUALS[bikeLook(sel).type].frame }} onClick={() => update({ color: undefined })}>A</button>
+            {FRAME_COLORS.map((c) => (
+              <button key={c} type="button" className={`fc ${sel.color === c ? "on" : ""}`} aria-pressed={sel.color === c} aria-label={`Rahmenfarbe ${c}`} title={c}
+                style={{ background: c }} onClick={() => update({ color: c })} />
+            ))}
+          </div>
+        </div>
+      </section>
 
       <div className="garage-grid">
         <section className="panel form">

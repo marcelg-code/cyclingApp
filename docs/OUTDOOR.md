@@ -34,7 +34,7 @@ Der Bereich **Outdoor** hat drei Teile:
 Karte und Routing gibt es in der Desktop-App (`RideApp.exe`). Technik und Datenschutz:
 - Kartenkacheln von **OpenStreetMap** (© OpenStreetMap-Mitwirkende), Routing mit **BRouter** (brouter.de, Profil `fastbike`).
 - Beides läuft nur über den lokalen Dienst (feste Host-Allowlist, HTTPS, keine Umleitungen). Gesendet werden Kachelnummern bzw. die
-  Pin-Koordinaten – kein Konto, keine persönlichen Daten. Kacheln werden 30 Tage lokal zwischengespeichert (`%APPDATA%\RideApp	iles`).
+  Pin-Koordinaten – kein Konto, keine persönlichen Daten. Kacheln werden 30 Tage lokal zwischengespeichert (`%APPDATA%\RideApp\tiles`).
 - Max. 30 Pins. Ist der öffentliche BRouter-Server ausgelastet, versucht RideApp es einmal erneut, sonst kommt ein Hinweis.
 
 ## An den Radcomputer senden (Wahoo ELEMNT)

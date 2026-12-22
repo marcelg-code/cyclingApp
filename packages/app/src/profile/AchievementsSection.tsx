@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { isoWeek, weeklyGoalLabel, weeklyGoalValue, type AchievementKind, type RideRecord, type UserProfile } from "@rideapp/core";
+import { isoWeek, weeklyGoalLabel, weeklyGoalValue, type AchievementKind, type RideRecord, type UserProfile, isRealRide } from "@rideapp/core";
 import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { fmtNum } from "../theme";
@@ -13,7 +13,7 @@ export function WeeklyProgress({ profile, rides }: { profile: UserProfile; rides
   const g = profile.weeklyGoal;
   if (!g) return null;
   const wk = isoWeek(Date.now());
-  const done = rides.filter((r) => r.source !== "demo" && isoWeek(r.startedAt) === wk).reduce((s, r) => s + weeklyGoalValue(r, g), 0);
+  const done = rides.filter((r) => isRealRide(r) && isoWeek(r.startedAt) === wk).reduce((s, r) => s + weeklyGoalValue(r, g), 0);
   const p = Math.min(1, done / g.value);
   return (
     <div className="pc-goal weekly" aria-label="Wochenziel">

@@ -74,13 +74,16 @@ export function WorkoutBuilder({ profile, ftp, editId, onChange, onRide, onDone 
     setDropAt(null); dragFrom.current = null;
   };
 
+  // Einmal gespeichert, wird dieselbe ID weiterverwendet (kein Duplikat bei „Speichern“ + „Speichern & fahren“)
+  const savedId = useRef<string | null>(null);
   const save = (ride: boolean) => {
-    const id = !source || isCopy ? newId() : source.id;
+    const id = savedId.current ?? (!source || isCopy ? newId() : source.id);
     const w = sanitizeWorkout({ ...draft, id });
     if (!w) { setMsg({ ok: false, text: "Workout ungültig – bitte Dauer und Werte prüfen (max. 6 h, 60 Bausteine)." }); return; }
     const list = (profile.customWorkouts ?? []).filter((x) => x.id !== id);
     if (list.length >= CUSTOM_LIMITS.maxWorkouts) { setMsg({ ok: false, text: `Höchstens ${CUSTOM_LIMITS.maxWorkouts} eigene Workouts.` }); return; }
     onChange({ ...profile, customWorkouts: [...list, w] });
+    savedId.current = id;
     if (ride) onRide(id); else { setMsg({ ok: true, text: `„${w.name}“ gespeichert – zu finden unter Workouts → ⭐ Meine.` }); }
   };
 

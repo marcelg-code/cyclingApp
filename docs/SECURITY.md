@@ -1,7 +1,7 @@
 # Sicherheit und Datenschutz
 
 Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht nur, was du ausdrücklich freigibst
-(Strava-Upload) – und nur an Strava.
+(Strava-Upload, Wahoo, Community, Gemeinsam fahren) – und nur an den jeweiligen Dienst, immer über den lokalen Dienst.
 
 ## Architektur
 
@@ -30,17 +30,22 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 | Daten an falsche Server | Der Dienst sendet nur per HTTPS an eine feste Host-Liste (`www.strava.com`), folgt keinen Umleitungen, 30-s-Timeout. |
 | Zu viele Rechte | Strava-Scope nur `activity:write` (keine Lese-Rechte). Wahoo nur Lese-Scopes (`user_read`, `workouts_read`, `offline_data`). |
 | Wahoo: Token-Diebstahl, untergeschobene Downloads | OAuth mit PKCE (S256, kein Secret nötig), Einmal-State. API nur `api.wahooligan.com`; FIT-Downloads nur von `*.wahooligan.com` per HTTPS, **ohne** Token, max. 30 MB, Dateiformat geprüft (Schutz vor SSRF). Workout-IDs streng validiert. |
-| Bekannte Schwachstellen in Abhängigkeiten | `pnpm audit` ohne Befund (Stand v0.5). Die App selbst hat nur React, Dexie, Recharts, uPlot als Laufzeit-Abhängigkeiten; der lokale Dienst keine (nur Node-Standardbibliothek). |
-| Gesundheitsdaten | Herzfrequenz geht nur nach ausdrücklicher Freigabe an Strava. Gewicht, Alter, Größe, FTP nie. Demo-Daten werden nie hochgeladen. |
-| Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, JSON-Pflicht. |
+| Bekannte Schwachstellen in Abhängigkeiten | `pnpm audit` ohne Befund (Stand Dezember 2026). Die App selbst hat nur React, Dexie, Recharts, uPlot als Laufzeit-Abhängigkeiten; der lokale Dienst keine (nur Node-Standardbibliothek). |
+| Gesundheitsdaten | Herzfrequenz geht nur nach ausdrücklicher Freigabe an Strava bzw. in die Community. Gewicht, Alter, Größe, FTP nie. Demo-Daten werden nie hochgeladen. |
+| Test- und Fantasiedaten landen in echten Konten | Fahrten mit dem **simulierten Trainer** werden als `simulated` gespeichert (Tagebuch-Chip „Simulator“): nie zu Strava, nie in die Community, keine Erfolge, zählen nicht im Trainingsplan. Zu einem echten Trainer wird nie die simulierte HF gemischt. Veraltete Sensorwerte (> 3 s ohne Update) werden als 0 aufgezeichnet statt weitergeschrieben. |
+| Fehlermeldungen verraten Geheimnisse | Fehlertexte von Strava/Wahoo werden vor Anzeige und Log bereinigt (kein HTML, token-artige Zeichenketten ≥ 24 Zeichen geschwärzt, gekürzt). Token-Erneuerung läuft nur einmal gleichzeitig (Strava/Wahoo tauschen das Refresh-Token bei jeder Erneuerung). |
+| Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, kaputte %-Kodierung → 400, JSON-Pflicht. Profil, Pläne, eigene Workouts und Räder werden beim Laden geprüft (kaputte Einträge verhindern den Start nicht; Rahmenfarbe nur `#rrggbb`). |
+| Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP aus `X-Forwarded-For`) – sonst teilen sich alle die Proxy-IP. |
 | Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Bluetooth). |
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
 ## Was liegt wo?
 - Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
-- `%APPDATA%\RideAppackups\<Nutzer-ID>\`: automatische Sicherung (`rides\<Fahrt-ID>.rab`, `profile.rab`, `index.rab`).
+- Zwischenstand der laufenden Fahrt (`rideapp.rideDraft.v1`, LocalStorage, alle 30 s und beim Schließen): enthält die Rohdaten inkl. HF,
+  bleibt lokal und wird nach dem Speichern oder Verwerfen gelöscht. Nach einem Absturz bietet die App „Fahrt speichern / Verwerfen“ an.
+- `%APPDATA%\RideApp\backups\<Nutzer-ID>\`: automatische Sicherung (`rides\<Fahrt-ID>.rab`, `profile.rab`, `index.rab`).
   Jede Datei AES-256-GCM-verschlüsselt (gzip vor der Verschlüsselung), Pfad „Nutzer-ID/Fahrt-ID“ als AAD – vertauschte oder manipulierte Dateien
-  werden erkannt. Der zufällige Schlüssel `backupsackup.key` ist per DPAPI an das Windows-Konto gebunden: Sicherungen sind nur unter diesem
+  werden erkannt. Der zufällige Schlüssel `backups\backup.key` ist per DPAPI an das Windows-Konto gebunden: Sicherungen sind nur unter diesem
   Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
   wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
   nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
@@ -50,7 +55,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung.
 - Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
   Dienst (HTTPS, feste Allowlist, `redirect: error`, Zeitlimits, Größenlimits, max. 2 bzw. 1 parallele Anfragen, Kennung `RideApp/<Version>`
-  ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp	iles`.
+  ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp\tiles`.
   Die Kachel-Route ist die einzige mit Sitzungs-Token als URL-Parameter (Bilder können keine Header senden); sie prüft zusätzlich
   `Sec-Fetch-Site`, liefert nur PNG und ist durch Host-Prüfung vor DNS-Rebinding geschützt. CSP der Seite unverändert (`img-src 'self'`).
 - Wahoo-Anmeldung über die HTTPS-Brücke (`docs/oauth/wahoo/index.html`, GitHub Pages): statisch, CSP `default-src 'none'` mit
@@ -77,6 +82,17 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**
 - `%APPDATA%\RideApp\settings.json`: Schalter (Auto-Upload, HF, Feed, Wahoo-Auto-Import) – keine Geheimnisse
 
+## Sicherheitsprüfung Dezember 2026
+Geprüft wurden alle Routen des lokalen Dienstes, der Community-Server, die Datenflüsse der neuen Funktionen (Räder, Welten, Pläne,
+Baukasten, Community-Oberfläche) und die Fahrt-Aufzeichnung. Ergebnis und Änderungen:
+- CSP `connect-src 'self'` unverändert; neue Oberflächen (Rad-Bilder als SVG, Community-Banner) laden nichts von außen. Smoke-Test gegen die EXE: 0 externe Anfragen.
+- Behoben: Rate-Limit des Community-Servers war über wechselnde `Authorization`-Header umgehbar (jetzt je IP + je Mitglied, eigenes Limit für Beitreten/Wiederherstellen).
+- Behoben: Simulator-Fahrten wurden wie echte Fahrten hochgeladen/geteilt („Demo-Daten nie hochladen“).
+- Behoben: kaputte %-Kodierung führte zu 500 + Log-Eintrag; parallele Token-Erneuerung konnte Zugänge ungültig machen; Wahoo-Fehlertexte wurden ungefiltert geloggt.
+- Behoben (Datenintegrität): Fahrzeit ging bei gedrosselten Timern im Hintergrund verloren, Outdoor-Pausen wurden mit erfundenen Werten gefüllt, Workout/Strecke konnten während der Fahrt wechseln, ein fehlgeschlagenes Speichern vermischte zwei Fahrten.
+- Community-Wochen beginnen Montag 00:00 in der Zeitzone des Servers (`TZ`, z. B. `TZ=Europe/Berlin`).
+- `pnpm audit`: keine bekannten Schwachstellen.
+
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.
 - Die EXE ist nicht mit einem kostenpflichtigen Zertifikat signiert (SmartScreen-Hinweis). Prüfsumme vergleichen.
@@ -86,7 +102,9 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 `packages/desktop/test/server.test.ts` prüft u. a.: CSP/Sicherheits-Header, DNS-Rebinding, fehlendes/falsches Token,
 fremde Herkunft, Preflight, Pfad-Traversal, Eingabevalidierung, kompletten OAuth-Ablauf gegen einen nachgebauten Strava-Server
 (State-Einmalwert, Scope-Prüfung, Token-Erneuerung, Widerruf mit Basic-Auth), dass weder Secret noch Tokens im Klartext auf der Platte
-oder in Logs landen, sowie DPAPI unter Windows.
+oder in Logs landen, sowie DPAPI unter Windows, kaputte %-Kodierung und das Schwärzen von Fehlertexten.
+`server/test/community.test.ts` prüft Rate-Limits (auch mit wechselnden `Authorization`-Headern), Sicherheits-Header und Datenlöschung beim Austritt;
+`packages/app/src/test/rideRobust.test.tsx` die Simulator-Markierung, das Nachtragen verpasster Sekunden und die Wiederherstellung nach Absturz.
 
 ## Sicherheitslücke gefunden?
 Bitte nicht öffentlich als Issue melden, sondern direkt an den Repository-Inhaber.

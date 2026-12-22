@@ -101,4 +101,36 @@ describe("Trainingsplaene", () => {
     expect(isValidPlan({ ...p, weeks: "x" })).toBe(false);
     expect(isValidPlan(null)).toBe(false);
   });
+  it("Anpassung am Montag: die heute schon gefahrene Einheit bleibt stehen; Simulator-Fahrten zählen nicht", () => {
+    const p = mk("ftp", "intermediate", 4);
+    // Woche 1 komplett verpasst -> Anpassung, ausgeloest erst durch die Fahrt am Montag der Woche 2
+    const monday = sessionDate(p, 1, p.weeks[1]!.sessions[0]!.day);
+    const first = p.weeks[1]!.sessions[0]!;
+    const rides = [ride(monday + 8 * 3600_000, { workoutId: first.workoutId, tss: 80 })];
+    const a = adaptPlan(p, rides, lib, 250, monday + 10 * 3600_000);
+    expect(a.shift).toBe(-1);
+    expect(a.weeks[1]!.sessions[0]).toEqual(first); // nicht nachtraeglich ausgetauscht
+    expect(planStatus(a, rides, lib, monday + 10 * 3600_000).find((s) => s.week === 1 && s.session.day === first.day)!.state).toBe("done");
+    // mit dem Simulator gefahren: zaehlt nicht als erledigt
+    const sim = [{ ...rides[0]!, simulated: true }];
+    expect(planStatus(p, sim, lib, monday + 10 * 3600_000).find((s) => s.week === 1 && s.session.day === first.day)!.state).toBe("today");
+  });
+  it("Wochenindex über die Zeitumstellung (Kalendertage statt 7 × 24 h)", () => {
+    const p = { ...mk("base"), startDate: "2026-03-23" }; // Zeitumstellung am So 29.03.
+    expect(currentWeek(p, new Date(2026, 2, 30, 0, 30).getTime())).toBe(1); // Mo 00:30 nach der Umstellung
+    expect(currentWeek(p, new Date(2026, 2, 29, 23, 30).getTime())).toBe(0);
+    const q = { ...mk("base"), startDate: "2026-10-19" }; // Umstellung So 25.10.
+    expect(currentWeek(q, new Date(2026, 9, 25, 23, 30).getTime())).toBe(0); // So 23:30 noch Woche 1
+    expect(currentWeek(q, new Date(2026, 9, 26, 0, 10).getTime())).toBe(1);
+  });
+  it("kaputte Pläne aus Sicherungen werden abgelehnt", () => {
+    const p = mk("ftp");
+    expect(isValidPlan({ ...p, level: "pro" })).toBe(false);
+    expect(isValidPlan({ ...p, daysPerWeek: 9 })).toBe(false);
+    expect(isValidPlan({ ...p, weeks: p.weeks.map((w, i) => (i === 1 ? { ...w, index: 5 } : w)) })).toBe(false);
+    expect(isValidPlan({ ...p, weeks: p.weeks.map((w, i) => (i === 0 ? { ...w, sessions: [{ ...w.sessions[0]!, day: 9 }] } : w)) })).toBe(false);
+    expect(isValidPlan({ ...p, weeks: p.weeks.map((w, i) => (i === 0 ? { ...w, sessions: [{ ...w.sessions[0]!, kind: "x" }] } : w)) })).toBe(false);
+    expect(isValidPlan({ ...p, forcedRecovery: "x" })).toBe(false);
+    expect(isValidPlan(p)).toBe(true);
+  });
 });

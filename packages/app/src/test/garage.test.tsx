@@ -63,4 +63,25 @@ describe("Garage", () => {
     fireEvent.change(screen.getByLabelText("Radtyp für neues Rad"), { target: { value: "superbike" } });
     expect((screen.getByText("+ Rad hinzufügen") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("Rad-Bild: Vorschau, eigene Rahmenfarbe, Bild in Kopfzeile und Fahrbild-Leiste", async () => {
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
+    // Fahrbild: aktives Rad als Bild, Klick oeffnet die Garage
+    const chip = await screen.findByRole("button", { name: /Aktives Rad: .* – in der Garage wechseln/ });
+    expect(chip.querySelector("svg[role=img]")).toBeTruthy();
+    fireEvent.click(chip);
+    await screen.findByText("So rechnet RideApp: das Fahrmodell");
+    const hero = document.querySelector(".bike-hero-art")!;
+    expect(hero.innerHTML).toContain("#e5304a"); // Rennrad-Vorlage rot
+    // Freischaltungs-Chips mit Bild
+    expect(document.querySelectorAll(".bike-unlocks .bu-art").length).toBe(8);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rahmenfarbe #33d17a" })); });
+    expect(document.querySelector(".bike-hero-art")!.innerHTML).toContain("#33d17a");
+    expect(screen.getByLabelText("Garage öffnen").innerHTML).toContain("#33d17a");
+    const stored = JSON.parse(localStorage.getItem("rideapp.profile.v1")!);
+    expect(stored.bikes[0].color).toBe("#33d17a");
+    // zurueck zur Vorlage
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Rahmenfarbe: Vorlage" })); });
+    expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).bikes[0].color).toBeUndefined();
+  });
 });

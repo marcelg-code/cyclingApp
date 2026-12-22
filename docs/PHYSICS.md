@@ -45,6 +45,9 @@ Die Steigung θ wird an der aktuellen Position s der virtuellen Strecke abgelese
 Eigene Messwerte (Windkanal, Rolltest) können C<sub>d</sub>A und C<sub>rr</sub> überschreiben.
 Luftdichte in der virtuellen Welt: ρ = 1,2 kg/m³ (Meereshöhe, 20 °C). Draußen (Outdoor-Analyse) aus Temperatur, Höhe und Luftdruck: ρ = p / (R · T).
 
+Das **Rad-Bild** (`packages/core/src/bikeArt.ts`, `bikeLook`) leitet sich aus denselben Einstellungen ab: Laufräder → Felgenhöhe/
+Scheibe, Reifen → Reifenbreite, Sitzposition → Oberkörper und Aufleger. Die Rahmenfarbe ist rein optisch und ändert nichts an der Physik.
+
 ## Plausibilität (Tests in `packages/core/src/bike.test.ts`)
 
 Fahrer 75 kg, Meereshöhe, windstill:

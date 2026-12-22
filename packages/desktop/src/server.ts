@@ -132,25 +132,34 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     await rename(tmp, settingsFile);
   }
 
+  /**
+   * Erneuerung nur einmal gleichzeitig: Strava und Wahoo tauschen das Refresh-Token bei jeder Erneuerung aus –
+   * zwei parallele Erneuerungen mit demselben Token wuerden sich gegenseitig ungueltig machen.
+   */
+  const singleFlight = <T,>(fn: () => Promise<T>) => {
+    let running: Promise<T> | null = null;
+    return () => (running ??= fn().finally(() => { running = null; }));
+  };
+
   /** Gueltiges Access-Token holen, bei Bedarf erneuern und neu (verschluesselt) speichern. */
-  async function freshTokens(): Promise<StravaTokens> {
+  const freshTokens = singleFlight(async (): Promise<StravaTokens> => {
     const s = await secrets.get();
     if (!s?.credentials || !s.tokens) throw new HttpError(409, "Strava ist nicht verbunden");
     if (!strava.needsRefresh(s.tokens)) return s.tokens;
     const t = await strava.refresh(s.credentials, s.tokens);
     await secrets.set({ ...s, tokens: t });
     return t;
-  }
+  });
 
   /** Wahoo-Token holen, kurz vor Ablauf erneuern und verschluesselt speichern. */
-  async function wahooTokens(): Promise<WahooTokens> {
+  const wahooTokens = singleFlight(async (): Promise<WahooTokens> => {
     const s = await wahooSecrets.get();
     if (!s?.clientId || !s.tokens) throw new HttpError(409, "Wahoo ist nicht verbunden");
     if (!wahoo.needsRefresh(s.tokens)) return s.tokens;
     const t = await wahoo.refresh(s.clientId, s.tokens);
     await wahooSecrets.set({ ...s, tokens: t });
     return t;
-  }
+  });
 
   async function status() {
     const s = await secrets.get();
@@ -663,7 +672,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
   async function handleStatic(req: IncomingMessage, res: ServerResponse, path: string) {
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Methode nicht erlaubt");
-    const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
+    let rel: string;
+    try { rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, ""); }
+    catch { return send(res, 400, "Ungueltiger Pfad"); } // kaputte %-Kodierung: kein 500, kein Fehler-Log
     if (rel.includes("..") || rel.includes("\\") || rel.includes("\0")) return send(res, 400, "Ungueltiger Pfad");
     const file = await o.staticSource.get(rel);
     if (!file) return send(res, 404, "Nicht gefunden");

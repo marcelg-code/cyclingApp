@@ -52,7 +52,7 @@ export const defaultProfile = (): UserProfile => ({
   name: "Fahrer",
   weightKg: 75,
   bikeWeightKg: 9,
-  ftpHistory: [{ date: new Date().toISOString().slice(0, 10), watts: 200 }],
+  ftpHistory: [{ date: localYmd(), watts: 200 }],
   cda: 0.32,
   crr: 0.004,
   avatar: { emoji: "🚴", color: "#3da5ff" },
@@ -80,9 +80,14 @@ export function currentFtp(p: UserProfile): number {
  * FTP, die an einem Tag galt (letzter Eintrag bis einschliesslich dieses Datums). Liegt der Tag vor dem ersten Eintrag,
  * gilt der erste Eintrag – beste Schaetzung fuer nachtraeglich importierte Fahrten.
  */
-export function ftpAt(p: UserProfile, at: number | Date): number {
+/** Lokales Datum YYYY-MM-DD (nicht UTC – sonst landet eine FTP nach Mitternacht am Vortag). */
+export const localYmd = (at: number | Date = Date.now()) => {
   const d = new Date(at);
-  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+export function ftpAt(p: UserProfile, at: number | Date): number {
+  const day = localYmd(at);
   const sorted = [...p.ftpHistory].sort((a, b) => a.date.localeCompare(b.date));
   return [...sorted].reverse().find((e) => e.date <= day)?.watts ?? sorted[0]?.watts ?? 0;
 }

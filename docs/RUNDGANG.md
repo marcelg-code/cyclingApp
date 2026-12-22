@@ -35,8 +35,18 @@ Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die 
 ## Garage
 Räder mit Typ, Gewicht, Laufrädern, Reifen, Sitzposition und Antrieb – das Fahrmodell zeigt sofort, was das an Tempo bringt.
 Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40).
+Jedes Rad hat ein **eigenes Bild**: Rahmenform je Typ, Laufräder (Hochprofil, Scheibe), Reifenbreite, Lenker (Rennlenker, Flatbar,
+Aufleger), Schutzbleche und Gepäckträger beim Stadtrad. Die **Rahmenfarbe** ist frei wählbar (12 Farben oder Vorlage). Das aktive Rad
+steht oben im Kopf und unten im Fahrbild (Klick öffnet die Garage).
 
 ![Garage](images/garage.jpg)
+
+![Alle Radtypen](images/bikes.jpg)
+
+Im Fahrbild sitzt der Avatar auf genau diesem Rad (Ansicht von hinten): Rahmenfarbe, Reifenbreite, Scheibenrad, Aufleger mit
+Zeitfahrhelm und tiefer Haltung, aufrecht auf dem Stadtrad; nachts leuchtet das Rücklicht.
+
+![Räder im Fahrbild](images/ride-bikes.jpg)
 
 ## Trainings
 Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINING.md](TRAINING.md).
@@ -95,7 +105,11 @@ Pins auf der Karte, Rennrad-Routing (Straße statt Schotter), Höhenprofil, Fahr
 ![Tour planen](images/outdoor-plan.jpg)
 
 ## Community
-Feed (Alle/Gefolgt) mit Fahrten und Erfolgen, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen – nur mit Einladung.
+Nur mit Einladung. Vor dem Beitritt erklärt eine Willkommensseite, was die Community bietet und was **nie** geteilt wird.
+Danach begrüßt dich oben ein Kopfbereich mit deiner Woche, deinem Rang und den aktiven Mitgliedern. Der **Feed** (Alle/Gefolgt) ist
+nach Tagen gruppiert, mit großen Kennzahlen je Fahrt und farbigen Erfolgskarten; rechts daneben die Woche der Community mit
+gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein Podium und Bestenlisten (Stunden/km/TSS), die
+**Mitglieder** erscheinen als Karten mit Avatar, Level und Wochenbalken.
 Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
 (km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
 

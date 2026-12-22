@@ -155,7 +155,7 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
         <span className="conn-dots" aria-hidden><i className={tr.st} /><i className={cs} /><i className={hs.st} /></span>
       </button>
       {menu && (
-        <div className="dev-panel wide conn-menu" role="dialog" aria-label="Verbindungen">
+        <div className="dev-panel wide conn-menu" role="dialog" aria-label="Verbindungen" data-esc-closes>
           <h4>Verbindungen</h4>
           <div className="conn-list">
             {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}

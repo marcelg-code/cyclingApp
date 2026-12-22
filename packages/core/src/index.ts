@@ -20,6 +20,7 @@ export * from "./activityImport";
 export * from "./catalog";
 export * from "./virtualRoutes";
 export * from "./bike";
+export * from "./bikeArt";
 export * from "./fueling";
 export * from "./outdoorRide";
 export * from "./pmc";

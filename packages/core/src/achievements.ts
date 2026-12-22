@@ -1,4 +1,4 @@
-import type { RideRecord } from "./aggregate";
+import { isRealRide, type RideRecord } from "./aggregate";
 import { levelFor } from "./gamification";
 import { weeklyChallenges } from "./challenges";
 
@@ -55,7 +55,7 @@ export const weeklyGoalValue = (r: RideRecord, g: WeeklyGoal) =>
 export const weeklyGoalLabel = (g: WeeklyGoal) => (g.metric === "hours" ? `${fmtInt(g.value)} h` : g.metric === "km" ? `${fmtInt(g.value)} km` : `${fmtInt(g.value)} TSS`);
 
 /** Fahrten, die fuer Erfolge zaehlen: alles ausser Demo-Daten. */
-export const countsForAchievements = (r: RideRecord) => r.source !== "demo";
+export const countsForAchievements = (r: RideRecord) => isRealRide(r);
 
 /**
  * Alle Erfolge aus einer Fahrtenliste (beliebige Reihenfolge), chronologisch.

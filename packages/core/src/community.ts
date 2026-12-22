@@ -1,4 +1,4 @@
-import type { RideRecord } from "./aggregate";
+import { isRealRide, type RideRecord } from "./aggregate";
 import type { Achievement } from "./achievements";
 
 /**
@@ -48,7 +48,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Fahrt → teilbare Zusammenfassung (null = darf nicht geteilt werden). */
 export function shareableActivity(r: RideRecord, p: CommunityPrefs): SharedActivity | null {
-  if (r.source === "demo") return null;
+  if (!isRealRide(r)) return null;
   if (r.source === "import" && !p.shareImported) return null;
   const s = r.summary;
   const a: SharedActivity = {

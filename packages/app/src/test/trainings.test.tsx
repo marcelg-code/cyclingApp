@@ -61,6 +61,8 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     fireEvent.change(screen.getByDisplayValue("Mein Workout"), { target: { value: "Mein Dienstag" } });
     fireEvent.click(screen.getByText("Speichern"));
     expect(await screen.findByText(/„Mein Dienstag“ gespeichert/)).toBeTruthy();
+    // nochmal speichern: kein Duplikat
+    fireEvent.click(screen.getByText("Speichern"));
     const saved = loadProfile().customWorkouts!;
     expect(saved).toHaveLength(1);
     expect(saved[0]!.id).toMatch(/^my-/);

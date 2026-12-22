@@ -14,6 +14,8 @@ export interface Bike {
   /** Optional eigene Werte statt Vorlage (z.B. aus einem Rolltest/Windkanal) */
   cdaOverride?: number;
   crrOverride?: number;
+  /** Eigene Rahmenfarbe (#rrggbb), sonst Farbe der Vorlage – siehe bikeArt.ts */
+  color?: string;
 }
 
 export type BikeType = "road" | "aero" | "tt" | "gravel" | "mtb" | "city" | "superbike" | "retro";

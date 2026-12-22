@@ -43,10 +43,19 @@ Standard: **nichts**. Schalter in Profil → Einstellungen → Community:
 Daten auf dem Server (Fahrten, Erfolge, Follower).
 
 ## Community-Seite
-- **Feed:** „Alle“ (die ganze Community – nur eingeladene Mitglieder) oder „Gefolgt“ (wem du folgst + du), Fahrten und Erfolge.
-- **Dashboard:** diese Woche (Mo–So, UTC) Fahrten, Stunden, km, Höhenmeter, aktive Mitglieder; Bestenliste (Stunden/km/TSS);
-  neueste Erfolge (14 Tage).
-- **Mitglieder:** Level, Woche, folgen/entfolgen.
+- **Vor dem Beitritt:** Willkommensseite mit den Vorteilen (Feed, Wochen-Dashboard, Gemeinsam fahren, Datenschutz) und dem Einladungsfeld.
+- **Kopfbereich:** Begrüßung, deine Woche im Satz („3 Fahrten, 92 km – Platz 2“), aktive Mitglieder als Gesichter, Schnellzugriff
+  auf Mitglieder und „Teilen einschalten“.
+- **Feed:** „Alle“ (die ganze Community – nur eingeladene Mitglieder) oder „Gefolgt“ (wem du folgst + du), nach Tagen gruppiert
+  (Heute, Gestern, …). Fahrtkarten mit Kategorie-Streifen und großen Werten, Erfolgskarten farbig je Art. Seitenleiste: Woche der
+  Community mit gemeinsamem km-Ziel (Ring), die drei Fleißigsten der Woche, Tipps.
+- **Dashboard:** diese Woche (Mo–So in der Zeitzone des Servers, `TZ`) Fahrten, Stunden, km, Höhenmeter, aktive Mitglieder; Podium
+  und Bestenliste mit Balken (Stunden/km/TSS); neueste Erfolge (14 Tage).
+- **Mitglieder:** Karten mit Avatar, Level, Wochenbalken, folgen/entfolgen, Kennzeichen **verbunden**.
+
+| Feed | Dashboard | Mitglieder |
+|---|---|---|
+| ![Feed](images/community-feed.jpg) | ![Dashboard](images/community-dashboard.jpg) | ![Mitglieder](images/community-members.jpg) |
 
 ## Gemeinsam fahren (live)
 Wer sich gegenseitig folgt, ist **verbunden** (Kennzeichen in der Mitgliederliste). Mit dem Schalter
@@ -82,8 +91,14 @@ Günstige Optionen: kleiner VPS (wenige €/Monat) oder Raspberry Pi zu Hause mi
 nur `https://…` (bzw. `http://127.0.0.1` zum Testen). Datensicherung: `COMMUNITY_DATA_DIR/community.json` (enthält keine Klartext-Zugänge).
 
 **Schutz im Server:** nur mit Einladung; Token/Code nur gehasht; Eingaben geprüft (Typen, Bereiche, Längen, Steuerzeichen);
-max. 64 KB je Anfrage; 240 Anfragen/min je Zugang; keine CORS-, keine Cookie-, keine HTML-Ausgabe; Admin-Schnittstelle nur mit
+max. 64 KB je Anfrage; keine CORS-, keine Cookie-, keine HTML-Ausgabe; Admin-Schnittstelle nur mit
 Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
+
+**Anfragen-Begrenzung:** 240 Anfragen/min je Mitglied (nach erfolgreicher Anmeldung); Anfragen ohne oder mit falschem Zugang
+zählen auf die IP (240/min); Beitreten/Wiederherstellen höchstens 10/min je IP (gegen Durchprobieren von Einladungs- und
+Wiederherstellungscodes). Hinter einem Reverse-Proxy `COMMUNITY_TRUST_PROXY=1` setzen, damit die echte Client-IP aus
+`X-Forwarded-For` genommen wird – sonst nicht, weil der Kopf sonst fälschbar ist. Die Wochengrenze folgt der Zeitzone des Servers
+(z. B. `TZ=Europe/Berlin`).
 
 ## API (v1, Server zu Server)
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { cleanError } from "./strava";
 
 /**
  * Wahoo Cloud API (ELEMNT BOLT u.a.) – nur im lokalen Dienst. OAuth 2 mit PKCE (oeffentlicher Client,
@@ -62,7 +63,7 @@ export class WahooClient {
       const body = await res.text().catch(() => "");
       let msg = `HTTP ${res.status}`;
       try { msg = (JSON.parse(body) as { error_description?: string; error?: string }).error_description ?? (JSON.parse(body) as { error?: string }).error ?? msg; } catch { /* Text */ }
-      throw new WahooError(`Wahoo: ${String(msg).slice(0, 200)}`, res.status);
+      throw new WahooError(cleanError(`Wahoo: ${String(msg)}`).slice(0, 200), res.status);
     }
     return res;
   }

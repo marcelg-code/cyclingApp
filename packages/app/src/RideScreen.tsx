@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_RIDER, effectiveLook, gateDistance, routeOutline,
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
-  wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
+  activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { SCENERY_LABEL, type VirtualRoute } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
+import { BikeArt } from "./components/BikeArt";
 import { WorkoutProfile } from "./ride/WorkoutProfile";
 import { ZoneDistribution } from "./components/ui";
 import { FuelPanel, FuelReminder } from "./ride/FuelPanel";
@@ -33,10 +34,12 @@ interface Props {
   onOpenTrainings: () => void;
   /** Fahrt im Tagebuch oeffnen (z. B. die mit dem Bestwert); die laufende Fahrt geht weiter */
   onOpenRide?: (id: string) => void;
+  /** Garage oeffnen (Rad wechseln) */
+  onOpenGarage?: () => void;
   bus: CommandBus;
 }
 
-export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, onOpenRide, bus }: Props) {
+export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, onOpenRide, onOpenGarage, bus }: Props) {
   const { ftp, live, status, elapsed, analysis, target, power3s, isFree, total, current, targetCadence, virtual, route } = ride;
 
   // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
@@ -102,6 +105,9 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
     if (a?.style === "rider" && a.rider) return effectiveLook(a.rider, progress);
     return { ...DEFAULT_RIDER, jersey: a?.color ?? DEFAULT_RIDER.jersey };
   }, [profile.avatar, progress]);
+  // aktives Rad aus der Garage: Optik im Fahrbild
+  const bike = activeBike(profile);
+  const bikeVis = useMemo(() => bikeLook(bike), [bike]);
 
   // Naechster Block: Zielwatt, Zone und Tor (in der Welt und auf der Mini-Karte)
   const next = !isFree && current?.next ? current.next : null;
@@ -126,7 +132,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
       <section className="ride-center">
         <div className="world-wrap">
-          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} gate={gate}
+          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} bike={bikeVis} gate={gate}
             moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
 
           <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3", ["--nz" as string]: nextColor }}>
@@ -234,7 +240,22 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           {workouts.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
         {elapsed === 0 && <button className="btn" onClick={onOpenTrainings}>Trainings…</button>}
+        {elapsed === 0 && onOpenGarage && (
+          <button className="ride-bike" onClick={onOpenGarage} title="Aktives Rad – in der Garage wechseln" aria-label={`Aktives Rad: ${bike.name} – in der Garage wechseln`}>
+            <BikeArt bike={bike} width={48} title={bike.name} />{bike.name}
+          </button>
+        )}
       </footer>
+      {ride.saveError && <div className="notice bad" role="alert">{ride.saveError}</div>}
+      {ride.draft && status === "idle" && (
+        <div className="notice warn" role="status" aria-label="Unterbrochene Fahrt">
+          Unterbrochene Fahrt gefunden: {ride.draft.workout.steps.length ? ride.draft.workout.name : "Freie Fahrt"} vom {new Date(ride.draft.startedAt).toLocaleString("de-DE")} · {fmtDur(ride.draft.samples.length)}.
+          <span className="row-btns">
+            <button className="btn primary sm" onClick={() => void ride.recoverDraft(true)}>Fahrt speichern</button>
+            <button className="btn sm" onClick={() => void ride.recoverDraft(false)}>Verwerfen</button>
+          </span>
+        </div>
+      )}
       {!live.hasTrainer && <p className="hint">Kein Trainer verbunden – oben rechts auf das Verbindungs-Symbol klicken → Trainer.</p>}
       {ride.lastFinished && (
         <div className="notice ok toast" role="status">

@@ -56,7 +56,7 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
 |---|---|
 | Fahrten, Profil | im Browser-Speicher von Edge/Chrome für die Adresse `http://127.0.0.1:5178` |
 | Strava-/Wahoo-Zugang (verschlüsselt), Einstellungen | `%APPDATA%\RideApp` |
-| Automatische Sicherung (verschlüsselt, je Nutzer) | `%APPDATA%\RideAppackups` |
+| Automatische Sicherung (verschlüsselt, je Nutzer) | `%APPDATA%\RideApp\backups` |
 
 Wichtig:
 - Die Fahrten sind an **Browser und Adresse** gebunden. Nutze immer denselben Browser und starte RideApp ohne `--port` (Port 5178).

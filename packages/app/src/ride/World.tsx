@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, gateDistance, routeAt, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, bikeLook, gateDistance, newBike, routeAt, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
 
 /**
  * Pseudo-3D-Welt (klassische Segment-Projektion): Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke.
@@ -15,12 +15,16 @@ interface Props {
   moving: boolean;
   /** Aussehen aus dem Avatar-Baukasten (Helm, Trikot, Muster, Haut, Brille) */
   look?: RiderLook;
+  /** Optik des aktiven Rads (Reifen, Felgen, Lenker, Schutzbleche, Rahmenfarbe, Sitzposition) */
+  bike?: BikeLook;
   /** Naechstes Tor (Blockwechsel): Restzeit bis zum Wechsel, Farbe/Beschriftung der naechsten Belastung */
   gate?: { remainingSec: number; color: string; label: string } | null;
 }
 
 /** Hoechster Richtungswinkel, der gezeichnet wird – Kehren laufen seitlich aus dem Bild statt rueckwaerts. */
 const MAX_TURN = 1.15;
+
+const DEFAULT_BIKE = bikeLook(newBike("road", "default"));
 
 const SEG = 5;          // m je Segment
 const VIEW = 180;       // Segmente Sichtweite (~0,9 km)
@@ -86,19 +90,19 @@ const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
   pts: Array.from({ length: 24 }, (_, i) => [hash(k * 100 + i * 3 + 1), hash(k * 100 + i * 3 + 2) * 0.9] as const),
 }));
 
-export function World({ route, distM, speedMs, cadence, color, moving, look, gate }: Props) {
+export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({
     base: distM, at: performance.now(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0,
-    look: look ?? DEFAULT_RIDER, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
+    look: look ?? DEFAULT_RIDER, bike: bike ?? DEFAULT_BIKE, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
   });
 
   // Neue 1-Hz-Werte uebernehmen; die Bewegung dazwischen wird interpoliert
   useEffect(() => {
     const s = state.current;
     s.base = distM; s.at = performance.now(); s.speedMs = speedMs; s.cadence = cadence; s.color = color; s.moving = moving; s.route = route;
-    s.look = look ?? DEFAULT_RIDER; s.gate = gate ?? null;
-  }, [distM, speedMs, cadence, color, moving, route, look, gate]);
+    s.look = look ?? DEFAULT_RIDER; s.bike = bike ?? DEFAULT_BIKE; s.gate = gate ?? null;
+  }, [distM, speedMs, cadence, color, moving, route, look, bike, gate]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -248,7 +252,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, gat
         }
       }
 
-      drawRider(ctx, cx, H - 8, H * 0.32, s.crank, s.look, s.color, s.moving, s.lean);
+      drawRider(ctx, cx, H - 8, H * 0.32, s.crank, s.look, s.bike, s.color, s.moving, s.lean, theme.night ?? false);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -476,10 +480,19 @@ function drawGate(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: nu
   ctx.globalAlpha = 1;
 }
 
-/** Fahrer von hinten im eigenen Look: Helm, Trikot mit Muster, Haut, Brille; Leuchten in Zonenfarbe, Schraeglage in Kurven. */
-function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, size: number, crank: number, look: RiderLook, zone: string, moving: boolean, lean: number) {
+/** Griffposition je Lenker (x halbe Breite, y) – von hinten gesehen */
+const HANDS: Record<BikeLook["bar"], { x: number; y: number; bar: number }> = {
+  drop: { x: 20, y: -78, bar: 21 }, flare: { x: 22, y: -77, bar: 24 }, flat: { x: 26, y: -80, bar: 28 }, riser: { x: 26, y: -83, bar: 28 }, aero: { x: 8, y: -84, bar: 17 },
+};
+
+/**
+ * Fahrer von hinten im eigenen Look auf dem aktiven Rad: Reifenbreite, Felge/Scheibe, Schutzblech, Gepaecktraeger,
+ * Sitzstreben in Rahmenfarbe, Lenkerform und Sitzposition (aufrecht bis Aero); Ruecklicht, Leuchten in Zonenfarbe, Schraeglage in Kurven.
+ */
+function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, size: number, crank: number, look: RiderLook, bike: BikeLook, zone: string, moving: boolean, lean: number, night: boolean) {
   const s = size / 100;
   const sway = moving ? Math.sin(crank) * 2.2 * s : 0;
+  const tw = Math.max(3.2, bike.tyre * 1.55);
   ctx.save();
   ctx.translate(x + sway, ground);
   // Leuchten in der Farbe der aktuellen Zone
@@ -491,10 +504,40 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath(); ctx.ellipse(0, -2 * s, 22 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
   ctx.rotate(lean);
-  // Hinterrad
+  // Hinterrad: Reifenbreite nach Reifenwahl, Hochprofil/Scheibe als Felgenband
   ctx.fillStyle = "#15181f";
-  ctx.beginPath(); ctx.ellipse(0, -22 * s, 4.5 * s, 22 * s, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#9aa3b5"; ctx.fillRect(-1.2 * s, -42 * s, 2.4 * s, 38 * s);
+  ctx.beginPath(); ctx.ellipse(0, -22 * s, tw * s, 22 * s, 0, 0, Math.PI * 2); ctx.fill();
+  if (bike.tyre > 4) { // Stollen
+    ctx.fillStyle = "#262b35";
+    for (let i = 0; i < 5; i++) ctx.fillRect(-tw * 0.7 * s, (-41 + i * 2.2) * s, tw * 1.4 * s, 1 * s);
+  }
+  if (bike.discRear || bike.rim > 0.2) {
+    ctx.fillStyle = bike.accent; ctx.globalAlpha = 0.55;
+    ctx.fillRect(-0.6 * s, -40 * s, 1.2 * s, (bike.discRear ? 36 : 9) * s);
+    ctx.globalAlpha = 1;
+  }
+  // Schutzblech
+  if (bike.fenders) {
+    ctx.strokeStyle = "#3a4152"; ctx.lineWidth = 2.2 * s;
+    ctx.beginPath(); ctx.ellipse(0, -22 * s, (tw + 2) * s, 25 * s, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+  }
+  // Sitzstreben in Rahmenfarbe (A-Form vom Ausfallende zur Sattelstuetze), Sattelstuetze
+  ctx.strokeStyle = bike.frame; ctx.lineCap = "round"; ctx.lineWidth = 2.4 * bike.tube * s;
+  ctx.beginPath(); ctx.moveTo(-(tw + 1.5) * s, -22 * s); ctx.lineTo(-2 * s, -58 * s); ctx.moveTo((tw + 1.5) * s, -22 * s); ctx.lineTo(2 * s, -58 * s); ctx.stroke();
+  ctx.fillStyle = "#9aa3b5"; ctx.fillRect(-1.2 * s, -64 * s, 2.4 * s, 8 * s);
+  // Gepaecktraeger mit Tasche
+  if (bike.rack) {
+    ctx.fillStyle = bike.accent; ctx.globalAlpha = 0.9;
+    ctx.fillRect(-11 * s, -54 * s, 22 * s, 9 * s);
+    ctx.globalAlpha = 1; ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(-11 * s, -47 * s, 22 * s, 2 * s);
+  }
+  // Ruecklicht (nachts mit Schein)
+  if (night) {
+    const rl = ctx.createRadialGradient(0, -53 * s, 0, 0, -53 * s, 10 * s);
+    rl.addColorStop(0, "rgba(255,40,60,0.7)"); rl.addColorStop(1, "rgba(255,40,60,0)");
+    ctx.fillStyle = rl; ctx.beginPath(); ctx.arc(0, -53 * s, 10 * s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#ff2a3c"; ctx.fillRect(-2 * s, bike.rack ? -44 * s : -55 * s, 4 * s, 3 * s);
   // Beine
   const legY = (ph: number) => -40 * s + Math.sin(crank + ph) * 9 * s;
   ctx.strokeStyle = "#1c2230"; ctx.lineCap = "round"; ctx.lineWidth = 8 * s;
@@ -511,10 +554,21 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   // Sattel/Hose
   ctx.fillStyle = "#1c2230";
   ctx.beginPath(); ctx.ellipse(0, -66 * s, 12 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
-  // Trikot (Rumpf) mit Muster
-  const torso = () => { ctx.beginPath(); ctx.moveTo(-12 * s, -68 * s); ctx.lineTo(12 * s, -68 * s); ctx.lineTo(16 * s, -98 * s); ctx.lineTo(-16 * s, -98 * s); ctx.closePath(); };
+  // Lenker (seitlich neben dem Oberkoerper sichtbar)
+  const h = HANDS[bike.bar] ?? HANDS.drop;
+  const hy = h.y, hx = h.x;
+  ctx.strokeStyle = "#1c2230"; ctx.lineWidth = 2.6 * s;
+  ctx.beginPath(); ctx.moveTo(-h.bar * s, (h.y + 2) * s); ctx.lineTo(h.bar * s, (h.y + 2) * s); ctx.stroke();
+  if (bike.bar === "drop" || bike.bar === "flare") { // Unterlenker-Bogen
+    ctx.beginPath(); ctx.moveTo(-h.bar * s, (h.y + 2) * s); ctx.quadraticCurveTo(-(h.bar + 3) * s, (h.y + 8) * s, -(h.bar - 1) * s, (h.y + 11) * s);
+    ctx.moveTo(h.bar * s, (h.y + 2) * s); ctx.quadraticCurveTo((h.bar + 3) * s, (h.y + 8) * s, (h.bar - 1) * s, (h.y + 11) * s); ctx.stroke();
+  }
+  // Oberkoerper: Hoehe nach Sitzposition (aufrecht hoeher, Aero/Zeitfahren tiefer)
+  const dy = 32 - 32 * bike.torso;
+  const top = -98 + dy;
+  const torso = () => { ctx.beginPath(); ctx.moveTo(-12 * s, -68 * s); ctx.lineTo(12 * s, -68 * s); ctx.lineTo(16 * s, top * s); ctx.lineTo(-16 * s, top * s); ctx.closePath(); };
   ctx.fillStyle = look.jersey; torso(); ctx.fill();
-  ctx.save(); torso(); ctx.clip();
+  ctx.save(); torso(); ctx.clip(); ctx.translate(0, dy * s);
   ctx.fillStyle = look.accent;
   if (look.pattern === "stripes") for (let i = 0; i < 4; i++) ctx.fillRect(-18 * s, (-95 + i * 7) * s, 36 * s, 2.6 * s);
   else if (look.pattern === "band") ctx.fillRect(-18 * s, -90 * s, 36 * s, 7 * s);
@@ -522,16 +576,29 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   else if (look.pattern === "dots") { for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { ctx.beginPath(); ctx.arc((-12 + c * 8 + (r % 2) * 4) * s, (-94 + r * 7) * s, 1.8 * s, 0, Math.PI * 2); ctx.fill(); } }
   else if (look.pattern === "rainbow") { ["#3da5ff", "#e5304a", "#1f2937", "#f6d32d", "#33d17a"].forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(-18 * s, (-90 + i * 1.8) * s, 36 * s, 1.8 * s); }); }
   ctx.restore();
-  // Arme (Aermel in Trikotfarbe, Unterarme Haut)
-  ctx.lineWidth = 6 * s;
-  ctx.strokeStyle = look.jersey;
-  ctx.beginPath(); ctx.moveTo(-15 * s, -95 * s); ctx.lineTo(-18 * s, -87 * s); ctx.moveTo(15 * s, -95 * s); ctx.lineTo(18 * s, -87 * s); ctx.stroke();
-  ctx.strokeStyle = look.skin; ctx.lineWidth = 4.5 * s;
-  ctx.beginPath(); ctx.moveTo(-18 * s, -87 * s); ctx.lineTo(-20 * s, -78 * s); ctx.moveTo(18 * s, -87 * s); ctx.lineTo(20 * s, -78 * s); ctx.stroke();
+  // Arme: Aermel in Trikotfarbe bis zur Mitte, Unterarme Haut bis zu den Griffen
+  const sy = top + 3;
+  for (const side of [-1, 1] as const) {
+    if (bike.clipOns) { // Unterarme liegen nach vorn auf dem Aufleger: von hinten nur Oberarm und Ellbogen sichtbar
+      ctx.strokeStyle = look.jersey; ctx.lineWidth = 6 * s;
+      ctx.beginPath(); ctx.moveTo(side * 15 * s, sy * s); ctx.lineTo(side * 12 * s, (sy + 7) * s); ctx.stroke();
+      ctx.fillStyle = look.skin; ctx.beginPath(); ctx.arc(side * 11.5 * s, (sy + 9) * s, 2.6 * s, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
+    const sx = side * 15, ex = side * hx, mx = sx + (ex - sx) * 0.45, my = sy + (hy - sy) * 0.45;
+    ctx.strokeStyle = look.jersey; ctx.lineWidth = 6 * s;
+    ctx.beginPath(); ctx.moveTo(sx * s, sy * s); ctx.lineTo(mx * s, my * s); ctx.stroke();
+    ctx.strokeStyle = look.skin; ctx.lineWidth = 4.5 * s;
+    ctx.beginPath(); ctx.moveTo(mx * s, my * s); ctx.lineTo(ex * s, hy * s); ctx.stroke();
+  }
   // Kopf, Brille (Buegel von hinten sichtbar), Helm
-  ctx.fillStyle = look.skin; ctx.beginPath(); ctx.arc(0, -104 * s, 7 * s, 0, Math.PI * 2); ctx.fill();
-  if (look.glasses) { ctx.fillStyle = "#11151c"; ctx.fillRect(-8 * s, -106 * s, 16 * s, 1.8 * s); }
-  ctx.fillStyle = look.helmet; ctx.beginPath(); ctx.ellipse(0, -108 * s, 9.5 * s, 7 * s, 0, Math.PI, 0); ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(-1.2 * s, -115 * s, 2.4 * s, 6 * s);
+  const hd = top - 6;
+  ctx.fillStyle = look.skin; ctx.beginPath(); ctx.arc(0, hd * s, 7 * s, 0, Math.PI * 2); ctx.fill();
+  if (look.glasses) { ctx.fillStyle = "#11151c"; ctx.fillRect(-8 * s, (hd - 2) * s, 16 * s, 1.8 * s); }
+  ctx.fillStyle = look.helmet; ctx.beginPath(); ctx.ellipse(0, (hd - 4) * s, 9.5 * s, 7 * s, 0, Math.PI, 0); ctx.fill();
+  if (bike.clipOns) { // Zeitfahrhelm: Spitze nach hinten
+    ctx.beginPath(); ctx.moveTo(-5 * s, (hd - 4) * s); ctx.lineTo(0, (hd + 4) * s); ctx.lineTo(5 * s, (hd - 4) * s); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(-1.2 * s, (hd - 11) * s, 2.4 * s, 6 * s);
   ctx.restore();
 }

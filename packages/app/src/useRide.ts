@@ -31,7 +31,9 @@ export function pickLive(devices: DeviceInfo[]) {
   const trainers = devices.filter((d) => d.roles.includes("trainer") && ok(d));
   const trainer = trainers.find((d) => !d.id.startsWith("sim-")) ?? trainers[0];
   const hrs = devices.filter((d) => d.roles.includes("heartRate") && ok(d) && d.values.heartRate !== undefined);
-  const hr = hrs.find((d) => !d.id.startsWith("sim-")) ?? hrs[0];
+  // Echte Geraete zuerst; zu einem echten Trainer nie die simulierte HF mischen (sonst landen Fantasiewerte in der Fahrt)
+  const realTrainer = !!trainer && !trainer.id.startsWith("sim-");
+  const hr = hrs.find((d) => !d.id.startsWith("sim-")) ?? (realTrainer ? undefined : hrs[0]);
   return {
     trainerId: trainer?.id,
     hasTrainer: !!trainer,
@@ -50,6 +52,28 @@ export function pickLive(devices: DeviceInfo[]) {
 /** Grenze, ab der Live-Werte als veraltet gelten (CLAUDE.md: > 3 s ohne Update). */
 export const STALE_MS = 3000;
 export const isStale = (lastSeen: number | undefined, now: number) => lastSeen !== undefined && now - lastSeen > STALE_MS;
+
+/** Werte ohne Update seit > STALE_MS gelten als 0 (kein Weiterschreiben alter Watt, Auto-Pause greift). */
+export function freshLive<T extends ReturnType<typeof pickLive>>(l: T, now: number): T {
+  const t = isStale(l.trainerLastSeen, now), h = isStale(l.hrLastSeen, now);
+  if (!t && !h) return l;
+  return { ...l, ...(t ? { power: 0, cadence: 0, speed: 0 } : {}), ...(h ? { hr: 0 } : {}) };
+}
+
+/** Hoechstens so viele verpasste Sekunden werden nachgetragen (Fenster im Hintergrund: Browser drosselt Timer auf 1/min). Laengere Luecken (Ruhezustand) zaehlen als Pause. */
+export const MAX_CATCHUP_SEC = 120;
+
+/** Zwischenstand einer laufenden Fahrt (gegen Datenverlust beim Schliessen/Absturz) */
+export const DRAFT_KEY = "rideapp.rideDraft.v1";
+export interface RideDraft { savedAt: number; startedAt: number; samples: Sample[]; workout: Workout; route: { id: string; name: string }; simulated: boolean }
+export function loadDraft(): RideDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as RideDraft | null;
+    if (!d || typeof d.startedAt !== "number" || !Array.isArray(d.samples) || d.samples.length < 30 || !d.workout || !d.route) return null;
+    return d;
+  } catch { return null; }
+}
+const clearDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
 
 /** Uhr, die jede Sekunde neu rendert (fuer Veraltet-Anzeigen). */
 export function useNow(ms = 1000) {
@@ -77,16 +101,19 @@ export interface Block {
 
 export interface RideOptions { routeId: string; /** aufgeloeste Strecke (eingebaut oder eigene) */ route?: VirtualRoute; onFinished?: (rec: RideRecord) => void }
 
-export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, workout: Workout, opts: RideOptions) {
+export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, selectedWorkout: Workout, opts: RideOptions) {
   const ftp = currentFtp(profile);
   const live = useMemo(() => pickLive(devices), [devices]);
   const liveRef = useRef(live);
   liveRef.current = live;
 
+  // Workout und Strecke werden beim ersten Tritt eingefroren: Loeschen/Bearbeiten waehrend der Fahrt aendert sie nicht mehr
+  const frozen = useRef<{ workout: Workout; route: VirtualRoute } | null>(null);
+  const workout = frozen.current?.workout ?? selectedWorkout;
   const isFree = workout.steps.length === 0;
   const total = workoutDuration(workout);
   const segments = useMemo(() => workoutSegments(workout), [workout]);
-  const route = opts.route ?? virtualRoute(opts.routeId);
+  const route = frozen.current?.route ?? opts.route ?? virtualRoute(opts.routeId);
   const bike = activeBike(profile);
   const rider = useMemo(() => bikeSetup(bike, profile.weightKg), [bike, profile.weightKg]);
 
@@ -105,6 +132,11 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   /** Freie Fahrt: ERG (feste Watt) oder Strecke (Widerstand folgt der Steigung, virtuelle Gaenge) */
   const [freeMode, setFreeMode] = useState<"erg" | "sim">("erg");
   const [gear, setGear] = useState(12);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<RideDraft | null>(() => loadDraft());
+  /** Wurde (auch nur zeitweise) mit dem simulierten Trainer gefahren? */
+  const simUsed = useRef(false);
+  const lastTick = useRef(0);
 
   const elapsed = samples.length;
   const planT = elapsed + planOffset;
@@ -117,39 +149,57 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const effGrade = Math.max(-10, Math.min(20, routeGradeNow + (gear - 12) * 0.6));
 
   // Refs fuer den 1-Hz-Takt (immer aktuelle Werte, ohne den Takt neu zu starten)
-  const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt, planT });
-  r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt, planT };
+  const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt, planT, simMode, workout });
+  r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt, planT, simMode, workout };
   const finishRef = useRef<(auto: boolean) => Promise<RideRecord | null>>(async () => null);
 
   const workoutDone = !isFree && planT >= total && elapsed > 0;
   useEffect(() => { if (workoutDone && status === "running") setStatus("finished"); }, [workoutDone, status]);
 
-  // 1-Hz-Takt: Aufzeichnung, Auto-Start/-Pause/-Ende, virtuelle Strecke
+  // 1-Hz-Takt: Aufzeichnung, Auto-Start/-Pause/-Ende, virtuelle Strecke.
+  // Verpasste Takte (gedrosselte Timer im Hintergrund) werden nachgetragen, damit keine Fahrzeit verloren geht.
   useEffect(() => {
     if (status === "idle" || status === "finished" || status === "paused") return;
+    lastTick.current = Date.now();
     const id = setInterval(() => {
-      const l = liveRef.current;
+      const now = Date.now();
+      // je Takt mindestens 1 s; laengere Luecken laut Uhr werden aufgefuellt (lastTick nie weit vor der Uhr)
+      let n = Math.max(1, Math.round((now - lastTick.current) / 1000));
+      if (n > MAX_CATCHUP_SEC) { lastTick.current = now; n = 1; } // Ruhezustand o. ae.: nicht auffuellen
+      else lastTick.current = Math.min(lastTick.current + n * 1000, now + 500);
+      const l = freshLive(liveRef.current, now);
       const c = r.current;
       const pedal = isPedaling(l);
       if (c.status === "armed") {
-        if (pedal) { setStatus("running"); setStartedAt((s) => s ?? Date.now()); setIdleSec(0); }
+        if (pedal) {
+          frozen.current ??= { workout: c.workout, route: c.route };
+          setStatus("running"); setStartedAt((s) => s ?? now); setIdleSec(0);
+        }
         return;
       }
       if (c.status === "running") {
-        const v = advanceVirtual(c.virtual, l.power, 1, c.route, c.rider);
+        if (l.trainerId?.startsWith("sim-")) simUsed.current = true;
+        let v = c.virtual;
+        const add: Sample[] = [];
+        for (let k = 0; k < n; k++) {
+          v = advanceVirtual(v, l.power, 1, c.route, c.rider);
+          const ele = Math.round(routeAt(c.route, c.route.profile.ele, v.distM) * 10) / 10;
+          const grade = Math.round(routeAt(c.route, c.route.profile.grade, v.distM) * 1000) / 10;
+          add.push({ power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (c.simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT + k });
+        }
         setVirtual(v);
-        const ele = Math.round(routeAt(c.route, c.route.profile.ele, v.distM) * 10) / 10;
-        const grade = Math.round(routeAt(c.route, c.route.profile.grade, v.distM) * 1000) / 10;
-        setSamples((s) => [...s, { power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT }]);
+        setSamples((s) => s.concat(add));
         if (pedal) { if (c.idleSec) setIdleSec(0); }
-        else if (c.idleSec + 1 >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
-        else setIdleSec(c.idleSec + 1);
+        else if (c.idleSec + n >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
+        else setIdleSec(c.idleSec + n);
         return;
       }
       // autoPaused / confirmEnd: ausrollen lassen, bei Tritt sofort weiter
-      setVirtual(advanceVirtual(c.virtual, 0, 1, c.route, c.rider));
+      let v = c.virtual;
+      for (let k = 0; k < n; k++) v = advanceVirtual(v, 0, 1, c.route, c.rider);
+      setVirtual(v);
       if (pedal) { setStatus("running"); setIdleSec(0); return; }
-      const next = c.idleSec + 1;
+      const next = c.idleSec + n;
       if (c.status === "autoPaused" && next >= AUTO.askAfterSec) { setStatus("confirmEnd"); setIdleSec(0); return; }
       if (c.status === "confirmEnd" && next >= AUTO.endAfterSec) { void finishRef.current(true); return; }
       setIdleSec(next);
@@ -157,11 +207,27 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     return () => clearInterval(id);
   }, [status]);
 
+  // Zwischenstand alle 30 s sichern; beim Schliessen waehrend der Fahrt nachfragen
+  const hasRide = samples.length > 0 && status !== "idle";
+  useEffect(() => {
+    if (!hasRide) return;
+    const save = () => {
+      const c = r.current;
+      if (c.samples.length < 30) return;
+      const d: RideDraft = { savedAt: Date.now(), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, samples: c.samples, workout: c.workout, route: { id: c.route.id, name: c.route.name }, simulated: simUsed.current };
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch { /* Speicher voll: Fahrt laeuft trotzdem weiter */ }
+    };
+    const id = setInterval(save, 30_000);
+    const onUnload = (e: BeforeUnloadEvent) => { save(); e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", onUnload);
+    return () => { clearInterval(id); window.removeEventListener("beforeunload", onUnload); };
+  }, [hasRide]);
+
   // Workout-Ziel an den Trainer senden (ERG), auch schon im Bereit-Modus
   useEffect(() => {
     if (status === "idle" || target === null) return;
     const t = manager.get(live.trainerId ?? "");
-    if (isErgTrainer(t) && t.targetPower !== target) void t.setTargetPower(target);
+    if (isErgTrainer(t) && t.targetPower !== target) t.setTargetPower(target).catch(() => { /* Verbindung weg: naechster Takt versucht es erneut */ });
   }, [status, target, live.trainerId, manager]);
 
   // Strecken-Modus: effektive Steigung an den Trainer (nur bei Aenderung ≥ 0,2 %)
@@ -172,7 +238,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     const g = Math.round(effGrade * 10) / 10;
     if (isSimModeTrainer(t) && (sentGrade.current === null || Math.abs(g - sentGrade.current) >= 0.2)) {
       sentGrade.current = g;
-      void t.setSimulation(g);
+      t.setSimulation(g).catch(() => { sentGrade.current = null; });
     }
   }, [simMode, status, effGrade, live.trainerId, manager]);
 
@@ -180,7 +246,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   useEffect(() => {
     if (simMode) return;
     const t = manager.get(live.trainerId ?? "");
-    if (isFree && isErgTrainer(t) && t.info.values.simGrade !== undefined) void t.setTargetPower(t.targetPower);
+    if (isFree && isErgTrainer(t) && t.info.values.simGrade !== undefined) t.setTargetPower(t.targetPower).catch(() => {});
   }, [simMode, isFree, live.trainerId, manager]);
 
   const adjust = useCallback(async (delta: number, big = false) => {
@@ -202,6 +268,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   }, []);
 
   const reset = useCallback(() => {
+    frozen.current = null; simUsed.current = false; clearDraft();
     setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); setPlanOffset(0);
   }, []);
 
@@ -243,7 +310,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       const t = manager.get(liveRef.current.trainerId ?? "");
       if (isErgTrainer(t)) {
         const w = Math.max(0, t.targetPower + dir * (big ? 25 : 10));
-        void t.setTargetPower(w);
+        t.setTargetPower(w).catch(() => {});
         return `Ziel ${w} W`;
       }
       return null;
@@ -260,20 +327,35 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     return null;
   }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock]);
 
-  /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. */
+  /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. Schlaegt das Speichern fehl, bleibt die Fahrt angehalten erhalten. */
   const finish = useCallback(async (auto = false): Promise<RideRecord | null> => {
     const c = r.current;
     setStatus("idle");
     if (c.samples.length < 30) { reset(); return null; }
-    setSaving(true);
+    setSaving(true); setSaveError(null);
     try {
-      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout, route: { id: c.route.id, name: c.route.name } });
+      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout: c.workout, route: { id: c.route.id, name: c.route.name }, simulated: simUsed.current });
       reset();
       setLastFinished(auto ? rec : null);
       opts.onFinished?.(rec);
       return rec;
+    } catch (e) {
+      setStatus("paused");
+      setSaveError(`Speichern fehlgeschlagen: ${(e as Error).message || "unbekannter Fehler"}. Die Fahrt ist angehalten – bitte erneut „Beenden & speichern“.`);
+      return null;
     } finally { setSaving(false); }
-  }, [profile, workout, reset, opts]);
+  }, [profile, reset, opts]);
+
+  /** Unterbrochene Fahrt (Fenster geschlossen/Absturz) aus dem Zwischenstand speichern oder verwerfen */
+  const recoverDraft = useCallback(async (keep: boolean) => {
+    const d = draft;
+    setDraft(null);
+    if (!d || !keep) { if (status === "idle") clearDraft(); return null; }
+    const rec = await saveRide({ streams: toStreams(d.samples), startedAt: d.startedAt, profile, workout: d.workout, route: d.route, simulated: d.simulated });
+    if (status === "idle") clearDraft();
+    opts.onFinished?.(rec);
+    return rec;
+  }, [draft, profile, opts, status]);
   finishRef.current = finish;
 
   const maxHr = effectiveMaxHr(profile);
@@ -288,16 +370,21 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     };
   }, [samples, ftp, profile.weightKg, maxHr]);
 
-  const blocks: Block[] = useMemo(() => segments.map((seg) => {
-    const end = seg.startSec + seg.step.durationSec;
-    const status: Block["status"] = planT >= end ? "done" : planT >= seg.startSec ? "current" : "upcoming";
-    let compliance: number | null = null;
-    if (status !== "upcoming") {
-      const part = samples.filter((x) => x.planT >= seg.startSec && x.planT < end);
-      compliance = part.length ? targetCompliance(part.map((x) => x.power), part.map((x) => x.target)) : 0;
+  // Bloecke: ein Durchlauf ueber die Samples (Zuordnung per Binaersuche), statt je Block alle Samples zu filtern
+  const blocks: Block[] = useMemo(() => {
+    const pw: number[][] = segments.map(() => []), tg: (number | null)[][] = segments.map(() => []);
+    for (const x of samples) {
+      let lo = 0, hi = segments.length - 1, idx = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (segments[mid]!.startSec <= x.planT) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
+      if (idx >= 0 && x.planT < segments[idx]!.startSec + segments[idx]!.step.durationSec) { pw[idx]!.push(x.power); tg[idx]!.push(x.target); }
     }
-    return { segment: seg, status, compliance, progress: status === "done" ? 1 : status === "current" ? (planT - seg.startSec) / seg.step.durationSec : 0 };
-  }), [segments, planT, samples]);
+    return segments.map((seg, i) => {
+      const end = seg.startSec + seg.step.durationSec;
+      const status: Block["status"] = planT >= end ? "done" : planT >= seg.startSec ? "current" : "upcoming";
+      const compliance = status === "upcoming" ? null : pw[i]!.length ? targetCompliance(pw[i]!, tg[i]!) : 0;
+      return { segment: seg, status, compliance, progress: status === "done" ? 1 : status === "current" ? (planT - seg.startSec) / seg.step.durationSec : 0 };
+    });
+  }, [segments, planT, samples]);
 
   const tail = samples.slice(-3);
   const recording = status === "running";
@@ -305,6 +392,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const current = isFree || workoutDone ? null : stepAt(workout, planT);
 
   return {
+    workout, saveError, draft, recoverDraft,
     ftp, maxHr, live, status, elapsed, samples, analysis, power3s, target, intensity, isFree, total, saving, idleSec,
     workoutDone, blocks, current, virtual, route, lastFinished, bike, rider, planT, freeMode, gear, simMode, effGrade,
     targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, planT),

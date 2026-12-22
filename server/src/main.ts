@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { Store } from "./store";
+import { startCommunityServer } from "./app";
+
+/**
+ * RideApp-Community-Server.
+ *   node server.mjs [start]                 startet den Server (Standard: 127.0.0.1:5280, Daten in ./community-data)
+ *   node server.mjs invite [--uses N] [--note Text]   erzeugt einen Einladungscode beim laufenden Server
+ * Umgebung: COMMUNITY_PORT, COMMUNITY_HOST, COMMUNITY_DATA_DIR, COMMUNITY_ADMIN_TOKEN
+ */
+const env = process.env;
+const port = Number(env.COMMUNITY_PORT ?? 5280);
+const host = env.COMMUNITY_HOST ?? "127.0.0.1";
+const dataDir = resolve(env.COMMUNITY_DATA_DIR ?? "community-data");
+
+async function adminToken(): Promise<string> {
+  if (env.COMMUNITY_ADMIN_TOKEN) return env.COMMUNITY_ADMIN_TOKEN;
+  const file = join(dataDir, "admin.token");
+  try { const t = (await readFile(file, "utf8")).trim(); if (t.length >= 32) return t; } catch { /* neu */ }
+  const t = randomBytes(32).toString("base64url");
+  await mkdir(dataDir, { recursive: true });
+  await writeFile(file, t, { mode: 0o600 });
+  await chmod(file, 0o600).catch(() => {});
+  return t;
+}
+
+const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const cmd = process.argv[2] ?? "start";
+
+if (cmd === "invite") {
+  const res = await fetch(`http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}/v1/admin/invites`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": await adminToken() },
+    body: JSON.stringify({ maxUses: Number(arg("--uses") ?? 1), ...(arg("--note") ? { note: arg("--note") } : {}) }),
+  }).catch(() => null);
+  if (!res) { console.error("Server nicht erreichbar – läuft er? (pnpm community)"); process.exit(1); }
+  const b = (await res.json()) as { code?: string; maxUses?: number; error?: string };
+  if (!res.ok) { console.error(b.error ?? res.status); process.exit(1); }
+  console.log(`Einladungscode: ${b.code}  (gültig für ${b.maxUses} Beitritt${b.maxUses === 1 ? "" : "e"})`);
+} else {
+  const store = new Store(join(dataDir, "community.json"));
+  await store.load();
+  const admin = await adminToken();
+  // Erster Start: eine Einladung bereitstellen, damit man sofort testen kann
+  let first: string | null = null;
+  if (Object.keys(store.data.members).length === 0 && !Object.values(store.data.invites).some((i) => i.uses < i.maxUses)) {
+    first = store.createInvite(5, "Erster Start").code;
+    await store.save();
+  }
+  const s = await startCommunityServer({ store, adminToken: admin, port, host, log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
+  console.log(`RideApp Community läuft: http://${host}:${s.port}  (Daten: ${dataDir})`);
+  console.log(`Mitglieder: ${Object.keys(store.data.members).length}`);
+  const open = Object.values(store.data.invites).filter((i) => i.uses < i.maxUses);
+  if (open.length) console.log(`Offene Einladungen: ${open.map((i) => `${i.code} (${i.maxUses - i.uses}×)`).join(", ")}`);
+  if (first) console.log(`→ In RideApp: Community → Beitreten mit Server http://${host}:${s.port} und Code ${first}`);
+  console.log("Neue Einladung: pnpm community invite   ·   Beenden: Strg+C");
+  const stop = async () => { await store.save(); await s.close(); process.exit(0); };
+  process.on("SIGINT", () => void stop());
+  process.on("SIGTERM", () => void stop());
+}

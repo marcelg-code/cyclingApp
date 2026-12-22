@@ -24,3 +24,5 @@ export * from "./outdoorRide";
 export * from "./pmc";
 export * from "./zwiftImport";
 export * from "./userRoutes";
+export * from "./achievements";
+export * from "./community";

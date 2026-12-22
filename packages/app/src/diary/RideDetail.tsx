@@ -12,6 +12,8 @@ import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { StravaStatus } from "./StravaStatus";
 import { exportRideTcx } from "../backup";
 import { routeFromRide } from "../db";
+import { CommunityShare } from "../community/CommunityShare";
+import { unshareRide } from "../community/sync";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void }
@@ -80,12 +82,13 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute }: Props)
         <span className="muted reason">{ride.categoryReason}</span>
         <span className="spacer" />
         <StravaStatus ride={ride} />
+        <CommunityShare ride={ride} />
         {ride.source === "outdoor" && onRideRoute && (
           <button className="btn primary" title="Die Strecke dieser Fahrt als virtuelle Welt indoor nachfahren (echtes Höhenprofil, Trainer folgt der Steigung)"
             onClick={() => void routeFromRide(ride).then((r) => onRideRoute(`user:${r.id}`)).catch((e) => setRouteErr((e as Error).message))}>Indoor nachfahren</button>
         )}
         <button className="btn" onClick={() => void exportRideTcx(ride)} title="TCX für Garmin Connect, TrainingPeaks, Intervals.icu …">TCX ⬇</button>
-        <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await deleteRide(ride.id); onBack(); }} />
+        <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await unshareRide(ride); await deleteRide(ride.id); onBack(); }} />
       </div>
       {routeErr && <div className="notice bad" role="status">{routeErr}</div>}
 

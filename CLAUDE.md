@@ -13,7 +13,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
-- `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
+- `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
@@ -22,7 +22,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 - `packages/app` – UI, Session Engine, Persistenz, Import/Export, Strava-Client (`src/desktop`, spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert App aus, öffnet Edge/Chrome im App-Modus, kapselt Strava (OAuth, Upload), Geheimnisse per DPAPI; Build zur EXE (Node SEA)
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT), siehe `docs/OUTDOOR.md`
-- `server/` – später: Multiplayer (WebSocket-Räume)
+- `server/` – Community-Server (`@rideapp/server`, ohne Laufzeit-Abhängigkeiten, `pnpm community`): Einladungen, Community-ID, Feed, Folgen, Dashboard – `docs/COMMUNITY.md`; später: Multiplayer (WebSocket-Räume)
 
 ## Architekturregeln (verbindlich)
 1. **Hinter Interfaces**: Session Engine kennt nur `Device`, `CommandSource`, `RoomClient`. Jede Hardware hat einen Simulator, die App muss ohne Rad laufen.
@@ -39,7 +39,8 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
    - Minimale Scopes. Gesundheitsdaten (HF) nur nach Freigabe senden. Demo-Daten nie hochladen.
 9. **Fahr-Ablauf** (`useRide`): idle → armed → running (erster Tritt) → autoPaused (10 s) → confirmEnd (+20 s) → Ende (+30 s). Verwerfen nur über `hold()` + Rückfrage → `discard()` (nichts gespeichert). Workout-Ziele = Plan × Intensität %. Aufgezeichnetes Tempo = virtuelles Tempo aus der Physik.
 10. **Importierte Indoor-Fahrten** (Zwift u. a.): `source: "import"`, `external.kind` = App, Snapshot-FTP per `ftpAt` zum Fahrtdatum; nie zu Strava hochladen.
-11. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
+11. **Community**: nur über den lokalen Dienst; teilen nur nach Häkchen und nur Zusammenfassungen (`core/community.ts`: kein GPS, kein Gewicht, HF/W/kg nur nach Freigabe); Community-ID vergibt der Server, nur für das Mitglied sichtbar; Erfolge lokal (`core/achievements.ts`), nur frische teilen.
+12. **Outdoor-Quellen** (Wahoo BOLT, weitere Radcomputer) implementieren `ActivitySource` und liefern Dateien → `importActivityFile`.
 
 ## Web-Bluetooth-Einschränkungen
 - Kein freier Scan: `requestDevice` zeigt den Browser-Dialog. Jede Rolle bekommt einen Verbinden-Button.
@@ -76,6 +77,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8k. ✅ Zwift-Sammel-Import (`core/zwiftImport.ts`, `app/diary/ZwiftImport.tsx`): Ordner/Dateien, Vorschau, Duplikate per Startzeit, FTP zum Datum – `docs/ZWIFT-IMPORT.md`
 8l. ✅ Outdoor: Tour planen (Leaflet + OSM-Kacheln + BRouter über den lokalen Dienst, `desktop/mapServices.ts`), Meine Strecken (`core/userRoutes.ts`, Dexie v3 `routes`/`tracks`), Indoor nachfahren (virtuelle Welt aus GPS), FIT-Kurs-Export, Wahoo-Routen (optional `routes_write`)
 8m. ✅ Wahoo-Anmeldung über HTTPS-Brücke (GitHub Pages `docs/oauth/wahoo/`, Port im `state`, Einstellung `wahoo.bridge`) – Wahoo verlangt https-Redirect
+8n. ✅ Community (Server `server/`, Dienst `desktop/community.ts`, App `community/`): Einladung, dauerhafte Community-ID, Feed/Dashboard/Mitglieder/Folgen, Teilen mit Datenschutz-Filter; Erfolge (Bestwerte 90 T/Allzeit, Level, Wochenziel, Meilensteine)
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

@@ -15,6 +15,8 @@ import { WORKOUTS } from "./workouts";
 import { autoUploadIfEnabled } from "./desktop/stravaSync";
 import { autoSyncWahoo } from "./desktop/wahooSync";
 import { autoBackup } from "./desktop/autoBackup";
+import { refreshAchievements, syncCommunity } from "./community/sync";
+import type { StoredAchievement } from "./db";
  
 // Bildschirme mit Diagramm-Bibliotheken (Recharts, uPlot) erst bei Bedarf laden – der Fahrmodus startet sofort
 const ProfileScreen = lazy(() => import("./ProfileScreen").then((m) => ({ default: m.ProfileScreen })));
@@ -22,6 +24,7 @@ const DiaryScreen = lazy(() => import("./diary/DiaryScreen").then((m) => ({ defa
 const PeriodScreen = lazy(() => import("./diary/PeriodScreen").then((m) => ({ default: m.PeriodScreen })));
 const OutdoorScreen = lazy(() => import("./outdoor/OutdoorScreen").then((m) => ({ default: m.OutdoorScreen })));
 const GarageScreen = lazy(() => import("./garage/GarageScreen").then((m) => ({ default: m.GarageScreen })));
+const CommunityScreen = lazy(() => import("./community/CommunityScreen").then((m) => ({ default: m.CommunityScreen })));
 
 /** Rueckmeldung der Anmeldung (?strava=... / ?wahoo=...) einmalig auslesen und aus der Adresszeile entfernen. */
 function takeNotices(): { strava: string | null; wahoo: string | null } {
@@ -41,10 +44,10 @@ function usePersisted(key: string, initial: string, valid: (v: string) => boolea
   return [v, (nv: string) => { setV(nv); try { localStorage.setItem(key, nv); } catch { /* egal */ } }];
 }
 
-export type Tab = "ride" | "trainings" | "diary" | "period" | "outdoor" | "profile" | "garage";
+export type Tab = "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage";
 const TABS: { id: Tab; label: string }[] = [
   { id: "ride", label: "Fahren" }, { id: "trainings", label: "Trainings" }, { id: "diary", label: "Tagebuch" },
-  { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" },
+  { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" }, { id: "community", label: "Community" },
 ];
 
 export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
@@ -88,6 +91,25 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [openRide, setOpenRide] = useState<string | null>(null);
+  const [profileSection, setProfileSection] = useState<"record" | "settings">("record");
+
+  // Erfolge lokal nachfuehren (bei neuen Fahrten oder geaendertem Wochenziel); frische anzeigen; dann mit der Community abgleichen
+  const [newAch, setNewAch] = useState<StoredAchievement[]>([]);
+  const goalKey = profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : "";
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      // Jeder Lauf meldet seine neuen Erfolge – auch wenn inzwischen ein weiterer angestossen wurde (Laeufe sind serialisiert)
+      void refreshAchievements(profileRef.current).then((added) => {
+        if (!mounted.current) return;
+        const fresh = added.filter((a) => Date.now() - a.at < 12 * 3600_000);
+        if (fresh.length) setNewAch((cur) => [...fresh, ...cur].slice(0, 6));
+        void syncCommunity(profileRef.current);
+      }).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
+  }, [rides.length, goalKey]);
 
   const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter
@@ -110,7 +132,7 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
         <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => setTab("garage")} title="Garage" aria-label="Garage öffnen">
           <IconBike />
         </button>
-        <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => setTab("profile")} title="Profil" aria-label="Profil öffnen">
+        <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => { setProfileSection("record"); setTab("profile"); }} title="Profil" aria-label="Profil öffnen">
           <span className="avatar sm" style={{ background: profile.avatar?.color ?? "#3da5ff" }}>{profile.avatar?.emoji || profile.name.slice(0, 1)}</span>
         </button>
       </nav>
@@ -125,9 +147,21 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} />}
-        {tab === "profile" && <ProfileScreen profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
+        {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}
+        {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection}
+          onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")} />}
         </Suspense>
       </main>
+      {newAch.length > 0 && (
+        <div className="ach-toast" role="status" aria-label="Neue Erfolge">
+          <b>Neu{newAch.length > 1 ? `: ${newAch.length} Erfolge` : "er Erfolg"}!</b>
+          <ul>{newAch.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span> {a.title}{a.detail ? <small> · {a.detail}</small> : null}</li>)}</ul>
+          <div className="row-btns">
+            <button className="btn sm" onClick={() => { setNewAch([]); setProfileSection("record"); setTab("profile"); }}>Alle Erfolge</button>
+            <button className="btn sm" onClick={() => setNewAch([])}>OK</button>
+          </div>
+        </div>
+      )}
       {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); setTab("diary"); }}>Ansehen</button></div>}
     </div>
   );

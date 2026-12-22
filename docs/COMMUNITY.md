@@ -1,0 +1,78 @@
+# Community: Fahrten und Erfolge mit Freunden teilen
+
+Feed, Wochen-Dashboard, Mitglieder und Folgen – auf einem eigenen, kleinen Server. Zum Ausprobieren läuft er lokal; später reicht
+ein günstiger Host oder ein Raspberry Pi. Beitreten geht nur mit Einladungscode.
+
+```
+RideApp (Seite) ──nur lokal──▶ lokaler Dienst ──HTTPS──▶ Community-Server (server/)
+                                Zugang verschlüsselt (DPAPI)
+```
+Die App-Seite spricht weiterhin nur mit dem lokalen Dienst. Nur der Dienst spricht mit der eingetragenen Community-Adresse.
+
+## Lokal ausprobieren
+1. `pnpm community` – startet den Server auf `http://127.0.0.1:5280` (Daten in `server/community-data/`). Beim ersten Start
+   wird eine Einladung für 5 Beitritte erzeugt und angezeigt.
+2. RideApp (Desktop-App bzw. `pnpm desktop`) → **Community** → Server `http://127.0.0.1:5280`, Einladungscode, Name → **Beitreten**.
+3. Den **Wiederherstellungscode** aufschreiben (wird nur einmal angezeigt).
+4. Profil → Einstellungen → **Community**: festlegen, was geteilt wird.
+
+Weitere Einladung: `pnpm community invite` (optional `--uses 3 --note "Radgruppe"`), während der Server läuft.
+
+## Identität
+- **Community-ID** (`RA-XXXX-XXXX-XX`): vergibt der Server beim Beitritt, bleibt **für immer gleich**, **nur du siehst sie**
+  (Community-Willkommen und Profil → Einstellungen → Community). Vorher braucht man keine.
+- Andere sehen nur **Anzeigename** und **Avatar** (beides jederzeit änderbar) sowie eine nichtssagende öffentliche Kennung zum Folgen.
+- Kein Passwort: Der lokale Dienst erhält beim Beitritt einen geheimen Zugangsschlüssel (Token), verschlüsselt gespeichert
+  (`%APPDATA%\RideApp\community.secrets.json`), nie an die Seite. Der Server speichert Token und Wiederherstellungscode nur als SHA-256.
+- **Neuer Rechner:** Community → „Ich habe schon eine ID“ → Community-ID + Wiederherstellungscode. Danach gilt ein neuer Zugang,
+  der alte und der alte Code werden ungültig. Neuen Code erzeugen: Profil → Einstellungen → Community.
+
+## Was geteilt wird
+Standard: **nichts**. Schalter in Profil → Einstellungen → Community:
+
+| Schalter | Inhalt |
+|---|---|
+| Fahrten teilen | Datum, Name, Kategorie, Dauer, km, Hm, Ø W, NP, TSS, Tropfen, Indoor/Outdoor/Import – automatisch für neue Fahrten (bis 14 Tage zurück), ältere einzeln im Fahrt-Detail („In Community teilen“) |
+| Erfolge teilen | neue Bestwerte, Level-Aufstieg, Wochenziel, Meilensteine – nur frische (max. 7 Tage alt), kein Nachfluten nach einem Import |
+| Herzfrequenz | Ø HF – Gesundheitsdaten, nur auf Wunsch |
+| W/kg | nur auf Wunsch (zusammen mit Watt wäre das Gewicht berechenbar) |
+| Importierte Fahrten | Zwift u. a. – sonst nur RideApp- und Outdoor-Fahrten |
+
+**Nie geteilt:** Rohdaten, GPS-Spur/Ort, Gewicht, FTP, Profil-Details, Demo-Fahrten. Der lokale Dienst filtert ein zweites Mal
+(nur erlaubte Felder; HF/W/kg nur bei Freigabe). Fahrt löschen nimmt sie auch aus der Community. **Austreten** löscht alle deine
+Daten auf dem Server (Fahrten, Erfolge, Follower).
+
+## Community-Seite
+- **Feed:** „Alle“ (die ganze Community – nur eingeladene Mitglieder) oder „Gefolgt“ (wem du folgst + du), Fahrten und Erfolge.
+- **Dashboard:** diese Woche (Mo–So, UTC) Fahrten, Stunden, km, Höhenmeter, aktive Mitglieder; Bestenliste (Stunden/km/TSS);
+  neueste Erfolge (14 Tage).
+- **Mitglieder:** Level, Woche, folgen/entfolgen.
+
+## Erfolge (lokal, unabhängig von der Community)
+Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im Profil („Erfolge“) und als Hinweis nach der Fahrt:
+- neuer **Allzeit-** bzw. **90-Tage-Bestwert** (5 s, 1, 5, 20, 60 min; erst ab 3 früheren Werten)
+- **Level-Aufstieg** · **Wochenziel erreicht** (Profil → Einstellungen → Wochenziel: Stunden, km oder TSS)
+- **Meilensteine:** km gesamt (100 … 40.075), Stunden (10 … 2000), Anzahl Fahrten (10 … 1000), erste Fahrt, längste Fahrt
+
+## Server betreiben (später, für Freunde)
+Der Server ist eine einzelne Datei ohne Abhängigkeiten: `pnpm --filter @rideapp/server build` → `server/dist/server.mjs` (Node ≥ 22).
+```bash
+COMMUNITY_HOST=127.0.0.1 COMMUNITY_PORT=5280 COMMUNITY_DATA_DIR=/var/lib/rideapp node server.mjs
+```
+Davor **HTTPS** per Reverse-Proxy, z. B. Caddy (holt das Zertifikat selbst):
+```
+community.example.org {
+  reverse_proxy 127.0.0.1:5280
+}
+```
+Günstige Optionen: kleiner VPS (wenige €/Monat) oder Raspberry Pi zu Hause mit DynDNS. RideApp akzeptiert als Community-Adresse
+nur `https://…` (bzw. `http://127.0.0.1` zum Testen). Datensicherung: `COMMUNITY_DATA_DIR/community.json` (enthält keine Klartext-Zugänge).
+
+**Schutz im Server:** nur mit Einladung; Token/Code nur gehasht; Eingaben geprüft (Typen, Bereiche, Längen, Steuerzeichen);
+max. 64 KB je Anfrage; 240 Anfragen/min je Zugang; keine CORS-, keine Cookie-, keine HTML-Ausgabe; Admin-Schnittstelle nur mit
+Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
+
+## API (v1, Server zu Server)
+`POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
+`PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
+`GET /v1/dashboard` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.

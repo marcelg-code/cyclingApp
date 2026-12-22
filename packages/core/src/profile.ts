@@ -32,6 +32,10 @@ export interface UserProfile {
   /** Garage: Raeder und das aktive Rad */
   bikes?: Bike[];
   activeBikeId?: string;
+  /** Wochenziel (Stunden, km oder TSS) – fuer den Erfolg „Wochenziel erreicht“ */
+  weeklyGoal?: { metric: "hours" | "km" | "tss"; value: number };
+  /** Community-ID: vergibt der Community-Server beim Beitritt, bleibt fuer immer gleich; nur fuer dich sichtbar */
+  communityId?: string;
 }
 
 export const defaultProfile = (): UserProfile => ({

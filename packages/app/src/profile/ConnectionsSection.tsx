@@ -51,7 +51,7 @@ function StravaCard({ notice }: { notice?: string | null }) {
     <header className="conn-head">
       <span className="conn-logo strava" aria-hidden>S</span>
       <div><strong>Strava</strong><div className="muted small">Fahrten nach dem Training automatisch hochladen</div></div>
-      <span className={`chip ${st?.strava.connected ? "ok" : ""}`}>{st?.strava.connected ? "Verbunden" : desktop ? "Nicht verbunden" : "Desktop-App nötig"}</span>
+      <span className={`chip ${st?.strava?.connected ? "ok" : ""}`}>{st?.strava?.connected ? "Verbunden" : desktop ? "Nicht verbunden" : "Desktop-App nötig"}</span>
     </header>
   );
 
@@ -68,6 +68,7 @@ function StravaCard({ notice }: { notice?: string | null }) {
   if (!st) return <article className="conn-card">{header}<p className="muted">{err ?? "Lade Status…"}</p></article>;
 
   const s = st.strava;
+  if (!s) return <article className="conn-card">{header}<p className="muted small">Der lokale Dienst meldet keinen Strava-Status – bitte RideApp.exe aktualisieren.</p></article>;
   const toggle = (k: keyof StravaSettings) => act(() => desktopApi.saveSettings({ [k]: !s.settings[k] }));
 
   return (

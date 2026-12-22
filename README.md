@@ -24,6 +24,9 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
+- **Community** mit Freunden: Feed, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen; nur mit Einladung, Teilen per Häkchen,
+  dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
+- **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter), Höhenprofil und Fahrzeit,
   speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren**

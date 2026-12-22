@@ -1,0 +1,92 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AesFileKeyProtector } from "../src/secrets";
+import { startServer, type RunningServer } from "../src/server";
+import { CommunityClient, normalizeCommunityUrl } from "../src/community";
+import { Store } from "../../../server/src/store";
+import { startCommunityServer } from "../../../server/src/app";
+import type { StaticSource } from "../src/static";
+
+const staticSource: StaticSource = { async get() { return null; } };
+const ADMIN = "b".repeat(40);
+const activity = { startedAt: Date.now() - 3600_000, name: "Sweet Spot", category: "sweetspot", kind: "indoor", durationSec: 3600, distanceKm: 30, gainM: 100, avgPower: 200, np: 215, tss: 70, drops: 900, avgHr: 142, wkg: 2.67, weightKg: 75, lat: 47.9 };
+
+describe("Community ueber den lokalen Dienst", () => {
+  let srv: RunningServer, cs: Awaited<ReturnType<typeof startCommunityServer>>, store: Store, dir: string, base: string;
+  const api = (path: string, init: RequestInit = {}) => fetch(`${srv.origin}${path}`, { ...init, headers: { "X-RideApp-Session": srv.token, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+  const invite = async () => (await (await fetch(`${base}/v1/admin/invites`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN }, body: "{}" })).json()).code as string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "rideapp-comm-"));
+    store = new Store(null);
+    cs = await startCommunityServer({ store, adminToken: ADMIN, port: 0, rateLimitPerMin: 1000 });
+    base = `http://127.0.0.1:${cs.port}`;
+    srv = await startServer({ port: 0, dataDir: dir, staticSource, protector: new AesFileKeyProtector(join(dir, "k.key")), community: new CommunityClient() });
+  });
+  afterAll(async () => { await srv.close(); await cs.close(); await rm(dir, { recursive: true, force: true }); });
+
+  it("nur https bzw. lokales http als Community-Adresse", () => {
+    expect(normalizeCommunityUrl("https://community.example.org/")).toBe("https://community.example.org");
+    expect(normalizeCommunityUrl("http://127.0.0.1:5280")).toBe("http://127.0.0.1:5280");
+    for (const bad of ["http://community.example.org", "ftp://x", "https://u:p@x.org", "https://x.org/?a=1", "kein url"]) expect(() => normalizeCommunityUrl(bad)).toThrow();
+  });
+
+  it("Beitritt: Token bleibt im Dienst (verschluesselt), Seite bekommt Community-ID und einmalig den Wiederherstellungscode", async () => {
+    const st0 = await (await api("/api/community/status")).json();
+    expect(st0).toMatchObject({ joined: false, communityId: null, settings: { shareRides: false, shareHr: false } });
+    expect((await api("/api/community/join", { method: "POST", body: JSON.stringify({ url: "http://evil.example.org", invite: "x", displayName: "M" }) })).status).toBe(400);
+    const r = await api("/api/community/join", { method: "POST", body: JSON.stringify({ url: base, invite: await invite(), displayName: "Marcel", avatar: { emoji: "🚴", color: "#33d17a" } }) });
+    const body = await r.json();
+    expect(r.status).toBe(200);
+    expect(body.communityId).toMatch(/^RA-/);
+    expect(body.recoveryCode).toMatch(/^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/);
+    expect(JSON.stringify(body)).not.toMatch(/token/i);
+    const st = await (await api("/api/status")).json();
+    expect(st.community).toMatchObject({ joined: true, communityId: body.communityId });
+    const file = await readFile(join(dir, "community.secrets.json"), "utf8");
+    expect(file).not.toContain(body.communityId); // verschluesselt
+    expect((await api("/api/community/join", { method: "POST", body: JSON.stringify({ url: base, invite: "x", displayName: "M" }) })).status).toBe(409);
+  });
+
+  it("Teilen nur nach Freigabe; HF, W/kg und Fremdfelder werden im Dienst entfernt", async () => {
+    const put = () => api("/api/community/activities/ride-0001-test", { method: "PUT", body: JSON.stringify(activity) });
+    expect((await put()).status).toBe(409); // Standard: aus
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareRides: true }) });
+    expect((await put()).status).toBe(200);
+    const stored = Object.values(store.data.activities)[0]![0]!;
+    expect(stored).not.toHaveProperty("avgHr");
+    expect(stored).not.toHaveProperty("wkg");
+    expect(stored).not.toHaveProperty("weightKg");
+    expect(stored).not.toHaveProperty("lat");
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: true }) });
+    await put();
+    expect(Object.values(store.data.activities)[0]![0]!.avgHr).toBe(142);
+    expect((await api("/api/community/activities/ride-0002-test", { method: "PUT", body: JSON.stringify({ ...activity, kind: "import" }) })).status).toBe(409);
+    expect((await api("/api/community/achievements/level:3", { method: "PUT", body: JSON.stringify({ at: Date.now(), kind: "level", icon: "⬆️", title: "Level 3" }) })).status).toBe(409);
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareAchievements: true }) });
+    expect((await api("/api/community/achievements/level:3", { method: "PUT", body: JSON.stringify({ at: Date.now(), kind: "level", icon: "⬆️", title: "Level 3" }) })).status).toBe(200);
+    const feed = await (await api("/api/community/feed?scope=all")).json();
+    expect(feed.items.map((i: { type: string }) => i.type)).toEqual(["achievement", "activity"]);
+    expect((await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareRides: "ja" }) })).status).toBe(400);
+    expect((await api("/api/community/activities/ride-0001-test", { method: "DELETE" })).status).toBe(200); // Teilen zuruecknehmen geht immer
+  });
+
+  it("Dashboard, Mitglieder, Folgen; Austritt loescht beim Server und lokal", async () => {
+    // zweites Mitglied direkt beim Server
+    const other = await (await fetch(`${base}/v1/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invite: await invite(), displayName: "Anna" }) })).json();
+    const members = (await (await api("/api/community/members")).json()).members as { displayName: string; publicId: string; isMe: boolean }[];
+    expect(members.map((x) => x.displayName).sort()).toEqual(["Anna", "Marcel"]);
+    const anna = members.find((x) => x.displayName === "Anna")!;
+    expect((await (await api(`/api/community/follow/${anna.publicId}`, { method: "PUT" })).json()).following).toBe(true);
+    expect((await api("/api/community/dashboard")).status).toBe(200);
+    const left = await (await api("/api/community/leave", { method: "POST", body: "{}" })).json();
+    expect(left).toMatchObject({ joined: false, deleted: true, settings: { shareRides: false } });
+    expect(Object.values(store.data.members).map((x) => x.displayName)).toEqual(["Anna"]);
+    expect((await api("/api/community/feed")).status).toBe(409);
+    // Wiederherstellen mit Code (anderes Mitglied, z. B. neuer Rechner)
+    const rec = await api("/api/community/recover", { method: "POST", body: JSON.stringify({ url: base, communityId: other.communityId, recoveryCode: other.recoveryCode }) });
+    expect((await rec.json()).communityId).toBe(other.communityId);
+  });
+});

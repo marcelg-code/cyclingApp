@@ -8,6 +8,8 @@ import { withFtp } from "./profileStore";
 import { BackupSection } from "./profile/BackupSection";
 import { BestsSection } from "./profile/BestsSection";
 import { ConnectionsSection } from "./profile/ConnectionsSection";
+import { CommunitySection, WeeklyGoalSection } from "./profile/CommunitySection";
+import { AchievementsSection, WeeklyProgress } from "./profile/AchievementsSection";
 import { Segmented } from "./components/ui";
 
 const EMOJIS = ["🚴", "🚵", "🦊", "🐻", "🐺", "🦅", "🐢", "🐇", "⚡", "🔥", "🏔️", "🥨"];
@@ -22,10 +24,13 @@ interface Props {
   onOpenGarage?: () => void;
   stravaNotice?: string | null;
   wahooNotice?: string | null;
+  /** Einstellungen direkt oeffnen (z. B. aus der Community) */
+  initialSection?: "record" | "settings";
+  onOpenCommunity?: () => void;
 }
 
-export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice }: Props) {
-  const [section, setSection] = useState<Section>(stravaNotice || wahooNotice ? "settings" : "record");
+export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, onOpenCommunity }: Props) {
+  const [section, setSection] = useState<Section>(stravaNotice || wahooNotice ? "settings" : initialSection ?? "record");
   const ftp = currentFtp(profile);
   const t = useMemo(() => totals(rides), [rides]);
   const lvl = levelFor(t.drops);
@@ -70,7 +75,7 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
 
       {section === "record"
         ? <TrackRecord profile={profile} rides={rides} onOpenRide={onOpenRide} onChange={onChange} />
-        : <Settings profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} stravaNotice={stravaNotice} wahooNotice={wahooNotice} />}
+        : <Settings profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} />}
     </div>
   );
 }
@@ -109,9 +114,11 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
           <div className="scene-progress wide"><i style={{ width: `${Math.min(1, goal.progress) * 100}%`, background: avatar.color }} /></div>
           <span className="muted">noch {fmtNum(goal.remainingM / 1000)} km</span>
         </div>
+        <WeeklyProgress profile={profile} rides={rides} />
       </section>
 
       <BestsSection rides={rides} ftp={ftp} onOpenRide={onOpenRide} onAdoptFtp={(w) => onChange(withFtp(profile, w))} />
+      <AchievementsSection onOpenRide={onOpenRide} />
 
       <section className="panel">
         <h3>Level-System</h3>
@@ -138,7 +145,7 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
 }
 
 /** Einstellungen: alles, was du an dir und der App einstellen kannst. */
-function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooNotice }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; stravaNotice?: string | null; wahooNotice?: string | null }) {
+function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooNotice, onOpenCommunity }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void }) {
   const ftp = currentFtp(profile);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const maxHr = effectiveMaxHr(profile);
@@ -275,7 +282,9 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
         </section>
       </div>
 
+      <WeeklyGoalSection profile={profile} onChange={onChange} />
       {!stravaNotice && !wahooNotice && <ConnectionsSection profile={profile} />}
+      <CommunitySection profile={profile} onChange={onChange} onOpenCommunity={onOpenCommunity} />
 
       <BackupSection profile={profile} rides={rides} onProfile={onChange} />
     </div>

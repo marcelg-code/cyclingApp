@@ -44,6 +44,10 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
   wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
   nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
+- Community (nur Desktop-App, Details `docs/COMMUNITY.md`): Seite → lokaler Dienst → eingetragene Community-Adresse (nur https,
+  zum Testen http://127.0.0.1), keine Umleitungen, Zeit-/Größenlimits. Token verschlüsselt im Dienst, nie an die Seite; Server speichert
+  Token/Wiederherstellungscode nur gehasht. Teilen standardmäßig aus; geteilt werden nur Zusammenfassungen (keine Rohdaten, kein GPS,
+  kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung.
 - Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
   Dienst (HTTPS, feste Allowlist, `redirect: error`, Zeitlimits, Größenlimits, max. 2 bzw. 1 parallele Anfragen, Kennung `RideApp/<Version>`
   ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp	iles`.

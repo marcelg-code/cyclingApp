@@ -11,6 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
+import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
@@ -36,8 +37,8 @@ export interface WahooSettings {
   /** HTTPS-Bruecke als Redirect-URI (leer = direkt http://127.0.0.1:<port>/wahoo/callback) */ bridge: string;
 }
 export interface BackupSettings { auto: boolean }
-export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true } };
+export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings; community: CommunityPrefs }
+export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true }, community: { ...DEFAULT_COMMUNITY_PREFS } };
 
 export interface ServerOptions {
   port: number;
@@ -48,6 +49,8 @@ export interface ServerOptions {
   wahoo?: WahooClient;
   /** Ordner der automatischen Sicherung (Standard: <dataDir>/backups) */
   backupDir?: string;
+  /** fuer Tests: Community-Client */
+  community?: CommunityClient;
   /** fuer Tests: Karten-/Routing-Dienste mit Mock-Servern */
   tiles?: TileProxy;
   planner?: RoutePlanner;
@@ -96,6 +99,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const wahooSecrets = new SecretStore<WahooSecrets>(join(o.dataDir, "wahoo.secrets.json"), o.protector);
   const wahooStates = new Map<string, { exp: number; verifier: string; redirectUri: string }>();
   const wahooRedirect = (s: Settings) => s.wahoo.bridge || `${own()}/wahoo/callback`;
+  const community = o.community ?? new CommunityClient();
+  const communitySecrets = new SecretStore<CommunitySecrets>(join(o.dataDir, "community.secrets.json"), o.protector);
   const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
   const planner = o.planner ?? new RoutePlanner();
   const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
@@ -107,7 +112,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function loadSettings(): Promise<Settings> {
     try {
       const s = JSON.parse(await readFile(settingsFile, "utf8")) as Partial<Settings>;
-      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) } };
+      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) }, community: { ...DEFAULT_SETTINGS.community, ...(s.community ?? {}) } };
     } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   async function saveSettings(s: Settings) {
@@ -164,7 +169,15 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         routesAllowed: canWriteRoutes(w?.tokens),
       },
       backup: { dir: backups.dir, settings: settings.backup },
+      community: await communityStatus(settings),
     };
+  }
+
+  /** Community-Status fuer die Seite: Community-ID ja (nur fuer das Mitglied selbst), Token nie. */
+  async function communityStatus(settings?: Settings) {
+    const c = await communitySecrets.get();
+    const st = settings ?? await loadSettings();
+    return { joined: !!c, url: c?.url ?? null, communityId: c?.communityId ?? null, settings: st.community };
   }
 
   function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}) {
@@ -207,6 +220,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     // ---------- Wahoo ----------
     if (path.startsWith("/api/wahoo/")) return handleWahoo(req, res, m, path, url);
     if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
+    if (path.startsWith("/api/community/")) return handleCommunity(req, res, m, path, url);
 
     if (m === "POST" && path === "/api/map/route") {
       const b = await readJson(req);
@@ -441,6 +455,85 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     throw new HttpError(404, "Unbekannter Endpunkt");
   }
 
+  async function handleCommunity(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    if (m === "GET" && path === "/api/community/status") return send(res, 200, await communityStatus());
+    const str = (v: unknown, max: number, field: string) => {
+      const s = typeof v === "string" ? v.trim() : "";
+      if (!s || s.length > max) throw new HttpError(400, `${field} ungueltig`);
+      return s;
+    };
+    const avatarOf = (v: unknown) => (v && typeof v === "object" ? v : undefined);
+    if (m === "POST" && (path === "/api/community/join" || path === "/api/community/recover")) {
+      if (await communitySecrets.get()) throw new HttpError(409, "Bereits Mitglied – erst austreten");
+      const b = await readJson(req);
+      const base = normalizeCommunityUrl(str(b.url, 200, "Adresse"));
+      const r = path.endsWith("/join")
+        ? await community.call<{ communityId: string; publicId: string; token: string; recoveryCode: string }>(base, "/v1/join", { method: "POST", body: { invite: str(b.invite, 40, "Einladungscode"), displayName: str(b.displayName, 40, "Name"), avatar: avatarOf(b.avatar) } })
+        : await community.call<{ communityId: string; publicId: string; token: string; recoveryCode: string }>(base, "/v1/recover", { method: "POST", body: { communityId: str(b.communityId, 20, "Community-ID"), recoveryCode: str(b.recoveryCode, 40, "Wiederherstellungscode") } });
+      if (typeof r.token !== "string" || !/^RA-[0-9A-Z-]{12}$/.test(String(r.communityId))) throw new CommunityError("Unerwartete Antwort vom Community-Server");
+      await communitySecrets.set({ url: base, communityId: r.communityId, publicId: String(r.publicId), token: r.token });
+      log("Community beigetreten (Zugang verschluesselt gespeichert).");
+      // Wiederherstellungscode einmalig an die Seite (zum Aufschreiben) – das Token bleibt im Dienst
+      return send(res, 200, { ...(await communityStatus()), recoveryCode: r.recoveryCode });
+    }
+    const c = await communitySecrets.get();
+    if (!c) throw new HttpError(409, "Noch kein Community-Mitglied");
+    const api = <T>(p: string, init: { method?: string; body?: unknown } = {}) => community.call<T>(c.url, p, { ...init, token: c.token });
+    const settings = await loadSettings();
+
+    if (m === "POST" && path === "/api/community/leave") {
+      let deleted = false;
+      try { await api("/v1/me", { method: "DELETE" }); deleted = true; } catch (e) { log(`Austritt beim Server fehlgeschlagen: ${(e as Error).message}`); }
+      await communitySecrets.clear();
+      settings.community = { ...DEFAULT_COMMUNITY_PREFS };
+      await saveSettings(settings);
+      return send(res, 200, { ...(await communityStatus()), deleted });
+    }
+    if (m === "POST" && path === "/api/community/recovery") return send(res, 200, await api<{ recoveryCode: string }>("/v1/me/recovery", { method: "POST", body: {} }));
+    if (m === "PUT" && path === "/api/community/profile") {
+      const b = await readJson(req);
+      const body: Record<string, unknown> = {};
+      if (b.displayName !== undefined) body.displayName = str(b.displayName, 40, "Name");
+      if (b.avatar !== undefined) body.avatar = avatarOf(b.avatar);
+      if (b.level !== undefined) { if (typeof b.level !== "number" || !Number.isFinite(b.level)) throw new HttpError(400, "Level ungueltig"); body.level = Math.max(1, Math.min(999, Math.round(b.level))); }
+      return send(res, 200, await api("/v1/me", { method: "PUT", body }));
+    }
+    if (m === "PUT" && path === "/api/community/settings") {
+      const b = await readJson(req);
+      for (const k of Object.keys(DEFAULT_COMMUNITY_PREFS) as (keyof CommunityPrefs)[]) {
+        if (k in b) { if (typeof b[k] !== "boolean") throw new HttpError(400, `${k} muss true/false sein`); settings.community[k] = b[k] as boolean; }
+      }
+      await saveSettings(settings);
+      return send(res, 200, await communityStatus(settings));
+    }
+    if (m === "GET" && path === "/api/community/me") return send(res, 200, await api("/v1/me"));
+    if (m === "GET" && path === "/api/community/feed") {
+      const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
+      const before = Number(url.searchParams.get("before") ?? "");
+      return send(res, 200, await api(`/v1/feed?scope=${scope}&limit=40${Number.isFinite(before) && before > 0 ? `&before=${Math.round(before)}` : ""}`));
+    }
+    if (m === "GET" && path === "/api/community/members") return send(res, 200, await api("/v1/members"));
+    if (m === "GET" && path === "/api/community/dashboard") return send(res, 200, await api("/v1/dashboard"));
+    const fol = /^\/api\/community\/follow\/([A-Za-z0-9_-]{6,30})$/.exec(path);
+    if (fol && (m === "PUT" || m === "DELETE")) return send(res, 200, await api(`/v1/follow/${fol[1]}`, { method: m }));
+    const act = /^\/api\/community\/activities\/([A-Za-z0-9-]{8,64})$/.exec(path);
+    if (act && m === "DELETE") return send(res, 200, await api(`/v1/activities/${act[1]}`, { method: "DELETE" }));
+    if (act && m === "PUT") {
+      if (!settings.community.shareRides) throw new HttpError(409, "Fahrten teilen ist ausgeschaltet");
+      const b = await readJson(req);
+      if (b.kind === "import" && !settings.community.shareImported) throw new HttpError(409, "Importierte Fahrten teilen ist ausgeschaltet");
+      return send(res, 200, await api(`/v1/activities/${act[1]}`, { method: "PUT", body: filterActivity(b, settings.community) }));
+    }
+    const ach = /^\/api\/community\/achievements\/([A-Za-z0-9:._-]{1,100})$/.exec(path);
+    if (ach && m === "PUT") {
+      if (!settings.community.shareAchievements) throw new HttpError(409, "Erfolge teilen ist ausgeschaltet");
+      const b = await readJson(req);
+      const body = { at: b.at, kind: b.kind, icon: b.icon, title: b.title, ...(b.detail !== undefined ? { detail: b.detail } : {}) };
+      return send(res, 200, await api(`/v1/achievements/${ach[1]}`, { method: "PUT", body }));
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
   async function handleWahooCallback(res: ServerResponse, url: URL) {
     const state = url.searchParams.get("state") ?? "";
     const pending = wahooStates.get(state);
@@ -521,6 +614,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
       if (e instanceof BackupError) return send(res, 400, { error: e.message });
       if (e instanceof MapServiceError) return send(res, e.status, { error: e.message });
+      if (e instanceof CommunityError) return send(res, e.status, { error: e.message });
       if (e instanceof StravaError) return send(res, e.status === 401 ? 409 : 502, { error: e.message, retryable: e.retryable });
       if (e instanceof WahooError) return send(res, e.status === 401 ? 409 : 502, { error: e.message });
       log(`Interner Fehler: ${(e as Error).message}`);

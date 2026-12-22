@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
   WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type IndoorRideFile, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
+  type Achievement, type IndoorRideFile, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
 } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -18,6 +18,9 @@ export interface StoredStreams {
   grade?: Int16Array;
 }
 
+/** Erfolg mit lokalem Zustand: wann in die Community geteilt. */
+export type StoredAchievement = Achievement & { sharedAt?: number };
+
 /** Vereinfachte GPS-Spur einer Outdoor-Fahrt (zum Nachfahren als virtuelle Strecke). */
 export interface StoredTrack { rideId: string; track: UserRoute["track"] }
 
@@ -26,6 +29,7 @@ class RideDb extends Dexie {
   streams!: Table<StoredStreams, string>;
   routes!: Table<UserRoute, string>;
   tracks!: Table<StoredTrack, string>;
+  achievements!: Table<StoredAchievement, string>;
   constructor() {
     super("rideapp");
     this.version(1).stores({ rides: "id, startedAt, category, source", streams: "rideId" });
@@ -34,6 +38,8 @@ class RideDb extends Dexie {
       tx.table("rides").toCollection().modify((r: RideRecord) => { r.drops = sweatDrops(r.summary); }));
     // v3: eigene Strecken (Planung, Outdoor nachfahren) und GPS-Spuren von Outdoor-Fahrten
     this.version(3).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId" });
+    // v4: Erfolge (lokal berechnet, optional geteilt)
+    this.version(4).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at" });
   }
 }
 

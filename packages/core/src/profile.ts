@@ -1,3 +1,4 @@
+import type { Avatar } from "./avatar";
 import { newBike, type Bike } from "./bike";
 import type { FuelPrefs } from "./fueling";
 export interface FtpEntry {
@@ -17,7 +18,7 @@ export interface UserProfile {
   cda: number; // m^2
   crr: number;
   // Personalisierung (alle optional, damit alte Profile gueltig bleiben)
-  avatar?: { emoji?: string; color: string };
+  avatar?: Avatar;
   bio?: string;
   homeTown?: string;
   birthYear?: number;

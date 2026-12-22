@@ -1,0 +1,109 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DeviceManager } from "@rideapp/devices";
+import { WORKOUT_LIBRARY, defaultProfile, seededRandom, simulateWorkout } from "@rideapp/core";
+import { App } from "../App";
+import { db, saveRide } from "../db";
+import { loadProfile, saveProfile } from "../profileStore";
+
+const profile = { ...defaultProfile(), name: "Marcel", ftpHistory: [{ date: "2026-01-01", watts: 250 }], weeklyGoal: { metric: "hours" as const, value: 2 } };
+const w = WORKOUT_LIBRARY.find((x) => x.id === "ss-2x15")!;
+const addRide = (daysAgo: number, seed: number, wo = w) => saveRide({ streams: simulateWorkout(wo, { ftp: 250, maxHr: 190, rand: seededRandom(seed) }), startedAt: Date.now() - daysAgo * 86_400_000, profile, workout: wo });
+
+beforeEach(async () => {
+  localStorage.clear();
+  await Promise.all([db.rides.clear(), db.streams.clear(), db.achievements.clear()]);
+  saveProfile(profile);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+const nav = () => within(screen.getByRole("navigation"));
+
+describe("Home", () => {
+  it("ist die Startseite: Begruessung, Level, Wochenziel, Empfehlung, letzte Fahrten mit Links", async () => {
+    const a = await addRide(0, 1), b = await addRide(2, 2);
+    render(<App manager={new DeviceManager()} />);
+    expect(nav().getByText("Home").className).toMatch(/active/);
+    expect(nav().getAllByRole("button").map((x) => x.textContent)[0]).toBe("Home"); // links neben "Fahren"
+    expect(await screen.findByText(/, Marcel!/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Level$/ })).toBeTruthy();
+    expect(screen.getByText(/bis Level \d+/)).toBeTruthy();
+    await waitFor(() => expect(document.querySelectorAll(".hr-list li")).toHaveLength(2));
+    // Wochenziel in Minuten: beide Fahrten (je ~50 min) zaehlen, wenn sie in dieser Woche liegen
+    expect(screen.getByLabelText("Minuten je Tag")).toBeTruthy();
+    expect(document.querySelector(".hw-big")!.textContent).toMatch(/ \/ 120 min/);
+    // Empfehlung: begruendet, mit konkretem Workout
+    expect(document.querySelector(".home-suggest h3")!.textContent).toMatch(/^Heute: (Erholung|Grundlage|Sweet Spot|Schwelle|VO2max)$/);
+    expect(document.querySelector(".home-suggest .hs-workout b")!.textContent!.length).toBeGreaterThan(3);
+    // Link: letzte Fahrt oeffnen
+    fireEvent.click(within(document.querySelector(".hr-list") as HTMLElement).getAllByRole("button")[0]!);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+    expect(nav().getByText("Tagebuch").className).toMatch(/active/);
+    expect([a.id, b.id]).toBeTruthy();
+  });
+
+  it("„Los geht's“ waehlt das empfohlene Training und wechselt zum Fahren", async () => {
+    render(<App manager={new DeviceManager()} />);
+    const name = await screen.findByText((_, el) => el?.classList.contains("hs-workout") ?? false);
+    const wName = name.querySelector("b")!.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "▶ Los geht's" }));
+    const sel = (await screen.findByLabelText("Workout wählen")) as HTMLSelectElement;
+    expect(sel.selectedOptions[0]!.textContent).toBe(wName);
+  });
+});
+
+describe("Auswertung: Gesamt", () => {
+  it("zeigt alle Fahrten seit der ersten, ohne Blaettern", async () => {
+    await addRide(400, 1); await addRide(1, 2);
+    render(<App manager={new DeviceManager()} initialTab="period" />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Gesamt" }));
+    expect((await screen.findByText(/^Gesamt · seit /)).textContent).toMatch(/seit/);
+    expect(screen.queryByLabelText("Vorheriger Zeitraum")).toBeNull();
+    expect(screen.getByText(/^2 Fahrten/)).toBeTruthy();
+  });
+});
+
+describe("Bestwerte: Datum und Sprung zur Fahrt", () => {
+  it("Fahrt-Detail: Bestwert davor mit Datum, Klick oeffnet die Bestwert-Fahrt", async () => {
+    const strong = await addRide(10, 3, WORKOUT_LIBRARY.find((x) => x.id === "vo2-5x3")!);
+    const today = await addRide(0, 4);
+    render(<App manager={new DeviceManager()} initialTab="diary" />);
+    fireEvent.click(await screen.findByText(today.name));
+    const d = new Date(strong.startedAt).toLocaleDateString("de-DE");
+    const link = (await screen.findAllByRole("button", { name: `${d} ↗` }))[0]!;
+    fireEvent.click(link);
+    await waitFor(() => expect(document.querySelector(".detail-head, h2")?.textContent ?? "").toBeTruthy());
+    expect(await screen.findByText(strong.name)).toBeTruthy();
+  });
+
+  it("Profil: jede Bestleistung mit Datum, Klick oeffnet die Fahrt", async () => {
+    const r = await addRide(3, 5);
+    render(<App manager={new DeviceManager()} />);
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    const cell = (await screen.findAllByRole("button", { name: new RegExp(`vom ${new Date(r.startedAt).toLocaleDateString("de-DE").replace(/\./g, "\\.")} – Fahrt öffnen`) }))[0]!;
+    expect(cell.textContent).toMatch(/\d{2}\.\d{2}\.\d{2} ↗/);
+    fireEvent.click(cell);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+  });
+});
+
+describe("Avatar-Baukasten", () => {
+  it("Fahrer bauen, Sondertrikot gesperrt bis verdient, Initialen; Auswahl wird gespeichert", async () => {
+    render(<App manager={new DeviceManager()} />);
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    fireEvent.click(screen.getByRole("radio", { name: /Einstellungen/ }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Fahrer" }));
+    expect(loadProfile().avatar).toMatchObject({ style: "rider", rider: { pattern: "stripes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Punkte" }));
+    expect(loadProfile().avatar!.rider!.pattern).toBe("dots");
+    const yellow = screen.getByRole("button", { name: "Gelbes Trikot (gesperrt)" }) as HTMLButtonElement;
+    expect(yellow.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "🎲 Zufall" }));
+    expect(loadProfile().avatar!.rider!.special).toBeUndefined();
+    fireEvent.click(screen.getByRole("radio", { name: "Initialen" }));
+    expect(document.querySelector(".avatar-builder .avatar-initials")!.textContent).toBe("MA");
+    fireEvent.click(screen.getByRole("radio", { name: "Foto" }));
+    expect(screen.getByLabelText("Avatar-Foto wählen")).toBeTruthy();
+    expect(screen.getByText(/Foto bleibt auf diesem Rechner/)).toBeTruthy();
+  });
+});

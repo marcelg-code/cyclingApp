@@ -28,7 +28,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute }: Pro
   }, [rides, range, cats]);
 
   const open = openId ? rides.find((r) => r.id === openId) : undefined;
-  if (open) return <RideDetail ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} />;
+  if (open) return <RideDetail key={open.id} ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} onOpenRide={(id) => { onOpen(id); window.scrollTo?.(0, 0); }} />;
   if (comparing && selected.length >= 2) {
     const list = selected.map((id) => rides.find((r) => r.id === id)).filter((r): r is RideRecord => !!r);
     return <CompareView rides={list} onBack={() => setComparing(false)} onOpen={onOpen} />;

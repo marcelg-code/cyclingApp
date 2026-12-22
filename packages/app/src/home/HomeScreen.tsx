@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
+  pmcSeries, suggestWorkout, totals, weeklyGoalValue, workoutInfo,
+  type RideRecord, type UserProfile, type Workout,
+} from "@rideapp/core";
+import { AvatarView } from "../components/Avatar";
+import { CategoryBadge } from "../components/ui";
+import { CATEGORY_COLORS, fmtDur, fmtNum, windowLabel } from "../theme";
+import { useLiveQuery } from "../useLive";
+import { db, type StoredAchievement } from "../db";
+import { useAvatarProgress } from "../profile/AvatarBuilder";
+import { desktopApi, isDesktop, type FeedItem } from "../desktop/api";
+
+export type HomeTarget = "ride" | "trainings" | "diary" | "period" | "community" | "outdoor";
+interface Props {
+  profile: UserProfile;
+  rides: RideRecord[];
+  workouts: Workout[];
+  onTab: (t: HomeTarget) => void;
+  onOpenRide: (id: string) => void;
+  onRideWorkout: (workoutId: string) => void;
+  onOpenProfile: (section: "record" | "settings") => void;
+}
+
+const DAY = 86_400_000;
+const greeting = (h: number) => (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 14 ? "Mahlzeit" : h < 18 ? "Hallo" : "Guten Abend");
+const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+
+/** Wie viele Wochen in Folge (bis einschliesslich dieser bzw. letzter Woche) mindestens eine Fahrt? */
+export function weekStreak(rides: RideRecord[], now = Date.now()): number {
+  const weeks = new Set(rides.filter((r) => r.source !== "demo" || rides.every((x) => x.source === "demo")).map((r) => isoWeek(r.startedAt)));
+  let n = 0, t = now;
+  if (!weeks.has(isoWeek(t))) t -= 7 * DAY; // diese Woche noch offen – Serie zaehlt ab letzter Woche
+  while (weeks.has(isoWeek(t))) { n++; t -= 7 * DAY; }
+  return n;
+}
+
+function Ring({ value, label, sub, color = "#3da5ff" }: { value: number; label: string; sub?: string; color?: string }) {
+  const r = 28, c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 72 72" className="ring" role="img" aria-label={`${label}${sub ? ` ${sub}` : ""}`}>
+      <circle cx="36" cy="36" r={r} fill="none" stroke="#ffffff14" strokeWidth="7" />
+      <circle cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform="rotate(-90 36 36)" />
+      <text x="36" y={sub ? 36 : 41} textAnchor="middle" className="ring-big">{label}</text>
+      {sub && <text x="36" y="50" textAnchor="middle" className="ring-small">{sub}</text>}
+    </svg>
+  );
+}
+
+/** Start: kurze Zusammenfassung mit den wichtigsten Eckdaten und Wegen in die App. */
+export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile }: Props) {
+  const now = useMemo(() => Date.now(), [rides]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = useMemo(() => totals(rides), [rides]);
+  const lvl = levelFor(t.drops);
+  const progress = useAvatarProgress(rides);
+  const ach = useLiveQuery<StoredAchievement[]>(() => db.achievements.orderBy("at").reverse().limit(5).toArray(), [], []);
+  const suggestion = useMemo(() => suggestWorkout(rides, workouts, now), [rides, workouts, now]);
+  const sw = workouts.find((w) => w.id === suggestion.workoutId);
+  const swInfo = sw ? workoutInfo(sw) : null;
+  const pmc = useMemo(() => pmcSeries(rides, 1, now).at(-1), [rides, now]);
+  const streak = useMemo(() => weekStreak(rides, now), [rides, now]);
+  const bests = useMemo(() => bestEffortsLastDays(rides, 90, now, [5, 60, 300, 1200]), [rides, now]);
+  const milestone = nextMilestone(t.distanceKm, LIFETIME_MILESTONES);
+  const nextJersey = SPECIAL_JERSEYS.filter((j) => !j.unlocked(progress)).sort((a, b) => b.progress(progress) - a.progress(progress))[0];
+
+  // Woche (Mo–So): Minuten je Tag, Ziel
+  const wk = isoWeek(now);
+  const weekRides = rides.filter((r) => isoWeek(r.startedAt) === wk);
+  const perDay = WEEKDAYS.map((_, i) => weekRides.filter((r) => (new Date(r.startedAt).getDay() + 6) % 7 === i).reduce((s, r) => s + r.summary.durationSec / 60, 0));
+  const maxDay = Math.max(60, ...perDay);
+  const goal = profile.weeklyGoal;
+  const done = goal ? weekRides.reduce((s, r) => s + weeklyGoalValue(r, goal), 0) : weekRides.reduce((s, r) => s + r.summary.durationSec / 3600, 0);
+  const goalText = goal ? (goal.metric === "hours" ? `${Math.round(done * 60)} / ${Math.round(goal.value * 60)} min` : goal.metric === "km" ? `${fmtNum(done)} / ${goal.value} km` : `${fmtNum(done)} / ${goal.value} TSS`) : `${Math.round(done * 60)} min`;
+  const todayIdx = (new Date(now).getDay() + 6) % 7;
+
+  // Community-Vorschau (nur Desktop + Mitglied)
+  const [feed, setFeed] = useState<FeedItem[] | null>(null);
+  useEffect(() => {
+    if (!isDesktop()) return;
+    void desktopApi.communityStatus().then((s) => (s.joined ? desktopApi.communityFeed("all").then((f) => setFeed(f.items.slice(0, 3))) : null)).catch(() => {});
+  }, []);
+
+  const last = rides.slice(0, 5);
+  const hour = new Date(now).getHours();
+  return (
+    <div className="home">
+      <section className="panel home-hero" style={{ ["--accent" as string]: profile.avatar?.color ?? "#3da5ff" }}>
+        <button className="hh-avatar" onClick={() => onOpenProfile("settings")} title="Avatar und Profil bearbeiten"><AvatarView avatar={profile.avatar?.style === "rider" && profile.avatar.rider ? { ...profile.avatar, rider: effectiveLook(profile.avatar.rider, progress) } : profile.avatar} name={profile.name} size={72} /></button>
+        <div className="hh-text">
+          <h2>{greeting(hour)}, {profile.name || "Fahrer"}!</h2>
+          <p className="muted">{last[0] ? `Letzte Fahrt ${new Date(last[0].startedAt).toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit" })} · ${fmtNum(t.distanceKm)} km insgesamt` : "Schön, dass du da bist – leg los mit deiner ersten Fahrt."}</p>
+          <div className="hh-badges">
+            <span className="chip" title="Wochen in Folge mit mindestens einer Fahrt">🔥 {streak} Woche{streak === 1 ? "" : "n"} Serie</span>
+            <span className="chip">💧 {fmtNum(t.drops)} Tropfen</span>
+            <span className="chip">🚴 {t.rides} Fahrten</span>
+          </div>
+        </div>
+        <button className="hh-level" onClick={() => onOpenProfile("record")} title="Level-System ansehen">
+          <Ring value={lvl.progress} label={`${lvl.level}`} sub="Level" color="#f6d32d" />
+          <span><b>{lvl.title}</b><small>noch 💧 {fmtNum(lvl.toNext)} bis Level {lvl.level + 1}</small></span>
+        </button>
+      </section>
+
+      <div className="home-grid">
+        <section className="panel home-suggest">
+          <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
+          <h3>{suggestion.headline}</h3>
+          {sw && <p className="hs-workout"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}</p>}
+          <p className="muted small">{suggestion.reason}</p>
+          <div className="row-btns">
+            <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
+            <button className="btn" onClick={() => onTab("trainings")}>Anderes Training</button>
+            <button className="btn" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
+          </div>
+        </section>
+
+        <section className="panel home-week">
+          <div className="hs-head"><span className="dev-sub">Diese Woche</span><button className="link-btn small" onClick={() => onTab("period")}>Auswertung ↗</button></div>
+          <div className="hw-main">
+            <Ring value={goal ? done / goal.value : 0} label={goal ? `${Math.min(999, Math.round((done / goal.value) * 100))} %` : `${Math.round(done * 60)}`} sub={goal ? "Ziel" : "min"} color={goal && done >= goal.value ? "#33d17a" : "#3da5ff"} />
+            <div>
+              <b className="hw-big">{goalText}</b>
+              <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("settings")}>Wochenziel festlegen</button>}</small>
+            </div>
+          </div>
+          <div className="hw-days" aria-label="Minuten je Tag">
+            {perDay.map((m, i) => (
+              <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min`}>
+                <span className="hw-bar"><i style={{ height: `${(m / maxDay) * 100}%` }} /></span><small>{WEEKDAYS[i]}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel home-form">
+          <div className="hs-head"><span className="dev-sub">Form</span><button className="link-btn small" onClick={() => onTab("period")}>Fitness &amp; Form ↗</button></div>
+          {pmc && rides.length ? (
+            <>
+              <div className="hf-vals">
+                <div><b>{Math.round(pmc.ctl)}</b><small>Fitness</small></div>
+                <div><b>{Math.round(pmc.atl)}</b><small>Ermüdung</small></div>
+                <div><b>{pmc.tsb >= 0 ? "+" : ""}{Math.round(pmc.tsb)}</b><small>Form</small></div>
+              </div>
+              <p className="muted small">{FORM_LABELS[formState(pmc.tsb)]}</p>
+            </>
+          ) : <p className="muted small">Nach ein paar Fahrten siehst du hier Fitness, Ermüdung und Form.</p>}
+        </section>
+
+        <section className="panel home-goal">
+          <div className="hs-head"><span className="dev-sub">Nächste Ziele</span></div>
+          <div className="hg-row"><span>🗺️ {milestone.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(milestone.progress * 100)}%` }} /></span><small className="muted">noch {fmtNum(milestone.remainingM / 1000)} km</small></div>
+          {nextJersey && (
+            <button className="hg-row hg-link" onClick={() => onOpenProfile("settings")} title="Trikot im Avatar-Baukasten ansehen">
+              <span>👕 {nextJersey.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(nextJersey.progress(progress) * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">{nextJersey.hint}</small>
+            </button>
+          )}
+          <div className="hg-row"><span>⬆️ Level {lvl.level + 1}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(lvl.progress * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">💧 {fmtNum(lvl.toNext)}</small></div>
+        </section>
+
+        <section className="panel home-rides">
+          <div className="hs-head"><span className="dev-sub">Letzte Fahrten</span><button className="link-btn small" onClick={() => onTab("diary")}>Tagebuch ↗</button></div>
+          {last.length === 0 ? <p className="muted small">Noch keine Fahrten. <button className="link-btn" onClick={() => onTab("ride")}>Jetzt fahren</button></p> : (
+            <ul className="hr-list">
+              {last.map((r) => (
+                <li key={r.id}>
+                  <button onClick={() => onOpenRide(r.id)} style={{ ["--cat" as string]: CATEGORY_COLORS[r.category] }}>
+                    <span className="hr-date">{new Date(r.startedAt).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}</span>
+                    <span className="hr-name">{r.name}</span>
+                    <CategoryBadge category={r.category} title={CATEGORY_LABELS[r.category]} />
+                    <span className="hr-num">{fmtDur(r.summary.durationSec)}</span>
+                    <span className="hr-num">{Math.round(r.summary.tss)} TSS</span>
+                    <span className="hr-num muted">💧 {fmtNum(r.drops)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel home-ach">
+          <div className="hs-head"><span className="dev-sub">Neueste Erfolge</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
+          {ach.length === 0 ? <p className="muted small">Erfolge gibt es für neue Bestwerte, Level, Wochenziele und Meilensteine.</p> : (
+            <ul className="ach-list compact">
+              {ach.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span><div><b>{a.title}</b><small>{new Date(a.at).toLocaleDateString("de-DE")}{a.detail ? ` · ${a.detail}` : ""}</small></div>
+                <button className="btn sm" onClick={() => onOpenRide(a.rideId)} aria-label={`Fahrt zu „${a.title}“ öffnen`}>↗</button></li>)}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel home-bests">
+          <div className="hs-head"><span className="dev-sub">Bestwerte · 90 Tage</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>
+          <div className="hb-grid">
+            {[5, 60, 300, 1200].map((w) => {
+              const b = bests[w];
+              return b ? (
+                <button key={w} className="hb-cell" onClick={() => onOpenRide(b.rideId)} title="Fahrt öffnen">
+                  <small>{windowLabel(w)}</small><b>{Math.round(b.watts)} W</b><small className="muted">{new Date(b.startedAt).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })} ↗</small>
+                </button>
+              ) : <div key={w} className="hb-cell empty"><small>{windowLabel(w)}</small><b>–</b></div>;
+            })}
+          </div>
+        </section>
+
+        {feed && (
+          <section className="panel home-community">
+            <div className="hs-head"><span className="dev-sub">Community</span><button className="link-btn small" onClick={() => onTab("community")}>Feed ↗</button></div>
+            {feed.length === 0 ? <p className="muted small">Noch nichts Neues.</p> : (
+              <ul className="hc-list">
+                {feed.map((i) => (
+                  <li key={`${i.author.publicId}-${i.at}`}><AvatarView avatar={i.author.avatar} name={i.author.displayName} size={28} />
+                    <span><b>{i.author.displayName}</b> {i.type === "activity" ? `fuhr „${i.activity.name}“ · ${fmtDur(i.activity.durationSec)}` : `${i.achievement.icon} ${i.achievement.title}`}</span></li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

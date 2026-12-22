@@ -6,7 +6,8 @@ import { dirname } from "node:path";
  * Datenhaltung der Community als eine JSON-Datei (atomar geschrieben). Fuer einen Freundeskreis voellig ausreichend;
  * spaeter austauschbar (z. B. SQLite/Postgres), die Schnittstelle bleibt gleich.
  */
-export interface Avatar { emoji?: string; color: string }
+export interface RiderLook { helmet: string; jersey: string; accent: string; pattern: string; skin: string; glasses: boolean; special?: string }
+export interface Avatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: RiderLook }
 export interface Member {
   communityId: string;
   /** oeffentliche, nichtssagende Kennung (zum Folgen) – die Community-ID sieht nur das Mitglied selbst */

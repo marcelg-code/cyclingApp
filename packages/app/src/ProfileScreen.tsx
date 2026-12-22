@@ -11,9 +11,9 @@ import { ConnectionsSection } from "./profile/ConnectionsSection";
 import { CommunitySection, WeeklyGoalSection } from "./profile/CommunitySection";
 import { AchievementsSection, WeeklyProgress } from "./profile/AchievementsSection";
 import { Segmented } from "./components/ui";
+import { AvatarView } from "./components/Avatar";
+import { AvatarBuilder } from "./profile/AvatarBuilder";
 
-const EMOJIS = ["🚴", "🚵", "🦊", "🐻", "🐺", "🦅", "🐢", "🐇", "⚡", "🔥", "🏔️", "🥨"];
-const COLORS = ["#3da5ff", "#33d17a", "#f6d32d", "#ff8519", "#e5304a", "#c45bff", "#8d99b3"];
 type Section = "record" | "settings";
 
 interface Props {
@@ -43,7 +43,7 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
       {/* Fahrprofil: wer faehrt hier? */}
       <section className="panel profile-card" style={{ ["--accent" as string]: avatar.color }}>
         <div className="pc-id">
-          <span className="avatar" style={{ background: avatar.color }}>{avatar.emoji || profile.name.slice(0, 1)}</span>
+          <AvatarView avatar={avatar} name={profile.name} size={72} />
           <div>
             <h2>{profile.name || "Fahrer"}</h2>
             <div className="pc-facts">
@@ -167,16 +167,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
         <section className="panel form">
           <h3>Persönlich</h3>
           <label>Name<input value={profile.name} onChange={(e) => set({ name: e.target.value })} /></label>
-          <div className="field">
-            <span>Avatar</span>
-            <div className="picker">
-              {EMOJIS.map((e) => <button key={e} className={avatar.emoji === e ? "on" : ""} onClick={() => set({ avatar: { ...avatar, emoji: e } })} aria-label={`Avatar ${e}`}>{e}</button>)}
-            </div>
-            <div className="picker">
-              {COLORS.map((c) => <button key={c} className={`swatch-btn ${avatar.color === c ? "on" : ""}`} style={{ background: c }} onClick={() => set({ avatar: { ...avatar, color: c } })} aria-label={`Farbe ${c}`} />)}
-              <input type="color" value={avatar.color} onChange={(e) => set({ avatar: { ...avatar, color: e.target.value } })} aria-label="Eigene Farbe" />
-            </div>
-          </div>
+          <AvatarBuilder profile={profile} rides={rides} onChange={onChange} />
           <div className="row2">
             <label>Alter (Jahre)<input type="number" min={8} max={100} value={age ?? ""} onChange={(e) => set({ birthYear: e.target.value ? year - Number(e.target.value) : undefined })} /></label>
             <label>Geburtsjahr<input type="number" min={1920} max={year} value={profile.birthYear ?? ""} onChange={(e) => set({ birthYear: optNum(e.target.value) })} /></label>

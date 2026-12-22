@@ -61,7 +61,7 @@ const desktop = () => { const meta = document.createElement("meta"); meta.name =
 
 describe("Erfolge (lokal)", () => {
   it("nach einer Fahrt: Erfolg gespeichert und als Hinweis gezeigt; im Profil aufgelistet", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     await addRide(0);
     const toast = await screen.findByRole("status", { name: "Neue Erfolge" });
     expect(toast.textContent).toMatch(/Erste Fahrt/);
@@ -76,7 +76,7 @@ describe("Erfolge (lokal)", () => {
     saveProfile({ ...profile, weeklyGoal: { metric: "hours", value: 1 } });
     const added = await refreshAchievements({ ...profile, weeklyGoal: { metric: "hours", value: 1 } });
     expect(added.map((a) => a.kind)).toContain("weeklyGoal");
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
     await waitFor(() => expect(screen.getByLabelText("Wochenziel").textContent).toMatch(/1,0 \/ 1 h.*geschafft/)); // Fahrten laden asynchron
   });
@@ -85,7 +85,7 @@ describe("Erfolge (lokal)", () => {
 describe("Community", () => {
   it("Beitreten mit Einladung: Community-ID nur fuer mich, Wiederherstellungscode einmalig", async () => {
     desktop(); const svc = fakeService();
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Community"));
     fireEvent.change(await screen.findByLabelText("Einladungscode"), { target: { value: "FALSCH" } });
     fireEvent.click(screen.getByRole("button", { name: "Beitreten" }));

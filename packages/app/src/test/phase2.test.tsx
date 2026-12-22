@@ -32,8 +32,9 @@ describe("Datensicherung", () => {
   it("lehnt ungueltige und manipulierte Dateien ab", async () => {
     await expect(restoreBackup("kein json")).rejects.toThrow(/Keine gültige/);
     await expect(restoreBackup(JSON.stringify({ app: "Andere", version: 1, rides: [], streams: {} }))).rejects.toThrow(/Keine RideApp-Sicherung/);
-    await seedDemo(profile, 10);
+    await seedDemo(profile, 30); // genug Fahrten (zufaellige Beispieldaten) fuer drei Manipulationen
     const b = await createBackup(profile);
+    expect(b.rides.length).toBeGreaterThanOrEqual(4);
     await db.rides.clear(); await db.streams.clear();
     const bad = structuredClone(b);
     bad.rides[0]!.id = "../../böse";                       // ungueltige ID
@@ -49,7 +50,7 @@ describe("Auswertung: Fitness & Form", () => {
   it("zeigt CTL/ATL/TSB mit Einordnung", async () => {
     saveProfile(profile);
     await seedDemo(profile, 120);
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Auswertung"));
     expect(await screen.findByText("Fitness & Form")).toBeTruthy();
     const kpis = [...document.querySelectorAll(".fitness .kpi")].map((k) => k.textContent);
@@ -65,7 +66,7 @@ describe("Veraltete Live-Werte", () => {
     const m = new DeviceManager();
     const t = new SimTrainer();
     m.add(t);
-    render(<App manager={m} />);
+    render(<App manager={m} initialTab="ride" />);
     await act(async () => { await t.connect(); });
     await act(async () => { vi.advanceTimersByTime(2000); });
     expect(document.querySelector(".stale-badge")).toBeNull();

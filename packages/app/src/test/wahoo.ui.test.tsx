@@ -44,7 +44,7 @@ describe("Wahoo ELEMNT BOLT: Import ins Tagebuch", () => {
 
 describe("Outdoor: Datei ins Tagebuch uebernehmen", () => {
   it("FIT oeffnen, uebernehmen, zweites Mal als Duplikat erkannt, Tagebuch zeigt Outdoor", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(screen.getByText("Outdoor"));
     await screen.findByText("GPX / FIT öffnen");
     const input = document.querySelector('.file-btn input[type="file"]') as HTMLInputElement;

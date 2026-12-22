@@ -1,9 +1,18 @@
 # RideApp
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
-und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
+und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
+
+| Home | Fahren | Community |
+|---|---|---|
+| ![Home](docs/images/home.jpg) | ![Fahrmodus](docs/images/ride.jpg) | ![Community](docs/images/community-feed.jpg) |
+| **Auswertung** | **Tour planen** | **Avatar & Trikots** |
+| ![Auswertung](docs/images/period.jpg) | ![Tour planen](docs/images/outdoor-plan.jpg) | ![Avatar](docs/images/avatar.jpg) |
+
+Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 **Funktionen**
+- **Home**: Tageszusammenfassung mit Empfehlung für heute, Wochenziel, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit physikalischem Tempo, Zielleistung und Restzeit groß im Blick,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
@@ -26,6 +35,7 @@ und später Zwift Controller. Läuft unter Windows als eigenes App-Fenster – a
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
 - **Community** mit Freunden: Feed, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
+- **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal); Sondertrikots durch Fortschritt freischalten
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter), Höhenprofil und Fahrzeit,

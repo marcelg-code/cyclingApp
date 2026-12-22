@@ -12,7 +12,7 @@ async function startRide() {
   const m = new DeviceManager();
   const trainer = new SimTrainer();
   m.add(trainer);
-  render(<App manager={m} />);
+  render(<App manager={m} initialTab="ride" />);
   await act(async () => { await trainer.connect(); });
   fireEvent.click(screen.getByRole("button", { name: /Training starten/ }));
   await tick(40);

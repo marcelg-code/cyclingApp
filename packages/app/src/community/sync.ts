@@ -1,4 +1,4 @@
-import { achievementTimeline, levelFor, shareableAchievement, shareableActivity, totals, type RideRecord, type UserProfile } from "@rideapp/core";
+import { achievementTimeline, levelFor, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -41,7 +41,10 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
     try { st = await desktopApi.communityStatus(); } catch { return null; }
     if (!st.joined) return null;
     const rides = await db.rides.toArray();
-    await desktopApi.communityProfile({ displayName: profile.name || "Fahrer", avatar: profile.avatar ?? { emoji: "🚴", color: "#3da5ff" }, level: levelFor(totals(rides).drops).level }).catch(() => {});
+    // Avatar ohne Foto (bleibt lokal); Sondertrikot nur, wenn verdient
+    const t = totals(rides);
+    const prog: AvatarProgress = { level: levelFor(t.drops).level, rides: t.rides, km: t.distanceKm, gainM: t.gainM, prs: await db.achievements.where("key").startsWith("pr:").count() };
+    await desktopApi.communityProfile({ displayName: profile.name || "Fahrer", avatar: shareableAvatar(profile.avatar, prog), level: prog.level }).catch(() => {});
     let nRides = 0, nAch = 0;
     const now = Date.now();
     if (st.settings.shareRides) {

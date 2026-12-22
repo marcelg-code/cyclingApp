@@ -1,10 +1,12 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import { VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
 
 import { RideScreen } from "./RideScreen";
 import { TrainingsScreen } from "./trainings/TrainingsScreen";
 import { DeviceHub } from "./components/DeviceHub";
+import { lazyScreen } from "./lazyScreen";
+import { AvatarView } from "./components/Avatar";
 import { IconBike } from "./components/icons";
 import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
@@ -19,12 +21,13 @@ import { refreshAchievements, syncCommunity } from "./community/sync";
 import type { StoredAchievement } from "./db";
  
 // Bildschirme mit Diagramm-Bibliotheken (Recharts, uPlot) erst bei Bedarf laden – der Fahrmodus startet sofort
-const ProfileScreen = lazy(() => import("./ProfileScreen").then((m) => ({ default: m.ProfileScreen })));
-const DiaryScreen = lazy(() => import("./diary/DiaryScreen").then((m) => ({ default: m.DiaryScreen })));
-const PeriodScreen = lazy(() => import("./diary/PeriodScreen").then((m) => ({ default: m.PeriodScreen })));
-const OutdoorScreen = lazy(() => import("./outdoor/OutdoorScreen").then((m) => ({ default: m.OutdoorScreen })));
-const GarageScreen = lazy(() => import("./garage/GarageScreen").then((m) => ({ default: m.GarageScreen })));
-const CommunityScreen = lazy(() => import("./community/CommunityScreen").then((m) => ({ default: m.CommunityScreen })));
+const ProfileScreen = lazyScreen(() => import("./ProfileScreen").then((m) => m.ProfileScreen));
+const DiaryScreen = lazyScreen(() => import("./diary/DiaryScreen").then((m) => m.DiaryScreen));
+const PeriodScreen = lazyScreen(() => import("./diary/PeriodScreen").then((m) => m.PeriodScreen));
+const OutdoorScreen = lazyScreen(() => import("./outdoor/OutdoorScreen").then((m) => m.OutdoorScreen));
+const GarageScreen = lazyScreen(() => import("./garage/GarageScreen").then((m) => m.GarageScreen));
+const HomeScreen = lazyScreen(() => import("./home/HomeScreen").then((m) => m.HomeScreen));
+const CommunityScreen = lazyScreen(() => import("./community/CommunityScreen").then((m) => m.CommunityScreen));
 
 /** Rueckmeldung der Anmeldung (?strava=... / ?wahoo=...) einmalig auslesen und aus der Adresszeile entfernen. */
 function takeNotices(): { strava: string | null; wahoo: string | null } {
@@ -44,13 +47,16 @@ function usePersisted(key: string, initial: string, valid: (v: string) => boolea
   return [v, (nv: string) => { setV(nv); try { localStorage.setItem(key, nv); } catch { /* egal */ } }];
 }
 
-export type Tab = "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage";
+/** Alle nachgeladenen Bildschirme vorab laden (nach dem Start im Hintergrund; in Tests vorab). */
+export const preloadScreens = () => Promise.all([ProfileScreen, DiaryScreen, PeriodScreen, OutdoorScreen, GarageScreen, HomeScreen, CommunityScreen].map((c) => c.preload())).then(() => {});
+
+export type Tab = "home" | "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "ride", label: "Fahren" }, { id: "trainings", label: "Trainings" }, { id: "diary", label: "Tagebuch" },
+  { id: "home", label: "Home" }, { id: "ride", label: "Fahren" }, { id: "trainings", label: "Trainings" }, { id: "diary", label: "Tagebuch" },
   { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" }, { id: "community", label: "Community" },
 ];
 
-export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
+export function App({ manager: injected, initialTab }: { manager?: DeviceManager; /** Start-Tab (Standard: Home) */ initialTab?: Tab } = {}) {
   const manager = useMemo(() => {
     if (injected) return injected;
     const m = new DeviceManager();
@@ -78,7 +84,7 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
 
   const [notices] = useState(takeNotices);
   const stravaNotice = notices.strava, wahooNotice = notices.wahoo;
-  const [tab, setTab] = useState<Tab>(stravaNotice || wahooNotice ? "profile" : "ride");
+  const [tab, setTab] = useState<Tab>(stravaNotice || wahooNotice ? "profile" : initialTab ?? "home");
   // Neue Wahoo-Fahrten beim Start abholen (falls verbunden und eingeschaltet)
   const [syncNote, setSyncNote] = useState<string | null>(null);
   useEffect(() => {
@@ -96,6 +102,8 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
   // Erfolge lokal nachfuehren (bei neuen Fahrten oder geaendertem Wochenziel); frische anzeigen; dann mit der Community abgleichen
   const [newAch, setNewAch] = useState<StoredAchievement[]>([]);
   const goalKey = profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : "";
+  // Bildschirme kurz nach dem Start im Hintergrund laden → Tab-Wechsel ohne Ladepause
+  useEffect(() => { const t = setTimeout(() => void preloadScreens(), 1500); return () => clearTimeout(t); }, []);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
@@ -133,20 +141,24 @@ export function App({ manager: injected }: { manager?: DeviceManager } = {}) {
           <IconBike />
         </button>
         <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => { setProfileSection("record"); setTab("profile"); }} title="Profil" aria-label="Profil öffnen">
-          <span className="avatar sm" style={{ background: profile.avatar?.color ?? "#3da5ff" }}>{profile.avatar?.emoji || profile.name.slice(0, 1)}</span>
+          <AvatarView avatar={profile.avatar} name={profile.name} size={32} className="sm" />
         </button>
       </nav>
       <main className={tab === "ride" ? "wide" : ""}>
         <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
           <RideScreen ride={ride} profile={profile} workout={workout} workouts={WORKOUTS} rides={rides} totalDrops={allTotals.drops}
-            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} bus={bus} />
+            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} bus={bus} />
         )}
         {tab === "trainings" && <TrainingsScreen workouts={WORKOUTS} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId} onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }} />}
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} />}
+        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={WORKOUTS}
+          onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
+          onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
+          onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
         {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}
         {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection}
           onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")} />}

@@ -12,7 +12,7 @@ const num = (s: string) => Number(s.replace(",", ".").replace(/[^\d.]/g, ""));
 
 describe("Garage", () => {
   it("Rad konfigurieren, hinzufügen, aktiv setzen; Wirkung und Formeln sichtbar", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(screen.getByLabelText("Garage öffnen"));
     expect(await screen.findByText("So rechnet RideApp: das Fahrmodell")).toBeTruthy();
     const road200 = num(kpi("Ebene, 200 W"));

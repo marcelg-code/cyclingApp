@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); document.querySelector('meta[
 
 describe("Outdoor-Ansicht", () => {
   it("Testfahrt: Schaetzung, Vergleich mit Leistungsmesser, Anstiege", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Outdoor"));
     fireEvent.click(await screen.findByText("Testfahrt laden"));
     expect(await screen.findByText("Gemessen (Leistungsmesser)")).toBeTruthy();
@@ -34,7 +34,7 @@ describe("Outdoor-Ansicht", () => {
   });
 
   it("Route ohne Zeit: Planung mit Pacing; Datei-Import FIT und GPX", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Outdoor"));
     fireEvent.click(await screen.findByText("Test-Route laden"));
     expect(await screen.findByText("Geschätzte Fahrzeit")).toBeTruthy();

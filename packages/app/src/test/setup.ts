@@ -45,7 +45,4 @@ HTMLCanvasElement.prototype.getContext = (() => fakeCtx) as unknown as typeof HT
 // Lazy geladene Bildschirme vorab laden, damit Suspense in Tests sofort aufloest
 import { configure } from "@testing-library/react";
 configure({ asyncUtilTimeout: 30000 }); // unter voller Parallel-Last (alle Pakete) brauchen schwere Ansichten laenger
-await Promise.all([
-  import("../ProfileScreen"), import("../diary/DiaryScreen"), import("../diary/PeriodScreen"),
-  import("../outdoor/OutdoorScreen"), import("../garage/GarageScreen"),
-]);
+await (await import("../App")).preloadScreens();

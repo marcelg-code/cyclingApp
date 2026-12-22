@@ -32,7 +32,7 @@ const pick = (files: File[]) => fireEvent.change(screen.getByLabelText("Zwift-FI
 
 describe("Zwift-Sammel-Import", () => {
   it("Vorschau, Uebernahme mit FTP zum Fahrtdatum, keine Duplikate beim zweiten Import", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Tagebuch"));
     fireEvent.click(await screen.findByText("Zwift-Fahrten importieren"));
     const may = Date.UTC(2026, 4, 12, 17), nov = Date.UTC(2026, 10, 3, 18);
@@ -74,7 +74,7 @@ describe("Zwift-Sammel-Import", () => {
   });
 
   it("Nicht-Zwift-Indoor-Fahrten nur auf Wunsch", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Tagebuch"));
     fireEvent.click(await screen.findByText("Zwift-Fahrten importieren"));
     pick([zwiftFile("garmin.fit", Date.UTC(2026, 6, 1, 7), { manufacturer: 1 })]);

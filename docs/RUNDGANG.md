@@ -1,0 +1,55 @@
+# Rundgang: So sieht RideApp aus
+
+Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispieldaten und zwei Test-Mitgliedern in der Community.
+
+## Home
+Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und
+den letzten Tagen – „Los geht's“ startet sie direkt), Wochenziel in Minuten mit Balken je Tag, Form (Fitness/Ermüdung/Form),
+nächste Ziele (Meilenstein, nächstes Trikot, Level), letzte Fahrten, neueste Erfolge, Bestwerte der letzten 90 Tage und
+die Community. Jede Kachel führt per Klick an die passende Stelle.
+
+![Home](images/home.jpg)
+
+## Fahren
+Virtuelle Strecke mit Physik (hier der Kehrenberg), Zielleistung und Restzeit groß, Belastungsblöcke mit Sternen und Intensität,
+Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert), kompakte Werte rechts, Verpflegungsplan.
+
+![Fahrmodus](images/ride.jpg)
+
+## Trainings
+41 Workouts in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis.
+
+![Trainings](images/trainings.jpg)
+
+## Tagebuch und Fahrt-Detail
+Alle Fahrten mit Kategorien, Zonen, Höhenmetern und TSS. Im Detail: Kennzahlen, Workout-Profil, Verlauf, Bestwerte dieser Fahrt
+im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teilen in die Community, TCX-Export.
+
+![Tagebuch](images/diary.jpg)
+![Fahrt-Detail](images/ride-detail.jpg)
+
+## Auswertung
+Woche, Monat, Jahr oder **Gesamt** – mit Trainingszeit, Spaß-Einheiten, Fitness & Form (CTL/ATL/TSB), Zonen und Kategorien.
+
+![Auswertung](images/period.jpg)
+
+## Profil: Track Record, Bestleistungen, Avatar
+Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
+Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
+**Sondertrikots** – Weiß, Grün, Berg, Gelb, Rosa, Meister, Regenbogen – schaltest du durch Fortschritt frei.
+
+![Profil](images/profile.jpg)
+![Avatar-Baukasten](images/avatar.jpg)
+
+## Outdoor: Tour planen
+Pins auf der Karte, Rennrad-Routing (Straße statt Schotter), Höhenprofil, Fahrzeit; speichern, indoor nachfahren, GPX/FIT, an Wahoo senden.
+
+![Tour planen](images/outdoor-plan.jpg)
+
+## Community
+Feed (Alle/Gefolgt) mit Fahrten und Erfolgen, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen – nur mit Einladung.
+
+![Community-Feed](images/community-feed.jpg)
+![Community-Dashboard](images/community-dashboard.jpg)
+
+> Die Bilder lassen sich neu erzeugen: App und Community lokal starten (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen.

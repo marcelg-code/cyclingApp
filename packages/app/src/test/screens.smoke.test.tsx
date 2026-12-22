@@ -21,7 +21,7 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
   afterAll(() => { cleanup(); vi.restoreAllMocks(); });
 
   it("durchläuft alle Ansichten ohne Fehler", { timeout: 120_000 }, async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     const nav = screen.getByRole("navigation");
 
     // Tagebuch
@@ -61,7 +61,14 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
 
     // Auswertung
     fireEvent.click(within(nav).getByText("Auswertung"));
-    fireEvent.click(await screen.findByLabelText("Vorheriger Zeitraum"));
+    let prevBtn: HTMLElement;
+    try { prevBtn = await screen.findByLabelText("Vorheriger Zeitraum"); }
+    catch (e) {
+      console.log("DIAG aktiv:", document.querySelector(".tab.active")?.textContent, "| main:", document.querySelector("main")?.className, "|",
+        (document.querySelector("main")?.textContent ?? "").slice(0, 300));
+      throw e;
+    }
+    fireEvent.click(prevBtn);
     const hero = document.querySelector(".hero-value")!.textContent;
     console.log("Vormonat:", document.querySelector(".period-label")!.textContent, "→", hero, "|", [...document.querySelectorAll(".hero-kpis .kpi")].map((k) => k.textContent).join(" | "));
     expect(hero).toMatch(/^[1-9]\d*h/);

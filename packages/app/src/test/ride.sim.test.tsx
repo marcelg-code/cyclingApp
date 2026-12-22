@@ -14,7 +14,7 @@ async function setup() {
   const m = new DeviceManager();
   const trainer = new SimTrainer(), hr = new SimHeartRate();
   m.add(trainer); m.add(hr);
-  render(<App manager={m} />);
+  render(<App manager={m} initialTab="ride" />);
   await act(async () => { await trainer.connect(); await hr.connect(); });
   return { trainer };
 }

@@ -25,7 +25,7 @@ const goOutdoor = () => fireEvent.click(within(screen.getByRole("navigation")).g
 
 describe("Outdoor: Strecken nachfahren", () => {
   it("geladene Tour als Strecke speichern → Indoor fahren waehlt sie im Fahrmodus", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     goOutdoor();
     fireEvent.click(await screen.findByText("Testfahrt laden"));
     fireEvent.click(await screen.findByText("Als Strecke speichern"));
@@ -64,7 +64,7 @@ describe("Outdoor: Strecken nachfahren", () => {
   it("Tagebuch → Indoor nachfahren", async () => {
     const act = importActivityFile("bolt.gpx", new TextEncoder().encode(toGpx(testRide())), "file");
     const rec = (await saveOutdoorRide(act, profile, { kind: "file", id: "bolt-2" }))!;
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Tagebuch"));
     fireEvent.click(await screen.findByRole("radio", { name: "Alle" }));
     fireEvent.click(await screen.findByText(rec.name));
@@ -81,7 +81,7 @@ describe("Outdoor: Strecken nachfahren", () => {
     expect(backup.routes).toHaveLength(1);
     expect(Object.keys(backup.tracks ?? {})).toEqual([rec.id]);
 
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     goOutdoor();
     fireEvent.click(await screen.findByRole("radio", { name: "Meine Strecken" }));
     fireEvent.click(await screen.findByText("Umbenennen"));
@@ -118,7 +118,7 @@ describe("Outdoor: Tour planen", () => {
   }
 
   it("ohne Desktop-Dienst: Hinweis statt Karte", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     goOutdoor();
     fireEvent.click(await screen.findByRole("radio", { name: "Tour planen" }));
     expect(await screen.findByText(/Karte und Routenberechnung gibt es in der Desktop-App/)).toBeTruthy();
@@ -132,7 +132,7 @@ describe("Outdoor: Tour planen", () => {
       waypoints: [[47.9, 8.0], [47.92, 8.08]], track: [[47.9, 8.0, 300], [47.92, 8.08, 400]],
     };
     await db.routes.put(existing);
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     goOutdoor();
     fireEvent.click(await screen.findByRole("radio", { name: "Meine Strecken" }));
     fireEvent.click(await screen.findByText("Bearbeiten"));

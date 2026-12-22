@@ -13,7 +13,7 @@ async function setup() {
   const m = new DeviceManager();
   const trainer = new SimTrainer(), hr = new SimHeartRate(), zc = new SimZwiftController();
   m.add(trainer); m.add(hr); m.add(zc);
-  render(<App manager={m} />);
+  render(<App manager={m} initialTab="ride" />);
   await act(async () => { await trainer.connect(); await hr.connect(); await zc.connect(); });
   const press = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.press(b); }); };
   const down = async (b: Parameters<SimZwiftController["press"]>[0]) => { await act(async () => { zc.down(b); }); };
@@ -132,7 +132,7 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
   });
 
   it("Verbindungsmenue: dezentes Symbol, zwei Controller-Plaetze (links/rechts)", async () => {
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     expect(document.querySelector(".dev-pill")).toBeNull(); // keine grossen Felder mehr in der Kopfleiste
     const btn = screen.getByRole("button", { name: /^Verbindungen öffnen/ });
     expect(btn.getAttribute("aria-label")).toMatch(/nicht verbunden: Trainer, Herzfrequenz/);
@@ -166,7 +166,7 @@ describe("Profil: Zeitraum im Track Record", () => {
     const p = { ...defaultProfile(), ftpHistory: [{ date: "2026-01-01", watts: 250 }] };
     saveProfile(p);
     await seedDemo(p, 120);
-    render(<App manager={new DeviceManager()} />);
+    render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
     const km = () => Number(document.querySelector(".pc-stat b")!.textContent!.replace(/\D/g, ""));
     await vi.waitFor(() => expect(km()).toBeGreaterThan(100));

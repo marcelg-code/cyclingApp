@@ -45,10 +45,20 @@ function num(v: unknown, min: number, max: number, field: string, optional = fal
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw new HttpError(400, `${field} ungueltig`);
   return v;
 }
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const PATTERNS = new Set(["plain", "stripes", "dots", "chevron", "band", "rainbow"]);
+const SPECIALS = new Set(["white", "green", "polka", "yellow", "pink", "champion", "rainbow"]);
+/** Avatar: Farbe, Emoji oder Initialen oder gezeichneter Fahrer – nie ein Bild (keine URLs, kein Freitext ausser Emoji). */
 function avatar(v: unknown): Avatar {
   if (!isObj(v)) return { color: "#3da5ff" };
-  const color = typeof v.color === "string" && /^#[0-9a-fA-F]{6}$/.test(v.color) ? v.color : "#3da5ff";
+  const color = typeof v.color === "string" && HEX.test(v.color) ? v.color : "#3da5ff";
   const emoji = typeof v.emoji === "string" && [...v.emoji].length <= 4 && v.emoji.length <= 16 ? v.emoji : undefined;
+  const r = v.rider;
+  if (v.style === "rider" && isObj(r) && [r.helmet, r.jersey, r.accent, r.skin].every((c) => typeof c === "string" && HEX.test(c)) && PATTERNS.has(String(r.pattern))) {
+    return { style: "rider", color, rider: { helmet: String(r.helmet), jersey: String(r.jersey), accent: String(r.accent), skin: String(r.skin), pattern: String(r.pattern), glasses: r.glasses === true,
+      ...(typeof r.special === "string" && SPECIALS.has(r.special) ? { special: r.special } : {}) } };
+  }
+  if (v.style === "initials") return { style: "initials", color };
   return { color, ...(emoji ? { emoji } : {}) };
 }
 const CATEGORIES = new Set(["recovery", "endurance", "tempo", "sweetspot", "threshold", "vo2max", "anaerobic", "ftptest", "mixed"]);

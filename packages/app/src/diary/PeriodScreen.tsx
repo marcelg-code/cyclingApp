@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, funUnit, inFunUnit, periodRange, shiftPeriod,
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, allTimeRange, funUnit, inFunUnit, periodRange, shiftPeriod,
   type Period, type PeriodRange, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
@@ -9,7 +9,7 @@ import { FitnessChart } from "./FitnessChart";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtHours, fmtNum, windowLabel } from "../theme";
 
-const PERIODS: { id: Period; label: string }[] = [{ id: "week", label: "Woche" }, { id: "month", label: "Monat" }, { id: "year", label: "Jahr" }];
+const PERIODS: { id: Period; label: string }[] = [{ id: "week", label: "Woche" }, { id: "month", label: "Monat" }, { id: "year", label: "Jahr" }, { id: "all", label: "Gesamt" }];
 
 function isoWeek(d: Date): number {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -20,13 +20,15 @@ function isoWeek(d: Date): number {
 }
 
 export function periodLabel(r: PeriodRange): string {
+  if (r.period === "all") return `Gesamt · seit ${r.start.toLocaleDateString("de-DE", { month: "long", year: "numeric" })}`;
   if (r.period === "year") return String(r.start.getFullYear());
   if (r.period === "month") return r.start.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
   const last = new Date(r.end.getFullYear(), r.end.getMonth(), r.end.getDate() - 1);
   return `KW ${isoWeek(r.start)} · ${r.start.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}–${last.toLocaleDateString("de-DE")}`;
 }
 
-function bucketLabel(d: Date, p: Period): string {
+function bucketLabel(d: Date, p: Period, byYear = false): string {
+  if (p === "all") return byYear ? String(d.getFullYear()) : d.toLocaleDateString("de-DE", { month: "short", year: "2-digit" });
   if (p === "year") return d.toLocaleDateString("de-DE", { month: "short" });
   if (p === "week") return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit" });
   return String(d.getDate());
@@ -43,15 +45,17 @@ interface Props { rides: RideRecord[]; profile: UserProfile; onOpenRide: (id: st
 export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
   const [period, setPeriod] = useState<Period>("month");
   const [anchor, setAnchor] = useState(() => new Date());
-  const range = periodRange(period, anchor);
+  const range = useMemo(() => (period === "all" ? allTimeRange(rides) : periodRange(period, anchor)), [period, anchor, rides]);
+  const byYear = period === "all" && allTimeByYear(range);
   const agg = useMemo(() => aggregateRides(rides, range), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
-  const prev = useMemo(() => aggregateRides(rides, shiftPeriod(range, -1)), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Gesamt hat keinen Vorzeitraum → leerer Vergleich (keine Prozentangaben)
+  const prev = useMemo(() => aggregateRides(rides, period === "all" ? { start: new Date(0), end: new Date(0), period: "week" } : shiftPeriod(range, -1)), [rides, range.start.getTime(), period]); // eslint-disable-line react-hooks/exhaustive-deps
   const allBest = useMemo(() => aggregateRides(rides, { start: new Date(0), end: new Date(8.64e15), period: "year" }).bestEfforts, [rides]);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const weeks = (range.end.getTime() - range.start.getTime()) / (7 * 86_400_000);
 
   const chartData = agg.buckets.map((b) => {
-    const row: Record<string, number | string> = { label: bucketLabel(b.start, period) };
+    const row: Record<string, number | string> = { label: bucketLabel(b.start, period, byYear) };
     ZONES.forEach((z, i) => { row[`z${z}`] = Math.round((b.powerZoneSec[i]! / 3600) * 100) / 100; });
     row.total = b.durationSec / 3600;
     return row;
@@ -64,12 +68,14 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
       <div className="toolbar">
         <h2>Auswertung</h2>
         <Segmented label="Zeitraum" value={period} options={PERIODS} onChange={setPeriod} />
-        <div className="pager">
-          <button className="btn" onClick={() => setAnchor(shiftPeriod(range, -1).start)} aria-label="Vorheriger Zeitraum">‹</button>
-          <strong className="period-label">{periodLabel(range)}</strong>
-          <button className="btn" onClick={() => setAnchor(shiftPeriod(range, 1).start)} aria-label="Nächster Zeitraum">›</button>
-          <button className="btn" onClick={() => setAnchor(new Date())}>Heute</button>
-        </div>
+        {period === "all" ? <div className="pager"><strong className="period-label">{periodLabel(range)}</strong></div> : (
+          <div className="pager">
+            <button className="btn" onClick={() => setAnchor(shiftPeriod(range, -1).start)} aria-label="Vorheriger Zeitraum">‹</button>
+            <strong className="period-label">{periodLabel(range)}</strong>
+            <button className="btn" onClick={() => setAnchor(shiftPeriod(range, 1).start)} aria-label="Nächster Zeitraum">›</button>
+            <button className="btn" onClick={() => setAnchor(new Date())}>Heute</button>
+          </div>
+        )}
       </div>
 
       <section className="hero panel">
@@ -78,7 +84,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <div className="hero-value">
             {Math.floor(Math.round(agg.durationSec / 60) / 60)}<span>h</span> {String(Math.round(agg.durationSec / 60) % 60).padStart(2, "0")}<span>min</span>
           </div>
-          <div className="muted">{delta(agg.durationSec, prev.durationSec) ?? "kein Vorzeitraum"}{period !== "week" && agg.durationSec > 0 ? ` · Ø ${fmtHours(agg.durationSec / weeks)} pro Woche` : ""}</div>
+          <div className="muted">{period === "all" ? `${agg.rides} Fahrten` : delta(agg.durationSec, prev.durationSec) ?? "kein Vorzeitraum"}{period !== "week" && agg.durationSec > 0 ? ` · Ø ${fmtHours(agg.durationSec / weeks)} pro Woche` : ""}</div>
           <ZoneMiniBar seconds={agg.powerZoneSec} height={14} />
         </div>
         <div className="hero-kpis">
@@ -97,7 +103,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
 
       <section className="panel">
         <div className="chart-head">
-          <h3>Stunden pro {period === "year" ? "Monat" : "Tag"} nach Zone</h3>
+          <h3>Stunden pro {period === "all" ? (byYear ? "Jahr" : "Monat") : period === "year" ? "Monat" : "Tag"} nach Zone</h3>
           <div className="legend">{ZONES.map((z) => <span key={z}><span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z] }}>Z{z}</span>{ZONE_NAMES[z]}</span>)}</div>
         </div>
         <div className="chart-box" style={{ height: 260 }}>

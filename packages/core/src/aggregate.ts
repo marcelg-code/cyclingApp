@@ -38,7 +38,8 @@ export interface UploadState {
   error?: string;
 }
 
-export type Period = "week" | "month" | "year";
+/** "all" = Gesamt (erste Fahrt bis heute), siehe allTimeRange */
+export type Period = "week" | "month" | "year" | "all";
 
 export interface PeriodRange { start: Date; end: Date; period: Period }
 
@@ -56,8 +57,19 @@ export function periodRange(period: Period, anchor: Date): PeriodRange {
   return { start: new Date(d.getFullYear(), 0, 1), end: new Date(d.getFullYear() + 1, 0, 1), period };
 }
 
-/** Verschiebt einen Zeitraum um `delta` Einheiten (z.B. -1 = vorherige Woche). */
+/** Gesamtzeitraum: vom Monat der ersten Fahrt bis einschliesslich des aktuellen Monats. */
+export function allTimeRange(rides: { startedAt: number }[], now = Date.now()): PeriodRange {
+  const first = rides.reduce((m, r) => Math.min(m, r.startedAt), now);
+  const f = new Date(first), n = new Date(now);
+  return { start: new Date(f.getFullYear(), f.getMonth(), 1), end: new Date(n.getFullYear(), n.getMonth() + 1, 1), period: "all" };
+}
+/** Gesamtzeitraum: bis 36 Monate monatliche Balken, darueber jaehrliche. */
+export const allTimeByYear = (r: PeriodRange) =>
+  (r.end.getFullYear() - r.start.getFullYear()) * 12 + r.end.getMonth() - r.start.getMonth() > 36;
+
+/** Verschiebt einen Zeitraum um `delta` Einheiten (z.B. -1 = vorherige Woche). Gesamt hat keinen Vorzeitraum. */
 export function shiftPeriod(r: PeriodRange, delta: number): PeriodRange {
+  if (r.period === "all") return r;
   const s = r.start;
   const anchor = r.period === "week" ? new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * delta)
     : r.period === "month" ? new Date(s.getFullYear(), s.getMonth() + delta, 1)
@@ -98,7 +110,11 @@ export interface PeriodSummary {
 
 function bucketStarts(r: PeriodRange): Date[] {
   const out: Date[] = [];
-  if (r.period === "year") {
+  if (r.period === "all") {
+    const byYear = allTimeByYear(r);
+    for (let d = new Date(r.start.getFullYear(), byYear ? 0 : r.start.getMonth(), 1); d < r.end;
+      d = byYear ? new Date(d.getFullYear() + 1, 0, 1) : new Date(d.getFullYear(), d.getMonth() + 1, 1)) out.push(d);
+  } else if (r.period === "year") {
     for (let m = 0; m < 12; m++) out.push(new Date(r.start.getFullYear(), m, 1));
   } else {
     for (let d = new Date(r.start); d < r.end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(d);
@@ -114,6 +130,7 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
   const buckets = bucketStarts(range).map(emptyBucket);
   const bucketOf = (t: number) => {
     const d = new Date(t);
+    if (range.period === "all") { let i = buckets.length - 1; while (i > 0 && buckets[i]!.start.getTime() > t) i--; return buckets[i]; }
     const idx = range.period === "year" ? d.getMonth()
       : Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - range.start.getTime()) / 86_400_000);
     return buckets[idx];

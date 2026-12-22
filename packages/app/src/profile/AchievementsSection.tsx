@@ -19,7 +19,7 @@ export function WeeklyProgress({ profile, rides }: { profile: UserProfile; rides
     <div className="pc-goal weekly" aria-label="Wochenziel">
       <span>Wochenziel: <strong>{fmtNum(done, g.metric === "hours" ? 1 : 0)} / {weeklyGoalLabel(g)}</strong>{p >= 1 && " 🎯"}</span>
       <div className="scene-progress wide"><i style={{ width: `${p * 100}%`, background: p >= 1 ? "#33d17a" : "#3da5ff" }} /></div>
-      <span className="muted">{p >= 1 ? "geschafft!" : `noch ${fmtNum(g.value - done, g.metric === "hours" ? 1 : 0)}`}</span>
+      <span className="muted">{p >= 1 ? "geschafft!" : `noch ${fmtNum(g.value - done, g.metric === "hours" ? 1 : 0)} ${g.metric === "hours" ? "h" : g.metric === "km" ? "km" : "TSS"}`}</span>
     </div>
   );
 }

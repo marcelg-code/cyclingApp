@@ -26,3 +26,5 @@ export * from "./zwiftImport";
 export * from "./userRoutes";
 export * from "./achievements";
 export * from "./community";
+export * from "./avatar";
+export * from "./suggest";

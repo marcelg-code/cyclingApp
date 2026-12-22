@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  EFFORT_WINDOWS, bestEffortsInRange, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { deleteRide, getStreams, workoutById, type UnpackedStreams } from "../db";
@@ -16,9 +16,9 @@ import { CommunityShare } from "../community/CommunityShare";
 import { unshareRide } from "../community/sync";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 
-interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void }
+interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void }
 
-export function RideDetail({ ride, rides, profile, onBack, onRideRoute }: Props) {
+export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRide }: Props) {
   const [routeErr, setRouteErr] = useState<string | null>(null);
   const [streams, setStreams] = useState<UnpackedStreams | null>(null);
   useEffect(() => { let on = true; void getStreams(ride.id).then((s) => on && setStreams(s)); return () => { on = false; }; }, [ride.id]);
@@ -37,6 +37,9 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute }: Props)
     }
     return best;
   }, [rides, ride.startedAt]);
+
+  // Bestwert vor dieser Fahrt – mit Herkunft (welche Fahrt, wann), damit man hinspringen kann
+  const prevBest = useMemo(() => bestEffortsInRange(rides.filter((r) => r.id !== ride.id), -Infinity, ride.startedAt), [rides, ride.id, ride.startedAt]);
 
   const mmData = EFFORT_WINDOWS.filter((w) => w <= Math.max(s.durationSec, 60)).map((w) => ({
     label: windowLabel(w), ride: s.bestEfforts[w] ?? undefined, best: allTimeBest[w],
@@ -157,7 +160,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute }: Props)
             </ResponsiveContainer>
           </div>
           <table className="mini">
-            <thead><tr><th>Dauer</th><th className="num">W</th><th className="num">W/kg</th><th className="num">% FTP</th><th className="num">Zone</th></tr></thead>
+            <thead><tr><th>Dauer</th><th className="num">W</th><th className="num">W/kg</th><th className="num">% FTP</th><th className="num">Zone</th><th>Bestwert davor</th></tr></thead>
             <tbody>
               {EFFORT_WINDOWS.filter((w) => s.bestEfforts[w] != null).map((w) => {
                 const v = s.bestEfforts[w]!;
@@ -170,6 +173,19 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute }: Props)
                     <td className="num">{fmtNum(v / ride.snapshot.weightKg, 2)}</td>
                     <td className="num">{Math.round((v / ftp) * 100)}</td>
                     <td className="num"><span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z] }}>Z{z}</span></td>
+                    <td className="best-ref">{(() => {
+                      const b = prevBest[w];
+                      if (!b) return <span className="muted">–</span>;
+                      const diff = v - b.watts;
+                      return (
+                        <>
+                          <span>{Math.round(b.watts)} W <small className={diff >= 0 ? "up" : "down"}>{diff >= 0 ? "+" : "−"}{Math.abs(Math.round(diff))}</small></span>
+                          {onOpenRide
+                            ? <button className="link-btn small" onClick={() => onOpenRide(b.rideId)} title="Fahrt mit diesem Bestwert öffnen">{new Date(b.startedAt).toLocaleDateString("de-DE")} ↗</button>
+                            : <small className="muted">{new Date(b.startedAt).toLocaleDateString("de-DE")}</small>}
+                        </>
+                      );
+                    })()}</td>
                   </tr>
                 );
               })}

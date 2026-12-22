@@ -18,6 +18,7 @@ const isoDate = (t: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const deDate = (t: number) => new Date(t).toLocaleDateString("de-DE");
+const shortDate = (t: number) => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
 
 interface Props { rides: RideRecord[]; ftp: number; onOpenRide: (id: string) => void; onAdoptFtp: (watts: number) => void }
 
@@ -59,8 +60,8 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
   const Cell = ({ b, hl }: { b: BestEffort | null | undefined; hl?: boolean }) =>
     b ? (
       <td className={`num best-cell ${hl ? "hl" : ""}`}>
-        <button onClick={() => onOpenRide(b.rideId)} title={`Fahrt vom ${deDate(b.startedAt)} öffnen`}>
-          <b>{Math.round(b.watts)}</b><span>{fmtNum(b.wkg, 2)}</span>
+        <button onClick={() => onOpenRide(b.rideId)} title={`Fahrt vom ${deDate(b.startedAt)} öffnen`} aria-label={`${Math.round(b.watts)} W vom ${deDate(b.startedAt)} – Fahrt öffnen`}>
+          <b>{Math.round(b.watts)}</b><span>{fmtNum(b.wkg, 2)} W/kg</span><small className="bc-date">{shortDate(b.startedAt)} ↗</small>
         </button>
       </td>
     ) : <td className={`num muted ${hl ? "hl" : ""}`}>–</td>;
@@ -75,7 +76,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
         </label>
       </div>
       <p className="muted small">
-        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht. Klick öffnet die Fahrt.
+        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie.
       </p>
 
       <div className="table-wrap">

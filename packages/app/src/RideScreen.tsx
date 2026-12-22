@@ -27,10 +27,12 @@ interface Props {
   onRoute: (id: string) => void;
   onSelect: (id: string) => void;
   onOpenTrainings: () => void;
+  /** Fahrt im Tagebuch oeffnen (z. B. die mit dem Bestwert); die laufende Fahrt geht weiter */
+  onOpenRide?: (id: string) => void;
   bus: CommandBus;
 }
 
-export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, bus }: Props) {
+export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, onOpenRide, bus }: Props) {
   const { ftp, live, status, elapsed, analysis, target, power3s, isFree, total, current, targetCadence, virtual, route } = ride;
 
   // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
@@ -86,7 +88,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
       <aside className="ride-left">
         <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} stale={trainerStale} />
         <BlocksPanel ride={ride} />
-        <BestsPanel ride={ride} rides={rides} />
+        <BestsPanel ride={ride} rides={rides} onOpenRide={onOpenRide} />
       </aside>
 
       <section className="ride-center">
@@ -177,7 +179,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         <select value={workout.id} onChange={(e) => onSelect(e.target.value)} disabled={elapsed > 0} aria-label="Workout wählen">
           {workouts.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </select>
-        <button className="btn" onClick={onOpenTrainings} disabled={elapsed > 0}>Trainings…</button>
+        {elapsed === 0 && <button className="btn" onClick={onOpenTrainings}>Trainings…</button>}
       </footer>
       {!live.hasTrainer && <p className="hint">Kein Trainer verbunden – oben rechts auf das Verbindungs-Symbol klicken → Trainer.</p>}
       {ride.lastFinished && (
@@ -270,20 +272,24 @@ export function BlocksPanel({ ride }: { ride: Ride }) {
 const starClass = (b: Block) => (b.status === "current" ? "star current" : b.status === "done" ? ((b.compliance ?? 1) >= 0.8 ? "star gold" : "star silver") : "star todo");
 
 /** Bestwerte dieser Fahrt vs. die letzten 90 Tage. */
-function BestsPanel({ ride, rides }: { ride: Ride; rides: RideRecord[] }) {
+function BestsPanel({ ride, rides, onOpenRide }: { ride: Ride; rides: RideRecord[]; onOpenRide?: (id: string) => void }) {
   const ref90 = useMemo(() => bestEffortsLastDays(rides, 90, Date.now(), [...LIVE_BEST_WINDOWS]), [rides]);
   return (
     <div className="panel live-bests">
       <div className="blocks-head"><strong>Bestwerte</strong><span className="muted small">heute · 90 Tage</span></div>
       {LIVE_BEST_WINDOWS.map((w) => {
         const today = ride.analysis.bests[w] ?? null;
-        const best = ref90[w]?.watts ?? null;
+        const ref = ref90[w] ?? null;
+        const best = ref?.watts ?? null;
         const pr = today !== null && today > 0 && (best === null || today >= best);
         return (
           <div key={w} className={`lb-row ${today === null ? "empty" : ""}`}>
             <span>{windowLabel(w)}</span>
             <b>{today !== null ? Math.round(today) : "–"}</b>
-            <span className="muted">{best !== null ? Math.round(best) : "–"}</span>
+            {ref && onOpenRide
+              ? <button className="lb-ref" onClick={() => onOpenRide(ref.rideId)} title={`Bestwert vom ${new Date(ref.startedAt).toLocaleDateString("de-DE")} – Fahrt öffnen (die laufende Fahrt geht weiter)`}
+                  aria-label={`${windowLabel(w)}-Bestwert ${Math.round(ref.watts)} W vom ${new Date(ref.startedAt).toLocaleDateString("de-DE")} öffnen`}>{Math.round(ref.watts)}</button>
+              : <span className="muted">{best !== null ? Math.round(best) : "–"}</span>}
             <span className="lb-pr" title={pr ? "Neuer 90-Tage-Bestwert" : undefined}>{pr ? "🏆" : ""}</span>
           </div>
         );

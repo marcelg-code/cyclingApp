@@ -23,7 +23,8 @@ export interface DesktopStatus {
 // ---------- Community ----------
 export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean }
 export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs }
-export interface CommunityAuthor { publicId: string; displayName: string; avatar: { emoji?: string; color: string }; level: number }
+export interface CommunityAvatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: import("@rideapp/core").RiderLook }
+export interface CommunityAuthor { publicId: string; displayName: string; avatar: CommunityAvatar; level: number }
 export interface CommunityActivity {
   clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
   durationSec: number; distanceKm: number; gainM: number; avgPower: number; np: number; tss: number; drops: number; avgHr?: number; wkg?: number;
@@ -109,13 +110,13 @@ export const desktopApi = {
   planRoute: (points: [number, number][], profile: "fastbike" | "trekking" = "fastbike") =>
     call<{ gpx: string }>("/api/map/route", { method: "POST", body: JSON.stringify({ points, profile }) }),
   communityStatus: () => call<CommunityStatus>("/api/community/status"),
-  communityJoin: (b: { url: string; invite: string; displayName: string; avatar?: { emoji?: string; color: string } }) =>
+  communityJoin: (b: { url: string; invite: string; displayName: string; avatar?: CommunityAvatar }) =>
     call<CommunityStatus & { recoveryCode: string }>("/api/community/join", { method: "POST", body: JSON.stringify(b) }),
   communityRecover: (b: { url: string; communityId: string; recoveryCode: string }) =>
     call<CommunityStatus & { recoveryCode: string }>("/api/community/recover", { method: "POST", body: JSON.stringify(b) }),
   communityLeave: () => call<CommunityStatus & { deleted: boolean }>("/api/community/leave", { method: "POST", body: "{}" }),
   communityNewRecovery: () => call<{ recoveryCode: string }>("/api/community/recovery", { method: "POST", body: "{}" }),
-  communityProfile: (b: { displayName?: string; avatar?: { emoji?: string; color: string }; level?: number }) =>
+  communityProfile: (b: { displayName?: string; avatar?: CommunityAvatar; level?: number }) =>
     call<{ ok: true }>("/api/community/profile", { method: "PUT", body: JSON.stringify(b) }),
   communitySettings: (s: Partial<CommunityPrefs>) => call<CommunityStatus>("/api/community/settings", { method: "PUT", body: JSON.stringify(s) }),
   communityFeed: (scope: "all" | "following", before?: number) => call<{ items: FeedItem[] }>(`/api/community/feed?scope=${scope}${before ? `&before=${before}` : ""}`),

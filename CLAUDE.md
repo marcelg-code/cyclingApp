@@ -78,6 +78,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8l. ✅ Outdoor: Tour planen (Leaflet + OSM-Kacheln + BRouter über den lokalen Dienst, `desktop/mapServices.ts`), Meine Strecken (`core/userRoutes.ts`, Dexie v3 `routes`/`tracks`), Indoor nachfahren (virtuelle Welt aus GPS), FIT-Kurs-Export, Wahoo-Routen (optional `routes_write`)
 8m. ✅ Wahoo-Anmeldung über HTTPS-Brücke (GitHub Pages `docs/oauth/wahoo/`, Port im `state`, Einstellung `wahoo.bridge`) – Wahoo verlangt https-Redirect
 8n. ✅ Community (Server `server/`, Dienst `desktop/community.ts`, App `community/`): Einladung, dauerhafte Community-ID, Feed/Dashboard/Mitglieder/Folgen, Teilen mit Datenschutz-Filter; Erfolge (Bestwerte 90 T/Allzeit, Level, Wochenziel, Meilensteine)
+8o. ✅ Home (Startseite: Empfehlung `core/suggest.ts`, Wochenziel, Level, Form, Links), Avatar-Baukasten (`core/avatar.ts`, Sondertrikots), Bestwerte mit Datum/Sprung zur Fahrt, Auswertung „Gesamt“, Doku-Bilder (`docs/images`, `docs/RUNDGANG.md`)
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

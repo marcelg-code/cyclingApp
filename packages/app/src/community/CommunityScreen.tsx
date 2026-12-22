@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { CATEGORY_LABELS, type RideCategory, type UserProfile } from "@rideapp/core";
+import { CATEGORY_LABELS, shareableAvatar, type RideCategory, type UserProfile } from "@rideapp/core";
+import { AvatarView } from "../components/Avatar";
 import { Kpi, Segmented } from "../components/ui";
 import { CATEGORY_COLORS, fmtDur, fmtNum } from "../theme";
 import {
@@ -22,7 +23,7 @@ const ago = (t: number) => {
 };
 
 export function Avatar({ a, size = "" }: { a: CommunityAuthor["avatar"] & { name?: string }; size?: string }) {
-  return <span className={`avatar ${size}`} style={{ background: a.color }} aria-hidden>{a.emoji || a.name?.slice(0, 1) || "?"}</span>;
+  return <AvatarView avatar={a} name={a.name ?? "?"} size={size === "sm" ? 28 : 40} />;
 }
 
 /** Community: Feed, Dashboard und Mitglieder. Alles laeuft ueber den lokalen Dienst. */
@@ -251,7 +252,7 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
     setBusy(true); setErr(null);
     try {
       setDone(mode === "join"
-        ? await desktopApi.communityJoin({ url, invite: invite.trim(), displayName: name.trim(), avatar: profile.avatar ?? { emoji: "🚴", color: "#3da5ff" } })
+        ? await desktopApi.communityJoin({ url, invite: invite.trim(), displayName: name.trim(), avatar: shareableAvatar(profile.avatar, null) })
         : await desktopApi.communityRecover({ url, communityId: cid.trim().toUpperCase(), recoveryCode: code.trim().toUpperCase() }));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };

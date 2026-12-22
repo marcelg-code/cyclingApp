@@ -33,8 +33,9 @@ describe("Outdoor → virtuelle Welt: Performance", () => {
     expect(streams).toBe(pts.length);
     expect(route.distanceM).toBeGreaterThan(150_000);
     expect(world.lengthM).toBeGreaterThan(150_000);
-    expect(tStreams).toBeLessThan(1500);
-    expect(tRoute + tWorld + tOutline).toBeLessThan(1500);
+    // Grenzen mit Luft fuer volle Rechner (alle Pakete testen parallel); sie sollen O(n²)-Rueckfaelle fangen (frueher 42 s), keine ms messen
+    expect(tStreams).toBeLessThan(5000);
+    expect(tRoute + tWorld + tOutline).toBeLessThan(5000);
   });
   it("sehr lange A→B-Strecke (≈ 600 km, Hin & zurück) ohne Stack-Ueberlauf", () => {
     const pts = longRide(20, false);

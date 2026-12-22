@@ -31,7 +31,8 @@ export interface Device {
 /** Trainer, dessen Zielwatt (ERG) gesetzt werden kann. */
 export interface ErgTrainer extends Device {
   targetPower: number;
-  setTargetPower(watts: number): Promise<void>;
+  /** true = vom Trainer bestaetigt (dann steht der Wert in info.values.targetPower) */
+  setTargetPower(watts: number): Promise<boolean | void>;
 }
 
 export const isErgTrainer = (d: Device | undefined): d is ErgTrainer =>
@@ -39,8 +40,11 @@ export const isErgTrainer = (d: Device | undefined): d is ErgTrainer =>
 
 /** Trainer mit Simulationsmodus: Widerstand folgt der Steigung (FTMS "Indoor Bike Simulation"). */
 export interface SimModeTrainer extends Device {
-  setSimulation(gradePercent: number): Promise<unknown>;
+  /** `opts`: Rollwiderstand Crr und Luftwiderstandsbeiwert Cw (kg/m) des virtuellen Rads – sonst FTMS-Standardwerte. */
+  setSimulation(gradePercent: number, opts?: SimParams): Promise<unknown>;
 }
+
+export interface SimParams { crr?: number; cw?: number; windMs?: number }
 
 export const isSimModeTrainer = (d: Device | undefined): d is SimModeTrainer =>
   !!d && typeof (d as Partial<SimModeTrainer>).setSimulation === "function";

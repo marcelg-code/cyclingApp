@@ -9,7 +9,10 @@
     "typecheck": "pnpm -r typecheck",
     "desktop": "pnpm --filter @rideapp/desktop start",
     "build:exe": "pnpm --filter @rideapp/desktop build:exe",
-    "community": "pnpm --filter @rideapp/server start"
+    "community": "pnpm --filter @rideapp/server start",
+    "build:server": "pnpm --filter @rideapp/server build",
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm build:server",
+    "audit:prod": "pnpm audit --prod"
   },
   "devDependencies": {
     "typescript": "^5.6.3"

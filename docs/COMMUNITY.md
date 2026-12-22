@@ -76,7 +76,9 @@ Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im 
 - **Level-Aufstieg** · **Wochenziel erreicht** (Profil → Einstellungen → Wochenziel: Stunden, km oder TSS)
 - **Meilensteine:** km gesamt (100 … 40.075), Stunden (10 … 2000), Anzahl Fahrten (10 … 1000), erste Fahrt, längste Fahrt
 
-## Server betreiben (später, für Freunde)
+## Server betreiben (für Freunde)
+**Schritt-für-Schritt-Anleitung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md)** (VPS + Domain + Caddy + systemd, fertige Dateien in
+`server/deploy/`). Kurzfassung:
 Der Server ist eine einzelne Datei ohne Abhängigkeiten: `pnpm --filter @rideapp/server build` → `server/dist/server.mjs` (Node ≥ 22).
 ```bash
 COMMUNITY_HOST=127.0.0.1 COMMUNITY_PORT=5280 COMMUNITY_DATA_DIR=/var/lib/rideapp node server.mjs
@@ -97,7 +99,8 @@ Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
 **Anfragen-Begrenzung:** 240 Anfragen/min je Mitglied (nach erfolgreicher Anmeldung); Anfragen ohne oder mit falschem Zugang
 zählen auf die IP (240/min); Beitreten/Wiederherstellen höchstens 10/min je IP (gegen Durchprobieren von Einladungs- und
 Wiederherstellungscodes). Hinter einem Reverse-Proxy `COMMUNITY_TRUST_PROXY=1` setzen, damit die echte Client-IP aus
-`X-Forwarded-For` genommen wird – sonst nicht, weil der Kopf sonst fälschbar ist. Die Wochengrenze folgt der Zeitzone des Servers
+`X-Forwarded-For` genommen wird. Ohne Proxy nicht setzen, sonst lässt sich der Header fälschen. Es zählt der **letzte** Eintrag (den hängt
+der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Limit nicht. Die Wochengrenze folgt der Zeitzone des Servers
 (z. B. `TZ=Europe/Berlin`).
 
 ## API (v1, Server zu Server)

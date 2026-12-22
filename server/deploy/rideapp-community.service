@@ -1,0 +1,42 @@
+# systemd-Dienst fuer den RideApp-Community-Server (Linux-Server, z. B. Ubuntu 24.04)
+# Installation: siehe docs/COMMUNITY-SERVER.md
+[Unit]
+Description=RideApp Community-Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rideapp
+Group=rideapp
+EnvironmentFile=/etc/rideapp-community.env
+ExecStart=/usr/bin/node /opt/rideapp-community/server.mjs
+Restart=on-failure
+RestartSec=5
+# Daten unter /var/lib/rideapp-community (gehoert dem Benutzer rideapp, Rechte 700)
+StateDirectory=rideapp-community
+StateDirectoryMode=0700
+UMask=0077
+
+# Haertung: kein Root, kein Schreiben ausser im Datenordner, kein Zugriff auf /home, keine neuen Rechte
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

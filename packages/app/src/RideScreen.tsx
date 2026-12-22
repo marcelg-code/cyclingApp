@@ -91,7 +91,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const s = analysis.summary;
   const zone = powerZone(power3s, ftp);
   const color = ZONE_COLORS[zone];
-  const shownTarget = target ?? live.targetPower ?? null;
+  const shownTarget = target ?? ride.requestedTarget ?? live.targetPower ?? null;
   const targetZone = shownTarget !== null ? powerZone(shownTarget, ftp) : null;
   const diff = shownTarget !== null ? Math.round(power3s - shownTarget) : null;
   const onTarget = diff !== null && Math.abs(diff) <= Math.max(10, (shownTarget ?? 0) * 0.05);
@@ -143,6 +143,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
                     <span className="hud-label">Gang · Strecke</span>
                     <b>{ride.gear}<small>/24</small></b>
                     <span className="hud-sub">Widerstand {ride.effGrade >= 0 ? "+" : ""}{fmtNum(ride.effGrade, 1)} %</span>
+                    {ride.trainerSync === "pending" && <em className="hud-sync">Trainer übernimmt …</em>}
                   </>
                 ) : (
                   <>
@@ -151,6 +152,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
                     <span className="hc-zone">
                       {targetZone ? <i>Z{targetZone} {ZONE_NAMES[targetZone]}</i> : null}
                       {targetCadence && <em>{targetCadence} rpm</em>}
+                      {ride.trainerSync === "pending" && <em className="hud-sync">Trainer übernimmt …</em>}
                       {shownTarget !== null && status === "running" && <em className={`hud-diff ${onTarget ? "on" : "off"}`}>{onTarget ? "✓ im Ziel" : diff! > 0 ? `+${diff} W` : `${diff} W`}</em>}
                     </span>
                   </>
@@ -183,6 +185,12 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
+          {ride.trainerSync === "error" && (
+            <div className="hud-alert" role="alert">
+              <b>Trainer übernimmt den Widerstand nicht.</b> {ride.trainerError}
+              <small>Wird alle 2 s erneut gesendet. Hilft das nicht: Zwift/Wahoo-App schließen und den Trainer über das Verbindungs-Symbol neu verbinden.</small>
+            </div>
+          )}
           {hold && hold.command === "nextBlock" && !isFree && ride.current && status !== "idle" && !confirmDiscard && <HoldIndicator hold={hold} />}
           {dueFuel && <FuelReminder event={dueFuel} onDone={() => setFuelDone((s) => new Set(s).add(dueFuel.atSec))} />}
           {confirmDiscard

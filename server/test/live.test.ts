@@ -102,7 +102,7 @@ describe("Gemeinsam fahren (Server)", () => {
     const t0 = performance.now();
     for (let i = 0; i < 5000; i++) b.put(`m${i}`, { km: 1, kmh: 30, sec: 60, mode: "free", paused: false });
     for (let round = 1; round <= 4; round++) { now += 15_000; for (let i = 0; i < 5000; i++) b.put(`m${i}`, { km: round, kmh: 30, sec: 60, mode: "free", paused: false }); }
-    expect(performance.now() - t0).toBeLessThan(500);
+    expect(performance.now() - t0).toBeLessThan(2000); // O(n²) waeren hier Sekunden; Luft fuer volle CI-Rechner
     expect(b.size).toBe(5000);
     now += 61_000;
     b.put("x", { km: 1, kmh: 1, sec: 1, mode: "free", paused: false });

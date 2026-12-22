@@ -13,7 +13,10 @@ class FakeChar extends EventTarget {
   async writeValue(b: Uint8Array) {
     this.writes.push([...b]);
     if (this.uuid === FTMS_CONTROL_POINT) {
-      queueMicrotask(() => { this.value = new DataView(new Uint8Array([0x80, b[0]!, this.dev.rejectControl ? 0x05 : 0x01]).buffer); this.dispatchEvent(new Event("characteristicvaluechanged")); });
+      if (this.dev.hang) return new Promise<void>(() => {}); // Windows-BLE-Stack haengt beim Schreiben
+      if (this.dev.silent > 0) { this.dev.silent--; return; } // Antwort geht verloren
+      const notPermitted = this.dev.rejectControl || this.dev.revokeOnce.delete(b[0]!);
+      queueMicrotask(() => { this.value = new DataView(new Uint8Array([0x80, b[0]!, notPermitted ? 0x05 : 0x01]).buffer); this.dispatchEvent(new Event("characteristicvaluechanged")); });
     }
   }
   emit(bytes: number[]) { this.value = new DataView(new Uint8Array(bytes).buffer); this.dispatchEvent(new Event("characteristicvaluechanged")); }
@@ -23,6 +26,11 @@ class FakeDevice extends EventTarget {
   failConnects = 0;
   connects = 0;
   rejectControl = false;
+  /** diese Opcodes einmal mit „Steuerung nicht erlaubt“ beantworten */
+  revokeOnce = new Set<number>();
+  /** so viele Befehle ohne Antwort */
+  silent = 0;
+  hang = false;
   chars = new Map<string | number, FakeChar>();
   constructor(public id: string, public name: string) { super(); }
   char(uuid: string | number) { if (!this.chars.has(uuid)) this.chars.set(uuid, new FakeChar(uuid, this)); return this.chars.get(uuid)!; }
@@ -116,6 +124,57 @@ describe("FTMS-Treiber (KICKR)", () => {
     expect(writes.map((w) => w[0])).toEqual([0x00, 0x07, 0x05]); // nach Reconnect: Steuerung, Start, Zielwatt
     expect(writes[2]).toEqual([0x05, 230, 0]);
     expect(knownDevices()[0]).toMatchObject({ role: "trainer", id: "kickr-1" });
+  });
+
+  async function connected(id: string) {
+    vi.useFakeTimers();
+    const dev = new FakeDevice(id, "KICKR CORE");
+    const t = new FtmsTrainer();
+    const p = t.connect(asBt(dev));
+    await flush(); await vi.advanceTimersByTimeAsync(10); await p;
+    expect(t.info.state).toBe("connected");
+    return { dev, t, cp: dev.char(FTMS_CONTROL_POINT) };
+  }
+
+  it("Zielwatt: bestaetigter Wert steht in values.targetPower", async () => {
+    const { t, cp } = await connected("k-a");
+    const ok = t.setTargetPower(180); await vi.advanceTimersByTimeAsync(10);
+    expect(await ok).toBe(true);
+    expect(t.info.values.targetPower).toBe(180);
+    expect(cp.writes.at(-1)).toEqual([0x05, 180, 0]);
+  });
+
+  it("Steuerung verloren: fordert sie neu an und wiederholt das Zielwatt", async () => {
+    const { dev, t, cp } = await connected("k-b");
+    dev.revokeOnce.add(0x05);
+    const ok = t.setTargetPower(210); await vi.advanceTimersByTimeAsync(50);
+    expect(await ok).toBe(true);
+    expect(cp.writes.slice(2).map((w) => w[0])).toEqual([0x05, 0x00, 0x07, 0x05]);
+    expect(t.info.values.targetPower).toBe(210);
+    expect(t.info.error).toBeUndefined();
+  });
+
+  it("verlorene Antwort: ein zweiter Versuch, dann weiter", async () => {
+    const { dev, t, cp } = await connected("k-c");
+    dev.silent = 1;
+    const ok = t.setTargetPower(150); await vi.advanceTimersByTimeAsync(2100);
+    expect(await ok).toBe(true);
+    expect(cp.writes.slice(2).map((w) => w[0])).toEqual([0x05, 0x05]);
+  });
+
+  it("haengender Schreibbefehl blockiert nie die folgenden Befehle", async () => {
+    const { dev, t } = await connected("k-d");
+    dev.hang = true;
+    const first = t.setTargetPower(250);
+    await vi.advanceTimersByTimeAsync(4100); // 2 Versuche à 2 s
+    expect(await first).toBe(false);
+    expect(t.info.error).toMatch(/Zielwatt 250 W nicht übernommen: Trainer antwortet nicht/);
+    expect(t.info.values.targetPower).toBeUndefined(); // nicht als uebernommen anzeigen
+    dev.hang = false;
+    const second = t.setSimulation(3.5, { crr: 0.004, cw: 0.19 }); await vi.advanceTimersByTimeAsync(10);
+    expect(await second).toBe(true);
+    expect(t.info.values.simGrade).toBe(3.5);
+    expect(t.info.error).toBeUndefined();
   });
 
   it("verstaendlicher Fehler, wenn eine andere App die Steuerung haelt", async () => {

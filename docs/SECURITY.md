@@ -35,7 +35,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 | Test- und Fantasiedaten landen in echten Konten | Fahrten mit dem **simulierten Trainer** werden als `simulated` gespeichert (Tagebuch-Chip „Simulator“): nie zu Strava, nie in die Community, keine Erfolge, zählen nicht im Trainingsplan. Zu einem echten Trainer wird nie die simulierte HF gemischt. Veraltete Sensorwerte (> 3 s ohne Update) werden als 0 aufgezeichnet statt weitergeschrieben. |
 | Fehlermeldungen verraten Geheimnisse | Fehlertexte von Strava/Wahoo werden vor Anzeige und Log bereinigt (kein HTML, token-artige Zeichenketten ≥ 24 Zeichen geschwärzt, gekürzt). Token-Erneuerung läuft nur einmal gleichzeitig (Strava/Wahoo tauschen das Refresh-Token bei jeder Erneuerung). |
 | Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, kaputte %-Kodierung → 400, JSON-Pflicht. Profil, Pläne, eigene Workouts und Räder werden beim Laden geprüft (kaputte Einträge verhindern den Start nicht; Rahmenfarbe nur `#rrggbb`). |
-| Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP aus `X-Forwarded-For`) – sonst teilen sich alle die Proxy-IP. |
+| Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP = letzter Eintrag in `X-Forwarded-For`, nicht vom Client fälschbar) – sonst teilen sich alle die Proxy-IP. |
 | Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Bluetooth). |
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
@@ -92,6 +92,17 @@ Baukasten, Community-Oberfläche) und die Fahrt-Aufzeichnung. Ergebnis und Ände
 - Behoben (Datenintegrität): Fahrzeit ging bei gedrosselten Timern im Hintergrund verloren, Outdoor-Pausen wurden mit erfundenen Werten gefüllt, Workout/Strecke konnten während der Fahrt wechseln, ein fehlgeschlagenes Speichern vermischte zwei Fahrten.
 - Community-Wochen beginnen Montag 00:00 in der Zeitzone des Servers (`TZ`, z. B. `TZ=Europe/Berlin`).
 - `pnpm audit`: keine bekannten Schwachstellen.
+
+**Nachprüfung (Betrieb im Internet):**
+- Behoben: Hinter nginx (hängt an `X-Forwarded-For` an) ließ sich die IP-Erkennung mit einem gefälschten ersten Eintrag umgehen.
+  Jetzt zählt der letzte Eintrag, den der eigene Proxy setzt. Dazu gibt es einen Test.
+- Neu: Betriebsanleitung [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md) mit gehärtetem systemd-Dienst (eigener Benutzer, `ProtectSystem=strict`,
+  keine Capabilities, nur der Datenordner beschreibbar), Caddy nur für `/v1/*`, HSTS, kein Zugriffs-Log, Firewall nur 22/80/443,
+  SSH nur mit Schlüssel, automatische Sicherheitsupdates und Sicherung.
+- Trainer-Steuerung: Ein hängender BLE-Schreibbefehl blockierte alle folgenden Befehle (Widerstand änderte sich nicht mehr).
+  Jetzt hat jeder Befehl eine Zeitgrenze und wird einmal wiederholt. Hat der Trainer die Steuerung verloren, fordert die App sie neu
+  an. Abgelehnte Werte erscheinen im Fahrbild.
+- CI: Audit (`--prod`, ab „high“) als eigener Job; App- und Server-Build sowie ein Start-Test des Community-Servers bei jedem Push.
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.

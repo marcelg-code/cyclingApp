@@ -141,4 +141,16 @@ describe("Community-Server", () => {
     await s4.close();
     await s3.close();
   });
+
+  it("hinter dem Proxy: gefaelschter erster X-Forwarded-For-Eintrag umgeht das Limit nicht", async () => {
+    const s5 = await startCommunityServer({ store: new Store(null), port: 0, rateLimitPerMin: 1000, authLimitPerMin: 3, trustProxy: true });
+    const st: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      // Client schickt wechselnde Fantasie-IPs, der Proxy haengt die echte (203.0.113.7) hinten an
+      const r = await fetch(`http://127.0.0.1:${s5.port}/v1/join`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": `10.0.0.${i}, 203.0.113.7` }, body: JSON.stringify({ invite: "RIDE-NOPE", displayName: "X" }) });
+      st.push(r.status);
+    }
+    expect(st).toEqual([403, 403, 403, 429, 429]);
+    await s5.close();
+  });
 });

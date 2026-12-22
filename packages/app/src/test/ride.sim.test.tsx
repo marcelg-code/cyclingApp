@@ -45,8 +45,8 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
 
     await tick(620); // im 1. Intervall
     expect(trainer.targetPower).toBe(230); // 115 % von FTP 200
-    // Intensitaet senken: 5 × Pfeil runter = 95 %
-    for (let i = 0; i < 5; i++) fireEvent.keyDown(window, { key: "ArrowDown" });
+    // Intensitaet senken: 1 × Pfeil runter = −5 % (spuerbarer Schritt)
+    fireEvent.keyDown(window, { key: "ArrowDown" });
     await tick(1);
     expect(document.querySelector(".intensity b")!.textContent).toBe("95 %");
     expect(trainer.targetPower).toBe(219); // 230 × 0,95

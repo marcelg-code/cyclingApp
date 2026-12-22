@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceManager, SimHeartRate, SimTrainer, SimZwiftController } from "@rideapp/devices";
-import { defaultProfile } from "@rideapp/core";
+import { bikeSetup, defaultProfile, newBike, trainerSimParams } from "@rideapp/core";
 import { App } from "../App";
 import { db, seedDemo } from "../db";
 import { saveProfile } from "../profileStore";
@@ -38,10 +38,10 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await tick(3);
     expect(document.querySelector(".overlay")).toBeNull(); // laeuft (Simulator tritt)
     await press("plus"); await press("plus");
-    expect(document.querySelector(".intensity b")!.textContent).toBe("102 %");
-    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 102 %/);
+    expect(document.querySelector(".intensity b")!.textContent).toBe("110 %");
+    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 110 % · Ziel \d+ W/);
     await press("minus");
-    expect(document.querySelector(".intensity b")!.textContent).toBe("101 %");
+    expect(document.querySelector(".intensity b")!.textContent).toBe("105 %");
     // Z kurz gedrueckt: nichts passiert (Schutz gegen versehentliches Ueberspringen)
     await press("z");
     await tick(1);
@@ -56,13 +56,14 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await up("z");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).not.toMatch(/Belastung/);
-    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
+    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,05 von 200 W)
     await down("z");
     await tick(5);
     await up("z");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
-    expect(trainer.targetPower).toBe(232);
+    expect(trainer.targetPower).toBe(242); // 115 % × 1,05 von 200 W
+    expect(trainer.info.values.targetPower).toBe(242); // vom Trainer bestaetigt
     expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
     await press("a"); // Pause
     await tick(1);
@@ -84,6 +85,10 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(hud()).toMatch(/Gang · Strecke/);
     expect(hud()).toMatch(/12\/24/);
     expect(trainer.mode).toBe("sim");
+    // Rad aus der Garage (Standard-Rennrad, Oberlenker): Crr und Cw = ½·ρ·CdA gehen an den Trainer, nicht die festen 0,004/0,51
+    const road = trainerSimParams(bikeSetup(newBike("road", "x"), defaultProfile().weightKg));
+    expect(trainer.simParams).toEqual(road);
+    expect(trainer.simParams.cw).toBeLessThan(0.3);
     const g0 = trainer.simGrade;
     await press("plus"); await press("plus"); await press("plus");
     await tick(1);

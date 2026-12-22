@@ -24,6 +24,14 @@ describe("ftms", () => {
     const b = encodeSimulation(5);
     expect(b[0]).toBe(0x11);
     expect(new DataView(b.buffer).getInt16(3, true)).toBe(500);
+    expect([b[5], b[6]]).toEqual([40, 51]); // FTMS-Standard: Crr 0,004, Cw 0,51 kg/m
+    const r = encodeSimulation(-3.5, 0.0049, 0.13, 1.2);
+    const dv = new DataView(r.buffer);
+    expect([dv.getInt16(1, true), dv.getInt16(3, true), r[5], r[6]]).toEqual([1200, -350, 49, 13]);
+    // Unsinnige Werte laufen nicht ueber (uint8/sint16) und werden nicht zu NaN
+    const x = encodeSimulation(Number.NaN, 0.5, 9, 99);
+    const dx = new DataView(x.buffer);
+    expect([dx.getInt16(1, true), dx.getInt16(3, true), x[5], x[6]]).toEqual([32767, 0, 255, 255]);
   });
   it("Antwort parsen", () => {
     const r = parseControlResponse(new DataView(new Uint8Array([0x80, 0x05, 0x01]).buffer));

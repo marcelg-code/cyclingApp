@@ -2,12 +2,18 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
+# neuer Push auf denselben Zweig bricht den alten Lauf ab
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,3 +22,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # App und Community-Server muessen sich bauen lassen (Server = eine Datei zum Deployen)
+      - run: pnpm build
+      - run: pnpm build:server
+      - name: Community-Server startet und antwortet
+        if: runner.os == 'Linux'
+        run: |
+          d=$(mktemp -d)
+          COMMUNITY_PORT=5281 COMMUNITY_DATA_DIR="$d" node server/dist/server.mjs > "$d/log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5281/v1/health && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:5281/v1/health | grep -q '"ok":true'
+          kill %1
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high

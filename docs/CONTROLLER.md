@@ -4,17 +4,28 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 
 | Befehl | Workout (ERG) | Freie Fahrt · ERG | Freie Fahrt · Strecke |
 |---|---|---|---|
-| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +1 % | Ziel +10 W | virtueller Gang +1 |
-| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −1 % | Ziel −10 W | Gang −1 |
-| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
+| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +5 % (bei 200 W = +10 W) | Ziel +10 W | virtueller Gang +1 |
+| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −5 % | Ziel −10 W | Gang −1 |
+| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±10 % | ±25 W | ±3 Gänge |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
 | **Z** / N – **5 s halten** | nächster Block | – | – |
 | **Y** / M | – | → Strecken-Modus | → ERG |
 
 **Strecken-Modus** (freie Fahrt): Der Trainer bekommt per FTMS „Indoor Bike Simulation“ die Steigung der virtuellen Strecke
-plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24). So fühlt sich der Anstieg schwerer an – wie in Zwift ohne
+plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24), dazu Rollwiderstand C<sub>rr</sub> und Luftwiderstandsbeiwert
+C<sub>w</sub> = ½·ρ·C<sub>d</sub>A des aktiven Rads aus der Garage. So fühlt sich der Anstieg schwerer an – wie in Zwift ohne
 Smart-Frame. Im Workout bleibt der Trainer immer im ERG-Modus.
+
+**Kommt der Widerstand am Trainer an?** Ein Wert gilt erst als übernommen, wenn der Trainer ihn bestätigt.
+- Bis dahin steht in der Zielbox „Trainer übernimmt …“.
+- Lehnt der Trainer ab oder antwortet nicht, erscheint im Fahrbild ein roter Hinweis mit dem Grund (z. B. „Steuerung nicht erlaubt –
+  läuft noch Zwift oder die Wahoo-App?“). Die App sendet dann alle 2 s erneut.
+- Hat eine andere App kurz die Steuerung übernommen, fordert die App sie selbst zurück.
+- Kein Befehl kann die folgenden blockieren: Jeder wartet höchstens 2 s auf die Antwort und wird einmal wiederholt.
+
+Hilft das nicht: Zwift, die Wahoo-App und andere Trainer-Apps (auch auf dem Handy) schließen, dann den Trainer über das
+Verbindungs-Symbol trennen und neu verbinden. Im ERG-Modus regelt der KICKR die Leistung über 2–3 s nach – das ist normal.
 
 **Block überspringen nur mit Halten:** Damit kein Block versehentlich übersprungen wird, muss **Z** (bzw. **N** auf der
 Tastatur) **5 Sekunden gehalten** werden. Im Fahrbild füllt sich dabei ein Ring und zählt die Sekunden herunter; wer vorher

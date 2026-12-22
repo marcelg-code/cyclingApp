@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  activeBike, advanceVirtual, bikeSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
+  activeBike, advanceVirtual, bikeSetup, trainerSimParams, wheelPowerSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
   targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
   type RideRecord, type RideStreams, type Segment, type VirtualRoute, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
@@ -41,7 +41,10 @@ export function pickLive(devices: DeviceInfo[]) {
     power: trainer?.values.power ?? 0,
     cadence: trainer?.values.cadence ?? 0,
     speed: trainer?.values.speed ?? 0,
+    /** vom Trainer bestaetigtes ERG-Ziel */
     targetPower: trainer?.values.targetPower as number | undefined,
+    /** Fehlermeldung des Trainers (z. B. Zielwatt nicht uebernommen) */
+    trainerError: trainer?.state === "connected" ? trainer.error : undefined,
     hr: hr?.values.heartRate ?? 0,
     /** Zeitpunkt der letzten Messwerte (fuer "veraltet" nach > 3 s) */
     trainerLastSeen: trainer?.lastSeen,
@@ -50,6 +53,10 @@ export function pickLive(devices: DeviceInfo[]) {
 }
 
 /** Grenze, ab der Live-Werte als veraltet gelten (CLAUDE.md: > 3 s ohne Update). */
+/** Schaltschritt im Workout (Intensitaet in %): spuerbar, aber fein genug – bei 200 W sind 5 % = 10 W. */
+export const INTENSITY_STEP = 5;
+export const INTENSITY_BIG = 10;
+
 export const STALE_MS = 3000;
 export const isStale = (lastSeen: number | undefined, now: number) => lastSeen !== undefined && now - lastSeen > STALE_MS;
 
@@ -115,7 +122,12 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const segments = useMemo(() => workoutSegments(workout), [workout]);
   const route = frozen.current?.route ?? opts.route ?? virtualRoute(opts.routeId);
   const bike = activeBike(profile);
-  const rider = useMemo(() => bikeSetup(bike, profile.weightKg), [bike, profile.weightKg]);
+  // Trainerleistung ist Hinterradleistung (hinter der Kette): in der virtuellen Welt kein zweiter Kettenverlust
+  // nach Werten merken: aeltere Profile ohne Garage liefern bei jedem Rendern ein neues Rad-Objekt
+  const bikeKey = JSON.stringify(bike);
+  const rider = useMemo(() => wheelPowerSetup(bikeSetup(bike, profile.weightKg)), [bikeKey, profile.weightKg]);
+  const simCrr = trainerSimParams(rider).crr, simCw = trainerSimParams(rider).cw;
+  const simParams = useMemo(() => ({ crr: simCrr, cw: simCw }), [simCrr, simCw]);
 
   const [status, setStatus] = useState<RideStatus>("idle");
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -223,24 +235,49 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     return () => { clearInterval(id); window.removeEventListener("beforeunload", onUnload); };
   }, [hasRide]);
 
-  // Workout-Ziel an den Trainer senden (ERG), auch schon im Bereit-Modus
+  // Befehle an den Trainer gelten erst als uebernommen, wenn er sie bestaetigt. Schlaegt einer fehl, wird nach 2 s neu gesendet.
+  const [retry, setRetry] = useState(0);
+  const sending = useRef(false);
+  const retryLater = useCallback(() => { setTimeout(() => setRetry((n) => n + 1), 2000); }, []);
+
+  // Workout-Ziel an den Trainer senden (ERG), auch schon im Bereit-Modus; Vergleich mit dem bestaetigten Wert
   useEffect(() => {
-    if (status === "idle" || target === null) return;
+    if (status === "idle" || target === null || sending.current) return;
     const t = manager.get(live.trainerId ?? "");
-    if (isErgTrainer(t) && t.targetPower !== target) t.setTargetPower(target).catch(() => { /* Verbindung weg: naechster Takt versucht es erneut */ });
-  }, [status, target, live.trainerId, manager]);
+    if (!isErgTrainer(t) || (t.info.values.targetPower === target && t.targetPower === target)) return;
+    sending.current = true;
+    // Erfolg: Effekt einmal neu pruefen (Ziel kann sich waehrend des Sendens geaendert haben); Fehler: in 2 s erneut
+    t.setTargetPower(target)
+      .then((ok) => { sending.current = false; if (ok === false) retryLater(); else setRetry((n) => n + 1); },
+        () => { sending.current = false; retryLater(); });
+  }, [status, target, live.trainerId, live.targetPower, manager, retry, retryLater]);
+
+  // Freie Fahrt ERG: beim Losfahren das aktuelle Ziel einmal senden, damit der Trainer sicher im ERG-Modus ist
+  useEffect(() => {
+    if (!isFree || freeMode !== "erg" || status === "idle" || sending.current) return;
+    const t = manager.get(live.trainerId ?? "");
+    if (!isErgTrainer(t) || t.info.values.targetPower === t.targetPower) return;
+    sending.current = true;
+    t.setTargetPower(t.targetPower)
+      .then((ok) => { sending.current = false; if (ok === false) retryLater(); }, () => { sending.current = false; retryLater(); });
+  }, [isFree, freeMode, status, live.trainerId, live.targetPower, manager, retry, retryLater]);
 
   // Strecken-Modus: effektive Steigung an den Trainer (nur bei Aenderung ≥ 0,2 %)
+  // Rollwiderstand und Cw des aktiven Rads mitsenden; Radwechsel sendet neu
   const sentGrade = useRef<number | null>(null);
+  const sentParams = useRef(simParams);
   useEffect(() => {
     if (!simMode || status === "idle") { sentGrade.current = null; return; }
     const t = manager.get(live.trainerId ?? "");
     const g = Math.round(effGrade * 10) / 10;
-    if (isSimModeTrainer(t) && (sentGrade.current === null || Math.abs(g - sentGrade.current) >= 0.2)) {
+    const paramsChanged = sentParams.current.crr !== simParams.crr || sentParams.current.cw !== simParams.cw;
+    if (isSimModeTrainer(t) && (sentGrade.current === null || paramsChanged || Math.abs(g - sentGrade.current) >= 0.2)) {
       sentGrade.current = g;
-      t.setSimulation(g).catch(() => { sentGrade.current = null; });
+      sentParams.current = simParams;
+      const failed = () => { sentGrade.current = null; retryLater(); };
+      t.setSimulation(g, simParams).then((ok) => { if (ok === false) failed(); }, failed);
     }
-  }, [simMode, status, effGrade, live.trainerId, manager]);
+  }, [simMode, status, effGrade, live.trainerId, manager, simParams, retry, retryLater]);
 
   // Zurueck in ERG: aktuelles Ziel erneut setzen
   useEffect(() => {
@@ -253,7 +290,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (isFree) {
       const t = manager.get(liveRef.current.trainerId ?? "");
       if (isErgTrainer(t)) await t.setTargetPower(Math.max(0, t.targetPower + delta * (big ? 2.5 : 1)));
-    } else setIntensity((i) => Math.max(50, Math.min(150, i + Math.sign(delta) * (big ? 5 : 1))));
+    } else setIntensity((i) => Math.max(50, Math.min(150, i + Math.sign(delta) * (big ? INTENSITY_BIG : INTENSITY_STEP))));
   }, [isFree, manager]);
 
   /** Start/Pause-Knopf bzw. Leertaste. */
@@ -298,9 +335,9 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     const dir = c === "shiftUp" || c === "bigUp" ? 1 : c === "shiftDown" || c === "bigDown" ? -1 : 0;
     if (dir !== 0) {
       if (!isFree) {
-        const next = Math.max(50, Math.min(150, intensity + dir * (big ? 5 : 1)));
+        const next = Math.max(50, Math.min(150, intensity + dir * (big ? INTENSITY_BIG : INTENSITY_STEP)));
         setIntensity(next);
-        return `Intensität ${next} %`;
+        return plan === null ? `Intensität ${next} %` : `Intensität ${next} % · Ziel ${Math.round((plan * next) / 100)} W`;
       }
       if (freeMode === "sim") {
         const g = Math.max(1, Math.min(24, gear + dir * (big ? 3 : 1)));
@@ -310,7 +347,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       const t = manager.get(liveRef.current.trainerId ?? "");
       if (isErgTrainer(t)) {
         const w = Math.max(0, t.targetPower + dir * (big ? 25 : 10));
-        t.setTargetPower(w).catch(() => {});
+        t.setTargetPower(w).then((ok) => { if (ok === false) retryLater(); }, () => retryLater());
         return `Ziel ${w} W`;
       }
       return null;
@@ -325,7 +362,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       return m === "sim" ? "Strecken-Modus (Gänge)" : "ERG-Modus";
     }
     return null;
-  }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock]);
+  }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock, plan, retryLater]);
 
   /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. Schlaegt das Speichern fehl, bleibt die Fahrt angehalten erhalten. */
   const finish = useCallback(async (auto = false): Promise<RideRecord | null> => {
@@ -391,8 +428,17 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const power3s = recording && tail.length ? tail.reduce((a, s) => a + s.power, 0) / tail.length : live.power;
   const current = isFree || workoutDone ? null : stepAt(workout, planT);
 
+  // Rueckmeldung, ob der Trainer den Widerstand uebernommen hat (Anzeige im Fahrbild)
+  const trainerDev = manager.get(live.trainerId ?? "");
+  const requestedTarget = simMode ? null : isFree ? (isErgTrainer(trainerDev) ? trainerDev.targetPower : null) : target;
+  const confirmedGrade = trainerDev?.info.values.simGrade;
+  const trainerSync: "ok" | "pending" | "error" | null = !live.hasTrainer || status === "idle" ? null
+    : live.trainerError ? "error"
+    : simMode ? (confirmedGrade !== undefined && Math.abs(confirmedGrade - Math.round(effGrade * 10) / 10) < 0.25 ? "ok" : "pending")
+    : requestedTarget === null ? null : live.targetPower === requestedTarget ? "ok" : "pending";
+
   return {
-    workout, saveError, draft, recoverDraft,
+    workout, saveError, draft, recoverDraft, requestedTarget, trainerSync, trainerError: live.trainerError,
     ftp, maxHr, live, status, elapsed, samples, analysis, power3s, target, intensity, isFree, total, saving, idleSec,
     workoutDone, blocks, current, virtual, route, lastFinished, bike, rider, planT, freeMode, gear, simMode, effGrade,
     targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, planT),

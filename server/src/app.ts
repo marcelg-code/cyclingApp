@@ -148,7 +148,8 @@ export function createCommunityApp(o: AppOptions) {
     if (++h.n > max) throw new HttpError(429, "Zu viele Anfragen – bitte kurz warten");
   }
   const clientIp = (req: IncomingMessage) => {
-    if (o.trustProxy) { const f = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]!.trim(); if (f) return f.slice(0, 64); }
+    // Letzter Eintrag = vom eigenen Proxy angehaengt (Caddy ersetzt, nginx haengt an) – der erste waere vom Client faelschbar
+    if (o.trustProxy) { const f = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim(); if (f) return f.slice(0, 64); }
     return req.socket.remoteAddress ?? "?";
   };
 

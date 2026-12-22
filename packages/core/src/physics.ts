@@ -126,15 +126,45 @@ export function circumradius(ax: number, ay: number, bx: number, by: number, cx:
 /** Zeitschritt fuer die Integration (s). */
 export const SIM_DT = 0.25;
 
+/** Beschleunigung (m/s²) aus Antrieb und Widerstaenden; Antrieb beim Anfahren begrenzt (v ≥ 1 m/s, Traktion ≤ 0,5·m·g). */
+function accel(v: number, powerW: number, grade: number, rider: RiderSetup, rho: number, headwindMs: number): number {
+  const f = forces(v, grade, 0, rider, rho, headwindMs);
+  const drive = Math.min((powerW * rider.eta) / Math.max(v, 1), 0.5 * rider.massKg * G);
+  return (drive - f.gravity - f.rolling - f.aero) / (rider.massKg + (rider.rotatingKg ?? 0));
+}
+
+const clampV = (v: number) => Math.max(0, Math.min(30, v));
+
 /**
- * Ein Integrationsschritt der Bewegungsgleichung (explizites Euler-Verfahren):
+ * Ein Integrationsschritt der Bewegungsgleichung (Heun-Verfahren, 2. Ordnung):
  *   (m + m_rot) · a = η·P/v − F_Hang − F_Roll − F_Luft
- * Die Antriebskraft ist bei kleinem Tempo begrenzt (Anfahren: v ≥ 1 m/s, Traktion ≤ 0,5·m·g).
+ * Gegenueber explizitem Euler ist der Fehler beim Anfahren/Sprinten bei Δt = 0,25 s etwa 5× kleiner (siehe physicsModel.test.ts).
  */
 export function stepSpeed(v: number, powerW: number, grade: number, rider: RiderSetup, rho: number, dt = SIM_DT, headwindMs = 0): { v: number; a: number } {
-  const f = forces(v, grade, 0, rider, rho, headwindMs);
-  const drive = Math.min((Math.max(0, powerW) * rider.eta) / Math.max(v, 1), 0.5 * rider.massKg * G);
-  let a = (drive - f.gravity - f.rolling - f.aero) / (rider.massKg + (rider.rotatingKg ?? 0));
-  if (v <= 0 && a < 0) a = 0; // stehen bleiben, nicht rueckwaerts rollen
-  return { v: Math.max(0, Math.min(30, v + a * dt)), a };
+  const P = Number.isFinite(powerW) ? Math.max(0, powerW) : 0;
+  const a1 = accel(v, P, grade, rider, rho, headwindMs);
+  if (v <= 0 && a1 <= 0) return { v: 0, a: 0 }; // stehen bleiben, nicht rueckwaerts rollen
+  const a2 = accel(clampV(v + a1 * dt), P, grade, rider, rho, headwindMs);
+  const a = (a1 + a2) / 2;
+  return { v: clampV(v + a * dt), a };
+}
+
+/**
+ * Der Trainer (KICKR Core, Direct Drive) misst die Leistung an der Kassette – also schon hinter Kette und Schaltung.
+ * In der virtuellen Welt darf der Kettenverlust deshalb nicht ein zweites Mal abgezogen werden: η = 1.
+ * (Draussen, mit Leistung an der Kurbel bzw. geschaetzt aus dem Tempo, bleibt η aus der Garage.)
+ */
+export const wheelPowerSetup = (rider: RiderSetup): RiderSetup => ({ ...rider, eta: 1 });
+
+/**
+ * Parameter fuer den FTMS-Simulationsmodus (Strecken-Modus): Rollwiderstand bei ~30 km/h und Luftwiderstandsbeiwert
+ * Cw = ½·ρ·CdA in kg/m – passend zum Rad in der Garage statt fester Werte. Auf den FTMS-Wertebereich begrenzt.
+ */
+export function trainerSimParams(rider: RiderSetup, rho = 1.2): { crr: number; cw: number } {
+  const crr = rider.crr + (rider.crrV ?? 0) * 8.3;
+  const cw = 0.5 * rho * rider.cda;
+  return {
+    crr: Math.min(0.0255, Math.max(0.0001, Math.round(crr * 10000) / 10000)),
+    cw: Math.min(2.55, Math.max(0.01, Math.round(cw * 100) / 100)),
+  };
 }

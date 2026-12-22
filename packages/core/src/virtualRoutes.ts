@@ -1,6 +1,6 @@
 import { buildProfile, detectClimbs, type Climb, type CourseProfile } from "./course";
 import type { TrackPoint } from "./gpx";
-import { G, SIM_DT, destination, stepSpeed, type RiderSetup } from "./physics";
+import { G, SIM_DT, airDensity, destination, stepSpeed, type RiderSetup } from "./physics";
 
 /**
  * Virtuelle Strecken fuer das Indoor-Fahren (frei erfunden). Die Fahrerin/der Fahrer bewegt sich mit der
@@ -250,18 +250,22 @@ export function routeAt(r: VirtualRoute, arr: number[], d: number): number {
 
 export interface VirtualState { distM: number; speedMs: number }
 
+/** Luftdichte in der virtuellen Welt: 20 °C, Standardatmosphaere auf der Hoehe der Strecke (Alpenpass ≈ −10 %). */
+export const virtualRho = (eleM: number) => airDensity(20, Math.max(-400, Math.min(5000, eleM)), 1013.25, 0.5);
+
 /**
  * Ein Zeitschritt der virtuellen Fahrt: Antrieb aus der Leistung gegen Hangabtrieb, Roll- und Luftwiderstand.
- * Explizites Euler-Verfahren mit kleinen Teilschritten (stabil auch bei Sprints).
+ * Heun-Verfahren mit Teilschritten von 0,25 s (stabil und genau auch bei Sprints).
+ * `rho` fest vorgeben (Tests) oder weglassen: dann aus der Hoehe der Strecke.
  */
-export function advanceVirtual(s: VirtualState, powerW: number, dt: number, r: VirtualRoute, rider: RiderSetup, rho = 1.2): VirtualState {
+export function advanceVirtual(s: VirtualState, powerW: number, dt: number, r: VirtualRoute, rider: RiderSetup, rho?: number): VirtualState {
   let { distM, speedMs } = s;
   const sub = Math.max(1, Math.ceil(dt / SIM_DT));
   const h = dt / sub;
   for (let i = 0; i < sub; i++) {
     const grade = routeAt(r, r.profile.grade, distM);
     const prev = speedMs;
-    speedMs = stepSpeed(speedMs, powerW, grade, rider, rho, h).v;
+    speedMs = stepSpeed(speedMs, powerW, grade, rider, rho ?? virtualRho(routeAt(r, r.profile.ele, distM)), h).v;
     distM += ((prev + speedMs) / 2) * h;
   }
   return { distM, speedMs };

@@ -1,0 +1,23 @@
+# /etc/caddy/Caddyfile – HTTPS mit automatischem Let's-Encrypt-Zertifikat
+# community.example.org durch die eigene (Sub-)Domain ersetzen.
+community.example.org {
+	# nur die API weiterreichen, alles andere: 404
+	@api path /v1/*
+	handle @api {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy 127.0.0.1:5280
+	}
+	handle {
+		respond 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	# Kein Zugriffs-Log: keine IP-Adressen der Mitglieder auf der Platte
+}

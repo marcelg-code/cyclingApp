@@ -47,7 +47,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Simulator-Fahrten sind markiert und zählen nicht für Strava, Community, Erfolge und Trainingspläne
 - **Community** mit Freunden: Willkommensseite, Feed nach Tagen mit Wochen-Ziel und den Fleißigsten, Dashboard mit Podium,
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
-  dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
+  dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); eigener Server im Internet in
+  12 Schritten: [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
 - **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;

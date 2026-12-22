@@ -128,6 +128,7 @@ export function GarageScreen({ profile, onChange, level = 1 }: Props) {
             <select value={sel.drivetrain} onChange={(e) => update({ drivetrain: e.target.value as Bike["drivetrain"] })}>
               {Object.entries(DRIVETRAINS).map(([k, d]) => <option key={k} value={k}>{d.label} · η {fmtNum(d.eta * 100, 1)} %</option>)}
             </select>
+            <span className="muted small">Wirkt draußen (Leistung an der Kurbel). Auf dem Trainer nicht – der KICKR misst schon hinter der Kette.</span>
           </label>
           <details>
             <summary className="small muted">Eigene Messwerte (Windkanal, Rolltest)</summary>
@@ -191,22 +192,22 @@ export function PhysicsExplainer() {
   return (
     <section className="panel physics">
       <h3>So rechnet RideApp: das Fahrmodell</h3>
-      <p>Der Trainer liefert nur die Leistung <var>P</var> an der Kurbel. Wie schnell du in der virtuellen Welt fährst, ergibt sich aus dem
+      <p>Der Trainer liefert nur die Leistung <var>P</var> – gemessen an der Kassette, also schon hinter der Kette. Wie schnell du in der virtuellen Welt fährst, ergibt sich aus dem
         Kräftegleichgewicht am Rad – wie draußen. Vier Kräfte bremsen, die Kurbel treibt an, und die Differenz beschleunigt dich (oder bremst dich ab).</p>
       <div className="formula">
         <div><span className="fl">Hangabtrieb</span><code>F<sub>H</sub> = m · g · sin θ</code><span className="fd">θ = arctan(Steigung)</span></div>
         <div><span className="fl">Rollwiderstand</span><code>F<sub>R</sub> = m · g · cos θ · (C<sub>rr</sub> + C<sub>rr,v</sub> · v)</code><span className="fd">steigt leicht mit dem Tempo (Reifenwalkung)</span></div>
         <div><span className="fl">Lagerreibung</span><code>F<sub>B</sub> = (91 + 8,7 · v) · 10<sup>−3</sup> N</code><span className="fd">Radnaben (Dahn et al.)</span></div>
         <div><span className="fl">Luftwiderstand</span><code>F<sub>L</sub> = ½ · ρ · C<sub>d</sub>A · v<sup>2</sup></code><span className="fd">quadratisch: doppeltes Tempo = vierfacher Widerstand</span></div>
-        <div><span className="fl">Antrieb</span><code>F<sub>A</sub> = η · P / v</code><span className="fd">η = Wirkungsgrad Kette/Schaltung; beim Anfahren begrenzt (v ≥ 1 m/s, ≤ ½·m·g)</span></div>
+        <div><span className="fl">Antrieb</span><code>F<sub>A</sub> = η · P / v</code><span className="fd">η = Wirkungsgrad Kette/Schaltung (draußen; auf dem Trainer η = 1, weil er hinter der Kette misst); beim Anfahren begrenzt (v ≥ 1 m/s, ≤ ½·m·g)</span></div>
         <div className="main"><span className="fl">Bewegung</span><code>(m + m<sub>rot</sub>) · a = F<sub>A</sub> − F<sub>H</sub> − F<sub>R</sub> − F<sub>B</sub> − F<sub>L</sub></code><span className="fd">m<sub>rot</sub> = Σ I/r² – drehende Laufräder machen dich beim Beschleunigen „schwerer“</span></div>
-        <div><span className="fl">Integration</span><code>v<sub>t+Δt</sub> = v<sub>t</sub> + a · Δt,&nbsp; s<sub>t+Δt</sub> = s<sub>t</sub> + ½(v<sub>t</sub> + v<sub>t+Δt</sub>) · Δt</code><span className="fd">Δt = 0,25 s, Steigung θ an der aktuellen Position der Strecke</span></div>
+        <div><span className="fl">Integration</span><code>v<sub>t+Δt</sub> = v<sub>t</sub> + ½(a(v<sub>t</sub>) + a(v<sub>t</sub> + a·Δt)) · Δt,&nbsp; s<sub>t+Δt</sub> = s<sub>t</sub> + ½(v<sub>t</sub> + v<sub>t+Δt</sub>) · Δt</code><span className="fd">Heun-Verfahren, Δt = 0,25 s, Steigung θ an der aktuellen Position der Strecke</span></div>
       </div>
       <ul className="small">
         <li><b>Trägheit:</b> Hörst du auf zu treten, rollst du mit Schwung weiter und wirst durch Luft- und Rollwiderstand langsamer – bergab wirst du schneller. Nach einem Antritt dauert es, bis das Tempo steht.</li>
         <li><b>Masse</b> m = du + Rad + 1,5 kg. Wichtig bergauf (F<sub>H</sub>) und beim Beschleunigen; in der Ebene kaum.</li>
         <li><b>C<sub>d</sub>A</b> (Luftwiderstandsfläche) aus Sitzposition und Laufrädern – der größte Hebel in der Ebene: ab ~25 km/h kostet die Luft mehr als alles andere.</li>
-        <li><b>Luftdichte</b> ρ ≈ 1,2 kg/m³ (Meereshöhe, 20 °C) in der virtuellen Welt; draußen (Outdoor-Analyse) aus Temperatur, Höhe und Luftdruck: ρ = p / (R · T).</li>
+        <li><b>Luftdichte</b> ρ in der virtuellen Welt aus der Höhe der Strecke (20 °C; Meereshöhe ≈ 1,2 kg/m³, 2000 m ≈ 0,94 kg/m³); draußen (Outdoor-Analyse) aus Temperatur, Höhe und Luftdruck: ρ = p / (R · T).</li>
         <li>Beispiel: 75 kg + Rennrad, 200 W in der Ebene → ca. 33 km/h; bei 7 % mit 250 W → ca. 14 km/h.</li>
       </ul>
     </section>

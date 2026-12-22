@@ -1,4 +1,4 @@
-import type { Device, DeviceInfo, ErgTrainer } from "./types";
+import type { Device, DeviceInfo, ErgTrainer, SimParams } from "./types";
 
 abstract class SimBase implements Device {
   info: DeviceInfo;
@@ -29,13 +29,17 @@ export class SimTrainer extends SimBase implements ErgTrainer {
     this.mode = "erg";
     this.targetPower = watts;
     this.set({ values: { ...this.info.values, targetPower: watts } });
+    return true;
   }
   constructor() { super("sim-trainer", "Simulierter Trainer", ["trainer", "power", "cadence"]); }
   /** Simulationsmodus (Steigung statt Zielwatt) */
   mode: "erg" | "sim" = "erg";
   simGrade = 0;
-  async setSimulation(gradePercent: number) {
+  /** Zuletzt gesendete Rad-Parameter (Crr, Cw) – wie beim echten Trainer */
+  simParams: SimParams = {};
+  async setSimulation(gradePercent: number, opts: SimParams = {}) {
     this.mode = "sim";
+    this.simParams = opts;
     this.simGrade = gradePercent;
     this.set({ values: { ...this.info.values, simGrade: Math.round(gradePercent * 10) / 10 } });
     return true;

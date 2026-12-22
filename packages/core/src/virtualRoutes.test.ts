@@ -43,10 +43,10 @@ describe("Virtuelle Strecken", () => {
   it("Physik: konstante Leistung in der Ebene → Gleichgewichtstempo", () => {
     const flat = { ...VIRTUAL_ROUTES[0]!, profile: { ...VIRTUAL_ROUTES[0]!.profile, grade: VIRTUAL_ROUTES[0]!.profile.grade.map(() => 0) } };
     let s = { distM: 0, speedMs: 0 };
-    for (let i = 0; i < 120; i++) s = advanceVirtual(s, 220, 1, flat, rider);
+    for (let i = 0; i < 120; i++) s = advanceVirtual(s, 220, 1, flat, rider, 1.2);
     expect(s.speedMs).toBeCloseTo(steadySpeed(220, 0, rider, 1.2), 1);
     // Aufhoeren zu treten: rollt aus, aber nicht rueckwaerts
-    for (let i = 0; i < 300; i++) s = advanceVirtual(s, 0, 1, flat, rider);
+    for (let i = 0; i < 300; i++) s = advanceVirtual(s, 0, 1, flat, rider, 1.2);
     expect(s.speedMs).toBeLessThan(3);
     expect(s.speedMs).toBeGreaterThanOrEqual(0);
   });

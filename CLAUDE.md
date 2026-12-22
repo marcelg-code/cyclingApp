@@ -13,7 +13,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
-- `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
+- `pnpm check` (Typecheck, Tests, App- und Server-Build) · `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung; Betrieb im Internet: `docs/COMMUNITY-SERVER.md`) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
 ## Struktur
@@ -85,6 +85,7 @@ Workout-Builder, CTL/ATL/TSB-Dashboard, FTP-Test, FIT-Export/-Import, GPX + Phys
 8s. ✅ Smoke-/Performance-Tests gegen die EXE; Welt-Renderer fasst Segmente < 0,5 px zusammen + Farb-Cache (Skriptzeit beim Fahren −61 %), `fmtNum` mit Formatter-Cache, Wahoo/Strava/Sicherung per dynamischem Import (Start-Bundle −18 kB), Track Record in einer Zeile; Doku-Bilder erneuert (Garage, Import, Mitglieder, Gemeinsam fahren)
 8t. ✅ Drei neue Welten (Küste, Canyon, Stadt bei Nacht; `Scenery`, `SCENERY_LABEL`) und 17 Kurse von 3–60 km (lazy gebaut, `gainM`), Strecken-Übersicht + Welt-Wahl für eigene Strecken; 100 Trainings mit `science` (`core/libraryResearch.ts`, Kollektionen `durability`/`race`); Trainingspläne (`core/plans.ts`: Vorlagen, `fitnessLevel`, 3:1, `adaptPlan`, `profile.plan`); Workout-Baukasten mit Drag & Drop (`core/customWorkout.ts`, `app/trainings/WorkoutBuilder.tsx`, `profile.customWorkouts`); Outdoor-Auswertung O(n²) → O(n) (200 km: 42 s → 0,08 s) – `docs/TRAINING.md`
 8u. ✅ Rad-Bilder (`core/bikeArt.ts` `bikeLook`, `app/components/BikeArt.tsx`, Rahmenfarbe `bike.color`), Rad im Fahrbild (Rückansicht in `ride/World.tsx`); Community neu gestaltet (Willkommen, Kopfbereich, Feed nach Tagen, Podium, Mitglieder-Karten); Fehler-Review: Simulator-Fahrten `simulated` + `isRealRide`, Fahrt-Entwurf (`rideapp.rideDraft.v1`), Tick-Nachholen, veraltete Werte = 0, Workout beim ersten Tritt eingefroren, Pausen in Outdoor-Schätzung, `adaptPlan` behält die laufende Woche, Server-Rate-Limit je IP/Mitglied + Beitritt 10/min (`COMMUNITY_TRUST_PROXY`), Fehlertexte geschwärzt, Token-Refresh single-flight
+8v. ✅ Physik-Prüfung (`core/physicsModel.test.ts`): Heun-Integration, η = 1 für Trainerleistung (`wheelPowerSetup`), ρ aus Streckenhöhe (`virtualRho`), FTMS-Simulation mit Crr/Cw des Rads (`trainerSimParams`); Trainer-Steuerung robust (Zeitgrenze je Befehl, Wiederholung, Steuerung neu anfordern, nur bestätigte Werte zählen, Hinweis im Fahrbild), Schaltschritt im Workout ±5 %/±10 %; Server-Betrieb (`server/deploy/`, `docs/COMMUNITY-SERVER.md`), X-Forwarded-For letzter Eintrag, CI mit Builds/Audit/Server-Start
 9. FIT-Export, GPX/Physik, Multiplayer
 
 ## Konventionen

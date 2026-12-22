@@ -54,3 +54,6 @@ export const fmtDate = (t: number) =>
   new Date(t).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
 export const fmtDateTime = (t: number) =>
   new Date(t).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Vielfaches fuer Berge & Co.: unter 10 mit einer Nachkommastelle („2,4×“), darueber ganzzahlig („17×“). */
+export const fmtTimes = (x: number) => `${fmtNum(x, x < 10 ? 1 : 0)}×`;

@@ -30,3 +30,23 @@ describe("Virtuelle Strecken", () => {
     expect(routeAt(r, r.profile.ele, r.lengthM + 50)).toBeCloseTo(routeAt(r, r.profile.ele, 50), 3);
   });
 });
+
+import { gateDistance, routeOutline } from "./virtualRoutes";
+describe("Mini-Karte und Tore", () => {
+  it("Umriss im Einheitsquadrat, Rundkurs schliesst, Position je Distanz", () => {
+    for (const r of VIRTUAL_ROUTES) {
+      const o = routeOutline(r);
+      expect(o.pts.length).toBeGreaterThan(20);
+      expect(o.pts.length).toBeLessThanOrEqual(242);
+      for (const [x, y] of o.pts) { expect(x).toBeGreaterThanOrEqual(-1e-9); expect(x).toBeLessThanOrEqual(1 + 1e-9); expect(y).toBeGreaterThanOrEqual(-1e-9); expect(y).toBeLessThanOrEqual(1 + 1e-9); }
+      const [sx, sy] = o.at(0), [ex, ey] = o.at(r.lengthM - 1);
+      expect(Math.hypot(sx - ex, sy - ey)).toBeLessThan(0.08); // Runde endet nahe am Start
+      expect(o.at(r.lengthM + 100)).toEqual(o.at(100)); // zweite Runde
+    }
+  });
+  it("Tor: voraus nach Tempo × Restzeit, bei 0 s genau am Fahrer", () => {
+    expect(gateDistance(1000, 10, 30)).toBe(1300);
+    expect(gateDistance(1000, 10, 0)).toBe(1000);
+    expect(gateDistance(1000, -1, 5)).toBe(1000);
+  });
+});

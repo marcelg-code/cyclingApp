@@ -18,7 +18,13 @@ export interface DesktopStatus {
   wahoo: WahooStatus;
   backup?: { dir: string; settings: { auto: boolean } };
   community?: CommunityStatus;
+  intervals?: { connected: boolean; athlete: string | null };
+  zwift?: { folder: string | null; custom: string };
 }
+
+// ---------- Import-Quellen ----------
+export interface IntervalsActivity { id: string; name: string; startedAt: number; type: string; source: string; durationSec: number; distanceKm: number; avgWatts: number | null; downloadable: boolean }
+export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
 // ---------- Community ----------
 export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean }
@@ -127,7 +133,22 @@ export const desktopApi = {
   communityUnshareActivity: (clientId: string) => call<{ deleted: boolean }>(`/api/community/activities/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   communityShareAchievement: (a: CommunityAchievement) => call<{ added: boolean }>(`/api/community/achievements/${a.key.replace(/[^A-Za-z0-9:._-]/g, "")}`, { method: "PUT", body: JSON.stringify(a) }),
   wahooFit: (id: number) => call<{ fitBase64: string }>(`/api/wahoo/workouts/${id}/fit`),
+  intervalsConnect: (apiKey: string) => call<DesktopStatus>("/api/intervals/key", { method: "PUT", body: JSON.stringify({ apiKey }) }),
+  intervalsDisconnect: () => call<DesktopStatus>("/api/intervals/key", { method: "DELETE" }),
+  intervalsActivities: (oldest: string, newest: string) => call<{ activities: IntervalsActivity[] }>(`/api/intervals/activities?oldest=${oldest}&newest=${newest}`),
+  intervalsFit: (id: string) => call<{ fitBase64: string }>(`/api/intervals/activities/${encodeURIComponent(id)}/fit`),
+  zwiftSetFolder: (folder: string) => call<DesktopStatus>("/api/zwift/settings", { method: "PUT", body: JSON.stringify({ folder }) }),
+  zwiftFiles: () => call<{ folder: string; files: ZwiftFileInfo[] }>("/api/zwift/files"),
+  zwiftFile: (name: string) => call<{ fitBase64: string }>(`/api/zwift/file?name=${encodeURIComponent(name)}`),
 };
+
+/** base64 → Bytes (fuer FIT-Dateien aus dem lokalen Dienst) */
+export function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const out = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
 
 /** URL-Vorlage fuer Kartenkacheln (lokaler Dienst, Token als Parameter, da <img> keine Header senden kann). */
 export function tileUrlTemplate(): string | null {

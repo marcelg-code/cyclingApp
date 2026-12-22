@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SPECIAL_JERSEYS, type UserProfile } from "@rideapp/core";
 import { Celebration } from "../components/Celebration";
 import type { StoredAchievement } from "../db";
@@ -10,6 +10,7 @@ const ach = (o: Partial<StoredAchievement>): StoredAchievement =>
   ({ key: "k", at: Date.now(), rideId: "r1", kind: "milestone", icon: "🎉", title: "Erfolg", ...o }) as StoredAchievement;
 
 describe("Celebration", () => {
+  afterEach(cleanup);
   it("normale Erfolge: dezenter Hinweis ohne Dialog", () => {
     render(<Celebration items={[ach({ title: "100. Fahrt" })]} jerseys={[]} profile={profile} onWear={vi.fn()} onShowAll={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByRole("status").textContent).toContain("100. Fahrt");
@@ -22,8 +23,16 @@ describe("Celebration", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Level 5 erreicht!")).toBeTruthy();
     expect(screen.getByText(/Wochenziel/)).toBeTruthy();
+    expect(screen.getByLabelText("Neu freigeschaltet").textContent).toContain("Winkel"); // Level 5: Muster „Winkel“
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("Level-Aufstieg zeigt neu freigeschaltete Raeder und Muster", () => {
+    render(<Celebration items={[ach({ key: "level:8", kind: "level", value: 8, title: "Level 8 erreicht" })]} jerseys={[]} profile={profile} onWear={vi.fn()} onShowAll={vi.fn()} onClose={vi.fn()} />);
+    const list = screen.getByLabelText("Neu freigeschaltet").textContent ?? "";
+    expect(list).toContain("Aero-Rennrad");
+    expect(list).toContain("Punkte");
   });
 
   it("neues Trikot: Ueberschrift, anziehen, danach als angezogen markiert", () => {

@@ -1,18 +1,23 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  BIKE_TYPES, DRIVETRAINS, POSITIONS, TYRES, WHEELSETS, activeBike, bikePerformance, bikeSetup, garage, newBike, powerCurve,
+  BIKE_LEVEL, BIKE_TYPES, DRIVETRAINS, bikeUnlocked, POSITIONS, TYRES, WHEELSETS, activeBike, bikePerformance, bikeSetup, garage, newBike, powerCurve,
   type Bike, type BikeType, type UserProfile,
 } from "@rideapp/core";
 import { Kpi } from "../components/ui";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum } from "../theme";
 
-interface Props { profile: UserProfile; onChange: (p: UserProfile) => void }
+interface Props { profile: UserProfile; onChange: (p: UserProfile) => void; /** aktuelles Level – Radtypen werden mit Fahrpraxis freigeschaltet */ level?: number }
 
-const BIKE_ICON: Record<BikeType, string> = { road: "🚴", aero: "💨", tt: "⏱", gravel: "🪨", mtb: "⛰", city: "🚲" };
+const BIKE_ICON: Record<BikeType, string> = { road: "🚴", aero: "💨", tt: "⏱", gravel: "🪨", mtb: "⛰", city: "🚲", superbike: "💎", retro: "🎩" };
+const TYPES = (Object.keys(BIKE_TYPES) as BikeType[]).sort((a, b) => BIKE_LEVEL[a] - BIKE_LEVEL[b]);
 
-export function GarageScreen({ profile, onChange }: Props) {
+export function GarageScreen({ profile, onChange, level = 1 }: Props) {
+  const ok = (t: BikeType) => bikeUnlocked(t, level);
+  const typeOption = (t: BikeType, current?: BikeType) => (
+    <option key={t} value={t} disabled={!ok(t) && t !== current}>{ok(t) || t === current ? BIKE_TYPES[t].label : `🔒 ${BIKE_TYPES[t].label} · ab Level ${BIKE_LEVEL[t]}`}</option>
+  );
   const bikes = garage(profile);
   const active = activeBike(profile);
   const [selId, setSelId] = useState(active.id);
@@ -24,8 +29,9 @@ export function GarageScreen({ profile, onChange }: Props) {
     onChange({ ...profile, bikes: list, activeBikeId: act.id, bikeWeightKg: act.weightKg });
   };
   const update = (patch: Partial<Bike>) => save(bikes.map((b) => (b.id === sel.id ? { ...b, ...patch } : b)));
-  const changeType = (type: BikeType) => update({ type, ...BIKE_TYPES[type].defaults });
+  const changeType = (type: BikeType) => { if (ok(type)) update({ type, ...BIKE_TYPES[type].defaults }); };
   const add = () => {
+    if (!ok(newType)) return;
     const b = newBike(newType, `bike-${Date.now().toString(36)}`);
     save([...bikes, b]);
     setSelId(b.id);
@@ -49,9 +55,17 @@ export function GarageScreen({ profile, onChange }: Props) {
         <span className="muted">Das aktive Rad bestimmt Tempo und Trägheit in der virtuellen Welt.</span>
         <span className="spacer" />
         <select value={newType} onChange={(e) => setNewType(e.target.value as BikeType)} aria-label="Radtyp für neues Rad">
-          {(Object.keys(BIKE_TYPES) as BikeType[]).map((t) => <option key={t} value={t}>{BIKE_TYPES[t].label}</option>)}
+          {TYPES.map((t) => typeOption(t))}
         </select>
-        <button className="btn primary" onClick={add}>+ Rad hinzufügen</button>
+        <button className="btn primary" onClick={add} disabled={!ok(newType)}>+ Rad hinzufügen</button>
+      </div>
+
+      <div className="bike-unlocks" aria-label="Radtypen nach Level">
+        {TYPES.map((t) => (
+          <span key={t} className={`bu ${ok(t) ? "on" : "off"}`} title={ok(t) ? `${BIKE_TYPES[t].label} – freigeschaltet` : `${BIKE_TYPES[t].label} – ab Level ${BIKE_LEVEL[t]}`}>
+            <i aria-hidden>{ok(t) ? BIKE_ICON[t] : "🔒"}</i>{BIKE_TYPES[t].label}<small>{ok(t) ? "frei" : `Level ${BIKE_LEVEL[t]}`}</small>
+          </span>
+        ))}
       </div>
 
       <div className="bike-list">
@@ -72,7 +86,7 @@ export function GarageScreen({ profile, onChange }: Props) {
           <div className="row2">
             <label>Radtyp
               <select value={sel.type} onChange={(e) => changeType(e.target.value as BikeType)}>
-                {(Object.keys(BIKE_TYPES) as BikeType[]).map((t) => <option key={t} value={t}>{BIKE_TYPES[t].label}</option>)}
+                {TYPES.map((t) => typeOption(t, sel.type))}
               </select>
             </label>
             <label>Gewicht Rad (kg)<input type="number" min={4} max={35} step={0.1} value={sel.weightKg} onChange={(e) => update({ weightKg: Number(e.target.value) || sel.weightKg })} /></label>

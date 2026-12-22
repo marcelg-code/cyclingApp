@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  pmcSeries, suggestWorkout, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
+  inMountains, mountain, nextAscent, nextUnlocks, pmcSeries, suggestWorkout, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
   type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
-import { CATEGORY_COLORS, fmtDur, fmtNum, windowLabel } from "../theme";
+import { CATEGORY_COLORS, fmtDur, fmtNum, fmtTimes, windowLabel } from "../theme";
 import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { useAvatarProgress } from "../profile/AvatarBuilder";
@@ -52,6 +52,8 @@ function Ring({ value, label, sub, color = "#3da5ff" }: { value: number; label: 
 export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile }: Props) {
   const now = useMemo(() => Date.now(), [rides]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useMemo(() => totals(rides), [rides]);
+  const mtn = mountain(profile.mountain);
+  const asc = nextAscent(t.gainM, mtn);
   const lvl = levelFor(t.drops);
   const progress = useAvatarProgress(rides);
   const ach = useLiveQuery<StoredAchievement[]>(() => db.achievements.orderBy("at").reverse().limit(5).toArray(), [], []);
@@ -64,6 +66,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const chDone = challenges.filter((c) => c.done).length;
   const bests = useMemo(() => bestEffortsLastDays(rides, 90, now, [5, 60, 300, 1200]), [rides, now]);
   const milestone = nextMilestone(t.distanceKm, LIFETIME_MILESTONES);
+  const unlockNext = nextUnlocks(lvl.level, 6).filter((u) => u.level === lvl.level + 1);
   const nextJersey = SPECIAL_JERSEYS.filter((j) => !j.unlocked(progress)).sort((a, b) => b.progress(progress) - a.progress(progress))[0];
 
   // Woche (Mo–So): Minuten je Tag, Ziel
@@ -96,6 +99,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
             <span className="chip" title="Wochen in Folge mit mindestens einer Fahrt">🔥 {streak} Woche{streak === 1 ? "" : "n"} Serie</span>
             <span className="chip">💧 {fmtNum(t.drops)} Tropfen</span>
             <span className="chip">🚴 {t.rides} Fahrten</span>
+            {t.gainM > 0 && <span className="chip" title={`${fmtNum(t.gainM)} Hm insgesamt · ${mtn.name} ${fmtNum(mtn.heightM)} m`}>{mtn.icon} {fmtTimes(inMountains(t.gainM, mtn))} {mtn.name}</span>}
           </div>
         </div>
         <button className="hh-level" onClick={() => onOpenProfile("record")} title="Level-System ansehen">
@@ -222,7 +226,8 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
                 <span>👕 {nextJersey.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(nextJersey.progress(progress) * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">{nextJersey.hint}</small>
               </button>
             )}
-            <div className="hg-row"><span>⬆️ Level {lvl.level + 1}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(lvl.progress * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">💧 {fmtNum(lvl.toNext)}</small></div>
+            <div className="hg-row"><span>{mtn.icon} {asc.done + 1}. {mtn.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(asc.progress * 100)}%`, background: "#c45bff" }} /></span><small className="muted">noch {fmtNum(asc.remainingM)} Hm</small></div>
+            <div className="hg-row"><span>⬆️ Level {lvl.level + 1}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(lvl.progress * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">💧 {fmtNum(lvl.toNext)}{unlockNext.length ? ` · dann: ${unlockNext.map((u) => `${u.icon} ${u.label}`).join(", ")}` : ""}</small></div>
           </section>
           <section className="panel home-ach">
             <div className="hs-head"><span className="dev-sub">Neueste Erfolge</span><button className="link-btn small" onClick={() => onOpenProfile("record")}>Alle ↗</button></div>

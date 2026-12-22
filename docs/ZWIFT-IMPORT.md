@@ -17,6 +17,23 @@ Die Dateien werden **nur lokal im Browser gelesen**, nichts wird hochgeladen. Zw
 
 Ein erneuter Import desselben Ordners übernimmt nur, was neu dazugekommen ist – praktisch, um regelmäßig nachzuziehen.
 
+## Automatisch holen (Desktop-App) – ohne Export von Hand
+Im Import-Dialog gibt es in der Desktop-App zwei Quellen, die das Suchen und Exportieren ersparen:
+
+**Zwift-Ordner (empfohlen, wenn Zwift auf diesem Rechner läuft).** Der lokale Dienst findet `Dokumente\Zwift\Activities`
+(auch unter OneDrive) selbst; ein anderer Ordner lässt sich eintragen. „Neue Fahrten aus dem Zwift-Ordner holen" liest nur Dateien,
+die seit dem letzten Import dazugekommen sind (Häkchen „alle Dateien prüfen" für einen vollständigen Abgleich). Nichts verlässt den Rechner.
+
+**intervals.icu (für Rouvy, Zwift von anderen Rechnern, Garmin u. a.).** Zwift und Rouvy haben keine öffentliche Schnittstelle,
+synchronisieren aber auf Wunsch zu [intervals.icu](https://intervals.icu). Dort unter *Settings → Developer Settings* einen persönlichen
+API-Schlüssel erzeugen und in RideApp einfügen. RideApp holt dann nur **Indoor-Fahrten** (VirtualRide bzw. Rollentrainer) ab dem gewählten
+Datum als FIT-Datei – die Vorschau und Duplikat-Erkennung sind dieselben wie oben. Fahrten, die intervals.icu von Strava hat,
+gibt intervals.icu nicht als Datei heraus; sie werden mit Hinweis übersprungen.
+
+Sicherheit: Der Schlüssel wird beim Verbinden geprüft und nur im lokalen Dienst verschlüsselt gespeichert (DPAPI), nie an die Seite
+zurückgegeben. Abfragen nur per HTTPS an `intervals.icu`, keine Umleitungen, 30 s Zeitlimit, max. 30 MB je Datei, Dateiformat geprüft.
+„Trennen" löscht den Schlüssel.
+
 ## Was übernommen wird
 - **Leistung, Herzfrequenz, Trittfrequenz, Tempo, Strecke und Höhe** genau so, wie Zwift sie aufgezeichnet hat – nichts wird geschätzt.
   Die Steigung wird aus Höhe und Strecke berechnet (geglättet über 50 m).
@@ -32,6 +49,6 @@ sofern sie Leistungsdaten enthalten. Outdoor-Fahrten gehören in den Bereich **O
 ## Grenzen
 - Fahrten unter 1 Minute und Dateien ohne Leistungsdaten werden nicht übernommen. Max. 50 MB je Datei, 5000 Dateien je Import.
 - Der Workout-Name aus Zwift steht nicht in der FIT-Datei; die Fahrt heißt nach der Welt („Zwift · Watopia“) und kann umbenannt werden.
-- Zwift hat keine öffentliche Schnittstelle zum Abholen von Fahrten – deshalb der Weg über die Dateien.
+- Zwift und Rouvy haben keine öffentliche Schnittstelle zum Abholen von Fahrten – deshalb der Weg über die Dateien bzw. intervals.icu.
 
-Code: `packages/core/src/zwiftImport.ts` (Auswertung, Tests in `zwiftImport.test.ts`), `packages/app/src/diary/ZwiftImport.tsx`, `saveImportedRides` in `db.ts`.
+Code: `packages/core/src/zwiftImport.ts` (Auswertung, Tests in `zwiftImport.test.ts`), `packages/app/src/diary/ZwiftImport.tsx`, `saveImportedRides` in `db.ts`; Dienst: `packages/desktop/src/zwiftFolder.ts`, `intervals.ts` (Tests in `packages/desktop/test/imports.test.ts`).

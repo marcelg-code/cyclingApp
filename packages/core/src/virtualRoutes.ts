@@ -109,6 +109,7 @@ export const VIRTUAL_ROUTES: VirtualRoute[] = [
     [{ atM: 1800, name: "Dorfdurchfahrt", kind: "banner" }]),
 ];
 
+export const isBuiltInRoute = (id: string) => VIRTUAL_ROUTES.some((r) => r.id === id);
 export const virtualRoute = (id: string) => VIRTUAL_ROUTES.find((r) => r.id === id) ?? VIRTUAL_ROUTES[0]!;
 
 /** Wert im Raster an Distanz d (Rundkurs: d wird modulo Laenge genommen). */
@@ -148,3 +149,47 @@ export function lapTimeEstimate(r: VirtualRoute, powerW: number, rider: RiderSet
 }
 
 export const gravityConst = G;
+
+/**
+ * Umriss der Strecke fuer die Mini-Karte: Punkte in einem Einheitsquadrat (0..1, Seitenverhaeltnis bleibt, Nord oben).
+ * `every` = jeder wievielte Rasterpunkt; `at(d)` liefert die Position bei Distanz d (Rundkurs: modulo Laenge).
+ */
+export interface RouteOutline { pts: [number, number][]; at: (d: number) => [number, number] }
+
+export function routeOutline(r: VirtualRoute, maxPts = 240, closeLoop = isBuiltInRoute(r.id)): RouteOutline {
+  const { lat, lon } = r.profile;
+  const n = lat.length;
+  if (n === 0) return { pts: [], at: () => [0.5, 0.5] };
+  const k = Math.cos(((lat[0] ?? 0) * Math.PI) / 180);
+  let xs = lon.map((v) => v * k), ys = lat.map((v) => -v);
+  if (closeLoop && n > 1) {
+    // erfundene Runden: Schliessfehler gleichmaessig verteilen, damit die Karte eine geschlossene Runde zeigt
+    const ex = xs[n - 1]! - xs[0]!, ey = ys[n - 1]! - ys[0]!;
+    xs = xs.map((v, i) => v - (ex * i) / (n - 1));
+    ys = ys.map((v, i) => v - (ey * i) / (n - 1));
+  }
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const span = Math.max(maxX - minX, maxY - minY) || 1;
+  const offX = (1 - (maxX - minX) / span) / 2, offY = (1 - (maxY - minY) / span) / 2;
+  const norm = (i: number): [number, number] => [offX + (xs[i]! - minX) / span, offY + (ys[i]! - minY) / span];
+  const every = Math.max(1, Math.ceil(n / maxPts));
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i += every) pts.push(norm(i));
+  pts.push(norm(n - 1));
+  const at = (d: number): [number, number] => {
+    const L = r.lengthM;
+    const x = (((d % L) + L) % L) / r.profile.step;
+    const i = Math.min(n - 1, Math.floor(x)), j = Math.min(n - 1, i + 1), f = x - Math.floor(x);
+    const a = norm(i), b = norm(j);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  };
+  return { pts, at };
+}
+
+/**
+ * Wo das naechste Tor (Blockwechsel) in der Welt steht: so weit voraus, wie man bei aktuellem Tempo bis zum Wechsel
+ * faehrt. Bei Restzeit 0 liegt es genau am Fahrer – man faehrt also zum Wechselzeitpunkt hindurch.
+ */
+export function gateDistance(distM: number, speedMs: number, remainingSec: number): number {
+  return distM + Math.max(0, speedMs) * Math.max(0, remainingSec);
+}

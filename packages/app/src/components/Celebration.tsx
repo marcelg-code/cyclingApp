@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, levelTitle, type SpecialJersey, type UserProfile } from "@rideapp/core";
+import { DEFAULT_RIDER, levelTitle, unlocksAtLevel, type SpecialJersey, type UserProfile } from "@rideapp/core";
 import type { StoredAchievement } from "../db";
 import { AvatarView } from "./Avatar";
 
@@ -27,6 +27,8 @@ export function Celebration({ items, jerseys, profile, onWear, onShowAll, onClos
     return () => window.removeEventListener("keydown", k, true);
   }, [big, onClose]);
   const others = items.filter((a) => a !== level);
+  // alles, was mit den erreichten Levels frei wurde (bei Spruengen mehrere Level), ohne Trikots – die zeigt die Liste darunter
+  const unlocked = level ? items.filter((a) => a.kind === "level").flatMap((a) => unlocksAtLevel(a.value ?? 0)).filter((u) => u.kind !== "jersey") : [];
 
   if (!big) {
     return (
@@ -51,6 +53,11 @@ export function Celebration({ items, jerseys, profile, onWear, onShowAll, onClos
             <span className="cel-badge"><b>{level.value}</b><small>Level</small></span>
             <h2>Level {level.value} erreicht!</h2>
             <p>Du bist jetzt <b>{levelTitle(level.value ?? 1)}</b>. Weiter so – jede Fahrt bringt dich dem nächsten Level näher.</p>
+            {unlocked.length > 0 && (
+              <ul className="cel-unlocks" aria-label="Neu freigeschaltet">
+                {unlocked.map((u) => <li key={`${u.kind}-${u.id}`}><span aria-hidden>{u.icon}</span> {u.label}</li>)}
+              </ul>
+            )}
           </div>
         )}
         {!level && (

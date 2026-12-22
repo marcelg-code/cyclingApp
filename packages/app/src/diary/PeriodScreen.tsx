@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, allTimeRange, bestEffortsAllTime, bestEffortsInRange, funUnit, inFunUnit, periodRange, shiftPeriod,
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, inMountains, mountain, allTimeRange, bestEffortsAllTime, bestEffortsInRange, funUnit, inFunUnit, periodRange, shiftPeriod,
   type Period, type PeriodRange, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
 import { FitnessChart } from "./FitnessChart";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
-import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtHours, fmtNum, windowLabel } from "../theme";
+import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtHours, fmtNum, fmtTimes, windowLabel } from "../theme";
 
 const PERIODS: { id: Period; label: string }[] = [{ id: "week", label: "Woche" }, { id: "month", label: "Monat" }, { id: "year", label: "Jahr" }, { id: "all", label: "Gesamt" }];
 
@@ -64,6 +64,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
   const delta = (a: number, b: number) => deltaText(a, b, running ? "zum Vorzeitraum (gleicher Stand)" : "zum Vorzeitraum");
   const shortDelta = (a: number, b: number) => deltaText(a, b, "zum Vorzeitraum");
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
+  const mtn = mountain(profile.mountain);
   const weeks = (range.end.getTime() - range.start.getTime()) / (7 * 86_400_000);
 
   const chartData = agg.buckets.map((b) => {
@@ -107,6 +108,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={shortDelta(agg.tss, prev.tss)} />
           <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} />
           <Kpi label={u2.plural} value={`${u2.icon} ${fmtNum(inFunUnit(u2, agg.workKj))}`} sub={u2.hint} />
+          <Kpi label={`× ${mtn.name}`} value={`${mtn.icon} ${fmtTimes(inMountains(agg.gainM, mtn))}`} sub={`${fmtNum(mtn.heightM)} m · ${mtn.region}`} />
           <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(agg.drops)}`} />
         </div>
       </section>

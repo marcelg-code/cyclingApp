@@ -96,8 +96,13 @@ describe("Avatar-Baukasten", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Einstellungen/ }));
     fireEvent.click(await screen.findByRole("radio", { name: "Fahrer" }));
     expect(loadProfile().avatar).toMatchObject({ style: "rider", rider: { pattern: "stripes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Punkte" }));
-    expect(loadProfile().avatar!.rider!.pattern).toBe("dots");
+    // Level 1: Punkte erst ab Level 8, Uni/Streifen sofort
+    const dots = screen.getByRole("button", { name: /Punkte/ }) as HTMLButtonElement;
+    expect(dots.disabled).toBe(true);
+    expect(dots.textContent).toMatch(/L8/);
+    fireEvent.click(screen.getByRole("button", { name: "Uni" }));
+    expect(loadProfile().avatar!.rider!.pattern).toBe("plain");
+    expect(screen.getByText(/Als Nächstes/)).toBeTruthy();
     const yellow = screen.getByRole("button", { name: "Gelbes Trikot (gesperrt)" }) as HTMLButtonElement;
     expect(yellow.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "🎲 Zufall" }));
@@ -107,5 +112,19 @@ describe("Avatar-Baukasten", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Foto" }));
     expect(screen.getByLabelText("Avatar-Foto wählen")).toBeTruthy();
     expect(screen.getByText(/Foto bleibt auf diesem Rechner/)).toBeTruthy();
+  });
+});
+
+describe("Berge als Höhen-Einheit", () => {
+  it("Berg im Profil wählen: Track Record zählt in Everest statt Zugspitze", async () => {
+    await addRide(1, 7);
+    render(<App manager={new DeviceManager()} />);
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    expect(await screen.findByText(/Zugspitze hochgefahren/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Einstellungen/ }));
+    fireEvent.change(screen.getByLabelText("Berg als Höhen-Einheit"), { target: { value: "everest" } });
+    expect(loadProfile().mountain).toBe("everest");
+    fireEvent.click(screen.getByRole("radio", { name: /Track Record/ }));
+    expect(await screen.findByText(/Everest hochgefahren/)).toBeTruthy();
   });
 });

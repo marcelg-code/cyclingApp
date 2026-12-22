@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
-import { DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, totals, type RideRecord, type UserProfile } from "@rideapp/core";
+import { DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, levelFor, totals, type RideRecord, type UserProfile } from "@rideapp/core";
 
 import { RideScreen } from "./RideScreen";
 import { TrainingsScreen } from "./trainings/TrainingsScreen";
@@ -183,7 +183,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
-        {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} />}
+        {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} />}
         {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={WORKOUTS}
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}

@@ -86,3 +86,64 @@ describe("Zwift-Sammel-Import", () => {
     expect(await db.rides.count()).toBe(1);
   });
 });
+
+import { ZwiftImport } from "../diary/ZwiftImport";
+describe("Import ohne Export: Zwift-Ordner und intervals.icu (Desktop-Dienst)", () => {
+  const b64 = async (f: File) => { let bin = ""; for (const x of new Uint8Array(await f.arrayBuffer())) bin += String.fromCharCode(x); return btoa(bin); };
+  function fakeService(o: { connected: boolean }) {
+    const calls: string[] = [];
+    const files = { a: zwiftFile("2026-05-12-17-00-00.fit", Date.UTC(2026, 4, 12, 17), { min: 30 }), b: zwiftFile("2026-11-03-18-00-00.fit", Date.UTC(2026, 10, 3, 18), { min: 40 }) };
+    const rouvy = zwiftFile("rouvy.fit", Date.UTC(2026, 9, 1, 7), { manufacturer: 1, min: 35 });
+    let connected = o.connected;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input); calls.push(`${init?.method ?? "GET"} ${url}`);
+      const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+      expect((init?.headers as Record<string, string>)["X-RideApp-Session"]).toBe("test-token");
+      if (url === "/api/status") return json({ intervals: { connected, athlete: connected ? "Alex" : null }, zwift: { folder: "C:\\Users\\x\\Documents\\Zwift\\Activities", custom: "" } });
+      if (url === "/api/zwift/files") return json({ folder: "x", files: [{ name: "2026-11-03-18-00-00.fit", size: 1, mtime: 2000 }, { name: "2026-05-12-17-00-00.fit", size: 1, mtime: 1000 }] });
+      if (url.startsWith("/api/zwift/file?name=")) { const n = decodeURIComponent(url.split("=")[1]!); return json({ fitBase64: await b64(n.startsWith("2026-05") ? files.a : files.b) }); }
+      if (url === "/api/intervals/key" && init?.method === "PUT") { connected = true; return json({ intervals: { connected: true, athlete: "Alex" }, zwift: { folder: null, custom: "" } }); }
+      if (url.startsWith("/api/intervals/activities?")) return json({ activities: [
+        { id: "i1", name: "ROUVY - Alpe", startedAt: 1, type: "VirtualRide", source: "ROUVY", durationSec: 2100, distanceKm: 20, avgWatts: 200, downloadable: true },
+        { id: "i2", name: "Von Strava", startedAt: 2, type: "VirtualRide", source: "STRAVA", durationSec: 600, distanceKm: 5, avgWatts: null, downloadable: false },
+      ] });
+      if (url === "/api/intervals/activities/i1/fit") return json({ fitBase64: await b64(rouvy) });
+      return json({ error: "unbekannt" }, 404);
+    });
+    return calls;
+  }
+  beforeEach(() => { const m = document.createElement("meta"); m.name = "rideapp-session"; m.content = "test-token"; document.head.appendChild(m); });
+  afterEach(() => { document.querySelector('meta[name="rideapp-session"]')?.remove(); });
+
+  it("Zwift-Ordner: holt alle, beim zweiten Mal nur neuere Dateien", async () => {
+    const calls = fakeService({ connected: false });
+    const { unmount } = render(<ZwiftImport profile={profile} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Fahrten aus dem Zwift-Ordner holen" }));
+    expect((await screen.findByLabelText("Import-Vorschau")).textContent).toMatch(/2 neu/);
+    fireEvent.click(screen.getByRole("button", { name: /^2 Fahrten übernehmen/ }));
+    await screen.findByText(/2 Fahrten aus Zwift im Tagebuch/);
+    expect(await db.rides.count()).toBe(2);
+    expect(localStorage.getItem("rideapp.zwift.folderSeen")).toBe("2000");
+    unmount();
+    calls.length = 0;
+    render(<ZwiftImport profile={profile} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Neue Fahrten aus dem Zwift-Ordner holen" }));
+    expect(await screen.findByText(/Keine neuen Fahrten \(2 schon geprüft\)/)).toBeTruthy();
+    expect(calls.some((c) => c.includes("/api/zwift/file?"))).toBe(false); // nichts erneut geladen
+  });
+
+  it("intervals.icu: Schluessel verbinden, Indoor-Fahrten anderer Apps holen, Strava-Hinweis", async () => {
+    const calls = fakeService({ connected: false });
+    render(<ZwiftImport profile={profile} onClose={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("intervals.icu API-Schlüssel"), { target: { value: "abcdefghijklmnop1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verbinden" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Indoor-Fahrten holen" }));
+    expect((await screen.findByLabelText("Import-Vorschau")).textContent).toMatch(/1 nicht von Zwift/);
+    expect(screen.getByText(/1 Fahrt\(en\) stammen von Strava/)).toBeTruthy();
+    expect(calls.filter((c) => c.includes("/fit"))).toEqual(["GET /api/intervals/activities/i1/fit"]); // Strava-Fahrt nicht angefragt
+    fireEvent.click(screen.getByRole("button", { name: /^1 Fahrt übernehmen/ })); // andere Apps sind vorausgewaehlt
+    await screen.findByText(/1 Fahrt aus Zwift im Tagebuch/);
+    expect(await db.rides.count()).toBe(1);
+    expect(calls.find((c) => c.startsWith("PUT /api/intervals/key"))).toBeTruthy();
+  });
+});

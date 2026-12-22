@@ -51,6 +51,19 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
     expect(document.querySelector(".intensity b")!.textContent).toBe("95 %");
     expect(trainer.targetPower).toBe(219); // 230 × 0,95
     expect(document.querySelector(".hud-target b")!.textContent).toMatch(/^219/);
+    // Zielbox: Zone, Zeitbalken (0–100 %), Vorschau „Danach"; Minikarte mit Abstand zum nächsten Tor
+    expect(document.querySelector(".hc-zone")!.textContent).toMatch(/Z\d/);
+    const bar = document.querySelector('.hc-bar[role="progressbar"]')!;
+    const pct = Number(bar.getAttribute("aria-valuenow"));
+    expect(pct).toBeGreaterThanOrEqual(0);
+    expect(pct).toBeLessThanOrEqual(100);
+    expect(document.querySelector(".hc-next")!.textContent).toMatch(/Danach.*W/);
+    expect(document.querySelector(".minimap")!.getAttribute("aria-label")).toMatch(/Streckenkarte/);
+    expect(document.querySelector(".minimap .mm-gate")).not.toBeNull();
+    const gateTxt = document.querySelector(".mm-gate-txt")!.textContent!;
+    expect(gateTxt).toMatch(/^Tor \d/);
+    await tick(10);
+    expect(Number(bar.getAttribute("aria-valuenow"))).toBeGreaterThan(pct); // Balken füllt sich
     // Bloecke: Einfahren absolviert, aktueller Block markiert, max. 10 sichtbar
     expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
     expect(document.querySelectorAll(".block-list li.current")).toHaveLength(1);

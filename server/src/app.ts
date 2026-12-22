@@ -47,7 +47,7 @@ function num(v: unknown, min: number, max: number, field: string, optional = fal
 }
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const PATTERNS = new Set(["plain", "stripes", "dots", "chevron", "band", "rainbow"]);
-const SPECIALS = new Set(["white", "green", "polka", "yellow", "pink", "champion", "rainbow"]);
+const SPECIALS = new Set(["white", "green", "polka", "yellow", "pink", "champion", "rainbow", "retro", "gold"]);
 /** Avatar: Farbe, Emoji oder Initialen oder gezeichneter Fahrer – nie ein Bild (keine URLs, kein Freitext ausser Emoji). */
 function avatar(v: unknown): Avatar {
   if (!isObj(v)) return { color: "#3da5ff" };

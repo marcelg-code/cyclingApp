@@ -12,9 +12,12 @@ die Community. Jede Kachel führt per Klick an die passende Stelle.
 ![Home](images/home.jpg)
 
 ## Fahren
-Virtuelle Strecke mit Physik (hier der Kehrenberg), Zielleistung und Restzeit groß, Belastungsblöcke mit Sternen und Intensität,
+Virtuelle Strecke mit Physik und echten Kurven (hier der Kehrenberg) – dein Avatar fährt mit Trikot, Helm und Brille aus dem Profil.
+Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der sich von links nach rechts füllt, und was **danach** kommt.
+Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
+Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
 Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert; ein neuer Bestwert wird während der
-Fahrt sofort eingeblendet), kompakte Werte rechts, Verpflegungsplan.
+Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Verpflegungsplan.
 
 ![Fahrmodus](images/ride.jpg)
 
@@ -41,7 +44,9 @@ Bestwerte im Zeitraum und Allzeit-Werte öffnen per Klick die Fahrt.
 ## Profil: Track Record, Bestleistungen, Avatar
 Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
 Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
-**Sondertrikots** – Weiß, Grün, Berg, Gelb, Rosa, Meister, Regenbogen – schaltest du durch Fortschritt frei.
+**Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – schaltest du durch Fortschritt und Level frei.
+Auch Muster, Farben und Räder (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40) kommen mit den Levels;
+bis Level 30 ist alles Grundlegende frei. Höhenmeter zeigt das Profil auf Wunsch als Berge („12× Zugspitze“, Everest, Mont Blanc …).
 Level-Aufstiege und neue Trikots werden mit einer kleinen Feier angekündigt; ein neues Trikot ziehst du dort mit „Jetzt tragen“ an.
 
 ![Profil](images/profile.jpg)

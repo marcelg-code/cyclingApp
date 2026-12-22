@@ -16,7 +16,7 @@ export interface Bike {
   crrOverride?: number;
 }
 
-export type BikeType = "road" | "aero" | "tt" | "gravel" | "mtb" | "city";
+export type BikeType = "road" | "aero" | "tt" | "gravel" | "mtb" | "city" | "superbike" | "retro";
 export type WheelsetId = "light" | "standard" | "deep" | "heavy";
 export type TyreId = "race" | "allround" | "training" | "gravel" | "mtb" | "city";
 export type PositionId = "upright" | "hoods" | "drops" | "aero" | "tt";
@@ -29,6 +29,9 @@ export const BIKE_TYPES: Record<BikeType, { label: string; defaults: Omit<Bike, 
   gravel: { label: "Gravelbike", defaults: { weightKg: 9.5, wheels: "standard", tyres: "gravel", position: "hoods", drivetrain: "normal" } },
   mtb: { label: "Mountainbike", defaults: { weightKg: 12.5, wheels: "heavy", tyres: "mtb", position: "upright", drivetrain: "normal" } },
   city: { label: "Stadt-/Trekkingrad", defaults: { weightKg: 15, wheels: "heavy", tyres: "city", position: "upright", drivetrain: "normal" } },
+  // Belohnungen fuer viel Fahrpraxis (siehe unlocks.ts)
+  superbike: { label: "Superbike (Premium)", defaults: { weightKg: 6.8, wheels: "deep", tyres: "race", position: "drops", drivetrain: "clean" } },
+  retro: { label: "Stahl-Klassiker (Retro)", defaults: { weightKg: 10.4, wheels: "standard", tyres: "training", position: "hoods", drivetrain: "normal" } },
 };
 
 /** Drehende Masse: aequivalente Zusatzmasse beim Beschleunigen, m_rot = Σ I/r² ≈ Masse von Felge+Reifen+Schlauch. */

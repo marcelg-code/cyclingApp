@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
-  DEFAULT_RIDER, KIT_COLORS, PATTERNS, SKIN_TONES, SPECIAL_JERSEYS, effectiveLook, levelFor, randomRider, totals,
+  CUSTOM_COLOR_LEVEL, DEFAULT_RIDER, KIT_COLORS, PATTERNS, PATTERN_LEVEL, COLOR_LEVEL, SKIN_TONES, SPECIAL_JERSEYS, colorUnlocked, effectiveLook,
+  levelFor, nextUnlocks, patternUnlocked, randomRider, totals,
   type Avatar, type AvatarProgress, type AvatarStyle, type RideRecord, type RiderLook, type UserProfile,
 } from "@rideapp/core";
 import { AvatarView, resizeImage } from "../components/Avatar";
@@ -12,20 +13,21 @@ const EMOJIS = ["🚴", "🚵", "🦊", "🐻", "🐺", "🦅", "🐢", "🐇", 
 const BG = ["#3da5ff", "#33d17a", "#f6d32d", "#ff8519", "#e5304a", "#c45bff", "#8d99b3", "#0ea5a4", "#1f2937"];
 const STYLES: { id: AvatarStyle; label: string }[] = [{ id: "rider", label: "Fahrer" }, { id: "emoji", label: "Emoji" }, { id: "initials", label: "Initialen" }, { id: "image", label: "Foto" }];
 
-/** Fortschritt fuer freischaltbare Trikots: Level, Fahrten, km, Hm, neue Bestwerte. */
-export function useAvatarProgress(rides: RideRecord[]): AvatarProgress {
-  const prs = useLiveQuery<number>(() => db.achievements.where("key").startsWith("pr:").count(), [], 0);
-  return useMemo(() => {
-    const t = totals(rides);
-    return { level: levelFor(t.drops).level, rides: t.rides, km: t.distanceKm, gainM: t.gainM, prs };
-  }, [rides, prs]);
-}
+export { useAvatarProgress } from "./useAvatarProgress";
+import { useAvatarProgress } from "./useAvatarProgress";
 
-function Swatches({ value, colors, onPick, label }: { value: string; colors: readonly string[]; onPick: (c: string) => void; label: string }) {
+/** Farbauswahl; mit `level` sind Sonderfarben und das Farbrad erst ab ihrem Level waehlbar. */
+function Swatches({ value, colors, onPick, label, level }: { value: string; colors: readonly string[]; onPick: (c: string) => void; label: string; level?: number }) {
+  const free = (c: string) => level === undefined || colorUnlocked(c, level);
+  const custom = level === undefined || level >= CUSTOM_COLOR_LEVEL;
   return (
     <div className="picker" role="group" aria-label={label}>
-      {colors.map((c) => <button key={c} className={`swatch-btn ${value === c ? "on" : ""}`} style={{ background: c }} onClick={() => onPick(c)} aria-label={`${label} ${c}`} aria-pressed={value === c} />)}
-      <input type="color" value={value} onChange={(e) => onPick(e.target.value)} aria-label={`${label}: eigene Farbe`} />
+      {colors.map((c) => free(c)
+        ? <button key={c} className={`swatch-btn ${value === c ? "on" : ""}`} style={{ background: c }} onClick={() => onPick(c)} aria-label={`${label} ${c}`} aria-pressed={value === c} />
+        : <button key={c} className="swatch-btn locked" style={{ background: c }} disabled aria-label={`${label} ${c} (ab Level ${COLOR_LEVEL[c]})`} title={`ab Level ${COLOR_LEVEL[c]}`}><span aria-hidden>🔒</span></button>)}
+      {custom
+        ? <input type="color" value={value} onChange={(e) => onPick(e.target.value)} aria-label={`${label}: eigene Farbe`} />
+        : <span className="swatch-btn locked" title={`Eigene Farben ab Level ${CUSTOM_COLOR_LEVEL}`} aria-label={`${label}: eigene Farbe ab Level ${CUSTOM_COLOR_LEVEL}`}>🎨</span>}
     </div>
   );
 }
@@ -61,19 +63,24 @@ export function AvatarBuilder({ profile, rides, onChange }: { profile: UserProfi
 
       {style === "rider" && (
         <div className="ab-rider">
-          <div className="ab-row"><span>Helm</span><Swatches value={rider.helmet} colors={KIT_COLORS} onPick={(c) => setRider({ helmet: c })} label="Helmfarbe" /></div>
-          <div className="ab-row"><span>Trikot</span><Swatches value={rider.jersey} colors={KIT_COLORS} onPick={(c) => setRider({ jersey: c, special: undefined })} label="Trikotfarbe" /></div>
+          <div className="ab-row"><span>Helm</span><Swatches value={rider.helmet} colors={KIT_COLORS} onPick={(c) => setRider({ helmet: c })} label="Helmfarbe" level={progress.level} /></div>
+          <div className="ab-row"><span>Trikot</span><Swatches value={rider.jersey} colors={KIT_COLORS} onPick={(c) => setRider({ jersey: c, special: undefined })} label="Trikotfarbe" level={progress.level} /></div>
           <div className="ab-row"><span>Muster</span>
             <div className="picker" role="group" aria-label="Muster">
-              {PATTERNS.map((p) => <button key={p.id} className={`chip-btn ${rider.pattern === p.id && !rider.special ? "on" : ""}`} onClick={() => setRider({ pattern: p.id, special: undefined })}>{p.label}</button>)}
+              {PATTERNS.map((p) => patternUnlocked(p.id, progress.level)
+                ? <button key={p.id} className={`chip-btn ${rider.pattern === p.id && !rider.special ? "on" : ""}`} onClick={() => setRider({ pattern: p.id, special: undefined })}>{p.label}</button>
+                : <button key={p.id} className="chip-btn locked" disabled title={`ab Level ${PATTERN_LEVEL[p.id]}`}>🔒 {p.label} <small>L{PATTERN_LEVEL[p.id]}</small></button>)}
             </div>
           </div>
-          {rider.pattern !== "plain" && !rider.special && <div className="ab-row"><span>Akzent</span><Swatches value={rider.accent} colors={KIT_COLORS} onPick={(c) => setRider({ accent: c })} label="Akzentfarbe" /></div>}
+          {rider.pattern !== "plain" && !rider.special && <div className="ab-row"><span>Akzent</span><Swatches value={rider.accent} colors={KIT_COLORS} onPick={(c) => setRider({ accent: c })} label="Akzentfarbe" level={progress.level} /></div>}
           <div className="ab-row"><span>Hautton</span><Swatches value={rider.skin} colors={SKIN_TONES} onPick={(c) => setRider({ skin: c })} label="Hautton" /></div>
           <div className="ab-row"><span>Brille</span>
             <label className="switch small"><input type="checkbox" role="switch" checked={rider.glasses} onChange={(e) => setRider({ glasses: e.target.checked })} /><span className="switch-ui" aria-hidden /><span>{rider.glasses ? "Sonnenbrille" : "ohne"}</span></label>
-            <button className="btn sm" onClick={() => set({ style: "rider", rider: { ...randomRider(), special: undefined } })}>🎲 Zufall</button>
+            <button className="btn sm" onClick={() => set({ style: "rider", rider: { ...randomRider(Math.random, progress.level), special: undefined } })}>🎲 Zufall</button>
           </div>
+          {nextUnlocks(progress.level, 3).length > 0 && (
+            <p className="muted small ab-next">Als Nächstes: {nextUnlocks(progress.level, 3).map((u) => `${u.icon} ${u.label} (Level ${u.level})`).join(" · ")}</p>
+          )}
           <div className="ab-specials">
             <div className="dev-sub">Sondertrikots – verdien sie dir</div>
             <ul>

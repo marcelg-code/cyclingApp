@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import {
   CARB_SOURCES, DEFAULT_FUEL_PREFS, FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, activeBike, ageOf, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit,
-  inFunUnit, levelFor, nextMilestone, powerZoneRanges, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
+  MOUNTAINS, inFunUnit, inMountains, levelFor, mountain, nextAscent, nextMilestone, powerZoneRanges, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
 } from "@rideapp/core";
-import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum } from "./theme";
+import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum, fmtTimes } from "./theme";
 import { withFtp } from "./profileStore";
 import { BackupSection } from "./profile/BackupSection";
 import { BestsSection } from "./profile/BestsSection";
@@ -92,6 +92,8 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
   const all = useMemo(() => totals(rides), [rides]);
   const lvl = levelFor(all.drops);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
+  const mtn = mountain(profile.mountain);
+  const asc = nextAscent(t.gainM, mtn);
   const goal = nextMilestone(all.distanceKm, LIFETIME_MILESTONES);
   const avatar = profile.avatar ?? { emoji: "🚴", color: "#3da5ff" };
   return (
@@ -108,6 +110,8 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
           <Stat value={fmtNum(t.kwh, 1)} unit="kWh" label="Gesamtleistung" />
           <Stat value={`${u1.icon} ${fmtNum(inFunUnit(u1, t.workKj))}`} label={`${u1.plural} verbrannt`} title={u1.hint} />
           <Stat value={`${u2.icon} ${fmtNum(inFunUnit(u2, t.workKj))}`} label={`${u2.plural} erstrampelt`} title={u2.hint} />
+          <Stat value={`${mtn.icon} ${fmtTimes(inMountains(t.gainM, mtn))}`} label={`${mtn.name} hochgefahren`}
+            title={`${mtn.name} (${fmtNum(mtn.heightM)} m, ${mtn.region}) · noch ${fmtNum(asc.remainingM)} Hm bis zur ${asc.done + 1}. Besteigung`} />
         </div>
         <div className="pc-goal">
           <span>Nächstes Ziel (gesamt): <strong>{goal.name}</strong> ({fmtNum(goal.atKm)} km)</span>
@@ -221,7 +225,12 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
               {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
             </select>
           </label>
-          <p className="muted small">Mechanische Arbeit in kJ entspricht grob den verbrannten kcal (Wirkungsgrad ~24 %).</p>
+          <label>Höhen-Einheit (Berg)
+            <select value={mountain(profile.mountain).id} onChange={(e) => set({ mountain: e.target.value })} aria-label="Berg als Höhen-Einheit">
+              {[...MOUNTAINS].sort((a, b) => a.heightM - b.heightM).map((m) => <option key={m.id} value={m.id}>{m.icon} {m.name} · {fmtNum(m.heightM)} m ({m.region})</option>)}
+            </select>
+          </label>
+          <p className="muted small">Mechanische Arbeit in kJ entspricht grob den verbrannten kcal (Wirkungsgrad ~24 %). Berge zählen ab Meereshöhe – 8.849 Hm sind einmal Everest.</p>
 
           <h3>Verpflegung beim Training</h3>
           <label>Bevorzugte Kohlenhydrate

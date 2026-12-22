@@ -59,6 +59,12 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 - Wahoo-Routen: zusätzlicher Scope `routes_write` nur, wenn „Routen senden“ eingeschaltet ist; Upload nur als geprüfte FIT-Datei (≤ 5 MB).
 - Zwift-Import: FIT-Dateien werden nur lokal im Browser gelesen (kein Upload, keine Zwift-Zugangsdaten); max. 50 MB je Datei,
   5000 Dateien je Import, unbekannte/kaputte Dateien werden übersprungen. Importierte Fahrten werden nicht zu Strava hochgeladen.
+- Zwift-Ordner (Desktop): `/api/zwift/*` liest nur `.fit`-Dateien direkt im erkannten bzw. eingetragenen Ordner (nur absolute Pfade);
+  Dateiname ohne Pfadtrenner, aufgelöster Ordner muss exakt passen (kein Pfad-Traversal), max. 30 MB, FIT-Kopf geprüft.
+- intervals.icu (Desktop): persönlicher API-Schlüssel wird vor dem Speichern geprüft, liegt verschlüsselt in
+  `%APPDATA%\RideApp\intervals.secrets.json`, nie an die Seite/in Logs; Status zeigt nur „verbunden" und den Namen. Nur HTTPS an
+  `intervals.icu`, keine Umleitungen, Zeit-/Größenlimits, IDs/Datum/Schlüssel streng validiert, nur Indoor-Fahrten, nur lesend.
+- Gemeinsam fahren (Live): noch nicht umgesetzt – Konzept mit Datenschutz-Leitplanken in `docs/LIVE-FAHREN-KONZEPT.md`.
 - Sicherungsdateien (Profil → Einstellungen → Daten & Sicherung) sind **unverschlüsselt** und enthalten Gesundheitsdaten (HF) – sicher aufbewahren. Beim Einspielen wird jede Fahrt geprüft (Format, ID, Quelle, Rohdaten passend zur Dauer, max. 300 MB); ungültige oder bereits vorhandene Fahrten werden übersprungen, nichts wird überschrieben. Keine Geheimnisse/Tokens in der Sicherung.
 - `%APPDATA%\RideApp\strava.secrets.json`: Client-ID, Client-Secret, Tokens, Vorname/ID des Athleten – **verschlüsselt**
 - `%APPDATA%\RideApp\wahoo.secrets.json`: Wahoo-Client-ID, Tokens, PKCE-Verifier – **verschlüsselt**

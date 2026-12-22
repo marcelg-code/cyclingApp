@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceManager } from "@rideapp/devices";
 import { App } from "../App";
 import { db } from "../db";
+import { GarageScreen } from "../garage/GarageScreen";
+import { loadProfile } from "../profileStore";
 
 beforeEach(async () => { localStorage.clear(); await db.rides.clear(); vi.spyOn(console, "warn").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -26,20 +28,39 @@ describe("Garage", () => {
     fireEvent.change(screen.getByLabelText("Laufräder"), { target: { value: "heavy" } });
     expect(num(kpi("0 → 30 km/h mit 400 W"))).toBeGreaterThan(acc);
 
-    // Zeitfahrrad hinzufuegen und aktiv setzen
-    fireEvent.change(screen.getByLabelText("Radtyp für neues Rad"), { target: { value: "tt" } });
+    // Level 1: Zeitfahrrad noch gesperrt (ab Level 15), Mountainbike frei
+    const ttOpt = [...(screen.getByLabelText("Radtyp für neues Rad") as HTMLSelectElement).options].find((o) => o.value === "tt")!;
+    expect(ttOpt.disabled).toBe(true);
+    expect(ttOpt.textContent).toMatch(/ab Level 15/);
+    fireEvent.change(screen.getByLabelText("Radtyp für neues Rad"), { target: { value: "mtb" } });
     fireEvent.click(screen.getByText("+ Rad hinzufügen"));
     expect(document.querySelectorAll(".bike-card")).toHaveLength(2);
     await act(async () => { fireEvent.click(screen.getByText("Als aktives Rad verwenden")); });
     const stored = JSON.parse(localStorage.getItem("rideapp.profile.v1")!);
     expect(stored.bikes).toHaveLength(2);
-    expect(stored.bikes.find((b: { id: string }) => b.id === stored.activeBikeId).type).toBe("tt");
-    expect(stored.bikeWeightKg).toBe(9); // aktives Rad-Gewicht fuer Altbestand
+    expect(stored.bikes.find((b: { id: string }) => b.id === stored.activeBikeId).type).toBe("mtb");
+    expect(stored.bikeWeightKg).toBe(12.5); // aktives Rad-Gewicht fuer Altbestand
     console.log("Garage:", [...document.querySelectorAll(".bike-card")].map((c) => c.textContent).join(" | "));
 
     // Profil zeigt das aktive Rad und Alter-Feld
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
     await screen.findByText(/Track Record/);
-    expect(document.querySelector(".pc-facts")!.textContent).toMatch(/Zeitfahrrad/);
+    expect(document.querySelector(".pc-facts")!.textContent).toMatch(/Mountainbike/);
+  });
+
+  it("Radtypen nach Level: Zeitfahrrad ab 15, Premium/Retro erst ab 35/40; gesperrter Typ nicht hinzufügbar", () => {
+    const base = loadProfile();
+    const view = (level: number) => {
+      cleanup();
+      render(<GarageScreen profile={base} onChange={() => {}} level={level} />);
+      const sel = screen.getByLabelText("Radtyp für neues Rad") as HTMLSelectElement;
+      return Object.fromEntries([...sel.options].map((o) => [o.value, !o.disabled]));
+    };
+    expect(view(1)).toMatchObject({ road: true, aero: false, tt: false, superbike: false, retro: false });
+    expect(view(15)).toMatchObject({ aero: true, tt: true, superbike: false, retro: false });
+    expect(view(40)).toMatchObject({ superbike: true, retro: true });
+    view(1);
+    fireEvent.change(screen.getByLabelText("Radtyp für neues Rad"), { target: { value: "superbike" } });
+    expect((screen.getByText("+ Rad hinzufügen") as HTMLButtonElement).disabled).toBe(true);
   });
 });

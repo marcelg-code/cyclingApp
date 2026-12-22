@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  DEFAULT_RIDER, effectiveLook, gateDistance, routeOutline,
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
@@ -11,6 +12,7 @@ import { WorkoutProfile } from "./ride/WorkoutProfile";
 import { ZoneDistribution } from "./components/ui";
 import { FuelPanel, FuelReminder } from "./ride/FuelPanel";
 import { useKeyboardCommands, type CommandBus, type HoldState } from "./controls/commands";
+import { useAvatarProgress } from "./profile/useAvatarProgress";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
 
 const W_STEP = 10;
@@ -81,7 +83,25 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const onTarget = diff !== null && Math.abs(diff) <= Math.max(10, (shownTarget ?? 0) * 0.05);
   const countdown = current && current.remaining <= 5 && current.next && status === "running" ? current.remaining : null;
   const grade = routeAt(route, route.profile.grade, virtual.distM) * 100;
-  const lapKm = (virtual.distM % route.lengthM) / 1000;
+
+  // eigener Look aus dem Avatar-Baukasten (Sondertrikot nur, wenn verdient)
+  const progress = useAvatarProgress(rides);
+  const look = useMemo(() => {
+    const a = profile.avatar;
+    if (a?.style === "rider" && a.rider) return effectiveLook(a.rider, progress);
+    return { ...DEFAULT_RIDER, jersey: a?.color ?? DEFAULT_RIDER.jersey };
+  }, [profile.avatar, progress]);
+
+  // Naechster Block: Zielwatt, Zone und Tor (in der Welt und auf der Mini-Karte)
+  const next = !isFree && current?.next ? current.next : null;
+  const nextWatts = next ? Math.round(((stepPercent(next.step) / 100) * ftp * ride.intensity) / 100) : null;
+  const nextZone = nextWatts !== null ? powerZone(nextWatts, ftp) : null;
+  const nextColor = nextZone ? ZONE_COLORS[nextZone] : "#8d99b3";
+  const gate = useMemo(() => (next && nextZone && current && status === "running"
+    ? { remainingSec: current.remaining, color: nextColor, label: `Z${nextZone} · ${nextWatts} W` } : null),
+  [next, nextZone, nextColor, nextWatts, current, status]);
+  const gateAt = gate ? gateDistance(virtual.distM, virtual.speedMs, gate.remainingSec) : null;
+  const blockProgress = current ? Math.min(1, current.inStep / Math.max(1, current.segment.step.durationSec)) : 0;
 
   return (
     <div className="ride3" style={{ ["--zone" as string]: color }}>
@@ -93,36 +113,54 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
       <section className="ride-center">
         <div className="world-wrap">
-          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
+          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} gate={gate}
+            moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
 
-          <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3" }}>
-            <div className="hud-target">
-              {ride.simMode ? (
-                <>
-                  <span className="hud-label">Gang · Strecke</span>
-                  <b>{ride.gear}<small>/24</small></b>
-                  <span className="hud-sub">Widerstand {ride.effGrade >= 0 ? "+" : ""}{fmtNum(ride.effGrade, 1)} %</span>
-                </>
-              ) : (
-                <>
-                  <span className="hud-label">{isFree ? "Ziel (ERG)" : ride.intensity !== 100 ? `Ziel · ${ride.intensity} %` : "Zielleistung"}</span>
-                  <b>{shownTarget ?? "–"}<small>W</small></b>
-                  {targetCadence && <span className="hud-sub">{targetCadence} rpm</span>}
-                </>
+          <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3", ["--nz" as string]: nextColor }}>
+            <div className="hud-card">
+              <div className="hc-target hud-target">
+                {ride.simMode ? (
+                  <>
+                    <span className="hud-label">Gang · Strecke</span>
+                    <b>{ride.gear}<small>/24</small></b>
+                    <span className="hud-sub">Widerstand {ride.effGrade >= 0 ? "+" : ""}{fmtNum(ride.effGrade, 1)} %</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="hud-label">{isFree ? "Ziel (ERG)" : ride.intensity !== 100 ? `Ziel · ${ride.intensity} %` : "Zielleistung"}</span>
+                    <b>{shownTarget ?? "–"}<small>W</small></b>
+                    <span className="hc-zone">
+                      {targetZone ? <i>Z{targetZone} {ZONE_NAMES[targetZone]}</i> : null}
+                      {targetCadence && <em>{targetCadence} rpm</em>}
+                      {shownTarget !== null && status === "running" && <em className={`hud-diff ${onTarget ? "on" : "off"}`}>{onTarget ? "✓ im Ziel" : diff! > 0 ? `+${diff} W` : `${diff} W`}</em>}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="hc-time hud-time">
+                <span className="hud-label">{isFree ? "Fahrzeit" : current ? `${current.segment.step.label ?? "Block"} · ${current.segment.index + 1}/${ride.blocks.length}` : "Workout"}</span>
+                <b>{isFree ? fmtTime(elapsed) : current ? fmtTime(current.remaining) : fmtTime(Math.max(0, total - elapsed))}</b>
+                {!isFree && current && (
+                  <>
+                    <span className="hc-bar" role="progressbar" aria-label="Fortschritt im Block" aria-valuenow={Math.round(blockProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
+                      <i style={{ width: `${blockProgress * 100}%` }} />
+                    </span>
+                    <span className="hud-sub">{fmtTime(current.inStep)} von {fmtDur(current.segment.step.durationSec)}</span>
+                  </>
+                )}
+              </div>
+              {next && nextWatts !== null && (
+                <div className="hc-next" title="Nächster Block">
+                  <span className="hud-label">Danach</span>
+                  <b>{nextWatts}<small>W</small></b>
+                  <span className="hud-sub">Z{nextZone} · {fmtDur(next.step.durationSec)}</span>
+                </div>
               )}
             </div>
-            <div className="hud-time">
-              <span className="hud-label">{isFree ? "Fahrzeit" : current ? (current.segment.step.label ?? "Abschnitt") : "Workout"}</span>
-              <b>{isFree ? fmtTime(elapsed) : current ? fmtTime(current.remaining) : fmtTime(Math.max(0, total - elapsed))}</b>
-              {!isFree && current?.next && <span className="hud-sub">danach {Math.round(((stepPercent(current.next.step) / 100) * ftp * ride.intensity) / 100)} W · {fmtDur(current.next.step.durationSec)}</span>}
-            </div>
-            {shownTarget !== null && status === "running" && !ride.simMode && (
-              <div className={`hud-diff ${onTarget ? "on" : "off"}`}>{onTarget ? "✓ im Ziel" : diff! > 0 ? `+${diff} W` : `${diff} W`}</div>
-            )}
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} />
-          <div className="hud-corner right"><IconRoute /> <b>{fmtNum(lapKm, 1)}</b><span>/ {fmtNum(route.lengthM / 1000, 1)} km</span></div>
+          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={nextColor} />
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
@@ -188,6 +226,33 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           <button className="btn" onClick={ride.dismissFinished}>OK</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Mini-Karte oben rechts: Streckenverlauf, eigene Position und das naechste Tor in der Farbe der naechsten Zone. */
+function MiniMap({ route, distM, gateAt, gateColor }: { route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string }) {
+  const outline = useMemo(() => routeOutline(route), [route]);
+  const path = useMemo(() => outline.pts.map(([x, y], i) => `${i ? "L" : "M"}${(6 + x * 88).toFixed(1)} ${(6 + y * 88).toFixed(1)}`).join(""), [outline]);
+  const pos = (d: number) => { const [x, y] = outline.at(d); return [6 + x * 88, 6 + y * 88] as const; };
+  const [px, py] = pos(distM);
+  const g = gateAt !== null && gateAt - distM < route.lengthM ? pos(gateAt) : null;
+  const toGate = gateAt !== null ? gateAt - distM : null;
+  const lapKm = (((distM % route.lengthM) + route.lengthM) % route.lengthM) / 1000;
+  const [sx, sy] = pos(0);
+  return (
+    <div className="minimap" aria-label={`Streckenkarte ${route.name}`}>
+      <svg viewBox="0 0 100 100" aria-hidden>
+        <path d={path} className="mm-road" />
+        <path d={path} className="mm-line" />
+        <rect x={sx - 2.5} y={sy - 2.5} width={5} height={5} className="mm-start" />
+        {g && <circle cx={g[0]} cy={g[1]} r={4.2} className="mm-gate" style={{ stroke: gateColor }} />}
+        <circle cx={px} cy={py} r={4} className="mm-me" />
+      </svg>
+      <div className="mm-txt">
+        <span><b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
+        {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>Tor {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
+      </div>
     </div>
   );
 }

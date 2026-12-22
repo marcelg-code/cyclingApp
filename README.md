@@ -13,7 +13,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 **Funktionen**
 - **Home**: Tageszusammenfassung mit Empfehlung für heute, Wochenziel, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
-- Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit physikalischem Tempo, Zielleistung und Restzeit groß im Blick,
+- Fahr-Dashboard: virtuelle 3D-Strecke (Seenrunde, Waldwellen, Kehrenberg) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe
+  des nächsten Blocks; Zielbox mit Zeitbalken und Vorschau „Danach“,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
   jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
@@ -26,7 +27,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – realistisches Fahrmodell mit Trägheit,
   Roll- und Luftwiderstand ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung
 - **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
-  TSS mit der FTP zum Fahrtdatum ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
+  TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
+  (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideAppackups`, je Nutzer-ID;
@@ -35,7 +37,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - Live-Werte werden als „veraltet“ markiert, wenn ein Sensor > 3 s nichts sendet
 - **Community** mit Freunden: Feed, Wochen-Dashboard mit Bestenliste, Mitgliedern folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md))
-- **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal); Sondertrikots durch Fortschritt freischalten
+- **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;
+  Trikots, Muster, Farben und Räder werden mit den Levels freigeschaltet; Höhenmeter als Berge („10× Zugspitze“)
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter), Höhenprofil und Fahrzeit,

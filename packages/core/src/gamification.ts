@@ -104,6 +104,40 @@ export function inFunUnit(u: FunUnit, workKj: number): number {
   return u.basis === "kcal" ? workKj / u.per : workKj / 3600 / u.per;
 }
 
+/**
+ * Berge als Hoehen-Einheit: „Du bist 10× die Zugspitze hochgefahren“. Gerechnet wird mit der Gipfelhoehe ueber dem
+ * Meer (wie beim „Everesting“: 8.849 Hm = einmal Everest). Die Seven Summits plus Alpen-Klassiker.
+ */
+export interface Mountain { id: string; name: string; heightM: number; icon: string; region: string }
+
+export const MOUNTAINS: Mountain[] = [
+  { id: "zugspitze", name: "Zugspitze", heightM: 2962, icon: "⛰️", region: "Deutschland" },
+  { id: "grossglockner", name: "Großglockner", heightM: 3798, icon: "⛰️", region: "Österreich" },
+  { id: "montblanc", name: "Mont Blanc", heightM: 4806, icon: "🏔️", region: "Alpen" },
+  { id: "elbrus", name: "Elbrus", heightM: 5642, icon: "🏔️", region: "Europa" },
+  { id: "kilimanjaro", name: "Kilimandscharo", heightM: 5895, icon: "🌋", region: "Afrika" },
+  { id: "denali", name: "Denali", heightM: 6190, icon: "🏔️", region: "Nordamerika" },
+  { id: "aconcagua", name: "Aconcagua", heightM: 6961, icon: "🏔️", region: "Südamerika" },
+  { id: "vinson", name: "Mount Vinson", heightM: 4892, icon: "🧊", region: "Antarktis" },
+  { id: "puncakjaya", name: "Puncak Jaya", heightM: 4884, icon: "🏔️", region: "Ozeanien" },
+  { id: "everest", name: "Mount Everest", heightM: 8849, icon: "🗻", region: "Asien · höchster Berg der Welt" },
+];
+
+export function mountain(id: string | undefined): Mountain {
+  return MOUNTAINS.find((m) => m.id === id) ?? MOUNTAINS[0]!;
+}
+
+/** Wie oft die Hoehenmeter fuer den Berg reichen (z. B. 29.620 Hm → 10× Zugspitze). */
+export function inMountains(gainM: number, m: Mountain): number {
+  return Math.max(0, gainM) / m.heightM;
+}
+
+/** Fortschritt bis zur naechsten vollen Besteigung. */
+export function nextAscent(gainM: number, m: Mountain): { done: number; progress: number; remainingM: number } {
+  const x = inMountains(gainM, m), done = Math.floor(x);
+  return { done, progress: x - done, remainingM: Math.round((done + 1) * m.heightM - Math.max(0, gainM)) };
+}
+
 export interface Milestone { km: number; name: string }
 
 export const RIDE_MILESTONES: Milestone[] = [

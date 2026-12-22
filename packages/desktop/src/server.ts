@@ -13,6 +13,8 @@ import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStor
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
 import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
+import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
+import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
 export const CSP = [
@@ -37,8 +39,10 @@ export interface WahooSettings {
   /** HTTPS-Bruecke als Redirect-URI (leer = direkt http://127.0.0.1:<port>/wahoo/callback) */ bridge: string;
 }
 export interface BackupSettings { auto: boolean }
-export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings; community: CommunityPrefs }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true }, community: { ...DEFAULT_COMMUNITY_PREFS } };
+/** Zwift-Ordner auf diesem PC (leer = Standardorte suchen) */
+export interface ZwiftSettings { folder: string }
+export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings; community: CommunityPrefs; zwift: ZwiftSettings }
+export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true }, community: { ...DEFAULT_COMMUNITY_PREFS }, zwift: { folder: "" } };
 
 export interface ServerOptions {
   port: number;
@@ -54,6 +58,9 @@ export interface ServerOptions {
   /** fuer Tests: Karten-/Routing-Dienste mit Mock-Servern */
   tiles?: TileProxy;
   planner?: RoutePlanner;
+  /** fuer Tests: intervals.icu-Client und Zwift-Standardorte */
+  intervals?: IntervalsClient;
+  zwiftDirs?: string[];
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -104,6 +111,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
   const planner = o.planner ?? new RoutePlanner();
   const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
+  const intervals = o.intervals ?? new IntervalsClient();
+  const intervalsSecrets = new SecretStore<IntervalsSecrets & { name?: string }>(join(o.dataDir, "intervals.secrets.json"), o.protector);
+  const zwiftDir = async (st?: Settings) => findZwiftFolder((st ?? await loadSettings()).zwift.folder, o.zwiftDirs ?? await zwiftCandidates());
   let uploadChain: Promise<unknown> = Promise.resolve();
   let port = o.port;
   const own = () => originOf(port);
@@ -112,7 +122,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function loadSettings(): Promise<Settings> {
     try {
       const s = JSON.parse(await readFile(settingsFile, "utf8")) as Partial<Settings>;
-      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) }, community: { ...DEFAULT_SETTINGS.community, ...(s.community ?? {}) } };
+      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) }, community: { ...DEFAULT_SETTINGS.community, ...(s.community ?? {}) }, zwift: { ...DEFAULT_SETTINGS.zwift, ...(s.zwift ?? {}) } };
     } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   async function saveSettings(s: Settings) {
@@ -170,6 +180,9 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       },
       backup: { dir: backups.dir, settings: settings.backup },
       community: await communityStatus(settings),
+      // Schluessel nie zurueckgeben – nur ob verbunden und der Anzeigename
+      intervals: await (async () => { const i = await intervalsSecrets.get(); return { connected: !!i?.apiKey, athlete: i?.name ?? null }; })(),
+      zwift: { folder: await zwiftDir(settings), custom: settings.zwift.folder },
     };
   }
 
@@ -221,6 +234,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (path.startsWith("/api/wahoo/")) return handleWahoo(req, res, m, path, url);
     if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
     if (path.startsWith("/api/community/")) return handleCommunity(req, res, m, path, url);
+    if (path.startsWith("/api/intervals/")) return handleIntervals(req, res, m, path, url);
+    if (path.startsWith("/api/zwift/")) return handleZwiftFolder(req, res, m, path, url);
 
     if (m === "POST" && path === "/api/map/route") {
       const b = await readJson(req);
@@ -400,6 +415,57 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (m === "GET" && fit) {
       const bytes = await wahoo.downloadFit(await wahooTokens(), Number(fit[1]));
       log(`Wahoo-Workout ${fit[1]} geladen (${Math.round(bytes.length / 1024)} KB).`);
+      return send(res, 200, { fitBase64: Buffer.from(bytes).toString("base64") });
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
+  /** intervals.icu: Schluessel hinterlegen (geprueft, verschluesselt), Indoor-Fahrten auflisten, FIT laden. */
+  async function handleIntervals(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    if (m === "PUT" && path === "/api/intervals/key") {
+      const b = await readJson(req);
+      const apiKey = String(b.apiKey ?? "").trim();
+      if (!isValidIntervalsKey(apiKey)) throw new HttpError(400, "Ungültiger API-Schlüssel");
+      const { name } = await intervals.check(apiKey); // erst pruefen, dann speichern
+      await intervalsSecrets.set({ apiKey, name });
+      log("intervals.icu verbunden.");
+      return send(res, 200, await status());
+    }
+    if (m === "DELETE" && path === "/api/intervals/key") {
+      await intervalsSecrets.clear();
+      log("intervals.icu getrennt.");
+      return send(res, 200, await status());
+    }
+    const key = (await intervalsSecrets.get())?.apiKey;
+    if (!key) throw new HttpError(409, "intervals.icu ist nicht verbunden");
+    if (m === "GET" && path === "/api/intervals/activities") {
+      const oldest = url.searchParams.get("oldest") ?? "", newest = url.searchParams.get("newest") ?? "";
+      if (!isIsoDate(oldest) || !isIsoDate(newest) || oldest > newest) throw new HttpError(400, "Ungültiger Zeitraum");
+      return send(res, 200, { activities: await intervals.listIndoor(key, oldest, newest) });
+    }
+    const fit = /^\/api\/intervals\/activities\/([^/]{1,40})\/fit$/.exec(path);
+    if (m === "GET" && fit) {
+      if (!isValidActivityId(fit[1]!)) throw new HttpError(400, "Ungültige Aktivitäts-ID");
+      const bytes = await intervals.downloadFit(key, fit[1]!);
+      return send(res, 200, { fitBase64: Buffer.from(bytes).toString("base64") });
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
+  /** Zwift-Ordner: Ort einstellen, .fit-Dateien auflisten und einzeln lesen (nur aus diesem Ordner). */
+  async function handleZwiftFolder(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    if (m === "PUT" && path === "/api/zwift/settings") {
+      const b = await readJson(req);
+      const cur = await loadSettings();
+      cur.zwift.folder = validateCustomFolder(String(b.folder ?? ""));
+      await saveSettings(cur);
+      return send(res, 200, await status());
+    }
+    const dir = await zwiftDir();
+    if (!dir) throw new HttpError(404, "Zwift-Ordner nicht gefunden");
+    if (m === "GET" && path === "/api/zwift/files") return send(res, 200, { folder: dir, files: await listZwiftFiles(dir) });
+    if (m === "GET" && path === "/api/zwift/file") {
+      const bytes = await readZwiftFile(dir, url.searchParams.get("name") ?? "");
       return send(res, 200, { fitBase64: Buffer.from(bytes).toString("base64") });
     }
     throw new HttpError(404, "Unbekannter Endpunkt");
@@ -617,6 +683,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       if (e instanceof CommunityError) return send(res, e.status, { error: e.message });
       if (e instanceof StravaError) return send(res, e.status === 401 ? 409 : 502, { error: e.message, retryable: e.retryable });
       if (e instanceof WahooError) return send(res, e.status === 401 ? 409 : 502, { error: e.message });
+      if (e instanceof IntervalsError) return send(res, e.status === 401 || e.status === 403 ? 409 : 502, { error: e.message });
+      if (e instanceof ZwiftFolderError) return send(res, e.status, { error: e.message });
       log(`Interner Fehler: ${(e as Error).message}`);
       return send(res, 500, { error: "Interner Fehler" });
     }

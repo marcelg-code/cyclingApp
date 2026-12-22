@@ -1,1 +1,5 @@
 docs/oauth/** -text
+
+# Server-Dateien laufen unter Linux: immer LF (sonst scheitern Shell-Skripte an \r)
+server/deploy/** text eol=lf
+*.sh text eol=lf

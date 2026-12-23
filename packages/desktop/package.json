@@ -1,6 +1,6 @@
 {
   "name": "@rideapp/desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Lokaler RideApp-Dienst: liefert die App aus, oeffnet sie als App-Fenster und kapselt die Strava-Anbindung.",

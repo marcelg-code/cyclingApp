@@ -50,8 +50,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Community** mit Freunden: Willkommensseite, Feed nach Tagen mit Wochen-Ziel und den Fleißigsten, Dashboard mit Podium,
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
-  `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md);
-  **am Handy ansehen** (Web, nur lesen) nach „Handy verbinden“ mit Einmal-Code
+  `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
+- **Community am Handy** (Web, nur lesen): Feed, Woche und Mitglieder im Handy-Browser – koppeln per Einmal-Code aus der Desktop-App
+  („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
 - **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;
@@ -86,7 +87,7 @@ pnpm typecheck
 pnpm check         # Typecheck + Tests + App- und Server-Build (wie die CI)
 pnpm dev           # Web-App mit Hot-Reload (ohne Strava, da ohne lokalen Dienst)
 pnpm desktop       # App + lokaler Dienst wie in der EXE (mit Strava); --rebuild baut die App neu
-pnpm community     # Community-Server lokal (http://127.0.0.1:5280); "pnpm community invite" = neue Einladung
+pnpm community     # Community-Server lokal (http://127.0.0.1:5280, dort auch die Web-Ansicht); "pnpm community invite" = neue Einladung
 pnpm build:exe     # erzeugt packages/desktop/release/RideApp.exe
 pnpm build:server  # erzeugt server/dist/server.mjs (Community-Server als eine Datei)
 pnpm audit:prod    # Abhängigkeiten auf bekannte Schwachstellen prüfen
@@ -100,13 +101,15 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/app` – React-UI, Session, Persistenz (IndexedDB/Dexie), Strava-Client (spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava, Wahoo,
   Community, Karten; Build zur EXE
-- `server/` – Community-Server ohne Laufzeit-Abhängigkeiten; `server/deploy/` = Dateien für den Betrieb im Internet
+- `server/` – Community-Server ohne Laufzeit-Abhängigkeiten; `server/web/` = Web-Ansicht fürs Handy (wird eingebettet),
+  `server/deploy/` = Dateien für den Betrieb im Internet
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-345 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+390 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
-Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung). Die CI
+Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
+(Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
 (Windows + Ubuntu) baut zusätzlich App und Server, startet den Server einmal und prüft die Abhängigkeiten.
 
 ### Leistung (gemessen mit der EXE, 6 Monate Beispieldaten)

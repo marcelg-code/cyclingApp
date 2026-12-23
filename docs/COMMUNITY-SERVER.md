@@ -1,6 +1,6 @@
 # Community scharf schalten: eigener Server im Internet
 
-Bisher läuft die Community nur auf deinem Laptop (`pnpm community`, `http://127.0.0.1:5280`). Damit Freunde mitmachen
+Zum Ausprobieren läuft die Community auf dem Laptop (`pnpm community`, `http://127.0.0.1:5280`). Damit Freunde mitmachen
 können, braucht der Server eine feste Adresse im Internet mit HTTPS. RideApp akzeptiert draußen **nur `https://`**.
 
 > **Gemeinsamer Server:** Die RideApp-Community läuft unter **`https://myrideapp.duckdns.org`** (Oracle Cloud „Always Free“,
@@ -15,7 +15,8 @@ RideApp (Laptop) ──HTTPS──▶ Caddy :443 (Zertifikat automatisch) ──
 ```
 
 - Der Community-Server ist eine einzige Datei ohne Abhängigkeiten (`server.mjs`, Node ≥ 22) und lauscht nur lokal.
-- Nach außen spricht nur Caddy: Er holt das Let's-Encrypt-Zertifikat selbst und reicht nur `/v1/*` weiter.
+- Nach außen spricht nur Caddy: Er holt das Let's-Encrypt-Zertifikat selbst und reicht nur die API (`/v1/*`)
+  und die Web-Ansicht fürs Handy (`/`, `/web/*`, Manifest) weiter.
 - Fertige Dateien liegen in [`server/deploy/`](../server/deploy): systemd-Dienst (gehärtet), Caddyfile, Konfiguration,
   Skripte für Einladungen und Sicherung.
 
@@ -118,8 +119,8 @@ ssh root@203.0.113.10 "mkdir -p /tmp/rideapp"
 scp server/dist/server.mjs server/deploy/* root@203.0.113.10:/tmp/rideapp/
 ```
 
-> Alternativ ab dem nächsten Release: `rideapp-community-server.mjs` plus `.sha256` aus dem GitHub-Release laden und mit
-> `sha256sum -c rideapp-community-server.mjs.sha256` prüfen.
+> Alternativ ohne Build: `rideapp-community-server.mjs` plus `.sha256` aus dem GitHub-Release laden, mit
+> `sha256sum -c rideapp-community-server.mjs.sha256` prüfen und als `server.mjs` hochladen.
 
 ## Schritt 7 – Dienst einrichten und starten
 
@@ -275,7 +276,7 @@ Der Server selbst schützt sich ohne weitere Einstellungen:
 - Eingaben geprüft, höchstens 64 KB je Anfrage
 - 240 Anfragen pro Minute je Mitglied; ohne oder mit falschem Zugang zählt die IP
 - Beitreten und Wiederherstellen höchstens 10-mal pro Minute je IP
-- keine CORS-, Cookie- oder HTML-Ausgabe
+- keine CORS-Freigaben; die API setzt keine Cookies – nur die Web-Ansicht (eigenes HttpOnly-Cookie, nur lesen, strenge CSP)
 - Caddy schreibt kein Zugriffs-Log mit IP-Adressen
 
 Details: [COMMUNITY.md](COMMUNITY.md), [SECURITY.md](SECURITY.md).
@@ -321,7 +322,8 @@ So läuft der gemeinsame Server `myrideapp.duckdns.org`. Die Schritte oben gelte
 **Ports 80/443 öffnen** (zusätzlich zur Firewall auf dem Server): Subnetz → *Default Security List* → *Add Ingress Rules*:
 Source `0.0.0.0/0`, TCP, Port `80` und eine zweite Regel mit Port `443`.
 
-**Anmelden:** Benutzer ist `ubuntu`, nicht `root`: `ssh ubuntu@203.0.113.10`, dann `sudo -i`.
+**Anmelden:** Benutzer ist `ubuntu`, nicht `root`: `ssh ubuntu@203.0.113.10`, dann `sudo -i`. Ohne `sudo -i` Befehle wie
+`invite.sh` oder `journalctl` mit `sudo` davor ausführen, z. B. `sudo /opt/rideapp-community/invite.sh 1 "Anna"`.
 
 **Absichern** (statt Schritt 4): Oracle-Images haben eine eigene iptables-Firewall, die außer SSH alles ablehnt.
 **Kein `ufw`** verwenden (kommt ihr in die Quere), sondern 80/443 vor der REJECT-Regel einfügen:
@@ -357,9 +359,12 @@ scp server/dist/server.mjs server/deploy/* ubuntu@203.0.113.10:/tmp/rideapp/
 pnpm build:server
 scp server/dist/server.mjs server/deploy/Caddyfile ubuntu@203.0.113.10:/tmp/
 ssh -t ubuntu@203.0.113.10 "sudo install -m 644 /tmp/server.mjs /opt/rideapp-community/server.mjs && sudo systemctl restart rideapp-community && curl -s http://127.0.0.1:5280/v1/health"
-# nur wenn sich das Caddyfile geaendert hat:
+# nur wenn sich das Caddyfile geaendert hat (eigene Domain statt myrideapp.duckdns.org einsetzen):
 ssh -t ubuntu@203.0.113.10 "sed -i 's/community.example.org/myrideapp.duckdns.org/' /tmp/Caddyfile && sudo install -m 644 /tmp/Caddyfile /etc/caddy/Caddyfile && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy"
 ```
+
+Danach von außen prüfen: `curl -s https://myrideapp.duckdns.org/v1/health` liefert `{"ok":true,…}`, und
+`https://myrideapp.duckdns.org/` zeigt im Browser die Anmeldung der Web-Ansicht.
 
 **Sicherung:** Schritt 11 (cron) wie oben. Zusätzlich ab und zu ein Boot-Volume-Backup in der Konsole
 (Block Storage → Boot Volumes → *Create backup*; Always Free umfasst 5 Backups).

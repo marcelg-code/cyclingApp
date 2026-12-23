@@ -82,13 +82,13 @@ oder **GPX ⬇** in die ELEMNT-App bzw. Komoot laden.
 
 ## Analyse: Leistung entlang der Strecke schätzen
 
-## Zwei Modi
+### Zwei Modi
 | Modus | Eingabe | Ergebnis |
 |---|---|---|
 | **Gefahrene Tour** | GPX/FIT mit Zeitstempeln (z. B. vom BOLT) | geschätzte Leistung je Sekunde, Ø/NP/kJ, Anstiege mit W, W/kg, VAM; Vergleich mit Leistungsmesser, falls vorhanden |
 | **Geplante Route** | GPX ohne Zeit (Komoot, Strava-Route, …) | Simulation mit Pacing-Strategie: Fahrzeit, Tempo und Leistung entlang der Route |
 
-## Modell
+### Modell
 Kurbelleistung = v · (Hangabtrieb + Rollwiderstand + Luftwiderstand + m·a) / η
 
 | Größe | Quelle |

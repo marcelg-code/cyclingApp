@@ -5,9 +5,16 @@ Feed, Wochen-Dashboard, Mitglieder und Folgen auf einem eigenen, kleinen Server.
 auch lokal auf dem Laptop.
 Beitreten geht nur mit Einladungscode.
 
-**Standard-Server:** Im Beitreten-Formular ist der gemeinsame Server `https://myrideapp.duckdns.org` vorausgefüllt
-(`DEFAULT_COMMUNITY_URL` in `app/community/CommunityScreen.tsx`). Wer in einer lokalen Test-Community ist, bekommt im
-Community-Bereich einen Hinweis zum Wechsel (Community verlassen, neu beitreten).
+## Mitmachen in 3 Schritten
+1. RideApp (Desktop-App) → **Community** → Einladungscode und Anzeigename eingeben → **Beitreten**. Die Adresse
+   `https://myrideapp.duckdns.org` ist schon vorausgefüllt (`DEFAULT_COMMUNITY_URL` in `app/community/CommunityScreen.tsx`).
+2. Den **Wiederherstellungscode** aufschreiben – nur damit kommst du auf einem neuen Rechner wieder an dein Konto.
+3. Profil → Einstellungen → **Community** → „Fahrten in der Community teilen“ einschalten. **Teilen ist anfangs aus.**
+   Danach erscheinen neue Fahrten (bis 14 Tage zurück) automatisch im Feed; Simulator- und Demo-Fahrten nie,
+   importierte (Zwift) nur mit eigenem Häkchen.
+
+„X von Y aktiv“ im Dashboard zählt, wer seit Montag mindestens eine Fahrt geteilt hat. Wer in einer lokalen Test-Community ist,
+bekommt im Community-Bereich einen Hinweis zum Wechsel (Community verlassen, neu beitreten).
 
 ```
 RideApp (Seite) ──nur lokal──▶ lokaler Dienst ──HTTPS──▶ Community-Server (server/)
@@ -118,13 +125,13 @@ systemd-Dienst. Fertige Dateien liegen in [`server/deploy/`](../server/deploy):
 | Datei | Zweck |
 |---|---|
 | `rideapp-community.service` | systemd-Dienst: eigener Benutzer, nur der Datenordner beschreibbar, keine Root-Rechte |
-| `Caddyfile` | HTTPS mit automatischem Zertifikat, nur `/v1/*` wird weitergereicht, HSTS, kein Zugriffs-Log |
+| `Caddyfile` | HTTPS mit automatischem Zertifikat, nur `/v1/*`, `/web/*`, `/` und das Manifest werden weitergereicht, HSTS, kein Zugriffs-Log |
 | `community.env.example` | Einstellungen (siehe unten) → `/etc/rideapp-community.env` |
 | `invite.sh` | Einladung auf dem Server erzeugen: `invite.sh 1 "Anna"` |
 | `backup.sh` | tägliche Kopie von `community.json`, 14 Tage aufbewahrt |
 
 Der Server ist eine einzelne Datei ohne Abhängigkeiten (Node ≥ 22): `pnpm build:server` erzeugt `server/dist/server.mjs`.
-Ab dem nächsten Release liegt sie auch als `rideapp-community-server.mjs` (mit SHA-256) im GitHub-Release.
+Jedes GitHub-Release enthält sie als `rideapp-community-server.mjs` (mit SHA-256), inklusive Web-Ansicht.
 
 | Umgebungsvariable | Standard | Bedeutung |
 |---|---|---|
@@ -140,7 +147,8 @@ Internet-Server wechseln:** Profil → Einstellungen → Community → „Commun
 neuen Adresse und einer neuen Einladung beitreten.
 
 **Schutz im Server:** nur mit Einladung; Token/Code nur gehasht; Eingaben geprüft (Typen, Bereiche, Längen, Steuerzeichen);
-max. 64 KB je Anfrage; keine CORS-, keine Cookie-, keine HTML-Ausgabe; Admin-Schnittstelle nur mit
+max. 64 KB je Anfrage; keine CORS-Freigaben; die API (`/v1`) setzt keine Cookies und liefert kein HTML – nur die Web-Ansicht
+hat ein eigenes HttpOnly-Cookie und eine strenge CSP (siehe oben); Admin-Schnittstelle nur mit
 Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
 
 **Anfragen-Begrenzung:** 240 Anfragen/min je Mitglied (nach erfolgreicher Anmeldung); Anfragen ohne oder mit falschem Zugang

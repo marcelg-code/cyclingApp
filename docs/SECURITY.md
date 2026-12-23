@@ -1,20 +1,27 @@
 # Sicherheit und Datenschutz
 
 Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht nur, was du ausdrücklich freigibst
-(Strava-Upload, Wahoo, Community, Gemeinsam fahren) – und nur an den jeweiligen Dienst, immer über den lokalen Dienst.
+(Strava-Upload, Wahoo, intervals.icu, Community, Gemeinsam fahren) bzw. was eine Funktion zwingend braucht (Kartenkacheln, Routing,
+Wetter, Untergrund – ohne persönliche Daten) – und nur an den jeweiligen Dienst, immer über den lokalen Dienst.
 
 ## Architektur
 
 ```
-┌────────────── dein Rechner ──────────────────────────────────────────────┐
-│  App-Fenster (Edge/Chrome)            lokaler Dienst (RideApp.exe)       │
-│  http://127.0.0.1:5178                nur 127.0.0.1                      │
-│  ┌──────────────────────┐   API +     ┌──────────────────────────────┐   │
-│  │ UI, Fahrten (IndexedDB)│──Token──▶│ Strava-/Wahoo-Zugänge          │───┼──HTTPS──▶ www.strava.com, api.wahooligan.com
-│  │ CSP: nur 'self'       │           │ verschlüsselt (DPAPI)         │   │   (nur Upload/Login/Trennen)
-│  └──────────────────────┘           └──────────────────────────────┘   │
-│        ▲ Web Bluetooth: KICKR, Garmin-Uhr                                │
-└──────────────────────────────────────────────────────────────────────────┘
+┌────────────── dein Rechner ──────────────────────────────────────────┐
+│  App-Fenster (Edge/Chrome)       lokaler Dienst (RideApp.exe)        │
+│  http://127.0.0.1:5178           nur 127.0.0.1                       │
+│  ┌────────────────────────┐      ┌──────────────────────────────┐    │
+│  │ UI, Fahrten (IndexedDB)│ API+ │ Zugänge verschlüsselt (DPAPI)│    │
+│  │ CSP: nur 'self'        │Token▶│ feste Host-Allowlist         │    │
+│  └────────────────────────┘      │ keine Umleitungen            │    │
+│     ▲ Web Bluetooth:             └──────────────┬───────────────┘    │
+│     KICKR, Garmin-Uhr, Zwift-Controller         │ nur HTTPS          │
+└─────────────────────────────────────────────────┼────────────────────┘
+                                                  ├──▶ Strava, Wahoo, intervals.icu (nach Freigabe)
+                                                  ├──▶ OSM-Kacheln, BRouter, Open-Meteo, Overpass
+                                                  └──▶ Community-Server (nur Zusammenfassungen)
+
+Handy-Browser ──HTTPS, eigenes Cookie, nur lesen──▶ Community-Server (Web-Ansicht)
 ```
 
 ## Maßnahmen
@@ -27,7 +34,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 | Fremde Webseite missbraucht den lokalen Dienst (CSRF) | Jede API-Anfrage braucht ein zufälliges Sitzungs-Token (256 Bit, pro Start neu, zeitkonstanter Vergleich), das nur in der eigenen Seite steckt. Zusätzlich Prüfung von `Origin` und `Sec-Fetch-Site`; kein CORS – Browser blockieren fremde Seiten. Getestet. |
 | DNS-Rebinding | `Host`-Header muss `127.0.0.1:<port>` oder `localhost:<port>` sein, sonst 421. |
 | Untergeschobene Strava-Anmeldung | OAuth-`state` ist ein Einmalwert (192 Bit, 10 min gültig). Fehlender Scope wird abgelehnt. |
-| Daten an falsche Server | Der Dienst sendet nur per HTTPS an eine feste Host-Liste (`www.strava.com`), folgt keinen Umleitungen, 30-s-Timeout. |
+| Daten an falsche Server | Der Dienst sendet nur per HTTPS an feste Host-Listen je Dienst (Strava, Wahoo, intervals.icu, Karten/Routing, Wetter/Untergrund; Community nur an die eingetragene https-Adresse), folgt keinen Umleitungen, mit Zeit- und Größenlimits. |
 | Zu viele Rechte | Strava-Scope nur `activity:write` (keine Lese-Rechte). Wahoo nur Lese-Scopes (`user_read`, `workouts_read`, `offline_data`). |
 | Wahoo: Token-Diebstahl, untergeschobene Downloads | OAuth mit PKCE (S256, kein Secret nötig), Einmal-State. API nur `api.wahooligan.com`; FIT-Downloads nur von `*.wahooligan.com` per HTTPS, **ohne** Token, max. 30 MB, Dateiformat geprüft (Schutz vor SSRF). Workout-IDs streng validiert. |
 | Bekannte Schwachstellen in Abhängigkeiten | `pnpm audit` ohne Befund (Stand Dezember 2026). Die App selbst hat nur React, Dexie, Recharts, uPlot als Laufzeit-Abhängigkeiten; der lokale Dienst keine (nur Node-Standardbibliothek). |
@@ -37,7 +44,7 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
 | Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, kaputte %-Kodierung → 400, JSON-Pflicht. Profil, Pläne, eigene Workouts und Räder werden beim Laden geprüft (kaputte Einträge verhindern den Start nicht; Rahmenfarbe nur `#rrggbb`). |
 | Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP = letzter Eintrag in `X-Forwarded-For`, nicht vom Client fälschbar) – sonst teilen sich alle die Proxy-IP. |
 | Community am Handy (Web-Ansicht): Kontoübernahme, CSRF, XSS | Eigener Web-Zugang **nur zum Lesen** statt des Desktop-Tokens, ausgestellt gegen einen einmaligen Kopplungscode (40 Bit, 10 min, als Hash im RAM, Anmelden max. 10/min je IP). Cookie `__Host-rideapp` `HttpOnly; Secure; SameSite=Strict`, serverseitig nur SHA-256, max. 5 Geräte, max. 90 Tage, in RideApp einzeln abmeldbar; Wiederherstellen/Austreten beendet alle. Login/Logout nur mit passender `Origin` (und `Sec-Fetch-Site`), nur JSON, kein CORS; alle anderen Web-Routen nur `GET`. CSP `default-src 'none'; script-src 'self'; connect-src 'self'`, keine Inline-Skripte, Inhalte nur als Text (kein `innerHTML`). Getestet (`server/test/web.test.ts`, 8 Tests). |
-| Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (nur Bluetooth). |
+| Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (App: nur Bluetooth; Web-Ansicht: alles aus). |
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
 ## Was liegt wo?
@@ -54,6 +61,8 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   zum Testen http://127.0.0.1), keine Umleitungen, Zeit-/Größenlimits. Token verschlüsselt im Dienst, nie an die Seite; Server speichert
   Token/Wiederherstellungscode nur gehasht. Teilen standardmäßig aus; geteilt werden nur Zusammenfassungen (keine Rohdaten, kein GPS,
   kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung.
+  Web-Ansicht am Handy: Server speichert je Gerät nur den SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“),
+  max. 5 Geräte, 90 Tage; Kopplungscodes nur im Arbeitsspeicher.
 - Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
   Dienst (HTTPS, feste Allowlist, `redirect: error`, Zeitlimits, Größenlimits, max. 2 bzw. 1 parallele Anfragen, Kennung `RideApp/<Version>`
   ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp\tiles`.
@@ -108,7 +117,7 @@ Baukasten, Community-Oberfläche) und die Fahrt-Aufzeichnung. Ergebnis und Ände
 - Behoben: Hinter nginx (hängt an `X-Forwarded-For` an) ließ sich die IP-Erkennung mit einem gefälschten ersten Eintrag umgehen.
   Jetzt zählt der letzte Eintrag, den der eigene Proxy setzt. Dazu gibt es einen Test.
 - Neu: Betriebsanleitung [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md) mit gehärtetem systemd-Dienst (eigener Benutzer, `ProtectSystem=strict`,
-  keine Capabilities, nur der Datenordner beschreibbar), Caddy nur für `/v1/*`, HSTS, kein Zugriffs-Log, Firewall nur 22/80/443,
+  keine Capabilities, nur der Datenordner beschreibbar), Caddy nur für die API (`/v1/*`) und die Web-Ansicht, HSTS, kein Zugriffs-Log, Firewall nur 22/80/443,
   SSH nur mit Schlüssel, automatische Sicherheitsupdates und Sicherung.
 - Trainer-Steuerung: Ein hängender BLE-Schreibbefehl blockierte alle folgenden Befehle (Widerstand änderte sich nicht mehr).
   Jetzt hat jeder Befehl eine Zeitgrenze und wird einmal wiederholt. Hat der Trainer die Steuerung verloren, fordert die App sie neu
@@ -129,7 +138,8 @@ fremde Herkunft, Preflight, Pfad-Traversal, Eingabevalidierung, kompletten OAuth
 (State-Einmalwert, Scope-Prüfung, Token-Erneuerung, Widerruf mit Basic-Auth), dass weder Secret noch Tokens im Klartext auf der Platte
 oder in Logs landen, sowie DPAPI unter Windows, kaputte %-Kodierung und das Schwärzen von Fehlertexten.
 `server/test/community.test.ts` prüft Rate-Limits (auch mit wechselnden `Authorization`-Headern und gefälschtem `X-Forwarded-For`),
-Sicherheits-Header und Datenlöschung beim Austritt;
+Sicherheits-Header und Datenlöschung beim Austritt; `server/test/web.test.ts` die Web-Ansicht (Einmal-Code, Cookie-Flags, CSRF,
+Geräte-Limit, Ablauf, CSP); `packages/desktop/test/outdoor.test.ts` Wetter/Untergrund (Allowlist, Rundung, Limits);
 `packages/app/src/test/rideRobust.test.tsx` die Simulator-Markierung, das Nachtragen verpasster Sekunden und die Wiederherstellung nach Absturz;
 `packages/devices/src/ble.test.ts` und `packages/app/src/test/trainerControl.test.tsx`, dass Trainer-Befehle nie hängen bleiben und
 abgelehnte Werte sichtbar gemeldet und erneut gesendet werden.

@@ -26,7 +26,8 @@ Doppelklick auf `RideApp.exe`.
 - Eine Windows-Firewall-Abfrage sollte nicht kommen: der Dienst lauscht nur auf `127.0.0.1` (nicht im Netzwerk erreichbar).
   Falls doch eine kommt, darfst du sie ablehnen.
 
-Erneuter Doppelklick, während RideApp läuft, öffnet einfach ein weiteres Fenster.
+Erneuter Doppelklick, während RideApp läuft, öffnet einfach ein weiteres Fenster – und zwar der **schon laufenden** Version
+(Konsole: „Läuft bereits – öffne das Fenster.“). Nach einem Update deshalb zuerst die alte RideApp beenden.
 
 **Beenden:** App-Fenster schließen und im Konsolenfenster `Strg+C` drücken (oder es schließen).
 
@@ -71,8 +72,11 @@ Wichtig:
 - Die automatische Sicherung ist an dein Windows-Konto gebunden. Für einen neuen Rechner: *Sicherung herunterladen* (Datei) und dort *einspielen*.
 
 ## 6. Updates
-Neue `RideApp.exe` herunterladen und die alte Datei ersetzen. Fahrten, Profil und Strava-Verbindung bleiben erhalten
-(gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
+1. Alte RideApp beenden: App-Fenster schließen **und** das Konsolenfenster schließen (sonst läuft die alte Version weiter).
+2. Neue `RideApp.exe` aus dem Release herunterladen (Prüfsumme wie oben prüfen) und die alte Datei ersetzen.
+3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.5.0“).
+
+Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 
 ## 7. Deinstallieren
 1. `RideApp.exe` löschen.
@@ -91,6 +95,8 @@ Neue `RideApp.exe` herunterladen und die alte Datei ersetzen. Fahrten, Profil un
 | „Trainer übernimmt …“ bleibt stehen | Der Trainer antwortet nicht: Verbindung prüfen (Abstand, Strom), ggf. neu verbinden. |
 | Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
 | Zweite Zwift Play lässt sich nicht wählen | Im Dialog die noch nicht verbundene „Zwift Play“ wählen und an ihr eine Taste drücken. |
+| Neue Funktionen fehlen nach einem Update | Die alte Version läuft noch (Konsole zeigte „Läuft bereits“). Alle RideApp-Konsolenfenster schließen bzw. im Task-Manager „RideApp“ beenden, dann neu starten. |
+| Community zeigt „0 von N aktiv“ | „Aktiv“ = hat seit Montag eine Fahrt geteilt. Teilen ist anfangs aus: Profil → Einstellungen → Community → „Fahrten in der Community teilen“. Simulator-Fahrten werden nie geteilt. |
 | Strava-Bereich sagt „Desktop-App nötig“ | Die App wurde nicht über `RideApp.exe` geöffnet (z. B. `pnpm dev`). |
 
 ## Für Entwickler: aus dem Quellcode starten

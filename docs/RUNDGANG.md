@@ -135,17 +135,18 @@ gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein 
 Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
 (km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
 Der gemeinsame Server `https://myrideapp.duckdns.org` ist beim Beitreten schon eingetragen – du brauchst nur einen
-Einladungscode. Eigenen Server betreiben: [Anleitung](COMMUNITY-SERVER.md).
+Einladungscode. **Teilen ist anfangs aus:** erst unter Profil → Einstellungen → Community „Fahrten in der Community teilen“
+einschalten, dann erscheinen deine Fahrten im Feed. Eigenen Server betreiben: [Anleitung](COMMUNITY-SERVER.md).
+
+![Community-Feed](images/community-feed.jpg)
+![Community-Dashboard](images/community-dashboard.jpg)
+![Community-Mitglieder](images/community-members.jpg)
 
 **Am Handy:** Profil → Einstellungen → Community → „📱 Handy verbinden“ zeigt einen Code für 10 Minuten. Am Handy
 `https://myrideapp.duckdns.org/` öffnen, Code eingeben – schon siehst du Feed, Woche und Mitglieder (nur lesen).
 Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMUNITY.md#am-handy-ansehen-web-nur-lesen).
 
 ![Community am Handy](images/community-web.jpg)
-
-![Community-Feed](images/community-feed.jpg)
-![Community-Dashboard](images/community-dashboard.jpg)
-![Community-Mitglieder](images/community-members.jpg)
 
 > Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

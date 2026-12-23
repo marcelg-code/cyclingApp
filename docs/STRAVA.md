@@ -32,7 +32,7 @@ außer dir hat Zugriff.
 ## Einstellungen
 | Schalter | Standard | Bedeutung |
 |---|---|---|
-| Nach jedem Training automatisch hochladen | an | Nach „Speichern & analysieren“ wird die Fahrt hochgeladen. Demo-Fahrten nie. |
+| Nach jedem Training automatisch hochladen | an | Nach „Speichern & analysieren“ wird die Fahrt hochgeladen. Nie: Demo-, Simulator- und importierte Fahrten (Zwift u. a.). |
 | Herzfrequenz mitsenden | **aus** | Gesundheitsdaten – erst nach deiner Freigabe. |
 | Im Strava-Feed ausblenden | aus | Setzt bei Strava „Im Feed ausblenden“ (`hide_from_home`). |
 

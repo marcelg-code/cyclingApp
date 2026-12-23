@@ -118,8 +118,8 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
             <input type="checkbox" role="switch" checked={!!w.settings.routes} disabled={busy} onChange={() => run(() => desktopApi.wahooSettings({ routes: !w.settings.routes }))} />
             <span className="switch-ui" aria-hidden />
             <span><span>Routen an Wahoo senden erlauben</span><span className="muted small block">
-              Geplante Touren (Outdoor → Meine Strecken → „An Wahoo senden“) landen in deinem Wahoo-Konto; die Wahoo-App auf dem Handy
-              überträgt sie auf den ELEMNT. Braucht die Berechtigung „routes_write“ (im Wahoo-Entwicklerportal für deine App aktivieren)
+              Geplante Touren (Outdoor → Meine Strecken → „An Wahoo senden“) landen in deinem Wahoo-Konto. Auf den Radcomputer: am Gerät
+              „Routen“ → synchronisieren (ältere ELEMNT/BOLT zeigen sie nicht in der ELEMNT-App an, holen sie aber so). Braucht die Berechtigung „routes_write“ (im Wahoo-Entwicklerportal für deine App aktivieren)
               und danach einmal neu verbinden.</span></span>
           </label>
           {w.settings.routes && !w.routesAllowed && (

@@ -64,12 +64,16 @@ FIT-Downloads nur von `https://*.wahooligan.com` (ohne Token, max. 30 MB, Format
 Tests: `packages/desktop/test/wahoo.test.ts`.
 
 ## Routen an den ELEMNT senden (optional)
-Geplante Touren (Outdoor → Tour planen / Meine Strecken) schickst du als FIT-Kurs an dein Wahoo-Konto; die Wahoo-App auf dem Handy
-überträgt sie auf den Radcomputer. Dafür braucht RideApp zusätzlich
+Geplante Touren (Outdoor → Tour planen / Meine Strecken) schickst du als FIT-Kurs an dein Wahoo-Konto; von dort holt sie der
+Radcomputer beim Synchronisieren. Dafür braucht RideApp zusätzlich
 den Scope `routes_write` – deshalb nur auf Wunsch:
 1. Im Wahoo-Entwicklerportal bei deiner App die Berechtigung **routes_write** aktivieren.
 2. RideApp → Profil → Einstellungen → Verbindungen → Wahoo → **„Routen an Wahoo senden erlauben“** einschalten.
 3. **Neu verbinden** und zustimmen. Danach gibt es bei jeder Strecke „An Wahoo senden“.
 
-Die Route erscheint in der Wahoo-App und wird auf den ELEMNT synchronisiert (laut Wahoo nicht in der älteren ELEMNT-App).
+**Auf den Radcomputer bringen:**
+- **Neue Geräte** (BOLT 3, ROAM 3, ACE – neue Wahoo-App): Die Route erscheint in der Wahoo-App und wird auf das Gerät synchronisiert.
+- **Ältere Geräte** (ELEMNT, BOLT 1/2, ROAM 1/2 – ELEMNT-App): Die ELEMNT-App **zeigt** die Route nicht an, der Radcomputer holt sie
+  aber selbst: am Gerät **Routen** öffnen und **synchronisieren** (gekoppelt mit dem Handy oder im WLAN). Mit einem BOLT v1/v2 getestet.
+- Klappt das nicht: Strecke als FIT/GPX exportieren und am Handy mit *Teilen → ELEMNT* importieren.
 Gleiche Strecke erneut senden aktualisiert dieselbe Route (`external_id`). Ausschalten des Schalters entfernt die Berechtigung beim nächsten Verbinden.

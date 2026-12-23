@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { destination, makeUserRoute, outdoorToStreams, routeOutline, virtualFromUserRoute, type TrackPoint } from "./index";
+import {
+  buildProfile, crrAlong, destination, estimateRidePower, fillPrivateEnds, makeUserRoute, matchSurfaces, outdoorToStreams, routeOutline, surfaceQueryLine, surfaceShares,
+  virtualFromUserRoute, type OsmWay, type TrackPoint,
+} from "./index";
 
 /** Lange Outdoor-Fahrt (1 Hz) mit Hoehe, Tempo, Leistung, HF und Temperatur – wie von einem Radcomputer. */
 function longRide(hours: number, loop: boolean): TrackPoint[] {
@@ -36,6 +39,30 @@ describe("Outdoor → virtuelle Welt: Performance", () => {
     // Grenzen mit Luft fuer volle Rechner (alle Pakete testen parallel); sie sollen O(n²)-Rueckfaelle fangen (frueher 42 s), keine ms messen
     expect(tStreams).toBeLessThan(5000);
     expect(tRoute + tWorld + tOutline).toBeLessThan(5000);
+  });
+  it("Untergrund für 200 km: Abfrage-Linie, Zuordnung zu ~10.000 Wegen und Physik je Abschnitt", () => {
+    const pts = longRide(7, true);
+    let line: [number, number][] = [];
+    const tLine = time(() => { line = surfaceQueryLine(pts); });
+    const prof = buildProfile(pts, 10);
+    // Wege: Strecke in 200-m-Stuecken (3 m daneben) + Querstrassen alle 100 m
+    const ways: OsmWay[] = [];
+    for (let i = 0; i + 20 < prof.lat.length; i += 20) {
+      ways.push({ tags: { highway: "secondary", surface: i % 400 < 300 ? "asphalt" : "gravel" }, geometry: Array.from({ length: 21 }, (_, k) => [prof.lat[i + k]! + 0.00003, prof.lon[i + k]!] as [number, number]) });
+      for (const o of [0, 10]) ways.push({ tags: { highway: "residential" }, geometry: [[prof.lat[i + o]! - 0.002, prof.lon[i + o]! - 0.001], [prof.lat[i + o]! + 0.002, prof.lon[i + o]! + 0.001]] });
+    }
+    let shares!: ReturnType<typeof surfaceShares>;
+    let cls: ReturnType<typeof matchSurfaces> = [];
+    const tMatch = time(() => { cls = fillPrivateEnds(matchSurfaces(prof.lat, prof.lon, ways), prof.dist); shares = surfaceShares(cls, prof.dist); });
+    const rider = { massKg: 85, cda: 0.32, crr: 0.004, eta: 0.977 };
+    const tPhys = time(() => estimateRidePower(pts, rider, { temperatureC: 20, windSpeedMs: 0, windFromDeg: 0 }, 10, { crrAt: crrAlong(cls, 10, rider.crr) }));
+    console.log(`Untergrund: Linie ${tLine.toFixed(0)} ms (${line.length} Punkte) · Zuordnung ${tMatch.toFixed(0)} ms (${ways.length} Wege) · Physik ${tPhys.toFixed(0)} ms`);
+    expect(line.length).toBeLessThanOrEqual(3000);
+    expect(shares.asphalt).toBeGreaterThan(0.6);
+    expect(shares.gravel).toBeGreaterThan(0.15);
+    expect(shares.unknown).toBeLessThan(0.02);
+    expect(tLine + tMatch).toBeLessThan(5000);
+    expect(tPhys).toBeLessThan(5000);
   });
   it("sehr lange A→B-Strecke (≈ 600 km, Hin & zurück) ohne Stack-Ueberlauf", () => {
     const pts = longRide(20, false);

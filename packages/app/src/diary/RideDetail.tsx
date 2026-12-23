@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortsInRange, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { deleteRide, getStreams, workoutById, type UnpackedStreams } from "../db";
@@ -29,11 +29,12 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
   const workout = workoutById(ride.workoutId, profile.customWorkouts);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
 
-  // Bestwerte aller anderen Fahrten bis einschliesslich dieser
+  // Bestwerte aller Indoor-Fahrten bis einschliesslich dieser (Outdoor zaehlt nicht, siehe countsForBests)
+  const countsBest = countsForBests(ride);
   const allTimeBest = useMemo(() => {
     const best: Record<number, number> = {};
     for (const r of rides) {
-      if (r.startedAt > ride.startedAt) continue;
+      if (r.startedAt > ride.startedAt || !countsForBests(r)) continue;
       for (const w of EFFORT_WINDOWS) { const v = r.summary.bestEfforts[w]; if (v != null && v > (best[w] ?? 0)) best[w] = v; }
     }
     return best;
@@ -151,6 +152,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
       <div className="two-col">
         <section className="panel">
           <h3>Bestwerte dieser Fahrt</h3>
+          {!countsBest && <p className="muted small">Outdoor-Fahrt: Die Werte zählen nicht für deine Bestwerte – die kommen nur aus Indoor-Fahrten, wo der Trainer misst.</p>}
           <div className="chart-box" style={{ height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={mmData} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -170,7 +172,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
               {EFFORT_WINDOWS.filter((w) => s.bestEfforts[w] != null).map((w) => {
                 const v = s.bestEfforts[w]!;
                 const z = powerZone(v, ftp);
-                const pr = allTimeBest[w] !== undefined && v >= allTimeBest[w]! - 0.5;
+                const pr = countsBest && allTimeBest[w] !== undefined && v >= allTimeBest[w]! - 0.5;
                 return (
                   <tr key={w}>
                     <td>{windowLabel(w)} {pr && <span className="chip pr" title="Bestwert bis zu diesem Tag">PR</span>}</td>

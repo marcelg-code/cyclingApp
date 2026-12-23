@@ -1,0 +1,143 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AesFileKeyProtector } from "../src/secrets";
+import { startServer, type RunningServer } from "../src/server";
+import { SurfaceService, WeatherService, validDay } from "../src/outdoorServices";
+import { USER_AGENT } from "../src/mapServices";
+import type { StaticSource } from "../src/static";
+
+const staticSource: StaticSource = { async get() { return null; } };
+const NOW = Date.UTC(2026, 6, 10, 12);
+const hourly = (day: string) => ({
+  time: Array.from({ length: 24 }, (_, i) => Date.parse(`${day}T00:00:00Z`) / 1000 + i * 3600),
+  temperature_2m: Array.from({ length: 24 }, (_, i) => (i === 3 ? null : 15 + i / 2)),
+  relative_humidity_2m: Array(24).fill(70), pressure_msl: Array(24).fill(1015.2),
+  wind_speed_10m: Array(24).fill(3.5), wind_direction_10m: Array(24).fill(250),
+});
+
+/** Ersatz fuer api.open-meteo.com, archive-api.open-meteo.com und overpass-api.de */
+async function startMock() {
+  const calls: { path: string; query: string; body: string; ua?: string; ct?: string }[] = [];
+  let overpassBusyOnce = true;
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const url = new URL(req.url ?? "/", "http://x");
+    const body = Buffer.concat(chunks).toString();
+    calls.push({ path: url.pathname, query: url.search, body, ua: req.headers["user-agent"], ct: req.headers["content-type"] });
+    if (url.pathname === "/forecast" || url.pathname === "/archive") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ hourly: hourly(url.searchParams.get("start_date")!) }));
+    }
+    if (url.pathname === "/redirect") { res.writeHead(302, { Location: "https://example.com/" }); return res.end(); }
+    if (url.pathname === "/overpass") {
+      if (overpassBusyOnce) { overpassBusyOnce = false; res.writeHead(429); return res.end("rate limited"); }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({
+        elements: [
+          { type: "way", id: 1, tags: { highway: "residential", surface: "asphalt", name: "Musterstraße 1", "addr:housenumber": "5" }, geometry: [{ lat: 48.0000001, lon: 8.0 }, { lat: 48.0, lon: 8.01 }] },
+          { type: "way", id: 2, tags: { highway: "track", tracktype: "grade2", surface: "<script>" }, geometry: [{ lat: 48.0, lon: 8.01 }, { lat: 48.0, lon: 8.02 }] },
+          { type: "way", id: 3, tags: { highway: "path" }, geometry: [{ lat: 999, lon: 8 }] },
+          { type: "node", id: 4, lat: 48, lon: 8 },
+        ],
+      }));
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { calls, base, close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
+}
+
+describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
+  let srv: RunningServer, mock: Awaited<ReturnType<typeof startMock>>, dir: string;
+  const api = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    fetch(`${srv.origin}${path}`, { method: "POST", body: JSON.stringify(body), headers: { "X-RideApp-Session": srv.token, "Content-Type": "application/json", ...headers } });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "rideapp-outdoor-"));
+    mock = await startMock();
+    srv = await startServer({
+      port: 0, dataDir: dir, staticSource, protector: new AesFileKeyProtector(join(dir, "k.key")),
+      weather: new WeatherService(fetch, { forecast: `${mock.base}/forecast`, archive: `${mock.base}/archive` }, true, () => NOW),
+      surface: new SurfaceService(fetch, `${mock.base}/overpass`, true, 10),
+    });
+  });
+  afterAll(async () => { await srv.close(); await mock.close(); await rm(dir, { recursive: true, force: true }); });
+
+  it("nur mit Sitzungs-Token und gleicher Herkunft", async () => {
+    const body = JSON.stringify({ lat: 48.1, lon: 8.2, start: "2026-07-11", end: "2026-07-11" });
+    expect((await fetch(`${srv.origin}/api/outdoor/weather`, { method: "POST", body, headers: { "Content-Type": "application/json" } })).status).toBe(401);
+    expect((await api("/api/outdoor/weather", JSON.parse(body), { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await api("/api/outdoor/surface", { line: [[48, 8], [48, 8.1]] }, { "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("Wetter: Vorhersage, Ort gerundet (~1 km), Stundenwerte geprüft", async () => {
+    const r = await api("/api/outdoor/weather", { lat: 48.123456, lon: 8.987654, start: "2026-07-11", end: "2026-07-12" });
+    expect(r.status).toBe(200);
+    const j = await r.json() as { source: string; hours: { t: number; tempC: number; hpa: number }[] };
+    expect(j.source).toBe("forecast");
+    expect(j.hours).toHaveLength(23); // Stunde mit fehlender Temperatur faellt weg
+    expect(j.hours[0]).toMatchObject({ t: Date.parse("2026-07-11T00:00:00Z"), tempC: 15, hpa: 1015.2 });
+    const c = mock.calls.at(-1)!;
+    expect(c.path).toBe("/forecast");
+    expect(c.query).toContain("latitude=48.12&longitude=8.99");
+    expect(c.query).toContain("wind_speed_unit=ms");
+    expect(c.query).not.toContain("123456");
+    expect(c.ua).toBe(USER_AGENT);
+    // Cache: gleiche Anfrage geht nicht nochmal raus
+    const n = mock.calls.length;
+    await api("/api/outdoor/weather", { lat: 48.12, lon: 8.99, start: "2026-07-11", end: "2026-07-12" });
+    expect(mock.calls.length).toBe(n);
+  });
+
+  it("Wetter: ältere Tage aus dem Archiv, Grenzen und Eingaben", async () => {
+    const r = await api("/api/outdoor/weather", { lat: 48, lon: 8, start: "2025-05-01", end: "2025-05-01" });
+    expect(r.status).toBe(200);
+    expect((await r.json()).source).toBe("archive");
+    expect(mock.calls.at(-1)!.path).toBe("/archive");
+    expect((await api("/api/outdoor/weather", { lat: 48, lon: 8, start: "2026-08-30", end: "2026-08-30" })).status).toBe(422); // > 15 Tage voraus
+    expect((await api("/api/outdoor/weather", { lat: 48, lon: 8, start: "2026-07-01", end: "2026-07-05" })).status).toBe(400); // > 2 Tage
+    expect((await api("/api/outdoor/weather", { lat: 95, lon: 8, start: "2026-07-11", end: "2026-07-11" })).status).toBe(400);
+    expect((await api("/api/outdoor/weather", { lat: "48", lon: 8, start: "2026-07-11", end: "2026-07-11" })).status).toBe(400);
+    expect((await api("/api/outdoor/weather", { lat: 48, lon: 8, start: "2026-02-30", end: "2026-02-30" })).status).toBe(400);
+    expect((await api("/api/outdoor/weather", { lat: 48, lon: 8, start: "../x", end: "2026-07-11" })).status).toBe(400);
+    expect(validDay("2026-07-11")).toBe(true);
+    expect(validDay("2026-7-11")).toBe(false);
+  });
+
+  it("Untergrund: Overpass mit Wiederholung, nur Untergrund-Tags, Geometrie geprüft", async () => {
+    const r = await api("/api/outdoor/surface", { line: [[48.0, 8.0], [48.0, 8.02]] });
+    expect(r.status).toBe(200);
+    const { ways } = await r.json() as { ways: { tags: Record<string, string>; geometry: [number, number][] }[] };
+    expect(ways).toHaveLength(2);
+    expect(ways[0]).toEqual({ tags: { highway: "residential", surface: "asphalt" }, geometry: [[48, 8], [48, 8.01]] }); // kein Name/Adresse
+    expect(ways[1]!.tags).toEqual({ highway: "track", tracktype: "grade2" }); // ungueltiger Wert verworfen
+    const ov = mock.calls.filter((c) => c.path === "/overpass");
+    expect(ov).toHaveLength(2); // 1× ausgelastet, 1× erfolgreich
+    expect(ov[1]!.ct).toBe("application/x-www-form-urlencoded");
+    const q = new URLSearchParams(ov[1]!.body).get("data")!;
+    expect(q).toContain("way(around:25,48,8,48,8.02)[highway]");
+    expect(q).toContain("out tags geom");
+    // Cache
+    await api("/api/outdoor/surface", { line: [[48.0, 8.0], [48.0, 8.02]] });
+    expect(mock.calls.filter((c) => c.path === "/overpass")).toHaveLength(2);
+  });
+
+  it("Untergrund: Eingaben werden geprüft", async () => {
+    expect((await api("/api/outdoor/surface", { line: [[48, 8]] })).status).toBe(400);
+    expect((await api("/api/outdoor/surface", { line: "48,8" })).status).toBe(400);
+    expect((await api("/api/outdoor/surface", { line: [[48, 8], [48, "8"]] })).status).toBe(400);
+    expect((await api("/api/outdoor/surface", { line: Array.from({ length: 3001 }, (_, i) => [48, 8 + i / 1e4]) })).status).toBe(400);
+  });
+
+  it("nur erlaubte Hosts, keine Umleitungen", async () => {
+    await expect(new WeatherService(fetch, { forecast: "https://evil.example/forecast", archive: "https://evil.example/a" }, false, () => NOW).get(48, 8, "2026-07-11", "2026-07-11")).rejects.toThrow(/Host nicht erlaubt/);
+    await expect(new SurfaceService(fetch, "http://overpass-api.de/api/interpreter").ways([[48, 8], [48, 8.1]])).rejects.toThrow(/Host nicht erlaubt/);
+    await expect(new WeatherService(fetch, { forecast: `${mock.base}/redirect`, archive: `${mock.base}/redirect` }, true, () => NOW).get(48, 8, "2026-07-11", "2026-07-11")).rejects.toThrow(/nicht erreichbar/);
+  });
+});

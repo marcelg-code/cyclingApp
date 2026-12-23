@@ -248,7 +248,11 @@ const PAUSE_SPEED_MS = 1;
  * gemessene Geschwindigkeit + Beschleunigung + Steigung + Luftdichte + Gegenwind entlang der Fahrtrichtung.
  * Negative Leistung (Rollen, Bremsen) wird zu 0.
  */
-export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weather: Weather, step = 10): CourseResult {
+/** Optionen der Strecken-Physik: Rollwiderstand je Distanz (Untergrund, siehe surface.ts). */
+export interface CourseOptions { crrAt?: (distM: number) => number }
+const riderAt = (rider: RiderSetup, o: CourseOptions | undefined, d: number): RiderSetup => (o?.crrAt ? { ...rider, crr: o.crrAt(d) } : rider);
+
+export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weather: Weather, step = 10, opts?: CourseOptions): CourseResult {
   const pts = points.filter((p) => p.time !== undefined);
   if (pts.length < 10) throw new Error("Fahrt braucht Zeitstempel (GPX/FIT einer gefahrenen Tour)");
   const profile = buildProfile(pts, step);
@@ -288,7 +292,7 @@ export function estimateRidePower(points: TrackPoint[], rider: RiderSetup, weath
     const rho = airDensity(temp, ele, weather.seaLevelHpa, weather.relHumidity);
     const hw = headwindOf(weather.windSpeedMs, weather.windFromDeg, head, weather.windFactor ?? 0.7);
     const v = speed[i]!;
-    const pw = v < 0.8 ? { gravity: 0, rolling: 0, aero: 0, inertia: 0, total: 0 } : powerAt(v, grade, accel[i]!, rider, rho, hw);
+    const pw = v < 0.8 ? { gravity: 0, rolling: 0, aero: 0, inertia: 0, total: 0 } : powerAt(v, grade, accel[i]!, riderAt(rider, opts, d), rho, hw);
     const total = Math.max(0, pw.total);
     out.ele.push(ele); out.grade.push(grade); out.power.push(total); out.headwind.push(hw); out.rho.push(rho);
     out.parts.gravity.push(total > 0 ? pw.gravity : 0); out.parts.rolling.push(total > 0 ? pw.rolling : 0);
@@ -329,7 +333,7 @@ export function targetPowerFor(grade: number, s: PacingStrategy): number {
  * Vorwaerts-Integration der Bewegungsgleichung im Distanzraster, Kurven-/Hoechstgeschwindigkeit mit
  * vorausschauendem Bremsen (Rueckwaertspass). Ergebnis: Zeit, Tempo und Leistung entlang der Strecke.
  */
-export function simulateRoute(points: TrackPoint[], rider: RiderSetup, weather: Weather, strategy: PacingStrategy, step = 10): CourseResult {
+export function simulateRoute(points: TrackPoint[], rider: RiderSetup, weather: Weather, strategy: PacingStrategy, step = 10, opts?: CourseOptions): CourseResult {
   const profile = buildProfile(points, step);
   const n = profile.dist.length;
   const limit = profile.cornerLimit.map((c) => Math.min(c, strategy.maxSpeed));
@@ -351,15 +355,16 @@ export function simulateRoute(points: TrackPoint[], rider: RiderSetup, weather: 
     const hw = headwindOf(weather.windSpeedMs, weather.windFromDeg, profile.heading[i]!, weather.windFactor ?? 0.7);
     const ds = i < n - 1 ? profile.dist[i + 1]! - profile.dist[i]! : profile.step;
     const target = targetPowerFor(grade, strategy);
-    const f = forces(v, grade, 0, rider, rho, hw);
+    const r = riderAt(rider, opts, profile.dist[i]!);
+    const f = forces(v, grade, 0, r, rho, hw);
     const resist = f.gravity + f.rolling + f.aero;
-    const drive = (target * rider.eta) / Math.max(v, 1.5);
-    let vNext = Math.sqrt(Math.max(1.5 ** 2, v * v + (2 * ds * (drive - resist)) / rider.massKg));
+    const drive = (target * r.eta) / Math.max(v, 1.5);
+    let vNext = Math.sqrt(Math.max(1.5 ** 2, v * v + (2 * ds * (drive - resist)) / r.massKg));
     vNext = Math.min(vNext, i < n - 1 ? allowed[i + 1]! : vNext);
     const vAvg = (v + vNext) / 2;
     const a = (vNext * vNext - v * v) / (2 * ds);
     // tatsaechlich noetige Leistung (beim Bremsen/Begrenzen weniger als das Ziel)
-    const pw = powerAt(vAvg, grade, a, rider, rho, hw);
+    const pw = powerAt(vAvg, grade, a, r, rho, hw);
     const p = Math.max(0, Math.min(target, pw.total));
     const k = pw.total > 0 ? p / pw.total : 0;
     out.power.push(p); out.measured.push(null); out.headwind.push(hw); out.rho.push(rho);

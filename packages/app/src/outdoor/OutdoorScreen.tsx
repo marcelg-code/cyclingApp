@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   buildProfile, currentFtp, defaultStrategy, detectClimbs, estimateRidePower, funUnit, importActivityFile, inFunUnit,
-  activeBike, bikeSetup, powerZoneRanges, routePoints, simulateRoute, testCourse, testRide,
+  activeBike, bikeSetup, crrAlong, localDateTime, parseLocalStart, powerZoneRanges, routePoints, simulateRoute, testCourse, testRide,
   type CourseResult, type OutdoorActivity, type UserProfile, type UserRoute, type Weather,
 } from "@rideapp/core";
+import { SURFACE_STEP, useSurface, useWeather, type SurfaceData, type WeatherData } from "./useOutdoorData";
+import { SurfaceBar } from "./SurfaceBar";
 import { Kpi, Segmented } from "../components/ui";
 import { TourPlanner } from "./TourPlanner";
 import { MyRoutes } from "./MyRoutes";
@@ -20,12 +22,6 @@ const POSITIONS = [
   { id: "drops", label: "Unterlenker", cda: 0.28 },
   { id: "aero", label: "Aero / Zeitfahren", cda: 0.24 },
 ];
-const SURFACES = [
-  { id: "smooth", label: "Glatter Asphalt", crr: 0.004 },
-  { id: "normal", label: "Normaler Asphalt", crr: 0.005 },
-  { id: "rough", label: "Rauer Asphalt", crr: 0.007 },
-  { id: "gravel", label: "Schotter", crr: 0.011 },
-];
 const SHELTER = [
   { id: "open", label: "Offenes Gelände", f: 0.7 },
   { id: "mixed", label: "Teilweise geschützt", f: 0.5 },
@@ -33,6 +29,10 @@ const SHELTER = [
 ];
 const DIRS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
 const km = (m: number) => `${fmtNum(m / 1000, 1)} km`;
+const CALM: Weather = { temperatureC: 15, windSpeedMs: 0, windFromDeg: 0, seaLevelHpa: 1013, relHumidity: 0.6, windFactor: 0.5 };
+/** Naechste volle Stunde (Vorgabe fuer geplante Touren) */
+const nextHour = () => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); return d.getTime(); };
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const kmAxis = (v: number) => `${fmtNum(v, v < 10 ? 1 : 0)} km`;
 
 
@@ -54,17 +54,26 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
   const [windKmh, setWindKmh] = useState(10);
   const [windFrom, setWindFrom] = useState(270);
   const [hpa, setHpa] = useState(1013);
+  const [rh, setRh] = useState(0.6);
   const [shelter, setShelter] = useState("open");
   const [pos, setPos] = useState("hoods");
-  const [surface, setSurface] = useState("normal");
+  // Datum + Startzeit: Wetter kommt danach automatisch (Open-Meteo ueber den lokalen Dienst)
+  const [date, setDate] = useState(() => localDateTime(nextHour()).date);
+  const [time, setTime] = useState(() => localDateTime(nextHour()).time);
+  const [autoWeather, setAutoWeather] = useState(true);
+  /** Aktivitaet oeffnen: Datum/Uhrzeit aus der Fahrt bzw. naechste volle Stunde; Testdaten behalten ihr festes Wetter */
+  const open = (a: OutdoorActivity, test = false) => {
+    const dt = localDateTime(a.startedAt ?? nextHour());
+    setDate(dt.date); setTime(dt.time); setAutoWeather(!test);
+    setAct(a); setErr(null); setSaveMsg(null); setRouteMsg(null);
+  };
   const [flatPct, setFlatPct] = useState(70);
   const [maxPct, setMaxPct] = useState(95);
 
   const loadTest = (kind: "ride" | "route") => {
     const t = kind === "ride" ? testRide() : testCourse();
-    setErr(null); setRouteMsg(null); setSaveMsg(null);
-    setAct({ name: t.name ?? "Test", source: { kind: "file", device: "Testdaten" }, points: t.points, recorded: kind === "ride", hasPower: kind === "ride", startedAt: t.points[0]?.time });
-    if (kind === "ride") { setTemp(12); setWindKmh(18); setWindFrom(250); setHpa(1016); setShelter("open"); setPos("hoods"); setSurface("normal"); }
+    open({ name: t.name ?? "Test", source: { kind: "file", device: "Testdaten" }, points: t.points, recorded: kind === "ride", hasPower: kind === "ride", startedAt: t.points[0]?.time }, true);
+    if (kind === "ride") { setTemp(12); setWindKmh(18); setWindFrom(250); setHpa(1016); setRh(0.6); setShelter("open"); setPos("hoods"); }
   };
 
   const onFile = async (f: File | undefined) => {
@@ -73,29 +82,51 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
     setSaveMsg(null);
     setRouteMsg(null);
     if (f.size > 50 * 1024 * 1024) { setErr("Datei zu groß (max. 50 MB)"); return; }
-    try { setAct(importActivityFile(f.name, await readBytes(f))); } catch (e) { setErr((e as Error).message); }
+    try { open(importActivityFile(f.name, await readBytes(f))); } catch (e) { setErr((e as Error).message); }
   };
 
+  const windFactor = SHELTER.find((s) => s.id === shelter)!.f;
   const weather: Weather = useMemo(() => ({
-    temperatureC: temp, windSpeedMs: windKmh / 3.6, windFromDeg: windFrom, seaLevelHpa: hpa, relHumidity: 0.6,
-    windFactor: SHELTER.find((s) => s.id === shelter)!.f,
-  }), [temp, windKmh, windFrom, hpa, shelter]);
+    temperatureC: temp, windSpeedMs: windKmh / 3.6, windFromDeg: windFrom, seaLevelHpa: hpa, relHumidity: rh, windFactor,
+  }), [temp, windKmh, windFrom, hpa, rh, windFactor]);
   const bike = activeBike(profile);
+  const bikeKey = JSON.stringify(bike);
+  // Reifen-Crr des Rads auf Asphalt; der Untergrund (OSM) skaliert ihn je Abschnitt
   const rider = useMemo(() => ({
-    ...bikeSetup(bike, profile.weightKg),
-    cda: POSITIONS.find((p) => p.id === pos)!.cda, crr: SURFACES.find((s) => s.id === surface)!.crr, crrV: 0,
-  }), [bike, profile.weightKg, pos, surface]);
+    ...bikeSetup(bike, profile.weightKg), cda: POSITIONS.find((p) => p.id === pos)!.cda, crrV: 0,
+  }), [bikeKey, profile.weightKg, pos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const surf = useSurface(act?.points ?? null);
+  const crrAt = useMemo(() => (surf.cls ? crrAlong(surf.cls, SURFACE_STEP, rider.crr) : undefined), [surf.cls, rider.crr]);
+
+  // Wetter: Ort = Mitte der Strecke, Fenster = Start + (gefahrene bzw. windstill geschaetzte) Dauer
+  const startMs = parseLocalStart(date, time);
+  const where = useMemo(() => { const p = act?.points[Math.floor((act?.points.length ?? 0) / 2)]; return p ? { lat: p.lat, lon: p.lon } : null; }, [act]);
+  const baseDurationS = useMemo(() => {
+    if (!act) return 3600;
+    const t0 = act.points[0]?.time, t1 = act.points[act.points.length - 1]?.time;
+    if (act.recorded && t0 !== undefined && t1 !== undefined) return Math.max(600, (t1 - t0) / 1000);
+    try { return simulateRoute(act.points, rider, CALM, defaultStrategy(ftp)).summary.durationS; } catch { return 3600; }
+  }, [act, rider, ftp]);
+  const wx = useWeather({ lat: where?.lat ?? NaN, lon: where?.lon ?? NaN, startMs, durationS: baseDurationS, enabled: !!act && autoWeather, windFactor });
+  useEffect(() => {
+    const w = wx.window?.weather;
+    if (!w || !autoWeather) return;
+    setTemp(Math.round(w.temperatureC)); setWindKmh(Math.round(w.windSpeedMs * 3.6)); setWindFrom(w.windFromDeg);
+    setHpa(Math.round(w.seaLevelHpa ?? 1013)); setRh(w.relHumidity ?? 0.6);
+  }, [wx.window, autoWeather]);
 
   const analysis = useMemo(() => {
     if (!act) return null;
     try {
+      const opts = { crrAt };
       const result: CourseResult = act.recorded
-        ? estimateRidePower(act.points, rider, weather)
-        : simulateRoute(act.points, rider, weather, { ...defaultStrategy(ftp), flatPower: Math.round((ftp * flatPct) / 100), maxPower: Math.round((ftp * maxPct) / 100) });
+        ? estimateRidePower(act.points, rider, weather, SURFACE_STEP, opts)
+        : simulateRoute(act.points, rider, weather, { ...defaultStrategy(ftp), flatPower: Math.round((ftp * flatPct) / 100), maxPower: Math.round((ftp * maxPct) / 100) }, SURFACE_STEP, opts);
       const prof = buildProfile(act.points);
       return { result, prof, climbs: detectClimbs(prof, result) };
     } catch (e) { return { error: (e as Error).message }; }
-  }, [act, rider, weather, ftp, flatPct, maxPct]);
+  }, [act, rider, weather, ftp, flatPct, maxPct, crrAt]);
 
   const charts = useMemo(() => {
     if (!analysis || "error" in analysis) return null;
@@ -132,7 +163,7 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
       </div>
       {view === "plan" && <TourPlanner key={editing?.id ?? "neu"} profile={profile} editing={editing} onRide={ride} />}
       {view === "routes" && <MyRoutes onRide={ride} onEdit={(r) => { setEditing(r); setView("plan"); }}
-        onAnalyse={(r) => { setAct({ name: r.name, source: { kind: "file", device: "Meine Strecke" }, points: routePoints(r), recorded: false, hasPower: false }); setErr(null); setSaveMsg(null); setRouteMsg(null); setView("analyse"); }} />}
+        onAnalyse={(r) => { open({ name: r.name, source: { kind: "file", device: "Meine Strecke" }, points: routePoints(r), recorded: false, hasPower: false }); setView("analyse"); }} />}
       {view === "analyse" && <>
       <div className="toolbar">
         <span className="spacer" />
@@ -154,6 +185,11 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
           <div>
             <h3>Wetter</h3>
             <div className="row2">
+              <label>Datum<input type="date" value={date} onChange={(e) => { setDate(e.target.value); setAutoWeather(true); }} /></label>
+              <label>Startzeit<input type="time" value={time} step={900} onChange={(e) => { setTime(e.target.value); setAutoWeather(true); }} /></label>
+            </div>
+            <WeatherNote wx={wx} auto={autoWeather} onLoad={() => setAutoWeather(true)} />
+            <div className="row2">
               <label>Temperatur °C<input type="number" value={temp} step={1} min={-20} max={45} onChange={(e) => setTemp(Number(e.target.value))} /></label>
               <label>Luftdruck hPa<input type="number" value={hpa} step={1} min={950} max={1060} onChange={(e) => setHpa(Number(e.target.value))} /></label>
             </div>
@@ -162,7 +198,7 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
               <label>Wind aus
                 <select value={windFrom} onChange={(e) => setWindFrom(Number(e.target.value))}>
                   {DIRS.map((d, i) => <option key={d} value={i * 45}>{d} ({i * 45}°)</option>)}
-                  {windFrom % 45 !== 0 && <option value={windFrom}>{windFrom}°</option>}
+                  {windFrom % 45 !== 0 && <option value={windFrom}>{DIRS[Math.round(windFrom / 45) % 8]} ({windFrom}°)</option>}
                 </select>
               </label>
             </div>
@@ -175,9 +211,7 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
             <label>Sitzposition
               <select value={pos} onChange={(e) => setPos(e.target.value)}>{POSITIONS.map((p) => <option key={p.id} value={p.id}>{p.label} (CdA {p.cda})</option>)}</select>
             </label>
-            <label>Untergrund
-              <select value={surface} onChange={(e) => setSurface(e.target.value)}>{SURFACES.map((s) => <option key={s.id} value={s.id}>{s.label} (Crr {s.crr})</option>)}</select>
-            </label>
+            <SurfaceNote surf={surf} tyreCrr={rider.crr} />
             <p className="muted small">Systemgewicht {fmtNum(rider.massKg, 1)} kg (Fahrer {profile.weightKg} + {bike.name} {fmtNum(bike.weightKg, 1)} + 1,5 kg Ausrüstung) · Rad aus der Garage</p>
           </div>
           {!act.recorded && (
@@ -237,6 +271,7 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
               <Kpi label="Arbeit" value={fmtNum(s.workKj)} unit="kJ" sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural}`} />
               <Kpi label="Wind" value={`${s.windCostW >= 0 ? "+" : ""}${Math.round(s.windCostW)}`} unit="W" sub={s.windCostW >= 0 ? "kostet im Schnitt" : "schiebt im Schnitt"} />
               <Kpi label="Luftdichte" value={fmtNum(s.avgRho, 3)} unit="kg/m³" sub={`${temp} °C, ${hpa} hPa`} />
+              {surf.shares && <Kpi label="Befestigt" value={Math.round((1 - surf.shares.gravel - surf.shares.unpaved) * 100)} unit="%" sub={`Asphalt ${Math.round(surf.shares.asphalt * 100)} % · Schotter/Natur ${Math.round((surf.shares.gravel + surf.shares.unpaved) * 100)} %`} />}
               {c && <Kpi label="Gemessen (Leistungsmesser)" value={Math.round(c.measuredAvg)} unit="W" sub={`Abweichung ${c.bias >= 0 ? "+" : ""}${fmtNum(c.bias * 100, 1)} % · r ${fmtNum(c.r30, 2)}`} />}
             </section>
 
@@ -249,6 +284,11 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
                 <h3>Wofür geht die Energie drauf?</h3>
                 <EnergyBar share={s.energyShare} />
                 <p className="muted small">Anteile der getretenen Energie. Bergab liefert die Schwerkraft – dort wird gerollt oder gebremst.</p>
+                {surf.shares && <>
+                  <h3 style={{ marginTop: 16 }}>Untergrund</h3>
+                  <SurfaceBar shares={surf.shares} distanceM={surf.distanceM} />
+                  <p className="muted small">Aus OpenStreetMap; der Rollwiderstand gilt je Abschnitt (Reifen-Crr {fmtNum(rider.crr, 4)} × Faktor des Untergrunds).</p>
+                </>}
                 <h3 style={{ marginTop: 16 }}>Anstiege</h3>
                 {climbs.length === 0 ? <p className="muted">Keine Anstiege ≥ 300 m und ≥ 3 % erkannt.</p> : (
                   <div className="table-wrap">
@@ -286,6 +326,8 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
               <ul className="small">
                 <li>Leistung = Tempo × (Hangabtrieb + Rollwiderstand + Luftwiderstand + Beschleunigung) ÷ Wirkungsgrad 97,7 %.</li>
                 <li>Luftdichte aus Temperatur (vom Radcomputer, sonst Eingabe), Höhe und Luftdruck. Wärmer oder höher = dünnere Luft = weniger Widerstand.</li>
+                <li>Wetter: zu Datum und Startzeit von Open-Meteo (offene Wetterdaten; Vorhersage bis 15 Tage, ältere Tage aus dem Archiv), gemittelt über die Fahrzeit am Ort der Strecke. Gesendet wird nur der auf ~1 km gerundete Ort und das Datum.</li>
+                <li>Untergrund: aus OpenStreetMap (Overpass) entlang der Strecke – ohne die ersten und letzten 500 m, damit Start und Ziel privat bleiben. Asphalt = Reifen-Crr, Pflaster ×1,6, Schotter ×2,2, Kopfsteinpflaster ×2,4, Naturweg ×3,5.</li>
                 <li>Wind wird auf die Fahrtrichtung projiziert (Gegen-/Rückenwind) und von 10 m Messhöhe auf Fahrerhöhe abgeschwächt (Windschutz-Faktor).</li>
                 <li>GPS-Höhe wird geglättet, Steigung über ±20 m bestimmt. Kurvenradius aus der Geometrie → Grenztempo √(μ·g·r) mit Sicherheitsreserve.</li>
                 <li>Gefahrene Tour: Tempo und Beschleunigung aus den Zeitstempeln (oder dem Geschwindigkeitssensor). Rollen/Bremsen ergibt 0 W.</li>
@@ -316,6 +358,30 @@ function EnergyBar({ share }: { share: CourseResult["summary"]["energyShare"] })
       <div className="legend">
         {parts.map((p) => <span key={p.k}><i className="sw" style={{ background: p.color }} />{p.label} <b>{Math.round(share[p.k] * 100)} %</b></span>)}
       </div>
+    </div>
+  );
+}
+
+function WeatherNote({ wx, auto, onLoad }: { wx: WeatherData; auto: boolean; onLoad: () => void }) {
+  if (wx.status === "off") return <p className="muted small">Wetter automatisch nur in der Desktop-App – hier bitte eintragen.</p>;
+  if (!auto) return <p className="muted small">Feste Werte der Testdaten. <button className="link-btn" onClick={onLoad}>Wetter für Datum/Startzeit laden</button></p>;
+  if (wx.status === "loading") return <p className="muted small" role="status">Wetter wird geladen …</p>;
+  if (wx.status === "error" || wx.error) return <p className="small notice-inline bad" role="status">Wetter: {wx.error} – Werte bitte selbst eintragen.</p>;
+  if (wx.window) {
+    const w = wx.window;
+    return <p className="muted small" role="status">☁️ Open-Meteo ({wx.source === "archive" ? "Archiv" : "Vorhersage"}) für {hhmm(w.fromMs)}{w.toMs > w.fromMs ? `–${hhmm(w.toMs)}` : ""} Uhr am Ort der Strecke – Werte unten übernommen, anpassbar.</p>;
+  }
+  return null;
+}
+
+function SurfaceNote({ surf, tyreCrr }: { surf: SurfaceData; tyreCrr: number }) {
+  return (
+    <div className="surface-note">
+      <span className="filter-label">Untergrund</span>
+      {surf.status === "off" && <p className="muted small">Automatisch aus OpenStreetMap nur in der Desktop-App; gerechnet wird mit Asphalt (Crr {fmtNum(tyreCrr, 4)}).</p>}
+      {surf.status === "loading" && <p className="muted small" role="status">wird aus OpenStreetMap bestimmt …</p>}
+      {surf.status === "error" && <p className="muted small" role="status">{surf.error} Gerechnet wird mit Asphalt.</p>}
+      {surf.status === "ok" && surf.shares && <SurfaceBar shares={surf.shares} distanceM={surf.distanceM} compact />}
     </div>
   );
 }

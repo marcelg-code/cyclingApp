@@ -58,6 +58,16 @@ Grundsatz: **Deine Trainingsdaten bleiben auf deinem Rechner.** Nach außen geht
   ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp\tiles`.
   Die Kachel-Route ist die einzige mit Sitzungs-Token als URL-Parameter (Bilder können keine Header senden); sie prüft zusätzlich
   `Sec-Fetch-Site`, liefert nur PNG und ist durch Host-Prüfung vor DNS-Rebinding geschützt. CSP der Seite unverändert (`img-src 'self'`).
+- Wetter & Untergrund (nur Desktop-App, `desktop/outdoorServices.ts`, Routen `/api/outdoor/weather` und `/api/outdoor/surface` mit
+  Session-Token + Origin-Prüfung): Hosts fest `api.open-meteo.com`, `archive-api.open-meteo.com`, `overpass-api.de` (HTTPS,
+  `redirect: error`, Zeitlimits, Antwort max. 256 KB bzw. 40 MB, Overpass eine Anfrage gleichzeitig, eine Wiederholung bei 429/504, Cache).
+  Wetter: Ort im Dienst auf 0,01° (~1 km) gerundet, nur Datum, Eingaben geprüft (Datum, ≤ 2 Tage, ≤ 15 Tage voraus).
+  Untergrund: die App sendet eine vereinfachte Linie **ohne die ersten/letzten 500 m** (Start/Ziel privat), max. 3000 Punkte; vom
+  Server werden nur `surface`/`highway`/`tracktype` mit geprüftem Wertebereich und gültige Koordinaten übernommen (keine Namen,
+  Adressen). Ins Log kommen keine Koordinaten. Tests: `packages/desktop/test/outdoor.test.ts`.
+- Erlaubte Untergründe beim Routing: der Dienst lädt `profiles2/<profil>.brf` und `lookups.dat` von `brouter.de` (gleicher Host,
+  Größenlimits), baut daraus ein Profil (nur die Auswahl, keine Koordinaten, nur dem Server bekannte Werte) und lädt es per
+  `POST /brouter/profile` hoch; akzeptiert wird nur eine ID der Form `custom_<Ziffern>`. Eingabe `surfaces` geprüft (bekannte Klassen).
 - Wahoo-Anmeldung über die HTTPS-Brücke (`docs/oauth/wahoo/index.html`, GitHub Pages): statisch, CSP `default-src 'none'` mit
   Skript-Hash, `no-referrer`, leitet nur `code`/`state`/`error` an `127.0.0.1:<Port aus state>` weiter. Schutz durch PKCE (S256) und
   einmaligen, 10 min gültigen `state`; der Token-Tausch nutzt dieselbe Redirect-URI. Details: `docs/WAHOO.md`.

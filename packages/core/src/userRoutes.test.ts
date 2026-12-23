@@ -94,5 +94,7 @@ describe("Eigene Strecken", () => {
     expect(virtualFromUserRoute({ ...r, scenery: "city" }).scenery).toBe("city");
     expect(sanitizeUserRoute({ ...r, scenery: "desert" })!.scenery).toBe("desert");
     expect("scenery" in sanitizeUserRoute({ ...r, scenery: "mars" })!).toBe(false);
+    expect(sanitizeUserRoute({ ...r, surfaces: ["gravel", "asphalt", "lava"] })!.surfaces).toEqual(["asphalt", "gravel"]);
+    expect("surfaces" in sanitizeUserRoute({ ...r, surfaces: "asphalt" })!).toBe(false);
   });
 });

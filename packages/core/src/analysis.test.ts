@@ -134,6 +134,11 @@ describe("Zeitraeume", () => {
     expect(agg.buckets[2]!.rides).toBe(1);
     expect(agg.categories.endurance?.rides).toBe(2);
     expect(agg.bestEfforts[60]).toBeCloseTo(200);
+    // Outdoor zaehlt fuer Umfang, aber nicht fuer Bestwerte
+    const outSum = summarizeRide(constant(400, 3600), snap);
+    const withOut = aggregateRides([...rides, { ...mk(new Date(2026, 11, 22, 18), "endurance"), summary: outSum, source: "outdoor" }], periodRange("week", new Date(2026, 11, 22)));
+    expect(withOut.rides).toBe(3);
+    expect(withOut.bestEfforts[60]).toBeCloseTo(200);
     const year = aggregateRides(rides, periodRange("year", new Date(2026, 0, 1)));
     expect(year.buckets).toHaveLength(12);
     expect(year.buckets[11]!.rides).toBe(3);

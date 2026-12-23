@@ -1,4 +1,4 @@
-import type { RideRecord } from "./aggregate";
+import { countsForBests, type RideRecord } from "./aggregate";
 import { EFFORT_WINDOWS } from "./ride";
 
 const DAY = 86_400_000;
@@ -15,12 +15,12 @@ export interface BestEffort {
 
 export type BestTable = Record<number, BestEffort | null>;
 
-/** Bestwerte pro Fenster aus allen Fahrten mit startedAt in [from, to). */
+/** Bestwerte pro Fenster aus allen Indoor-Fahrten (`countsForBests`) mit startedAt in [from, to). */
 export function bestEffortsInRange(rides: RideRecord[], from: number, to: number, windows: readonly number[] = EFFORT_WINDOWS): BestTable {
   const out: BestTable = {};
   for (const w of windows) out[w] = null;
   for (const r of rides) {
-    if (r.startedAt < from || r.startedAt >= to) continue;
+    if (r.startedAt < from || r.startedAt >= to || !countsForBests(r)) continue;
     for (const w of windows) {
       const v = r.summary.bestEfforts[w];
       if (v == null) continue;

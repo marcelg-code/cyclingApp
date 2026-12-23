@@ -77,7 +77,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
         </label>
       </div>
       <p className="muted small">
-        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie.
+        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie. Gezählt werden nur Indoor-Fahrten (gemessen am Trainer), keine Outdoor-Fahrten.
       </p>
 
       <div className="table-wrap">

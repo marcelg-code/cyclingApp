@@ -43,6 +43,10 @@ export interface UploadState {
 /** Echte Fahrt: weder Demo-Daten noch mit dem Simulator gefahren (zaehlt fuer Erfolge, Teilen, Upload, Plan). */
 export const isRealRide = (r: Pick<RideRecord, "source" | "simulated">) => r.source !== "demo" && !r.simulated;
 
+/** Zaehlt fuer Bestwerte (Mean-Max): nur Indoor-Fahrten – dort misst der Trainer. Outdoor-Leistung ist geschaetzt
+ *  bzw. mit anderem Messgeraet und Bedingungen nicht vergleichbar. Zwift-Importe sind indoor gemessen und zaehlen. */
+export const countsForBests = (r: Pick<RideRecord, "source">) => r.source !== "outdoor";
+
 /** "all" = Gesamt (erste Fahrt bis heute), siehe allTimeRange */
 export type Period = "week" | "month" | "year" | "all";
 
@@ -159,7 +163,7 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
     const c = (res.categories[r.category] ??= { rides: 0, durationSec: 0 });
     c.rides++;
     c.durationSec += s.durationSec;
-    for (const [w, v] of Object.entries(s.bestEfforts)) {
+    if (countsForBests(r)) for (const [w, v] of Object.entries(s.bestEfforts)) {
       const k = Number(w);
       if (v !== null && (res.bestEfforts[k] ?? 0) < v) res.bestEfforts[k] = v;
     }

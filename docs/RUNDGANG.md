@@ -98,6 +98,7 @@ Bestwerte im Zeitraum und Allzeit-Werte öffnen per Klick die Fahrt.
 
 ## Profil: Track Record, Bestleistungen, Avatar
 Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
+Bestleistungen und Bestwert-Erfolge zählen nur Indoor-Fahrten (dort misst der Trainer); Outdoor-Fahrten bleiben im Tagebuch, aber außen vor.
 Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
 **Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – schaltest du durch Fortschritt und Level frei.
 Auch Muster, Farben und Räder (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40) kommen mit den Levels;
@@ -109,8 +110,21 @@ Level-Aufstiege und neue Trikots werden mit einer kleinen Feier angekündigt; ei
 
 ## Outdoor: Tour planen
 Pins auf der Karte, Rennrad-Routing (Straße statt Schotter), Höhenprofil, Fahrzeit; speichern, indoor nachfahren, GPX/FIT, an Wahoo senden.
+In der Liste rechts ordnest du Punkte mit ↑/↓ oder per Ziehen um, „+ Punkt“ setzt einen neuen dazwischen – oder einfach auf die blaue
+Route klicken. Unter „Untergrund erlauben“ wählst du, worauf du fahren willst (z. B. nur Asphalt) – die Route meidet alles andere.
+Unten zeigt der Balken, wie viel Asphalt, Pflaster, Schotter oder Naturweg die Tour hat (aus OpenStreetMap).
 
 ![Tour planen](images/outdoor-plan.jpg)
+
+## Outdoor: Analyse mit Wetter und Untergrund
+Datum und Startzeit wählen – Temperatur, Luftdruck und Wind kommen von Open-Meteo (Vorhersage oder Archiv) und bleiben anpassbar.
+Den Untergrund musst du nicht mehr auswählen: er wird aus OpenStreetMap bestimmt und je Abschnitt in die Physik gerechnet.
+
+![Wetter zu Datum und Startzeit](images/outdoor-weather.jpg)
+
+Am Ende stehen die Anteile je Untergrund in % und km, daneben die Energieaufteilung und die Anstiege.
+
+![Untergrund-Auswertung](images/outdoor-surface.jpg)
 
 ## Community
 Nur mit Einladung. Vor dem Beitritt erklärt eine Willkommensseite, was die Community bietet und was **nie** geteilt wird.

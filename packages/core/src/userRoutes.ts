@@ -2,6 +2,7 @@ import { buildProfile, detectClimbs } from "./course";
 import type { TrackPoint } from "./gpx";
 import { destination, haversine } from "./physics";
 import { SCENERY_LABEL, buildVirtualRoute, type Scenery, type VirtualRoute } from "./virtualRoutes";
+import { surfaceChoice, type SurfaceClass } from "./surface";
 
 /**
  * Eigene Strecken: aus Outdoor-Fahrten, GPX/FIT-Dateien oder der Tourenplanung.
@@ -20,6 +21,8 @@ export interface UserRoute {
   /** Pins der Planung [lat, lon] */
   waypoints?: [number, number][];
   roundTrip?: boolean;
+  /** beim Planen erlaubte Untergruende (fehlt = alle) */
+  surfaces?: SurfaceClass[];
   distanceM: number;
   gainM: number;
   /** Outdoor-Fahrt, aus der die Strecke stammt */
@@ -49,12 +52,13 @@ export function simplifyTrack(points: TrackPoint[], step = ROUTE_STEP_M): { trac
   };
 }
 
-export function makeUserRoute(o: { id: string; name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; rideId?: string; synthetic?: boolean; now?: number }): UserRoute {
+export function makeUserRoute(o: { id: string; name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; rideId?: string; synthetic?: boolean; now?: number }): UserRoute {
+  const surfaces = surfaceChoice(o.surfaces);
   const s = simplifyTrack(o.points);
   const now = o.now ?? Date.now();
   return {
     id: o.id, name: o.name.trim().slice(0, 80) || "Meine Strecke", createdAt: now, updatedAt: now, origin: o.origin, ...s,
-    ...(o.waypoints ? { waypoints: o.waypoints } : {}), ...(o.roundTrip ? { roundTrip: true } : {}),
+    ...(o.waypoints ? { waypoints: o.waypoints } : {}), ...(o.roundTrip ? { roundTrip: true } : {}), ...(surfaces ? { surfaces } : {}),
     ...(o.rideId ? { rideId: o.rideId } : {}), ...(o.synthetic ? { synthetic: true } : {}),
   };
 }
@@ -134,6 +138,7 @@ export function sanitizeUserRoute(r: unknown): UserRoute | null {
     id: o.id, name: o.name.slice(0, 80), origin: o.origin as RouteOrigin, track: o.track,
     createdAt: num(o.createdAt, Date.now()), updatedAt: num(o.updatedAt, Date.now()), distanceM: num(o.distanceM), gainM: num(o.gainM),
     ...(wp ? { waypoints: wp } : {}), ...(o.roundTrip === true ? { roundTrip: true } : {}), ...(o.synthetic === true ? { synthetic: true } : {}),
+    ...(Array.isArray(o.surfaces) && surfaceChoice(o.surfaces) ? { surfaces: surfaceChoice(o.surfaces) } : {}),
     ...(typeof o.rideId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(o.rideId) ? { rideId: o.rideId } : {}),
     ...(typeof o.scenery === "string" && o.scenery in SCENERY_LABEL ? { scenery: o.scenery as Scenery } : {}),
   };

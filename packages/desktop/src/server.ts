@@ -12,7 +12,8 @@ import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
 import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, filterLive, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
-import { MapServiceError, ROUTE_PROFILES, RoutePlanner, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
+import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
+import { SurfaceService, WeatherService } from "./outdoorServices";
 import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
@@ -58,6 +59,9 @@ export interface ServerOptions {
   /** fuer Tests: Karten-/Routing-Dienste mit Mock-Servern */
   tiles?: TileProxy;
   planner?: RoutePlanner;
+  /** fuer Tests: Wetter (Open-Meteo) und Untergrund (Overpass) mit Mock-Servern */
+  weather?: WeatherService;
+  surface?: SurfaceService;
   /** fuer Tests: intervals.icu-Client und Zwift-Standardorte */
   intervals?: IntervalsClient;
   zwiftDirs?: string[];
@@ -110,6 +114,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const communitySecrets = new SecretStore<CommunitySecrets>(join(o.dataDir, "community.secrets.json"), o.protector);
   const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
   const planner = o.planner ?? new RoutePlanner();
+  const weather = o.weather ?? new WeatherService();
+  const surface = o.surface ?? new SurfaceService();
   const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
   const intervals = o.intervals ?? new IntervalsClient();
   const intervalsSecrets = new SecretStore<IntervalsSecrets & { name?: string }>(join(o.dataDir, "intervals.secrets.json"), o.protector);
@@ -251,9 +257,26 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const pts = b.points, profile = (b.profile ?? "fastbike") as RouteProfile;
       if (!Array.isArray(pts) || !pts.every(validLatLon)) throw new HttpError(400, "Ungueltige Punkte");
       if (!ROUTE_PROFILES.includes(profile)) throw new HttpError(400, "Unbekanntes Profil");
-      const gpx = await planner.plan(pts as [number, number][], profile);
+      if (b.surfaces !== undefined && (!Array.isArray(b.surfaces) || b.surfaces.length === 0 || b.surfaces.length > SURFACE_KEYS.length || !b.surfaces.every((x) => (SURFACE_KEYS as readonly unknown[]).includes(x)))) throw new HttpError(400, "Ungueltige Untergruende");
+      const gpx = await planner.plan(pts as [number, number][], profile, b.surfaces as string[] | undefined);
       log(`Route berechnet (${pts.length} Punkte, ${Math.round(gpx.length / 1024)} KB).`);
       return send(res, 200, { gpx });
+    }
+
+    // Outdoor: Wetter fuer Ort + Tag (Ort wird im Dienst auf ~1 km gerundet); keine Koordinaten ins Log
+    if (m === "POST" && path === "/api/outdoor/weather") {
+      const b = await readJson(req);
+      if (typeof b.lat !== "number" || typeof b.lon !== "number" || !validLatLon([b.lat, b.lon])) throw new HttpError(400, "Ungueltiger Ort");
+      const r = await weather.get(b.lat, b.lon, b.start as string, b.end as string);
+      log(`Wetter geladen (${r.source}, ${r.hours.length} h).`);
+      return send(res, 200, r);
+    }
+    // Outdoor: Wege entlang der (von der App gekuerzten, vereinfachten) Linie fuer die Untergrund-Auswertung
+    if (m === "POST" && path === "/api/outdoor/surface") {
+      const b = await readJson(req);
+      const ways = await surface.ways(b.line);
+      log(`Untergrund geladen (${Array.isArray(b.line) ? b.line.length : 0} Punkte, ${ways.length} Wege).`);
+      return send(res, 200, { ways });
     }
 
     if (m === "GET" && path === "/api/status") return send(res, 200, await status());

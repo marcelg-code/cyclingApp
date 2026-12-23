@@ -5,25 +5,38 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AesFileKeyProtector } from "../src/secrets";
 import { startServer, type RunningServer } from "../src/server";
-import { RoutePlanner, TileProxy, USER_AGENT } from "../src/mapServices";
+import { RoutePlanner, TileProxy, USER_AGENT, buildSurfaceProfile, lookupValues } from "../src/mapServices";
 import { WahooClient, canWriteRoutes } from "../src/wahoo";
 import type { StaticSource } from "../src/static";
 
 const staticSource: StaticSource = { async get() { return null; } };
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+/** Ausschnitt eines BRouter-Profils und der Lookup-Tabelle (Aufbau wie auf brouter.de) */
+const BRF = "---context:global\nassign validForBikes = true\n\n---context:way\nassign turncost = 90\nassign costfactor\n  switch highway=primary 1.2\n  10\n\n---context:node\nassign initialcost = 0\n";
+const LOOKUPS = "---lookupversion:10\nhighway;0029035962 residential\nsurface;0002497676 asphalt\nsurface;0001568957 paved bricks brick chipseal\nsurface;0000727427 gravel\nsurface;0000560191 ground soil\nsurface;0000212587 concrete concrete:plates\nsurface;0000188743 paving_stones\nsurface;0000113800 cobblestone\nsurface;0000093164 compacted\nsurface;0000007331 sett\ntracktype;0000887965 grade2\ntracktype;0000868414 grade3\ntracktype;0000595882 grade1\n";
 const GPX = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1"><trk><trkseg><trkpt lat="47.9" lon="8.0"><ele>400</ele></trkpt><trkpt lat="47.91" lon="8.01"><ele>420</ele></trkpt></trkseg></trk></gpx>`;
 
 /** Ersatz fuer tile.openstreetmap.org, brouter.de und Wahoo */
 async function startMock() {
   const calls: { path: string; ua?: string; query: string; body: string; auth?: string }[] = [];
   let brouterBusyOnce = true;
+  let profileCount = 0;
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
     const url = new URL(req.url ?? "/", "http://x");
     calls.push({ path: url.pathname, ua: req.headers["user-agent"], query: url.search, body: Buffer.concat(chunks).toString(), auth: req.headers.authorization });
     if (url.pathname.startsWith("/tiles/")) { res.writeHead(200, { "Content-Type": "image/png" }); return res.end(PNG); }
+    if (url.pathname === "/brouter/profiles2/lookups.dat") { res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(LOOKUPS); }
+    if (url.pathname === "/brouter/profiles2/fastbike.brf" || url.pathname === "/brouter/profiles2/trekking.brf") { res.writeHead(200, { "Content-Type": "text/plain" }); return res.end(BRF); }
+    if (url.pathname === "/brouter/profile" && req.method === "POST") {
+      const body = Buffer.concat(chunks).toString();
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (!body.includes("assign rideapp_surface_ok")) return res.end(JSON.stringify({ profileid: "custom_1", error: "Profile error: ParseException" }));
+      return res.end(JSON.stringify({ profileid: `custom_${++profileCount}000` }));
+    }
     if (url.pathname === "/brouter") {
+      if ((url.searchParams.get("profile") ?? "").startsWith("custom_") && url.searchParams.get("lonlats")?.includes("9.000000,48.000000")) { res.writeHead(400); return res.end("no track found at pass=1"); }
       if (brouterBusyOnce) { brouterBusyOnce = false; res.writeHead(400, { "Content-Type": "text/plain" }); return res.end("operation killed by thread-priority-watchdog after 0 seconds"); }
       if (url.searchParams.get("lonlats")?.includes("0.000000,0.000000")) { res.writeHead(400); return res.end("position not mapped in existing datafile"); }
       res.writeHead(200, { "Content-Type": "application/gpx+xml" }); return res.end(GPX);
@@ -86,6 +99,50 @@ describe("Karte und Tourenplanung (lokaler Dienst)", () => {
     expect((await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[95, 8], [47, 8]] }) })).status).toBe(400);
     expect((await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[47.9, 8], [47.91, 8]], profile: "mtb" }) })).status).toBe(400);
     expect((await fetch(`${srv.origin}/api/map/route`, { method: "POST", body: "{}" })).status).toBe(401);
+  });
+
+  it("Route mit erlaubten Untergründen: eigenes Profil aus der Server-Vorlage, zwischengespeichert", async () => {
+    const n0 = mock.calls.length;
+    const r = await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[47.9, 8.0], [47.93, 8.05]], surfaces: ["asphalt"] }) });
+    expect(r.status).toBe(200);
+    const calls = mock.calls.slice(n0);
+    expect(calls.map((c) => c.path)).toEqual(["/brouter/profiles2/lookups.dat", "/brouter/profiles2/fastbike.brf", "/brouter/profile", "/brouter"]);
+    const brf = calls[2]!.body;
+    expect(brf).toContain("assign costfactor_base\n  switch highway=primary 1.2");
+    expect(brf).toContain("switch surface=asphalt|paved|concrete 1");
+    expect(brf).toContain("switch surface=compacted|gravel 0");
+    expect(brf).not.toMatch(/pebblestone|grass_paver/); // dem Server unbekannte Werte fehlen
+    expect(brf).not.toMatch(/\d+\.\d+,\d+\.\d+/); // keine Koordinaten im Profil
+    expect(brf.indexOf("assign rideapp_surface_ok")).toBeLessThan(brf.indexOf("---context:node"));
+    expect(calls[3]!.query).toContain("profile=custom_1000");
+    // zweite Route mit gleicher Auswahl: Profil aus dem Cache, kein neuer Upload
+    const n1 = mock.calls.length;
+    await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[47.9, 8.0], [47.94, 8.05]], surfaces: ["asphalt"] }) });
+    expect(mock.calls.slice(n1).map((c) => c.path)).toEqual(["/brouter"]);
+    // alle Untergründe = Standardprofil
+    const n2 = mock.calls.length;
+    await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[47.9, 8.0], [47.94, 8.06]], surfaces: ["asphalt", "paving", "cobbles", "gravel", "unpaved"] }) });
+    expect(mock.calls.slice(n2).map((c) => c.query).join()).toContain("profile=fastbike");
+    // keine Route nur mit diesen Untergründen
+    const none = await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[48.0, 9.0], [48.01, 9.01]], surfaces: ["asphalt"] }) });
+    expect(none.status).toBe(422);
+    expect((await none.json()).error).toMatch(/weitere Untergründe erlauben/);
+    // Eingaben
+    for (const surfaces of [[], ["lava"], "asphalt", ["asphalt", 1]]) {
+      expect((await api("/api/map/route", { method: "POST", body: JSON.stringify({ points: [[47.9, 8.0], [47.93, 8.05]], surfaces }) })).status).toBe(400);
+    }
+  });
+
+  it("Profilbau: Lookup-Werte, Fehlerfälle", () => {
+    const known = lookupValues(LOOKUPS, "surface");
+    expect([...known]).toEqual(["asphalt", "paved", "gravel", "ground", "concrete", "paving_stones", "cobblestone", "compacted", "sett"]);
+    for (const t of lookupValues(LOOKUPS, "tracktype")) known.add(t);
+    const brf = buildSurfaceProfile(BRF, ["asphalt", "gravel"], known);
+    expect(brf).toContain("switch highway=track switch tracktype=grade1 1 switch tracktype=grade3 0 1");
+    expect(brf).toContain("switch highway=path|bridleway 0");
+    expect(brf).toContain("switch rideapp_surface_ok costfactor_base 10000");
+    expect(() => buildSurfaceProfile("---context:way\nassign x 1\n---context:node\n", ["asphalt"], known)).toThrow(/unerwartetes Format/);
+    expect(() => buildSurfaceProfile(BRF + "\nassign costfactor 2\n", ["asphalt"], known)).toThrow(/unerwartetes Format/);
   });
 
   it("Wahoo-Routen: ausgeschaltet bzw. ohne Berechtigung abgelehnt", async () => {

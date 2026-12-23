@@ -1,4 +1,4 @@
-import type { LiveUpdate } from "@rideapp/core";
+import type { LiveUpdate, OsmWay, WeatherHour } from "@rideapp/core";
 /**
  * Client fuer den lokalen RideApp-Dienst (nur in der Desktop-App vorhanden).
  * Der Browser kennt nur ein Sitzungs-Token fuer 127.0.0.1 – Strava-Secret und -Tokens bleiben im Dienst.
@@ -117,8 +117,15 @@ export const desktopApi = {
   wahooUploadRoute: (r: { name: string; externalId: string; fitBase64: string; distance: number; ascent: number; descent: number; startLat: number; startLng: number }) =>
     call<{ id: string }>("/api/wahoo/routes", { method: "POST", body: JSON.stringify(r) }),
   /** Rennrad-Route zwischen Pins (BRouter ueber den lokalen Dienst) */
-  planRoute: (points: [number, number][], profile: "fastbike" | "trekking" = "fastbike") =>
-    call<{ gpx: string }>("/api/map/route", { method: "POST", body: JSON.stringify({ points, profile }) }),
+  /** `surfaces` = erlaubte Untergruende (fehlt = alle) */
+  planRoute: (points: [number, number][], profile: "fastbike" | "trekking" = "fastbike", surfaces?: string[]) =>
+    call<{ gpx: string }>("/api/map/route", { method: "POST", body: JSON.stringify(surfaces ? { points, profile, surfaces } : { points, profile }) }),
+  /** Stundenwetter (Open-Meteo) fuer Ort + 1–2 UTC-Tage; der Dienst rundet den Ort auf ~1 km */
+  outdoorWeather: (b: { lat: number; lon: number; start: string; end: string }) =>
+    call<{ source: "forecast" | "archive"; hours: WeatherHour[] }>("/api/outdoor/weather", { method: "POST", body: JSON.stringify(b) }),
+  /** OSM-Wege entlang der Linie (ohne Start/Ziel, siehe surfaceQueryLine) */
+  outdoorSurface: (line: [number, number][]) =>
+    call<{ ways: OsmWay[] }>("/api/outdoor/surface", { method: "POST", body: JSON.stringify({ line }) }),
   communityStatus: () => call<CommunityStatus>("/api/community/status"),
   communityJoin: (b: { url: string; invite: string; displayName: string; avatar?: CommunityAvatar }) =>
     call<CommunityStatus & { recoveryCode: string }>("/api/community/join", { method: "POST", body: JSON.stringify(b) }),

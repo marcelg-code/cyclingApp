@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestEffortTrend, bestEffortsAllTime, bestEffortsInRange, bestEffortsLastDays, ftpFrom20Min, relChange, type RideRecord } from "./index";
+import { countsForBests, bestEffortTrend, bestEffortsAllTime, bestEffortsInRange, bestEffortsLastDays, ftpFrom20Min, relChange, type RideRecord } from "./index";
 
 const DAY = 86_400_000;
 const now = new Date(2026, 11, 21, 12).getTime();
@@ -33,6 +33,15 @@ describe("Bestwerte", () => {
     expect(t[0]!.at).toBe(now - 29 * 7 * DAY);
     expect(t[0]!.watts).toBeNull(); // 203–293 Tage zurueck: keine Fahrt
     expect(t[9]).toMatchObject({ watts: 340, rideId: "c" }); // Stichtag vor 140 Tagen: c liegt 10 Tage davor
+  });
+  it("nur Indoor-Fahrten zaehlen (Outdoor-Leistung ist geschaetzt bzw. nicht vergleichbar)", () => {
+    const out = { ...ride("o", 5, 999, 999), source: "outdoor" as const };
+    const imp = { ...ride("z", 6, 330, 280), source: "import" as const };
+    expect(bestEffortsLastDays([...rides, out], 30, now)[300]).toMatchObject({ watts: 300, rideId: "a" });
+    expect(bestEffortsAllTime([...rides, out])[1200]).toMatchObject({ watts: 270, rideId: "c" });
+    expect(bestEffortsLastDays([...rides, imp], 30, now)[300]).toMatchObject({ watts: 330, rideId: "z" }); // Zwift-Import = indoor gemessen
+    expect(countsForBests(out)).toBe(false);
+    expect(countsForBests(imp)).toBe(true);
   });
   it("Hilfen", () => {
     expect(ftpFrom20Min(280)).toBe(266);

@@ -37,7 +37,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
   (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
-- Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend)
+- Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend – nur aus Indoor-Fahrten, gemessen am Trainer)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideApp\backups`, je Nutzer-ID;
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
@@ -57,8 +57,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Trikots, Muster, Farben und Räder werden mit den Levels freigeschaltet; Höhenmeter als Berge („10× Zugspitze“)
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
-- **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter), Höhenprofil und Fahrzeit,
-  speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren**
+- **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter; Punkte umordnen und dazwischen einfügen; erlaubte Untergründe wählen, z. B. nur Asphalt),
+  Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren**
   (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren ([docs/OUTDOOR.md](docs/OUTDOOR.md))
 
 ## Für Nutzer: Installation unter Windows

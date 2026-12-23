@@ -4,8 +4,8 @@ Der Bereich **Outdoor** hat drei Teile:
 
 | Teil | Wofür |
 |---|---|
-| **Analyse** | GPX/FIT laden: Leistung einer gefahrenen Tour schätzen bzw. eine geplante Route mit Pacing durchrechnen (siehe unten). „Als Strecke speichern“ macht sie indoor fahrbar. |
-| **Tour planen** | Pins auf der Karte setzen → Rennrad-Route wird berechnet → speichern, indoor fahren, exportieren, an Wahoo senden. |
+| **Analyse** | GPX/FIT laden: Leistung einer gefahrenen Tour schätzen bzw. eine geplante Route mit Pacing durchrechnen (siehe unten). Datum + Startzeit wählen → Wetter kommt automatisch, der Untergrund wird aus OpenStreetMap bestimmt. „Als Strecke speichern“ macht sie indoor fahrbar. |
+| **Tour planen** | Pins auf der Karte setzen, umordnen, dazwischen einfügen → Rennrad-Route wird berechnet → Untergrund-Anteile → speichern, indoor fahren, exportieren, an Wahoo senden. |
 | **Meine Strecken** | Alle eigenen Strecken: indoor fahren, Analyse, bearbeiten, GPX/FIT, an Wahoo senden, umbenennen, löschen. |
 
 ## Indoor nachfahren
@@ -26,10 +26,20 @@ Der Bereich **Outdoor** hat drei Teile:
 
 ## Tour planen
 1. **Outdoor → Tour planen.** Klick in die Karte setzt Pins (S = Start, Z = Ziel), Ziehen verschiebt, Rechtsklick oder × entfernt.
+   **Reihenfolge ändern:** in der Liste rechts mit **↑/↓** oder per Ziehen (⠿). **Punkt dazwischen:** „+ Punkt“ zwischen zwei Pins setzt einen
+   neuen Pin in die Mitte (danach auf der Karte an die gewünschte Stelle ziehen) – oder direkt **auf die blaue Route klicken**: der Punkt
+   landet automatisch zwischen den richtigen Pins.
 2. Die Route wird automatisch berechnet – **Rennrad:** Straßen bevorzugt, Schotter und Feldwege gemieden; alternativ **Ruhiger** (mehr Radwege).
    „Rundkurs“ führt zum Start zurück.
-3. Sofort sichtbar: km, Höhenmeter, Höhenprofil, Anstiege und die geschätzte Fahrzeit mit deinem Rad aus der Garage (70 % FTP, ohne Wind/Pausen).
-   Genauer planen (Wind, Pacing, Leistung je Anstieg): „Meine Strecken“ → **Analyse**.
+   **Untergrund erlauben:** Asphalt, Pflaster, Kopfstein, Schotter, Naturweg einzeln an- oder abwählen (z. B. nur Asphalt, oder Asphalt +
+   Schotter). Nicht gewählte Untergründe sind für das Routing gesperrt; gibt es keine Verbindung nur damit, kommt ein Hinweis. Die Auswahl
+   wird mit der Strecke gespeichert und für die nächste Planung gemerkt. Technik: Der lokale Dienst holt das Profil des BRouter-Servers
+   (`profiles2/fastbike.brf` bzw. `trekking.brf` und die Lookup-Tabelle), sperrt darin die abgewählten Untergründe (gleiche Zuordnung wie
+   die Auswertung unten) und lädt es als eigenes Profil hoch – es enthält nur die Auswahl, keine Koordinaten. Liegen laut OSM trotzdem
+   Abschnitte auf nicht gewähltem Untergrund (z. B. Start abseits), zeigt der Planer den Anteil.
+3. Sofort sichtbar: km, Höhenmeter, Höhenprofil, Anstiege, **Untergrund in %** (Asphalt, Pflaster, Schotter, Naturweg – aus OpenStreetMap)
+   und die geschätzte Fahrzeit mit deinem Rad aus der Garage und dem Untergrund (70 % FTP, ohne Wind/Pausen).
+   Genauer planen (Wetter zu Datum/Startzeit, Pacing, Leistung je Anstieg): „Meine Strecken“ → **Analyse**.
 4. **Speichern** → **Indoor fahren**, **GPX ⬇** (Komoot, Garmin & Co.), **FIT ⬇** (Kurs für den Radcomputer per USB) oder **An Wahoo senden**.
 
 Karte und Routing gibt es in der Desktop-App (`RideApp.exe`). Technik und Datenschutz:
@@ -37,6 +47,32 @@ Karte und Routing gibt es in der Desktop-App (`RideApp.exe`). Technik und Datens
 - Beides läuft nur über den lokalen Dienst (feste Host-Allowlist, HTTPS, keine Umleitungen). Gesendet werden Kachelnummern bzw. die
   Pin-Koordinaten – kein Konto, keine persönlichen Daten. Kacheln werden 30 Tage lokal zwischengespeichert (`%APPDATA%\RideApp\tiles`).
 - Max. 30 Pins. Ist der öffentliche BRouter-Server ausgelastet, versucht RideApp es einmal erneut, sonst kommt ein Hinweis.
+
+## Wetter und Untergrund – automatisch
+- **Datum und Startzeit** wählen (Analyse, Abschnitt Wetter). Gefahrene Touren übernehmen ihr Datum, geplante starten mit der nächsten vollen Stunde.
+- **Wetter** kommt von **Open-Meteo** (offene Wetterdaten, ohne Konto): Temperatur, Luftdruck, Feuchte, Wind und Windrichtung, gemittelt
+  über die Fahrzeit am Ort der Strecke (Wind als Vektor, 350° und 10° ergeben Nord). Bis 15 Tage voraus aus der Vorhersage, ältere Tage
+  aus dem Archiv (ab 1950). Die Felder werden gefüllt und bleiben anpassbar; Windschutz wählst du selbst. Gesendet werden nur der auf
+  ~1 km gerundete Ort und das Datum.
+- **Untergrund** wird ohne Auswahl aus **OpenStreetMap** bestimmt (Overpass-API): Wege im Umkreis von 25 m, Zuordnung mit Fahrtrichtung
+  (Kreuzungen „stehlen“ keinen Abschnitt), Ausreißer unter 30 m geglättet. Klassen und Rollwiderstand relativ zum Reifen des Rads:
+
+  | Untergrund | OSM (`surface`, sonst `highway`/`tracktype`) | Crr-Faktor |
+  |---|---|---|
+  | Asphalt / Beton | asphalt, concrete, paved; Straßen, Radwege, `track` grade1 | × 1,0 |
+  | Pflaster / Platten | paving_stones, concrete:plates, Gehwege | × 1,6 |
+  | Kopfsteinpflaster | sett, cobblestone | × 2,4 |
+  | Schotter / Wassergebunden | compacted, fine_gravel, gravel, unpaved; `track` grade2 | × 2,2 |
+  | Naturweg / Erde | dirt, ground, grass, sand; `path`, `track` grade3–5 | × 3,5 |
+  | Unbekannt | kein Weg in 25 m | wie Asphalt |
+
+  Ergebnis am Ende: Anteile in % und km (Balken), Kennzahl „Befestigt“; die Physik rechnet je 10-m-Abschnitt mit dem passenden Crr.
+- **Datenschutz:** Die ersten und letzten **500 m** der Strecke werden nicht gesendet (Wohnort bleibt privat) – dort gilt der Untergrund
+  des Nachbarabschnitts. Gesendet wird eine vereinfachte Linie (Abweichung < 8 m, max. 3000 Punkte), keine Zeiten, kein Name, kein Konto.
+  Alles läuft über den lokalen Dienst (feste Hosts `api.open-meteo.com`, `archive-api.open-meteo.com`, `overpass-api.de`).
+- Performance: 200 km Strecke mit ~3000 Wegen → Linie + Zuordnung ≈ 0,1 s (Test `outdoorPerf.test.ts`).
+- In der Browser-Version ohne Dienst: Wetter selbst eintragen, gerechnet wird mit Asphalt. Testdaten behalten ihr festes Wetter
+  („Wetter für Datum/Startzeit laden“ holt es auf Wunsch).
 
 ## An den Radcomputer senden (Wahoo ELEMNT)
 Einmalig: Profil → Einstellungen → Verbindungen → Wahoo → **„Routen an Wahoo senden erlauben“**, im Wahoo-Entwicklerportal für deine App
@@ -61,15 +97,15 @@ Kurbelleistung = v · (Hangabtrieb + Rollwiderstand + Luftwiderstand + m·a) / �
 | Tempo, Beschleunigung | Zeitstempel bzw. Geschwindigkeitssensor (FIT), geglättet |
 | Masse | Profil: Fahrer + Rad + 1,5 kg Ausrüstung |
 | CdA (Luftwiderstandsfläche) | Sitzposition: aufrecht 0,40 · Oberlenker 0,32 · Unterlenker 0,28 · Aero 0,24 m² |
-| Crr (Rollwiderstand) | Untergrund: glatt 0,004 · normal 0,005 · rau 0,007 · Schotter 0,011 |
-| Luftdichte ρ | Temperatur (vom Radcomputer je Punkt, sonst Eingabe), Höhe (barometrische Formel), Luftdruck, Feuchte |
+| Crr (Rollwiderstand) | Reifen des Rads (Garage) × Faktor des Untergrunds je Abschnitt (OpenStreetMap, siehe oben) |
+| Luftdichte ρ | Temperatur (vom Radcomputer je Punkt, sonst Wetter zu Datum/Startzeit), Höhe (barometrische Formel), Luftdruck, Feuchte |
 | Wind | Geschwindigkeit/Richtung (10 m Höhe) → Projektion auf die Fahrtrichtung, Abschwächung auf Fahrerhöhe (offen 0,7 · teils geschützt 0,5 · Wald/Ort 0,35) |
 | Kurven | Radius aus drei Punkten → Grenztempo √(μ·g·r), μ = 0,45 (mit Reserve); in der Planung vorausschauendes Bremsen mit 2,5 m/s² |
 | Wirkungsgrad η | 97,7 % |
 
 Rollen und Bremsen ergeben 0 W. **Pausen** (Lücke > 10 s mit < 1 m/s, z. B. Ampel, Café, Auto-Pause des Radcomputers) werden übersprungen und
-nicht mit erfundenen Werten gefüllt. GPS-Lücken während der Fahrt (Tunnel) werden linear überbrückt. Rollwiderstand und Sitzposition wählst du
-in der Analyse selbst (Untergrund, Haltung), Masse und Antrieb kommen aus der Garage. Die Energieaufteilung zeigt, wofür die getretene Energie draufging (Steigung, Luft, Rollen, Beschleunigen).
+nicht mit erfundenen Werten gefüllt. GPS-Lücken während der Fahrt (Tunnel) werden linear überbrückt. Die Sitzposition wählst du
+in der Analyse, der Untergrund kommt automatisch aus OpenStreetMap, Masse, Reifen und Antrieb aus der Garage. Die Energieaufteilung zeigt, wofür die getretene Energie draufging (Steigung, Luft, Rollen, Beschleunigen).
 
 ## Validierung (synthetischer Testdatensatz)
 `packages/core/test-data/` enthält eine erfundene ~25-km-Runde mit 6 Kehren, kurviger Abfahrt und Gegenwind-Rückweg,
@@ -91,7 +127,10 @@ ohne Barometer. Mit Leistungsmesser lässt sich die Schätzung kalibrieren (z. B
 - `parseGpx`, `toGpx`, `decodeFit`, `encodeFitActivity` – Formate (rein, ohne Browser-APIs)
 - `importActivityFile(name, bytes)` → `OutdoorActivity` – gemeinsames Format für alle Quellen
 - `ActivitySource` – Schnittstelle für Radcomputer/Cloud-Dienste (`listSince`, `fetchFile`)
-- `estimateRidePower`, `simulateRoute`, `buildProfile`, `detectClimbs` – Analyse
+- `estimateRidePower`, `simulateRoute` (Option `crrAt` = Crr je Distanz), `buildProfile`, `detectClimbs` – Analyse
+- `classifyWay`, `matchSurfaces`, `fillPrivateEnds`, `surfaceShares`, `crrAlong`, `surfaceQueryLine` – Untergrund (`core/surface.ts`)
+- `weatherForWindow`, `weatherDays`, `parseLocalStart` – Wetter (`core/outdoorWeather.ts`); Dienst: `desktop/outdoorServices.ts`
+- `moveWaypoint`, `insertWaypoint`, `insertIndexOnTrack` – Wegpunkte im Planer (`core/waypoints.ts`)
 
 ## Wahoo ELEMNT BOLT (umgesetzt)
 Outdoor-Fahrten kommen automatisch ins Tagebuch: OAuth mit PKCE über den lokalen Dienst (Anmeldung über eine HTTPS-Brücke, weil
@@ -101,5 +140,5 @@ Geplante Touren lassen sich als FIT-Kurs an den BOLT senden. Einrichtung und Det
 Ohne Wahoo-Zugang: FIT per USB vom BOLT kopieren oder in der ELEMNT-App exportieren und unter „Outdoor“ öffnen.
 Weitere Geräte (Garmin Edge, Hammerhead Karoo) liefern ebenfalls FIT und passen in dieselbe Schnittstelle.
 
-Ideen für später: Wetter je Zeitpunkt/Ort aus einem Wetterdienst (über den lokalen Dienst, optional), Windschatten-Faktor,
-Untergrund aus OpenStreetMap, Pacing-Optimierung für eine Zielzeit.
+Ideen für später: Wetter je Stunde entlang der Strecke (statt Mittel), Windschatten-Faktor, Untergrund farbig auf der Karte,
+Pacing-Optimierung für eine Zielzeit.

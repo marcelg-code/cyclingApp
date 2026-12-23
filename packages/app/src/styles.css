@@ -680,7 +680,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .planner-map { position: relative; padding: 0; overflow: hidden; }
 .planner-map .map { height: min(72vh, 720px); min-height: 420px; width: 100%; background: #1b2436; border-radius: 14px; }
 .map-status { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 500; padding: 6px 14px; border-radius: 99px; background: rgba(8,14,28,.9); border: 1px solid #3da5ff; color: #3da5ff; font-size: .85rem; }
-.planner-side { display: grid; gap: 10px; }
+.planner-side { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.planner-side select, .planner-side input:not([type="checkbox"]) { min-width: 0; width: 100%; box-sizing: border-box; }
 .planner-side h3 { margin: 0; }
 .planner-side label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
 .pin-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 180px; overflow: auto; }
@@ -1172,3 +1173,24 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .filter.empty { opacity: .45; }
 .filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
 .filter-summary .btn { margin-left: 8px; }
+
+/* Outdoor: Wetter-/Untergrund-Hinweise, Wegpunkt-Liste */
+.notice-inline.bad { color: #ff8a8a; }
+.surface-note { margin: 8px 0 4px; }
+.surface-note .filter-label { display: block; margin-bottom: 4px; }
+.energy.surface .legend small { font-weight: 400; }
+.pin-list li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pin-list li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-list li.drag-over { outline: 2px dashed #3da5ff; outline-offset: 2px; }
+.pin-list li[draggable="true"] { cursor: grab; }
+.pin-list .pin-move { display: inline-flex; gap: 2px; margin-left: auto; }
+.pin-list .icon-btn:disabled { opacity: .3; cursor: default; }
+.pin-list .pin-insert { list-style: none; display: flex; justify-content: center; margin: -2px 0; }
+.pin-list .pin-insert button { font-size: .72rem; padding: 0 8px; line-height: 1.4; border-radius: 10px; opacity: .55; }
+.pin-list .pin-insert button:hover, .pin-list .pin-insert button:focus-visible { opacity: 1; }
+.pin-list { max-height: 300px; }
+.pin-list li.pin-insert { background: none; padding: 0; }
+.leaflet-container path.route-hit { cursor: copy; }
+.leaflet-container path.leaflet-interactive:focus, .leaflet-container svg:focus { outline: none; }
+.surface-pick { margin: 6px 0 8px; display: grid; gap: 4px; }
+.surface-pick .filter.off { opacity: .55; text-decoration: line-through; }

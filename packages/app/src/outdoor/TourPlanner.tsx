@@ -2,15 +2,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
-  activeBike, bikeSetup, buildProfile, currentFtp, defaultStrategy, detectClimbs, parseGpx, simulateRoute,
-  type TrackPoint, type UserProfile, type UserRoute, type Weather,
+  activeBike, bikeSetup, buildProfile, crrAlong, currentFtp, defaultStrategy, detectClimbs, insertIndexOnTrack, insertWaypoint, midpoint,
+  moveWaypoint, parseGpx, simulateRoute, disallowedShare, surfaceChoice, MAX_PINS, ROUTABLE_SURFACES, SURFACE_INFO, SURFACE_SHORT,
+  type SurfaceClass, type TrackPoint, type UserProfile, type UserRoute, type Weather,
 } from "@rideapp/core";
+import { SURFACE_STEP, useSurface } from "./useOutdoorData";
+import { SurfaceBar } from "./SurfaceBar";
 import { desktopApi, isDesktop, tileUrlTemplate, type WahooStatus } from "../desktop/api";
 import { exportRouteFit, exportRouteGpx, saveAsRoute, sendRouteToWahoo } from "./routeActions";
 import { fmtHours, fmtNum } from "../theme";
 
 type Pin = [number, number];
 const VIEW_KEY = "rideapp.map.view";
+const SURF_KEY = "rideapp.plan.surfaces";
+function loadSurfaces(): SurfaceClass[] {
+  try { const v = JSON.parse(localStorage.getItem(SURF_KEY) ?? "null"); return surfaceChoice(Array.isArray(v) ? v : undefined) ?? [...ROUTABLE_SURFACES]; } catch { return [...ROUTABLE_SURFACES]; }
+}
 const CALM: Weather = { temperatureC: 15, windSpeedMs: 0, windFromDeg: 0, seaLevelHpa: 1013, relHumidity: 0.6, windFactor: 0.5 };
 const PROFILES = [
   { id: "fastbike", label: "Rennrad – Straße, kein Schotter" },
@@ -24,6 +31,7 @@ function loadView(): { lat: number; lon: number; z: number } {
 
 /**
  * Tour planen: Pins auf der Karte setzen (Klick), verschieben (ziehen), entfernen (Rechtsklick oder ×).
+ * Reihenfolge in der Liste aendern (↑/↓ oder ziehen), Punkte dazwischen einfuegen („+“ oder Klick auf die Route).
  * Die Route berechnet BRouter mit Rennrad-Profil ueber den lokalen Dienst; Karte = OpenStreetMap (zwischengespeichert).
  */
 export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: UserProfile; editing?: UserRoute | null; onRide: (routeId: string) => void; onSaved?: (r: UserRoute) => void }) {
@@ -34,7 +42,21 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
   const lineLayer = useRef<L.LayerGroup | null>(null);
   const [pins, setPins] = useState<Pin[]>(editing?.waypoints ?? []);
   const [roundTrip, setRoundTrip] = useState(!!editing?.roundTrip);
+  const roundTripRef = useRef(roundTrip);
+  roundTripRef.current = roundTrip;
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
   const [routing, setRouting] = useState<(typeof PROFILES)[number]["id"]>("fastbike");
+  // erlaubte Untergruende (alle = Standard-Routing); gemerkt fuer die naechste Planung
+  const [allowed, setAllowed] = useState<SurfaceClass[]>(() => editing ? (editing.surfaces ?? [...ROUTABLE_SURFACES]) : loadSurfaces());
+  const choice = surfaceChoice(allowed);
+  const choiceKey = choice?.join(",") ?? "";
+  const toggleSurface = (c: SurfaceClass) => setAllowed((a) => {
+    const next = a.includes(c) ? a.filter((x) => x !== c) : ROUTABLE_SURFACES.filter((x) => x === c || a.includes(x));
+    if (!next.length) return a; // mindestens einer bleibt
+    try { localStorage.setItem(SURF_KEY, JSON.stringify(next)); } catch { /* egal */ }
+    return next;
+  });
   const [points, setPoints] = useState<TrackPoint[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -58,7 +80,7 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
     L.tileLayer(url, { maxZoom: 18, minZoom: 3, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>-Mitwirkende · Routing: BRouter' }).addTo(map);
     lineLayer.current = L.layerGroup().addTo(map);
     pinLayer.current = L.layerGroup().addTo(map);
-    map.on("click", (e: L.LeafletMouseEvent) => setPins((p) => (p.length >= 30 ? p : [...p, [round6(e.latlng.lat), round6(e.latlng.lng)]])));
+    map.on("click", (e: L.LeafletMouseEvent) => setPins((p) => insertWaypoint(p, p.length, [round6(e.latlng.lat), round6(e.latlng.lng)])));
     map.on("moveend", () => { try { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({ lat: c.lat, lon: c.lng, z: map.getZoom() })); } catch { /* egal */ } });
     mapRef.current = map;
     if (editing?.track.length) map.fitBounds(L.latLngBounds(editing.track.map((t) => [t[0], t[1]] as [number, number])), { padding: [30, 30] });
@@ -88,7 +110,7 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
     const id = ++req.current;
     setLoading(true); setErr(null);
     const t = setTimeout(() => {
-      void desktopApi.planRoute(wp, routing).then(({ gpx }) => {
+      void desktopApi.planRoute(wp, routing, choiceKey ? choiceKey.split(",") : undefined).then(({ gpx }) => {
         if (id !== req.current) return;
         const pts = parseGpx(gpx).points;
         setPoints(pts.length >= 2 ? pts : null);
@@ -97,38 +119,51 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
         .finally(() => { if (id === req.current) setLoading(false); });
     }, 500);
     return () => clearTimeout(t);
-  }, [pins, roundTrip, routing, desktop]);
+  }, [pins, roundTrip, routing, desktop, choiceKey]);
 
   // Route auf der Karte
   useEffect(() => {
     const layer = lineLayer.current;
     if (!layer) return;
     layer.clearLayers();
-    if (points) L.polyline(points.map((p) => [p.lat, p.lon] as [number, number]), { color: "#3da5ff", weight: 5, opacity: 0.9 }).addTo(layer);
+    if (!points) return;
+    const track = points.map((p) => [p.lat, p.lon] as [number, number]);
+    L.polyline(track, { color: "#3da5ff", weight: 5, opacity: 0.9, interactive: false }).addTo(layer);
+    // breite, unsichtbare Linie als Klickflaeche: Klick auf die Route fuegt dort einen Punkt zwischen die passenden Pins ein
+    const hit = L.polyline(track, { color: "#000", weight: 18, opacity: 0, className: "route-hit" }).addTo(layer);
+    hit.bindTooltip("Klick: Punkt hier einfügen", { sticky: true });
+    hit.on("click", (e: L.LeafletMouseEvent) => {
+      L.DomEvent.stop(e);
+      const pt: Pin = [round6(e.latlng.lat), round6(e.latlng.lng)];
+      setPins((p) => insertWaypoint(p, insertIndexOnTrack(p, track, pt, roundTripRef.current), pt));
+    });
   }, [points]);
 
   const ftp = currentFtp(profile);
   const rider = useMemo(() => bikeSetup(activeBike(profile), profile.weightKg), [profile]);
+  // Untergrund automatisch (OSM), erst wenn die Route eine Weile steht
+  const surf = useSurface(points, 1200);
+  const crrAt = useMemo(() => (surf.cls ? crrAlong(surf.cls, SURFACE_STEP, rider.crr) : undefined), [surf.cls, rider.crr]);
   const stats = useMemo(() => {
     if (!points) return null;
     try {
       const prof = buildProfile(points, 10);
-      const sim = simulateRoute(points, rider, CALM, defaultStrategy(ftp));
+      const sim = simulateRoute(points, rider, CALM, defaultStrategy(ftp), SURFACE_STEP, { crrAt });
       return { km: prof.totalDist / 1000, gain: prof.gain, loss: prof.loss, time: sim.summary.durationS, avgW: sim.summary.avgPower, climbs: detectClimbs(prof).length, ele: prof.ele, maxEle: Math.max(...prof.ele) };
     } catch { return null; }
-  }, [points, rider, ftp]);
+  }, [points, rider, ftp, crrAt]);
 
   const save = async () => {
     if (!points) return null;
     setMsg(null);
     try {
-      const r = await saveAsRoute({ id: saved?.id, name, origin: "planned", points, waypoints: pins, roundTrip });
+      const r = await saveAsRoute({ id: saved?.id, name, origin: "planned", points, waypoints: pins, roundTrip, surfaces: choice });
       setSaved(r); onSaved?.(r);
       setMsg({ ok: true, text: `„${r.name}“ gespeichert – unter „Meine Strecken“ und beim Fahren auswählbar.` });
       return r;
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); return null; }
   };
-  const dirty = !saved || saved.track.length === 0 || JSON.stringify(saved.waypoints ?? []) !== JSON.stringify(pins) || !!saved.roundTrip !== roundTrip || saved.name !== name;
+  const dirty = !saved || saved.track.length === 0 || JSON.stringify(saved.waypoints ?? []) !== JSON.stringify(pins) || !!saved.roundTrip !== roundTrip || saved.name !== name || (saved.surfaces?.join(",") ?? "") !== choiceKey;
 
   if (!desktop) {
     return (
@@ -148,10 +183,20 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
       </div>
       <aside className="planner-side panel">
         <h3>Tour planen</h3>
-        <p className="muted small">Klick in die Karte setzt Pins (S = Start, Z = Ziel). Ziehen verschiebt, Rechtsklick entfernt. Die Route folgt Straßen – Schotter und Feldwege werden gemieden.</p>
+        <p className="muted small">Klick in die Karte setzt Pins (S = Start, Z = Ziel), ein Klick auf die blaue Route fügt dort einen Punkt ein. Pins auf der Karte ziehen verschiebt sie, Rechtsklick entfernt. In der Liste ordnest du mit ↑/↓ oder per Ziehen um, „+“ setzt einen Punkt dazwischen. Die Route folgt Straßen – Schotter und Feldwege werden gemieden.</p>
         <label>Routing
           <select value={routing} onChange={(e) => setRouting(e.target.value as typeof routing)}>{PROFILES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
         </label>
+        <div className="surface-pick" role="group" aria-label="Erlaubte Untergründe">
+          <span className="filter-label">Untergrund erlauben</span>
+          <div className="row-btns">
+            {ROUTABLE_SURFACES.map((c) => (
+              <button key={c} className={`filter ${allowed.includes(c) ? "on" : "off"}`} aria-pressed={allowed.includes(c)} title={SURFACE_INFO[c].label}
+                style={{ ["--cat" as string]: SURFACE_INFO[c].color }} onClick={() => toggleSurface(c)}><i />{SURFACE_SHORT[c]}</button>
+            ))}
+          </div>
+          <small className="muted">{choice ? `Nur ${choice.map((c) => SURFACE_SHORT[c]).join(", ")} – andere Wege werden beim Routing ausgeschlossen.` : "Alle Untergründe erlaubt (Rennrad-Profil meidet Schotter trotzdem)."}</small>
+        </div>
         <label className="inline-field small"><input type="checkbox" checked={roundTrip} onChange={(e) => setRoundTrip(e.target.checked)} /> Rundkurs (zurück zum Start)</label>
         <div className="row-btns">
           <button className="btn sm" disabled={!pins.length} onClick={() => setPins((p) => p.slice(0, -1))}>Letzten Pin entfernen</button>
@@ -159,9 +204,33 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
           <button className="btn sm" disabled={!pins.length} onClick={() => { setPins([]); setSaved(null); setMsg(null); }}>Neu</button>
         </div>
         {pins.length > 0 && (
-          <ol className="pin-list">
-            {pins.map((p, i) => <li key={`${p[0]},${p[1]},${i}`}><span>{i === 0 ? "Start" : i === pins.length - 1 && !roundTrip ? "Ziel" : `Pin ${i}`}</span><small>{p[0].toFixed(4)}, {p[1].toFixed(4)}</small>
-              <button className="icon-btn" aria-label={`Pin ${i + 1} entfernen`} onClick={() => setPins((q) => q.filter((_, j) => j !== i))}>×</button></li>)}
+          <ol className="pin-list" aria-label="Wegpunkte">
+            {pins.map((p, i) => {
+              const name = i === 0 ? "Start" : i === pins.length - 1 && !roundTrip ? "Ziel" : `Pin ${i}`;
+              const next = pins[i + 1] ?? (roundTrip && pins.length >= 2 ? pins[0] : undefined);
+              return [
+                <li key={`p${i}-${p[0]},${p[1]}`} draggable className={dragOver === i && dragFrom !== i ? "drag-over" : undefined}
+                  onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); }}
+                  onDragOver={(e) => { if (dragFrom !== null) { e.preventDefault(); setDragOver(i); } }}
+                  onDragLeave={() => setDragOver((o) => (o === i ? null : o))}
+                  onDrop={(e) => { e.preventDefault(); if (dragFrom !== null) setPins((q) => moveWaypoint(q, dragFrom, i)); setDragFrom(null); setDragOver(null); }}
+                  onDragEnd={() => { setDragFrom(null); setDragOver(null); }}>
+                  <span aria-hidden className="muted">⠿</span>
+                  <span>{name}</span><small>{p[0].toFixed(4)}, {p[1].toFixed(4)}</small>
+                  <span className="pin-move">
+                    <button className="icon-btn" aria-label={`${name} nach oben`} title="Nach oben" disabled={i === 0} onClick={() => setPins((q) => moveWaypoint(q, i, i - 1))}>↑</button>
+                    <button className="icon-btn" aria-label={`${name} nach unten`} title="Nach unten" disabled={i === pins.length - 1} onClick={() => setPins((q) => moveWaypoint(q, i, i + 1))}>↓</button>
+                    <button className="icon-btn" aria-label={`${name} entfernen`} title="Entfernen" onClick={() => setPins((q) => q.filter((_, j) => j !== i))}>×</button>
+                  </span>
+                </li>,
+                next && pins.length < MAX_PINS && (
+                  <li key={`i${i}`} className="pin-insert">
+                    <button className="btn sm" aria-label={`Punkt zwischen ${name} und ${i + 1 < pins.length ? (i + 1 === pins.length - 1 && !roundTrip ? "Ziel" : `Pin ${i + 1}`) : "Start"} einfügen`}
+                      onClick={() => setPins((q) => insertWaypoint(q, i + 1, midpoint(q[i]!, q[i + 1] ?? q[0]!)))}>+ Punkt</button>
+                  </li>
+                ),
+              ];
+            })}
           </ol>
         )}
         {err && <div className="notice bad">{err}</div>}
@@ -174,7 +243,13 @@ export function TourPlanner({ profile, editing, onRide, onSaved }: { profile: Us
               <div><b>{stats.climbs}</b><small>Anstiege</small></div>
             </div>
             <ElevationMini ele={stats.ele} />
-            <p className="muted small">* bei Ø {Math.round(stats.avgW)} W ({Math.round((stats.avgW / ftp) * 100)} % FTP) mit deinem Rad aus der Garage, ohne Wind und Pausen.</p>
+            {surf.status === "loading" && <p className="muted small" role="status">Untergrund wird aus OpenStreetMap bestimmt …</p>}
+            {surf.status === "error" && <p className="muted small" role="status">Untergrund: {surf.error}</p>}
+            {surf.shares && <><span className="filter-label">Untergrund</span><SurfaceBar shares={surf.shares} distanceM={surf.distanceM} compact /></>}
+            {!loading && surf.status === "ok" && surf.shares && disallowedShare(surf.shares, choice) > 0.01 && (
+              <p className="small notice-inline bad" role="status">{Math.round(disallowedShare(surf.shares, choice) * 100)} % liegen laut OpenStreetMap auf nicht gewähltem Untergrund (z. B. Start/Ziel abseits oder abweichende Kartendaten).</p>
+            )}
+            <p className="muted small">* bei Ø {Math.round(stats.avgW)} W ({Math.round((stats.avgW / ftp) * 100)} % FTP) mit deinem Rad aus der Garage{surf.shares ? " und dem Untergrund" : ""}, ohne Wind und Pausen.</p>
             <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
             <div className="row-btns">
               <button className="btn primary" disabled={!dirty} onClick={() => void save()}>{saved && !dirty ? "Gespeichert ✓" : saved ? "Änderungen speichern" : "Speichern"}</button>

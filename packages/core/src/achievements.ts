@@ -1,4 +1,4 @@
-import { isRealRide, type RideRecord } from "./aggregate";
+import { countsForBests, isRealRide, type RideRecord } from "./aggregate";
 import { levelFor } from "./gamification";
 import { weeklyChallenges } from "./challenges";
 
@@ -81,7 +81,7 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
     if (count === 0) out.push({ ...base, key: "first", kind: "firstRide", icon: "🚲", title: "Erste Fahrt", detail: `${fmtDur(s.durationSec)} · ${s.distanceKm.toFixed(1).replace(".", ",")} km` });
 
     // Bestwerte: Allzeit vor 90 Tage (pro Fenster hoechstens ein Erfolg je Fahrt)
-    for (const w of PR_WINDOWS) {
+    for (const w of countsForBests(r) ? PR_WINDOWS : []) {
       const v = s.bestEfforts[w];
       if (v == null || v <= 0) continue;
       const prevAll = allBest.get(w);
@@ -91,7 +91,7 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
           title: `Neuer Allzeit-Bestwert ${prWindowLabel(w)}`, detail: `${fmtInt(v)} W (vorher ${fmtInt(prevAll)} W)` });
       } else if (enough) {
         let prev90 = 0, n90 = 0;
-        for (const q of recent) { const x = q.summary.bestEfforts[w]; if (x != null) { prev90 = Math.max(prev90, x); n90++; } }
+        for (const q of recent) { if (!countsForBests(q)) continue; const x = q.summary.bestEfforts[w]; if (x != null) { prev90 = Math.max(prev90, x); n90++; } }
         if (n90 >= PR_MIN_HISTORY && Math.round(v) > Math.round(prev90)) {
           out.push({ ...base, key: `pr:90d:${w}:${r.id}`, kind: "pr", scope: "90d", window: w, value: v, icon: "🥇",
             title: `Neuer 90-Tage-Bestwert ${prWindowLabel(w)}`, detail: `${fmtInt(v)} W (vorher ${fmtInt(prev90)} W)` });

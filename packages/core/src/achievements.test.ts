@@ -33,6 +33,13 @@ describe("Erfolge", () => {
     expect(b[1]!.title).toBe("Neuer 90-Tage-Bestwert 20 min");
   });
 
+  it("Outdoor-Fahrten ergeben keine Bestwerte und zaehlen nicht als Vergleich", () => {
+    const rides = [ride(0), ride(1), ride(2), ride(3, { source: "outdoor", best: { 1200: 300 } }), ride(4, { best: { 1200: 250 } })];
+    const a = achievementTimeline(rides).filter((x) => x.kind === "pr");
+    expect(a.map((x) => [x.window, x.value])).toEqual([[1200, 250]]);
+    expect(a[0]!.detail).toBe("250 W (vorher 240 W)");
+  });
+
   it("Bestwert nur bei sichtbarer Steigerung (mind. +1 W gerundet)", () => {
     const rides = [ride(0), ride(1), ride(2), ride(3, { best: { 1200: 240.4 } }), ride(4, { best: { 1200: 240.6 } })];
     const a = achievementTimeline(rides).filter((x) => x.kind === "pr");

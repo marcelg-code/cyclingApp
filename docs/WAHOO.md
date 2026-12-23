@@ -1,6 +1,7 @@
 # Wahoo ELEMNT BOLT verbinden
 
-Outdoor-Fahrten vom BOLT (und anderen Wahoo-Geräten) landen automatisch im Tagebuch – mit Höhenmetern, Zonen, Bestwerten.
+Outdoor-Fahrten vom BOLT (und anderen Wahoo-Geräten) holst du ins Tagebuch – mit Höhenmetern und Zonen. **Ins Tagebuch kommt eine
+Fahrt erst, wenn du sie übernimmst.** In die andere Richtung schickst du geplante Touren an dein Wahoo-Konto.
 Hast du keinen Leistungsmesser, schätzt RideApp die Leistung aus dem Physikmodell (markiert als „geschätzt“, siehe [OUTDOOR.md](OUTDOOR.md)).
 
 Nur in der Desktop-App (`RideApp.exe`) – die Zugangsdaten bleiben verschlüsselt auf deinem Rechner.
@@ -38,11 +39,22 @@ Eigene Brücke oder ohne Brücke: In RideApp (Wahoo-Einrichtung) lässt sich die
 `http://127.0.0.1:5178/wahoo/callback`, falls dein Wahoo-Zugang http erlaubt. Die Seite lässt sich auch auf jedem anderen
 https-Webspace ablegen (Adresse per `PUT /api/wahoo/settings` `{ "bridge": "https://…/" }`).
 
-## Nutzung
-- **Fahrten abholen** importiert die neuesten 30 Workouts, die eine FIT-Datei haben. Schon importierte werden übersprungen.
-- **Automatisch beim Start** (Schalter): holt nur Workouts, die neuer als der letzte Import sind.
-- **Liste anzeigen**: Workouts mit Status „Im Tagebuch“ / „Importieren“.
-- **Trennen** entzieht RideApp den Zugriff bei Wahoo (`DELETE /v1/permissions`) und löscht die Tokens.
+## Fahrten übernehmen (erst nach deinem OK)
+1. Profil → Einstellungen → Verbindungen → Wahoo → **Neue Fahrten prüfen**. RideApp liest nur die Liste deiner Workouts –
+   es werden keine Dateien geladen und nichts gespeichert.
+2. Die Liste zeigt neue Fahrten mit Datei (Datum, Name, Dauer, km), die weder im Tagebuch noch abgelehnt sind; alle sind vorausgewählt.
+3. Häkchen setzen oder entfernen, dann
+   - **Übernehmen** – erst jetzt lädt RideApp die FIT-Dateien und legt die Fahrten im Tagebuch ab (Leistung vom Leistungsmesser,
+     sonst aus dem Physikmodell geschätzt und markiert);
+   - **Ablehnen** – die Fahrten werden nicht mehr angeboten (nur auf diesem Rechner gemerkt, bei Wahoo ändert sich nichts).
+     „Abgelehnte wieder anzeigen“ holt sie zurück.
+4. „Ältere Fahrten laden“ blättert weiter zurück (je 30, bis zu 300).
+
+**Beim Start nach neuen Fahrten schauen** (Schalter, Standard an): RideApp fragt beim Start einmal die Liste ab und zeigt
+„2 neue Fahrten bei Wahoo – übernehmen oder ablehnen“. **Ansehen** öffnet direkt diese Liste. Der Hinweis erscheint nur für Fahrten,
+die neuer sind als beim letzten Ansehen. Importiert wird dabei nichts.
+
+**Trennen** entzieht RideApp den Zugriff bei Wahoo (`DELETE /v1/permissions`) und löscht die Tokens.
 
 Ohne Verbindung geht es auch: FIT-Datei vom BOLT (USB oder ELEMNT-App → Teilen) unter **Outdoor** öffnen → „Ins Tagebuch übernehmen“.
 
@@ -52,7 +64,8 @@ FIT-Downloads nur von `https://*.wahooligan.com` (ohne Token, max. 30 MB, Format
 Tests: `packages/desktop/test/wahoo.test.ts`.
 
 ## Routen an den ELEMNT senden (optional)
-Geplante Touren (Outdoor → Tour planen / Meine Strecken) lassen sich als FIT-Kurs an Wahoo senden. Dafür braucht RideApp zusätzlich
+Geplante Touren (Outdoor → Tour planen / Meine Strecken) schickst du als FIT-Kurs an dein Wahoo-Konto; die Wahoo-App auf dem Handy
+überträgt sie auf den Radcomputer. Dafür braucht RideApp zusätzlich
 den Scope `routes_write` – deshalb nur auf Wunsch:
 1. Im Wahoo-Entwicklerportal bei deiner App die Berechtigung **routes_write** aktivieren.
 2. RideApp → Profil → Einstellungen → Verbindungen → Wahoo → **„Routen an Wahoo senden erlauben“** einschalten.

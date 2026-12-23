@@ -31,7 +31,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | Ziel | Wann | Was genau | Wer sieht es | Nie |
 |---|---|---|---|---|
 | **Strava** | nach dem Verbinden; automatisch nach jeder Fahrt (abschaltbar) oder per Klick | TCX: Zeit, Leistung, Trittfrequenz, Tempo, Distanz; Name und Kurzbeschreibung (Kategorie, NP, Ø W, IF, TSS); HF nur mit Häkchen | je nach deiner Strava-Privatsphäre | Gewicht, Alter, FTP, Avatar; Demo-, Simulator-, importierte und Outdoor-Fahrten |
-| **Wahoo** | nach dem Verbinden | Abruf deiner Workouts (nur lesen); Routen nur, wenn „Routen an Wahoo senden“ an ist (dann die geplante Strecke als FIT-Kurs) | nur du | Indoor-Fahrten, Profil |
+| **Wahoo** | nach dem Verbinden | Abruf deiner Workout-Liste (nur lesen), FIT-Dateien erst nach „Übernehmen“; Routen nur, wenn „Routen an Wahoo senden“ an ist (dann die geplante Strecke als FIT-Kurs) | nur du | Indoor-Fahrten, Profil |
 | **intervals.icu** | nach dem Eintragen deines API-Schlüssels | Abruf deiner Indoor-Fahrten ab dem gewählten Datum (nur lesen) | nur du | – (es wird nichts hochgeladen) |
 | **Kartenkacheln** (`tile.openstreetmap.org`) | beim Anzeigen der Karte | Kachelnummern (Kartenausschnitt) | OSM-Betreiber | Fahrten, Name |
 | **Routing** (`brouter.de`) | beim Planen einer Tour | Koordinaten deiner Wegpunkte, Profil/Untergrund-Auswahl | BRouter-Betreiber | Fahrten, Name |

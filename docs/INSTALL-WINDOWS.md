@@ -74,7 +74,7 @@ Wichtig:
 ## 6. Updates
 1. Alte RideApp beenden: App-Fenster schließen **und** das Konsolenfenster schließen (sonst läuft die alte Version weiter).
 2. Neue `RideApp.exe` aus dem Release herunterladen (Prüfsumme wie oben prüfen) und die alte Datei ersetzen.
-3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.5.0“).
+3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.5.1“).
 
 Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 

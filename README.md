@@ -29,7 +29,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
-- **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
+- **Wahoo ELEMNT BOLT**: neue Outdoor-Fahrten beim Start anzeigen, erst nach „Übernehmen“ ins Tagebuch; geplante Touren ans
+  Wahoo-Konto senden ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – geprüftes Fahrmodell mit Trägheit,
   Roll- und Luftwiderstand, Luftdichte nach Höhe; im Strecken-Modus bekommt der Trainer die Werte des aktiven Rads ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung;
   jedes Rad mit eigenem **Bild** (Rahmenform, Laufräder, Reifen, Lenker, frei wählbare Rahmenfarbe) – auch in der virtuellen Welt
@@ -106,7 +107,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-391 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+393 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -121,6 +122,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.5.0 && git push origin v0.5.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v0.5.1 && git push origin v0.5.1`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

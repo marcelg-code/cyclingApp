@@ -86,6 +86,8 @@ Direkt nach einer Fahrt zeigt die **Bilanz** oben verdiente Tropfen, Level-Forts
 
 **Zwift-Fahrten importieren**: in der Desktop-App direkt aus dem Zwift-Ordner oder über intervals.icu (auch Rouvy) – ohne Export von Hand.
 intervals.icu verbindest du wie Strava und Wahoo unter Profil → Einstellungen → **Verbindungen**; „Fahrten holen“ springt in den Import.
+**Wahoo-Fahrten** (ELEMNT BOLT): Beim Start zeigt RideApp „2 neue Fahrten bei Wahoo“; in der Liste übernimmst oder lehnst du jede
+Fahrt ab – ins Tagebuch kommt nur, was du übernimmst.
 
 ![Import](images/import.jpg)
 ![Fahrt-Detail](images/ride-detail.jpg)

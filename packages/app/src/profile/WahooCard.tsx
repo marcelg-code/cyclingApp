@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { UserProfile } from "@rideapp/core";
-import { DesktopApiError, desktopApi, isDesktop, type DesktopStatus, type WahooWorkout } from "../desktop/api";
-import { importWahooWorkout, syncWahoo } from "../desktop/wahooSync";
-import { hasExternal } from "../db";
+import { DesktopApiError, desktopApi, isDesktop, type DesktopStatus } from "../desktop/api";
+import { OPEN_INBOX_KEY, acceptWahoo, checkWahoo, dismissWahoo, markWahooSeen, restoreDismissedWahoo, type WahooInbox } from "../desktop/wahooSync";
 import { fmtNum } from "../theme";
 
 const NOTICES: Record<string, { ok: boolean; text: string }> = {
@@ -19,10 +18,18 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(notice ? NOTICES[notice] ?? null : null);
   const [clientId, setClientId] = useState("");
-  const [list, setList] = useState<(WahooWorkout & { imported: boolean })[] | null>(null);
+  const [inbox, setInbox] = useState<WahooInbox | null>(null);
+  const [pages, setPages] = useState(1);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => { try { setSt(await desktopApi.status()); } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } }, []);
   useEffect(() => { if (desktop) void load(); }, [desktop, load]);
+  // Sprung aus dem Start-Hinweis („Ansehen“): Posteingang gleich oeffnen
+  const [autoOpen] = useState(() => { try { const v = sessionStorage.getItem(OPEN_INBOX_KEY); sessionStorage.removeItem(OPEN_INBOX_KEY); return !!v; } catch { return false; } });
+  useEffect(() => {
+    if (autoOpen && st?.wahoo?.connected && !inbox) void run(() => loadInbox(1)).then(() => document.getElementById("wahoo-inbox")?.scrollIntoView?.({ block: "center" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, st?.wahoo?.connected]);
 
   const run = async (fn: () => Promise<DesktopStatus | void>, ok?: string) => {
     setBusy(true); setMsg(null);
@@ -30,9 +37,12 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
     catch (e) { setMsg({ ok: false, text: e instanceof DesktopApiError || e instanceof Error ? e.message : String(e) }); }
     finally { setBusy(false); }
   };
-  const refreshList = async () => {
-    const { workouts } = await desktopApi.wahooWorkouts(1);
-    setList(await Promise.all(workouts.map(async (w) => ({ ...w, imported: await hasExternal("wahoo", String(w.id)) }))));
+  /** Posteingang laden: nur die Liste, keine Dateien; neue Fahrten sind vorausgewaehlt. */
+  const loadInbox = async (n = pages) => {
+    const box = await checkWahoo(n);
+    setInbox(box); setPages(n);
+    setPicked(new Set(box.pending.map((x) => x.id)));
+    await markWahooSeen(box.pending);
   };
 
   const header = (
@@ -101,14 +111,16 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
           <label className="switch">
             <input type="checkbox" role="switch" checked={w.settings.autoImport} disabled={busy} onChange={() => run(() => desktopApi.wahooSettings({ autoImport: !w.settings.autoImport }))} />
             <span className="switch-ui" aria-hidden />
-            <span><span>Neue Fahrten beim Start automatisch importieren</span><span className="muted small block">Leistung vom Leistungsmesser – sonst aus dem Physikmodell geschätzt (markiert).</span></span>
+            <span><span>Beim Start nach neuen Fahrten schauen</span><span className="muted small block">
+              Zeigt nur einen Hinweis – ins Tagebuch kommt eine Fahrt erst, wenn du sie übernimmst.</span></span>
           </label>
           <label className="switch">
             <input type="checkbox" role="switch" checked={!!w.settings.routes} disabled={busy} onChange={() => run(() => desktopApi.wahooSettings({ routes: !w.settings.routes }))} />
             <span className="switch-ui" aria-hidden />
             <span><span>Routen an Wahoo senden erlauben</span><span className="muted small block">
-              Geplante Touren erscheinen in der Wahoo-App und auf dem ELEMNT. Braucht die zusätzliche Berechtigung „routes_write“
-              (im Wahoo-Entwicklerportal für deine App aktivieren) und danach einmal neu verbinden.</span></span>
+              Geplante Touren (Outdoor → Meine Strecken → „An Wahoo senden“) landen in deinem Wahoo-Konto; die Wahoo-App auf dem Handy
+              überträgt sie auf den ELEMNT. Braucht die Berechtigung „routes_write“ (im Wahoo-Entwicklerportal für deine App aktivieren)
+              und danach einmal neu verbinden.</span></span>
           </label>
           {w.settings.routes && !w.routesAllowed && (
             <div className="notice warn small">Noch keine Berechtigung zum Senden von Routen.
@@ -116,26 +128,48 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
             </div>
           )}
           <div className="row-btns">
-            <button className="btn primary" disabled={busy} onClick={() => run(async () => {
-              const r = await syncWahoo(profile);
-              await refreshList();
-              setMsg({ ok: r.errors.length === 0, text: `${r.imported.length} neu importiert${r.skipped ? `, ${r.skipped} übersprungen` : ""}${r.errors.length ? ` · Fehler: ${r.errors.join("; ")}` : ""}` });
-            })}>Fahrten abholen</button>
-            <button className="btn" disabled={busy} onClick={() => run(refreshList)}>Liste anzeigen</button>
-            <button className="btn" disabled={busy} onClick={() => run(async () => { const r = await desktopApi.wahooDisconnect(); setList(null); setMsg({ ok: r.revoked, text: r.revoked ? "Getrennt – Zugriff bei Wahoo entzogen." : "Lokal getrennt; Widerruf bei Wahoo nicht bestätigt." }); return r; })}>Trennen</button>
+            <button className="btn primary" disabled={busy} onClick={() => run(() => loadInbox(1))}>Neue Fahrten prüfen</button>
+            <button className="btn" disabled={busy} onClick={() => run(async () => { const r = await desktopApi.wahooDisconnect(); setInbox(null); setMsg({ ok: r.revoked, text: r.revoked ? "Getrennt – Zugriff bei Wahoo entzogen." : "Lokal getrennt; Widerruf bei Wahoo nicht bestätigt." }); return r; })}>Trennen</button>
           </div>
-          {list && (
-            <ul className="wahoo-list">
-              {list.length === 0 && <li className="muted small">Keine Workouts gefunden.</li>}
-              {list.map((x) => (
-                <li key={x.id}>
-                  <span><b>{x.name}</b><small>{new Date(x.starts).toLocaleString("de-DE")} · {x.minutes} min{x.distanceM ? ` · ${fmtNum(x.distanceM / 1000, 1)} km` : ""}</small></span>
-                  {x.imported ? <span className="chip ok">Im Tagebuch</span>
-                    : x.hasFile ? <button className="btn sm" disabled={busy} onClick={() => run(async () => { await importWahooWorkout(x, profile); await refreshList(); }, `„${x.name}“ importiert.`)}>Importieren</button>
-                      : <span className="chip">keine Datei</span>}
-                </li>
-              ))}
-            </ul>
+          {inbox && (
+            <div className="wahoo-inbox" id="wahoo-inbox" aria-label="Neue Wahoo-Fahrten">
+              {inbox.pending.length === 0 ? (
+                <p className="muted small">Keine neuen Fahrten – alles ist im Tagebuch oder abgelehnt.</p>
+              ) : (
+                <>
+                  <p className="small">{inbox.pending.length} neue Fahrt{inbox.pending.length > 1 ? "en" : ""} bei Wahoo. Ins Tagebuch kommen nur die, die du übernimmst.</p>
+                  <ul className="wahoo-list">
+                    {inbox.pending.map((x) => (
+                      <li key={x.id}>
+                        <label className="inline-field">
+                          <input type="checkbox" checked={picked.has(x.id)} disabled={busy} aria-label={`${x.name} auswählen`}
+                            onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(x.id)) n.delete(x.id); else n.add(x.id); return n; })} />
+                          <span><b>{x.name}</b><small>{new Date(x.starts).toLocaleString("de-DE")} · {x.minutes} min{x.distanceM ? ` · ${fmtNum(x.distanceM / 1000, 1)} km` : ""}</small></span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="row-btns">
+                    <button className="btn primary" disabled={busy || picked.size === 0} onClick={() => run(async () => {
+                      const chosen = inbox.pending.filter((x) => picked.has(x.id));
+                      const r = await acceptWahoo(chosen, profile);
+                      await loadInbox();
+                      setMsg({ ok: r.errors.length === 0, text: `${r.imported.length} Fahrt${r.imported.length === 1 ? "" : "en"} ins Tagebuch übernommen${r.errors.length ? ` · Fehler: ${r.errors.join("; ")}` : ""}` });
+                    })}>Übernehmen ({picked.size})</button>
+                    <button className="btn" disabled={busy || picked.size === 0} onClick={() => run(async () => {
+                      const n = picked.size;
+                      dismissWahoo([...picked]);
+                      await loadInbox();
+                      setMsg({ ok: true, text: `${n} Fahrt${n === 1 ? "" : "en"} abgelehnt – wird nicht mehr angeboten.` });
+                    })}>Ablehnen ({picked.size})</button>
+                  </div>
+                </>
+              )}
+              <div className="row-btns">
+                {inbox.more && <button className="btn sm" disabled={busy} onClick={() => run(() => loadInbox(pages + 1))}>Ältere Fahrten laden</button>}
+                {inbox.dismissed > 0 && <button className="btn sm" disabled={busy} onClick={() => run(async () => { restoreDismissedWahoo(); await loadInbox(); })}>Abgelehnte ({inbox.dismissed}) wieder anzeigen</button>}
+              </div>
+            </div>
           )}
         </div>
       )}

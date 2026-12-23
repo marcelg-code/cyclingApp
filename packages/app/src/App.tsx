@@ -24,7 +24,9 @@ import type { StoredAchievement } from "./db";
 
 // Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
 type BackupOpts = Parameters<typeof import("./desktop/autoBackup").autoBackup>[1];
-const autoSyncWahoo = async (p: UserProfile) => (isDesktop() ? (await import("./desktop/wahooSync")).autoSyncWahoo(p) : null);
+/** Merker fuer den Wahoo-Posteingang (gleicher Wert wie in desktop/wahooSync, ohne das Modul frueh zu laden) */
+const OPEN_INBOX_KEY = "rideapp.wahoo.openInbox";
+const autoCheckWahoo = async () => (isDesktop() ? (await import("./desktop/wahooSync")).autoCheckWahoo() : 0);
 const autoBackup = async (p: UserProfile, o?: BackupOpts) => { if (isDesktop()) await (await import("./desktop/autoBackup")).autoBackup(p, o); };
 const autoUploadIfEnabled = async (rec: RideRecord) => { if (isDesktop()) await (await import("./desktop/stravaSync")).autoUploadIfEnabled(rec); };
  
@@ -98,12 +100,12 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const [notices] = useState(takeNotices);
   const stravaNotice = notices.strava, wahooNotice = notices.wahoo;
   const [tab, setTab] = useState<Tab>(stravaNotice || wahooNotice ? "profile" : initialTab ?? "home");
-  // Neue Wahoo-Fahrten beim Start abholen (falls verbunden und eingeschaltet)
+  // Beim Start nur nachsehen, ob neue Wahoo-Fahrten warten – ins Tagebuch kommen sie erst nach „Übernehmen“
   const [syncNote, setSyncNote] = useState<string | null>(null);
   useEffect(() => {
-    void autoSyncWahoo(profile)
-      .then((r) => { if (r?.imported.length) setSyncNote(`${r.imported.length} neue Wahoo-Fahrt${r.imported.length > 1 ? "en" : ""} im Tagebuch`); })
-      .finally(() => void autoBackup(profileRef.current)); // Sicherung beim Start (inkl. neuer Wahoo-Fahrten)
+    void autoCheckWahoo()
+      .then((n) => { if (n > 0) setSyncNote(`${n} neue Fahrt${n > 1 ? "en" : ""} bei Wahoo – übernehmen oder ablehnen`); })
+      .finally(() => void autoBackup(profileRef.current)); // Sicherung beim Start
     // Regelmaessiger Lauf, solange die App offen ist: stuendlich pruefen, ob die letzte Sicherung > 24 h her ist
     const t = setInterval(() => void autoBackup(profileRef.current, { onlyIfDue: true }), 60 * 60 * 1000);
     return () => clearInterval(t);
@@ -236,7 +238,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onShowAll={() => { setNewAch([]); setNewJerseys([]); setProfileSection("record"); setTab("profile"); }}
           onClose={() => { setNewAch([]); setNewJerseys([]); }} />
       )}
-      {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); setTab("diary"); }}>Ansehen</button></div>}
+      {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); try { sessionStorage.setItem(OPEN_INBOX_KEY, "1"); } catch { /* egal */ } setProfileSection("settings"); setTab("profile"); }}>Ansehen</button>
+        <button className="btn sm ghost" onClick={() => setSyncNote(null)} aria-label="Hinweis schließen">✕</button></div>}
     </div>
   );
 }

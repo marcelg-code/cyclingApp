@@ -33,10 +33,16 @@ describe("Community-Server", () => {
     expect((await call("/v1/join", { method: "POST", body: JSON.stringify({ invite: "RIDE-FALSCH", displayName: "X" }) })).status).toBe(403);
     expect((await call("/v1/admin/invites", { method: "POST", body: "{}", headers: { "X-Admin-Token": "falsch" } })).status).toBe(403);
     const code = await invite();
+    // Auflisten: nur mit Admin-Schluessel, zeigt freie Plaetze
+    expect((await call("/v1/admin/invites", { headers: { "X-Admin-Token": "falsch" } })).status).toBe(403);
+    expect((await call("/v1/admin/invites")).status).toBe(403);
+    const listed = (await call("/v1/admin/invites", { headers: { "X-Admin-Token": ADMIN } })).body.invites as { code: string; left: number; uses: number }[];
+    expect(listed.find((i) => i.code === code)).toMatchObject({ left: 1, uses: 0 });
     const a = (await call("/v1/join", { method: "POST", body: JSON.stringify({ invite: code, displayName: "Marcel" }) })).body;
     expect(a.communityId).toMatch(/^RA-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{2}$/);
     expect(a.token.length).toBeGreaterThan(40);
     expect((await call("/v1/join", { method: "POST", body: JSON.stringify({ invite: code, displayName: "Zweiter" }) })).status).toBe(403); // verbraucht
+    expect(((await call("/v1/admin/invites", { headers: { "X-Admin-Token": ADMIN } })).body.invites as { code: string; left: number }[]).find((i) => i.code === code)!.left).toBe(0);
     const me = (await call("/v1/me", { token: a.token })).body;
     expect(me).toMatchObject({ communityId: a.communityId, displayName: "Marcel" });
     // Name aendern – ID bleibt

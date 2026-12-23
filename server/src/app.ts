@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { AchievementPost, Activity, Avatar, Member, Store } from "./store";
+import type { AchievementPost, Activity, Avatar, Member, RideDetail, Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -104,6 +104,44 @@ function parseActivity(b: Record<string, unknown>, clientId: string, now: number
     ...(b.avgHr !== undefined ? { avgHr: num(b.avgHr, 20, 250, "avgHr") } : {}),
     ...(b.wkg !== undefined ? { wkg: num(b.wkg, 0, 30, "wkg") } : {}),
     sharedAt: now,
+  };
+}
+/** Intervalle der Leistungskurve (Sekunden) – nur diese werden angenommen */
+export const DETAIL_WINDOWS = [5, 30, 60, 300, 600, 1200, 1800, 3600];
+/** Hoechstens so viele Fahrt-Details je Anfrage */
+export const MAX_DETAILS_PER_REQUEST = 25;
+const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
+/** Fahrt-Details: nur diese Felder, Bereiche geprueft – nie Gewicht, FTP, GPS (Unbekanntes wird verworfen). */
+function parseDetail(v: unknown, now: number): RideDetail {
+  if (!isObj(v)) throw new HttpError(400, "Detail ungueltig");
+  const clientId = String(v.clientId ?? "");
+  if (!CLIENT_ID.test(clientId)) throw new HttpError(400, "clientId ungueltig");
+  const kind = String(v.kind);
+  if (!KINDS.has(kind)) throw new HttpError(400, "kind ungueltig");
+  const category = String(v.category);
+  if (!Array.isArray(v.zones) || v.zones.length !== 7) throw new HttpError(400, "zones ungueltig");
+  const zones = v.zones.map((z, i) => Math.round(num(z, 0, 48 * 3600, `zones[${i}]`)!));
+  if (!Array.isArray(v.efforts) || v.efforts.length > DETAIL_WINDOWS.length) throw new HttpError(400, "efforts ungueltig");
+  const seen = new Set<number>();
+  const watts = (x: unknown, f: string) => (x === null ? null : Math.round(num(x, 0, 3000, f)!));
+  const efforts = v.efforts.map((e, i) => {
+    if (!isObj(e) || !DETAIL_WINDOWS.includes(e.sec as number) || seen.has(e.sec as number)) throw new HttpError(400, `efforts[${i}] ungueltig`);
+    seen.add(e.sec as number);
+    return { sec: e.sec as number, watts: watts(e.watts, `efforts[${i}].watts`), best90: watts(e.best90, `efforts[${i}].best90`) };
+  }).sort((a, b) => a.sec - b.sec);
+  return {
+    clientId, startedAt: num(v.startedAt, 946_684_800_000, now + DAY, "startedAt")!, name: text(v.name, 80, "name")!,
+    category: CATEGORIES.has(category) ? category : "mixed", kind: kind as RideDetail["kind"],
+    ...(v.app !== undefined ? { app: text(v.app, 20, "app", true) } : {}),
+    durationSec: num(v.durationSec, 0, 48 * 3600, "durationSec")!, distanceKm: num(v.distanceKm, 0, 2000, "distanceKm")!,
+    gainM: num(v.gainM, 0, 30_000, "gainM")!, workKj: num(v.workKj, 0, 50_000, "workKj")!,
+    avgPower: num(v.avgPower, 0, 2500, "avgPower")!, maxPower: num(v.maxPower, 0, 3000, "maxPower")!, np: num(v.np, 0, 2500, "np")!,
+    if: num(v.if, 0, 3, "if")!, tss: num(v.tss, 0, 2000, "tss")!, avgSpeed: num(v.avgSpeed, 0, 150, "avgSpeed")!,
+    ...(v.avgCadence !== undefined ? { avgCadence: num(v.avgCadence, 0, 250, "avgCadence") } : {}),
+    ...(v.avgHr !== undefined ? { avgHr: num(v.avgHr, 20, 250, "avgHr") } : {}),
+    ...(v.maxHr !== undefined ? { maxHr: num(v.maxHr, 20, 250, "maxHr") } : {}),
+    ...(v.powerEstimated === true ? { powerEstimated: true } : {}),
+    zones, efforts, updatedAt: now,
   };
 }
 function parseAchievement(b: Record<string, unknown>, key: string, now: number): AchievementPost {
@@ -257,6 +295,27 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { items: feed(me, scope, Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER, 30) });
     }
     if (p === "/web/api/dashboard") return send(res, 200, dashboard(me));
+    // Eigene Fahrten mit Details (nur fuer dich)
+    if (p === "/web/api/rides") {
+      const before = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
+      const b = Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
+      const shared = new Set((store.data.activities[me.communityId] ?? []).map((a) => a.clientId));
+      const rides = store.detailsOf(me).filter((d) => d.startedAt < b).slice(0, 30).map((d) => ({
+        clientId: d.clientId, startedAt: d.startedAt, name: d.name, category: d.category, kind: d.kind, app: d.app, durationSec: d.durationSec,
+        distanceKm: d.distanceKm, gainM: d.gainM, avgPower: d.avgPower, np: d.np, tss: d.tss, shared: shared.has(d.clientId),
+        prs: d.efforts.filter((e) => e.watts != null && e.best90 != null && e.watts > e.best90).length,
+      }));
+      return send(res, 200, { me: author(me), rides });
+    }
+    // Details einer Fahrt: eigene immer; fremde nur verbunden + geteilt – sonst 404 (verraet nicht, ob es sie gibt)
+    const rd = /^\/web\/api\/rides\/([A-Za-z0-9_-]{6,30})\/([A-Za-z0-9-]{8,64})$/.exec(p);
+    if (rd) {
+      const owner = store.memberByPublic(rd[1]!);
+      const d = owner ? store.detail(owner, rd[2]!) : null;
+      if (!owner || !d || !store.canSeeDetail(me, owner, d.clientId)) throw new HttpError(404, "Keine Details zu dieser Fahrt");
+      const { updatedAt: _u, ...detail } = d;
+      return send(res, 200, { author: author(owner), isMe: owner.communityId === me.communityId, detail });
+    }
     if (p === "/web/api/members") {
       const following = store.following(me);
       // ohne „verbunden“ (Gemeinsam fahren gibt es nur in der Desktop-App)
@@ -289,10 +348,15 @@ export function createCommunityApp(o: AppOptions) {
   function feed(me: Member, scope: "all" | "following", before: number, max: number) {
     const following = store.following(me);
     const ids = Object.keys(store.data.members).filter((id) => scope === "all" || id === me.communityId || following.has(id));
+    const connected = store.connected(me);
     const items: Record<string, unknown>[] = [];
     for (const id of ids) {
       const m = store.data.members[id]!;
-      for (const a of store.data.activities[id] ?? []) if (a.startedAt < before) items.push({ type: "activity", at: a.startedAt, author: author(m), activity: a });
+      const withDetails = new Set(store.detailsOf(m).map((d) => d.clientId));
+      const mayOpen = id === me.communityId || connected.has(id);
+      for (const a of store.data.activities[id] ?? []) {
+        if (a.startedAt < before) items.push({ type: "activity", at: a.startedAt, author: author(m), activity: a, ...(mayOpen && withDetails.has(a.clientId) ? { details: true } : {}) });
+      }
       for (const a of store.data.achievements[id] ?? []) if (a.at < before) items.push({ type: "achievement", at: a.at, author: author(m), achievement: a });
     }
     items.sort((a, b) => (b.at as number) - (a.at as number));
@@ -328,10 +392,15 @@ export function createCommunityApp(o: AppOptions) {
     if ((m === "GET" || m === "HEAD") && sendWeb(req, res, p)) return;
     if (p.startsWith("/web/api/")) return handleWeb(req, res, p, m, url, ip);
 
-    // Admin: Einladungen erzeugen (nur mit Admin-Schluessel)
-    if (m === "POST" && p === "/v1/admin/invites") {
+    // Admin: Einladungen erzeugen und auflisten (nur mit Admin-Schluessel)
+    if ((m === "POST" || m === "GET") && p === "/v1/admin/invites") {
       const t = String(req.headers["x-admin-token"] ?? "");
       if (!o.adminToken || !safeEqual(t, o.adminToken)) throw new HttpError(403, "Nicht erlaubt");
+      if (m === "GET") {
+        const invites = Object.values(store.data.invites).sort((a, b) => b.createdAt - a.createdAt)
+          .map((i) => ({ code: i.code, ...(i.note ? { note: i.note } : {}), createdAt: i.createdAt, uses: i.uses, maxUses: i.maxUses, left: Math.max(0, i.maxUses - i.uses) }));
+        return send(res, 200, { invites });
+      }
       const b = await readJson(req);
       const inv = store.createInvite(num(b.maxUses ?? 1, 1, 100, "maxUses")!, text(b.note, 60, "note", true));
       await store.save();
@@ -387,6 +456,21 @@ export function createCommunityApp(o: AppOptions) {
       if (m === "PUT") { store.upsertActivity(me, parseActivity(await readJson(req), act[1]!, now())); await store.save(); return send(res, 200, { ok: true }); }
       if (m === "DELETE") { const ok = store.deleteActivity(me, act[1]!); await store.save(); return send(res, 200, { deleted: ok }); }
     }
+    // Fahrt-Details (privat): gesammelt hochladen, einzeln oder alle loeschen
+    if (p === "/v1/details") {
+      if (m === "PUT") {
+        const b = await readJson(req);
+        if (!Array.isArray(b.items) || b.items.length > MAX_DETAILS_PER_REQUEST) throw new HttpError(400, `items: Liste mit hoechstens ${MAX_DETAILS_PER_REQUEST} Fahrten`);
+        const t = now();
+        const items = b.items.map((x) => parseDetail(x, t));
+        store.upsertDetails(me, items, t); await store.save();
+        return send(res, 200, { ok: true, stored: items.length });
+      }
+      if (m === "DELETE") { const n = store.deleteDetails(me); await store.save(); return send(res, 200, { deleted: n }); }
+      if (m === "GET") return send(res, 200, { ids: store.detailsOf(me).map((d) => d.clientId) });
+    }
+    const det = /^\/v1\/details\/([A-Za-z0-9-]{8,64})$/.exec(p);
+    if (det && m === "DELETE") { const n = store.deleteDetails(me, det[1]!); await store.save(); return send(res, 200, { deleted: n }); }
     const ach = /^\/v1\/achievements\/([A-Za-z0-9:._-]{1,100})$/.exec(p);
     if (ach && m === "PUT") { const added = store.upsertAchievement(me, parseAchievement(await readJson(req), ach[1]!, now())); await store.save(); return send(res, 200, { added }); }
 

@@ -1,4 +1,4 @@
-import type { LiveUpdate, OsmWay, WeatherHour } from "@rideapp/core";
+import type { LiveUpdate, OsmWay, RideDetail, WeatherHour } from "@rideapp/core";
 /**
  * Client fuer den lokalen RideApp-Dienst (nur in der Desktop-App vorhanden).
  * Der Browser kennt nur ein Sitzungs-Token fuer 127.0.0.1 – Strava-Secret und -Tokens bleiben im Dienst.
@@ -28,7 +28,7 @@ export interface IntervalsActivity { id: string; name: string; startedAt: number
 export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
 // ---------- Community ----------
-export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean }
+export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean; shareDetails?: boolean }
 /** Am Handy/im Browser ansehen: einmaliger Kopplungscode und verbundene Geraete (nur lesen) */
 export interface WebPairing { code: string; expiresAt: number; ttlSec: number; url: string }
 export interface WebSessionInfo { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
@@ -145,6 +145,10 @@ export const desktopApi = {
   communityFollow: (publicId: string, on: boolean) => call<{ following: boolean }>(`/api/community/follow/${encodeURIComponent(publicId)}`, { method: on ? "PUT" : "DELETE" }),
   communityShareActivity: (a: CommunityActivity) => call<{ ok: true }>(`/api/community/activities/${encodeURIComponent(a.clientId)}`, { method: "PUT", body: JSON.stringify(a) }),
   communityUnshareActivity: (clientId: string) => call<{ deleted: boolean }>(`/api/community/activities/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
+  /** Fahrt-Details fuers Handy (privat; geteilte auch fuer Verbundene) – hoechstens 25 je Aufruf */
+  communityPutDetails: (items: RideDetail[]) => call<{ ok: true; stored: number }>("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) }),
+  communityDetailIds: () => call<{ ids: string[] }>("/api/community/details"),
+  communityDeleteDetail: (clientId: string) => call<{ deleted: number }>(`/api/community/details/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   communityWebPair: () => call<WebPairing>("/api/community/web/pair", { method: "POST", body: "{}" }),
   communityWebSessions: () => call<{ sessions: WebSessionInfo[] }>("/api/community/web/sessions"),
   communityWebRevoke: (id?: string) => call<{ revoked: number }>(`/api/community/web/sessions${id ? `/${encodeURIComponent(id)}` : ""}`, { method: "DELETE" }),

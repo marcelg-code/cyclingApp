@@ -52,7 +52,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
-- **Community am Handy** (Web, nur lesen): Feed, Woche und Mitglieder im Handy-Browser – koppeln per Einmal-Code aus der Desktop-App
+- **Community am Handy** (Web, nur lesen): Feed, Woche, Mitglieder und – nach Häkchen – deine **Fahrt-Details** (Key Facts,
+  Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) im Handy-Browser – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
@@ -107,7 +108,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-393 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+403 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -122,6 +123,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.5.1 && git push origin v0.5.1`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v0.6.0 && git push origin v0.6.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

@@ -151,5 +151,11 @@ Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMU
 
 ![Community am Handy](images/community-web.jpg)
 
+Mit dem Häkchen **„Fahrt-Details am Handy“** kommt der Reiter **Ich** dazu: deine Fahrten der letzten 12 Monate, je Fahrt die
+Key Facts, die beste Leistung von 5 s bis 60 min im Vergleich zum Bestwert der 90 Tage davor (⭐ = neuer Bestwert) und die Zeit
+in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst.
+
+![Fahrt-Details am Handy](images/community-web-details.jpg)
+
 > Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

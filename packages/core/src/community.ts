@@ -1,4 +1,5 @@
 import { isRealRide, type RideRecord } from "./aggregate";
+import { bestEffortsInRange } from "./bests";
 import type { Achievement } from "./achievements";
 
 /**
@@ -67,4 +68,55 @@ export function shareableActivity(r: RideRecord, p: CommunityPrefs): SharedActiv
 export function shareableAchievement(a: Achievement, now = Date.now()): SharedAchievement | null {
   if (now - a.at > SHARE_ACHIEVEMENT_MAX_AGE_MS) return null;
   return { key: a.key, at: a.at, kind: a.kind, icon: a.icon, title: a.title, ...(a.detail ? { detail: a.detail } : {}) };
+}
+
+// ---------- Fahrt-Details fuers Handy ----------
+/**
+ * Details einer Fahrt fuer die Web-Ansicht: Kennzahlen, Zeit je Leistungszone und Bestleistung je Intervall im Vergleich
+ * zur Bestleistung der 90 Tage davor (zum Fahrtdatum, ohne die Fahrt selbst; Bestwerte zaehlen nur Indoor-Fahrten).
+ * Sichtbar nur fuer dich selbst – bei in der Community geteilten Fahrten auch fuer verbundene Mitglieder (Server).
+ * Nie: Gewicht, W/kg, FTP, GPS, Rohdaten. HF nur mit Freigabe. Simulator/Demo nie.
+ */
+export const DETAIL_WINDOWS = [5, 30, 60, 300, 600, 1200, 1800, 3600] as const;
+/** Fahrten der letzten 12 Monate werden hochgeladen */
+export const DETAIL_MAX_AGE_MS = 365 * 86_400_000;
+/** Version des Formats – steigt sie, werden die Details neu hochgeladen */
+export const DETAIL_VERSION = 1;
+const DETAIL_LOOKBACK_MS = 90 * 86_400_000;
+
+export interface RideEffort { sec: number; watts: number | null; best90: number | null }
+export interface RideDetail {
+  clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
+  durationSec: number; distanceKm: number; gainM: number; workKj: number;
+  avgPower: number; maxPower: number; np: number; if: number; tss: number; avgSpeed: number;
+  avgCadence?: number; avgHr?: number; maxHr?: number;
+  /** Outdoor ohne Leistungsmesser: Leistung aus dem Physikmodell geschaetzt */
+  powerEstimated?: boolean;
+  /** Sekunden je Leistungszone (Z1 … Z7) */
+  zones: number[];
+  efforts: RideEffort[];
+  v: number;
+}
+
+export function rideDetail(r: RideRecord, rides: RideRecord[], p: Pick<CommunityPrefs, "shareHr">): RideDetail | null {
+  if (!isRealRide(r)) return null;
+  const s = r.summary;
+  const prior = bestEffortsInRange(rides.filter((x) => x.id !== r.id), r.startedAt - DETAIL_LOOKBACK_MS, r.startedAt, DETAIL_WINDOWS);
+  const w = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
+  const d: RideDetail = {
+    clientId: r.id, startedAt: r.startedAt, name: r.name.slice(0, 80), category: r.category,
+    kind: r.source === "outdoor" ? "outdoor" : r.source === "import" ? "import" : "indoor",
+    ...(r.source === "import" && r.external?.kind ? { app: r.external.kind === "zwift" ? "Zwift" : r.external.kind.slice(0, 20) } : {}),
+    durationSec: Math.round(s.durationSec), distanceKm: r1(s.distanceKm), gainM: Math.round(s.elevation?.gainM ?? 0), workKj: Math.round(s.workKj ?? 0),
+    avgPower: Math.round(s.avgPower), maxPower: Math.round(s.maxPower ?? 0), np: Math.round(s.np),
+    if: Math.round((s.intensityFactor ?? 0) * 100) / 100, tss: Math.round(s.tss), avgSpeed: r1(s.avgSpeed ?? 0),
+    zones: Array.from({ length: 7 }, (_, i) => Math.round(s.powerZoneSec?.[i] ?? 0)),
+    efforts: DETAIL_WINDOWS.map((sec) => ({ sec, watts: w(s.bestEfforts?.[sec]), best90: w(prior[sec]?.watts) })),
+    v: DETAIL_VERSION,
+  };
+  if (s.avgCadence) d.avgCadence = Math.round(s.avgCadence);
+  if (p.shareHr && s.avgHr) d.avgHr = Math.round(s.avgHr);
+  if (p.shareHr && s.maxHr) d.maxHr = Math.round(s.maxHr);
+  if ((r as { outdoor?: { powerEstimated?: boolean } }).outdoor?.powerEstimated) d.powerEstimated = true;
+  return d;
 }

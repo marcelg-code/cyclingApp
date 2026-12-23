@@ -133,7 +133,7 @@ useradd --system --home-dir /var/lib/rideapp-community --shell /usr/sbin/nologin
 # Programm, Skripte, Konfiguration, Dienst
 install -d -m 755 /opt/rideapp-community
 install -m 644 /tmp/rideapp/server.mjs /opt/rideapp-community/server.mjs
-install -m 755 /tmp/rideapp/invite.sh /tmp/rideapp/backup.sh /opt/rideapp-community/
+install -m 755 /tmp/rideapp/invite.sh /tmp/rideapp/invites.sh /tmp/rideapp/backup.sh /opt/rideapp-community/
 install -m 600 /tmp/rideapp/community.env.example /etc/rideapp-community.env
 install -m 644 /tmp/rideapp/rideapp-community.service /etc/systemd/system/rideapp-community.service
 
@@ -208,6 +208,26 @@ Deinen Freunden schickst du:
 3. **Einladungscode:** z. B. `RIDE-7KX2QM`
 
 Jeder Code gilt nur für die angegebene Zahl von Beitritten. Für eine Gruppe geht z. B. `invite.sh 5 "Mittwochsrunde"`.
+
+**Welche Codes sind noch frei?** Auf dem Server:
+
+```bash
+sudo /opt/rideapp-community/invites.sh          # nur Codes mit freien Beitritten
+sudo /opt/rideapp-community/invites.sh --all    # auch verbrauchte
+# Code           frei  genutzt  erstellt    Notiz
+# RIDE-7KX2QM       0      1/1  20.12.2026  Anna
+# RIDE-Q4M8ZP       3      2/5  21.12.2026  Mittwochsrunde
+```
+
+„frei“ = wie viele Personen mit dem Code noch beitreten können. Ein verbrauchter Code lässt sich nicht aufstocken – dann einfach
+mit `invite.sh` einen neuen erzeugen. Die Liste braucht den Admin-Schlüssel (das Skript liest ihn selbst) und zeigt keine Namen
+von Mitgliedern, nur deine Notiz. Beim Start des Dienstes stehen die offenen Codes außerdem im Log
+(`journalctl -u rideapp-community -n 20 --no-pager`, Zeile „Offene Einladungen“).
+Lokal (`pnpm community`): `pnpm community invites` bzw. `pnpm community invites --all`.
+
+> `invites.sh` gibt es ab v0.6.0. Auf einem älteren Server einmal nachinstallieren (vom Laptop):
+> `scp server/deploy/invites.sh <user>@<server>:/tmp/` und dort
+> `sudo install -m 755 /tmp/invites.sh /opt/rideapp-community/` – zusammen mit der neuen `server.mjs`.
 Wer gegenseitig folgt, ist **verbunden** und sieht sich bei „Gemeinsam fahren“, wenn beide es eingeschaltet haben.
 
 ## Schritt 11 – Sicherung
@@ -295,6 +315,8 @@ Gewicht; HF/W/kg nur mit Freigabe). Sag deinen Freunden, was geteilt wird. Wer a
 | RideApp: „Community-Adresse muss https sein“ | Adresse mit `https://` eintragen, ohne Pfad und ohne `/` am Ende |
 | RideApp: „Einladungscode ungueltig oder schon verbraucht“ | Code schon verbraucht oder vertippt. Neue Einladung mit `invite.sh` |
 | „Zu viele Anfragen“ (429) | Schutz gegen Durchprobieren, nach einer Minute geht es wieder |
+| `invites.sh` zeigt „Keine offenen Einladungen“ | Alle Codes sind verbraucht – `invite.sh 1 "Name"` erzeugt einen neuen |
+| `invites.sh` meldet einen Fehler statt der Liste | `server.mjs` älter als v0.6.0 (kennt die Liste noch nicht) – Server aktualisieren |
 | `invite.sh`: „Server nicht erreichbar“ | Dienst läuft nicht oder `COMMUNITY_PORT` in der env-Datei geändert. `systemctl restart rideapp-community` |
 | Wochenwerte springen am Montag zur falschen Zeit | `TZ=Europe/Berlin` in `/etc/rideapp-community.env`, danach Neustart |
 

@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const APP_NAME = "RideApp";
-export const APP_VERSION = "0.5.1";
+export const APP_VERSION = "0.6.0";
 
 /**
  * Fester Port: Die Herkunft (Origin) der App ist http://127.0.0.1:PORT. Browser speichern IndexedDB pro Origin –

@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, filterActivity, filterLive, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
+import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, MAX_DETAILS_PER_REQUEST, filterActivity, filterDetail, filterLive, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
 import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -603,6 +603,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       }
       // Live-Teilen ausgeschaltet: sofort vom Server nehmen (nicht erst nach 60 s)
       if (b.shareLive === false) await api("/v1/live", { method: "DELETE" }).catch(() => {});
+      // Fahrt-Details ausgeschaltet: alle vom Server loeschen (Fehler melden – sonst glaubt man sie geloescht)
+      if (b.shareDetails === false) await api("/v1/details", { method: "DELETE" });
       await saveSettings(settings);
       return send(res, 200, await communityStatus(settings));
     }
@@ -649,6 +651,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       if (b.kind === "import" && !settings.community.shareImported) throw new HttpError(409, "Importierte Fahrten teilen ist ausgeschaltet");
       return send(res, 200, await api(`/v1/activities/${act[1]}`, { method: "PUT", body: filterActivity(b, settings.community) }));
     }
+    // ---- Fahrt-Details fuer die Web-Ansicht (privat; geteilte auch fuer Verbundene) ----
+    if (path === "/api/community/details" && m === "PUT") {
+      if (!settings.community.shareDetails) throw new HttpError(409, "Fahrt-Details am Handy sind ausgeschaltet");
+      const b = await readJson(req);
+      if (!Array.isArray(b.items) || b.items.length > MAX_DETAILS_PER_REQUEST) throw new HttpError(400, `items: Liste mit hoechstens ${MAX_DETAILS_PER_REQUEST} Fahrten`);
+      return send(res, 200, await api("/v1/details", { method: "PUT", body: { items: b.items.map((x) => filterDetail(x, settings.community)) } }));
+    }
+    if (path === "/api/community/details" && m === "GET") return send(res, 200, await api("/v1/details"));
+    const det = /^\/api\/community\/details\/([A-Za-z0-9-]{8,64})$/.exec(path);
+    if (det && m === "DELETE") return send(res, 200, await api(`/v1/details/${det[1]}`, { method: "DELETE" }));
     const ach = /^\/api\/community\/achievements\/([A-Za-z0-9:._-]{1,100})$/.exec(path);
     if (ach && m === "PUT") {
       if (!settings.community.shareAchievements) throw new HttpError(409, "Erfolge teilen ist ausgeschaltet");

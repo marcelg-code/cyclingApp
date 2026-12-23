@@ -1,4 +1,4 @@
-import { achievementTimeline, levelFor, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideRecord, type UserProfile } from "@rideapp/core";
+import { DETAIL_MAX_AGE_MS, achievementTimeline, levelFor, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -61,10 +61,49 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
         try { await desktopApi.communityShareAchievement(s); await db.achievements.update(a.key, { sharedAt: now }); nAch++; } catch { /* naechster Lauf */ }
       }
     }
+    if (st.settings.shareDetails) await syncDetails(rides, st).catch(() => { /* naechster Lauf */ });
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(COMMUNITY_EVENT));
     return { rides: nRides, achievements: nAch };
   })().finally(() => { running = null; });
   return running;
+}
+
+/** Kurze Pruefsumme (FNV-1a) – erkennt geaenderte Details (z. B. neue 90-Tage-Werte nach einem Import, HF-Freigabe). */
+export function detailSig(d: RideDetail): string {
+  let h = 0x811c9dc5;
+  const s = JSON.stringify(d);
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+const DETAIL_BATCH = 25;
+
+/**
+ * Fahrt-Details fuers Handy abgleichen: alle echten Fahrten der letzten 12 Monate, nur bei Aenderung bzw. wenn sie auf dem
+ * Server fehlen (z. B. nach Aus- und Wiedereinschalten). In Paketen zu 25, damit die Anfragen-Begrenzung nicht greift.
+ */
+export async function syncDetails(rides: RideRecord[], st: CommunityStatus): Promise<number> {
+  if (!st.joined || !st.settings.shareDetails) return 0;
+  const onServer = new Set((await desktopApi.communityDetailIds()).ids);
+  const since = Date.now() - DETAIL_MAX_AGE_MS;
+  const todo: { r: RideRecord; d: RideDetail; sig: string }[] = [];
+  for (const r of rides) {
+    if (r.startedAt < since) continue;
+    const d = rideDetail(r, rides, st.settings);
+    if (!d) continue;
+    const sig = detailSig(d);
+    if (onServer.has(r.id) && r.uploads?.details?.sig === sig) continue;
+    todo.push({ r, d, sig });
+  }
+  todo.sort((a, b) => b.r.startedAt - a.r.startedAt); // neueste zuerst
+  let n = 0;
+  for (let i = 0; i < todo.length; i += DETAIL_BATCH) {
+    const chunk = todo.slice(i, i + DETAIL_BATCH);
+    await desktopApi.communityPutDetails(chunk.map((x) => x.d));
+    const at = Date.now();
+    for (const x of chunk) await db.rides.update(x.r.id, { uploads: { ...(x.r.uploads ?? {}), details: { at, sig: x.sig } } });
+    n += chunk.length;
+  }
+  return n;
 }
 
 /** Eine Fahrt teilen (auch aeltere, manuell aus dem Tagebuch). */
@@ -81,7 +120,9 @@ export async function shareRide(r: RideRecord, st?: CommunityStatus): Promise<bo
 
 /** Teilen zuruecknehmen (z. B. beim Loeschen der Fahrt). */
 export async function unshareRide(r: RideRecord): Promise<void> {
-  if (!r.uploads?.community || !isDesktop()) return;
+  if (!isDesktop()) return;
+  if (r.uploads?.details) await desktopApi.communityDeleteDetail(r.id).catch(() => { /* offline: verfaellt nach 400 Tagen */ });
+  if (!r.uploads?.community) return;
   try { await desktopApi.communityUnshareActivity(r.id); } catch { /* offline: bleibt geteilt */ }
   const { community: _c, ...rest } = r.uploads;
   await db.rides.update(r.id, { uploads: rest }).catch(() => {});

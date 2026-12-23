@@ -1,0 +1,137 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Store, MAX_DETAILS_PER_MEMBER } from "../src/store";
+import { startCommunityServer, MAX_DETAILS_PER_REQUEST } from "../src/app";
+
+const ADMIN = "c".repeat(40);
+const DAY = 86_400_000;
+
+/** Fahrt-Details wie von core/rideDetail erzeugt */
+const detail = (clientId: string, startedAt: number, o: Record<string, unknown> = {}) => ({
+  clientId, startedAt, name: `Fahrt ${clientId}`, category: "sweetspot", kind: "indoor",
+  durationSec: 3600, distanceKm: 31.3, gainM: 313, workKj: 726, avgPower: 202, maxPower: 612, np: 220, if: 0.88, tss: 72, avgSpeed: 31.2, avgCadence: 89,
+  zones: [600, 1200, 900, 700, 150, 40, 10],
+  efforts: [{ sec: 60, watts: 400, best90: 420 }, { sec: 300, watts: 300, best90: 290 }, { sec: 1200, watts: 260, best90: null }],
+  ...o,
+});
+
+describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => {
+  let dir: string, base: string, close: () => Promise<void>, store: Store;
+  const now = Date.UTC(2026, 11, 22, 12);
+  const call = async (path: string, init: RequestInit & { token?: string; cookie?: string } = {}) => {
+    const { token, cookie, ...rest } = init;
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...(rest.headers as Record<string, string> ?? {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (cookie) headers.Cookie = cookie;
+    if ((rest.method ?? "GET") !== "GET") headers.Origin = base;
+    const r = await fetch(`${base}${path}`, { ...rest, headers });
+    let body: Record<string, any> = {};
+    try { body = JSON.parse(await r.text()); } catch { /* leer */ }
+    return { status: r.status, body, headers: r.headers };
+  };
+  const joinAs = async (name: string) => {
+    const code = (await call("/v1/admin/invites", { method: "POST", body: JSON.stringify({ maxUses: 1 }), headers: { "X-Admin-Token": ADMIN } })).body.code;
+    return (await call("/v1/join", { method: "POST", body: JSON.stringify({ invite: code, displayName: name }) })).body as { token: string; communityId: string; publicId: string };
+  };
+  const login = async (token: string) => {
+    const { code } = (await call("/v1/web/pair", { method: "POST", token, body: "{}" })).body;
+    const r = await call("/web/api/login", { method: "POST", body: JSON.stringify({ code }) });
+    return /^([^;]+)/.exec(r.headers.get("set-cookie")!)![1]!;
+  };
+  const put = (token: string, items: unknown[]) => call("/v1/details", { method: "PUT", token, body: JSON.stringify({ items }) });
+  const share = (token: string, id: string, startedAt: number) => call(`/v1/activities/${id}`, { method: "PUT", token, body: JSON.stringify({
+    startedAt, name: "Geteilt", category: "sweetspot", kind: "indoor", durationSec: 3600, distanceKm: 31, gainM: 300, avgPower: 200, np: 220, tss: 70, drops: 10 }) });
+  const follow = (token: string, publicId: string) => call(`/v1/follow/${publicId}`, { method: "PUT", token });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "rideapp-details-"));
+    store = new Store(join(dir, "community.json"));
+    const s = await startCommunityServer({ store, adminToken: ADMIN, port: 0, now: () => now, rateLimitPerMin: 1000, authLimitPerMin: 1000 });
+    base = `http://127.0.0.1:${s.port}`; close = s.close;
+  });
+  afterAll(async () => { await close(); await rm(dir, { recursive: true, force: true }); });
+
+  it("Mitglied sieht eigene Fahrten mit Details; Fremde nur verbunden + geteilt, sonst 404", async () => {
+    const a = await joinAs("Anna"), b = await joinAs("Ben"), c = await joinAs("Cara");
+    expect((await put(a.token, [detail("ride-priv-0001", now - DAY), detail("ride-shrd-0002", now - 2 * DAY)])).body).toEqual({ ok: true, stored: 2 });
+    await share(a.token, "ride-shrd-0002", now - 2 * DAY);
+
+    const ca = await login(a.token), cb = await login(b.token), cc = await login(c.token);
+    // eigene Liste: neueste zuerst, geteilt markiert, neue 90-Tage-Bestwerte gezaehlt
+    const list = await call("/web/api/rides", { cookie: ca });
+    expect(list.body.rides.map((r: { clientId: string; shared: boolean; prs: number }) => [r.clientId, r.shared, r.prs])).toEqual([["ride-priv-0001", false, 1], ["ride-shrd-0002", true, 1]]);
+    expect(JSON.stringify(list.body)).not.toMatch(/RA-|token|weight|ftp/i);
+    const own = await call(`/web/api/rides/${a.publicId}/ride-priv-0001`, { cookie: ca });
+    expect(own.status).toBe(200);
+    expect(own.body).toMatchObject({ isMe: true, detail: { clientId: "ride-priv-0001", zones: [600, 1200, 900, 700, 150, 40, 10] } });
+    expect(own.body.detail.updatedAt).toBeUndefined();
+
+    // Ben folgt nur einseitig -> nichts
+    await follow(b.token, a.publicId);
+    expect((await call(`/web/api/rides/${a.publicId}/ride-shrd-0002`, { cookie: cb })).status).toBe(404);
+    // gegenseitig = verbunden -> geteilte Fahrt ja, private nein (gleiche Antwort wie „gibt es nicht“)
+    await follow(a.token, b.publicId);
+    expect((await call(`/web/api/rides/${a.publicId}/ride-shrd-0002`, { cookie: cb })).body).toMatchObject({ isMe: false, detail: { clientId: "ride-shrd-0002" } });
+    const priv = await call(`/web/api/rides/${a.publicId}/ride-priv-0001`, { cookie: cb });
+    expect(priv.status).toBe(404);
+    expect(priv.body.error).toBe((await call(`/web/api/rides/${a.publicId}/ride-gibt-nicht`, { cookie: cb })).body.error);
+    // Cara nicht verbunden -> nichts; die Liste zeigt immer nur die eigenen
+    expect((await call(`/web/api/rides/${a.publicId}/ride-shrd-0002`, { cookie: cc })).status).toBe(404);
+    expect((await call("/web/api/rides", { cookie: cb })).body.rides).toEqual([]);
+    // Feed: „Details“ nur, wo der Betrachter sie oeffnen darf
+    const feedB = await call("/web/api/feed", { cookie: cb });
+    expect(feedB.body.items.find((i: { activity?: { clientId: string } }) => i.activity?.clientId === "ride-shrd-0002").details).toBe(true);
+    const feedC = await call("/web/api/feed", { cookie: cc });
+    expect(feedC.body.items.find((i: { activity?: { clientId: string } }) => i.activity?.clientId === "ride-shrd-0002").details).toBeUndefined();
+    // Web-Zugang bleibt nur lesend
+    expect((await call("/web/api/rides", { method: "DELETE", cookie: ca })).status).toBe(405);
+  });
+
+  it("prüft Eingaben streng: unbekannte Felder weg, falsche Werte/Intervalle 400, max. Anzahl je Anfrage", async () => {
+    const a = await joinAs("Dora");
+    const r = await put(a.token, [detail("ride-xtra-0001", now, { weightKg: 75, ftp: 250, lat: 48.1, stream: [1, 2] })]);
+    expect(r.status).toBe(200);
+    const saved = JSON.stringify(store.detailsOf(store.data.members[a.communityId]!));
+    expect(saved).not.toMatch(/weightKg|ftp|lat|stream/);
+    for (const bad of [
+      detail("ride-bad-0001", now, { zones: [1, 2, 3] }),
+      detail("ride-bad-0002", now, { efforts: [{ sec: 7, watts: 100, best90: null }] }),
+      detail("ride-bad-0003", now, { efforts: [{ sec: 60, watts: 100, best90: null }, { sec: 60, watts: 90, best90: null }] }),
+      detail("ride-bad-0004", now, { avgPower: -1 }),
+      detail("../../etc", now),
+      detail("ride-bad-0005", now + 3 * DAY),
+    ]) expect((await put(a.token, [bad])).status).toBe(400);
+    const many = Array.from({ length: MAX_DETAILS_PER_REQUEST + 1 }, (_, i) => detail(`ride-many-${String(i).padStart(4, "0")}`, now - i * DAY));
+    expect((await put(a.token, many)).status).toBe(400);
+    expect((await call("/v1/details", { method: "PUT", body: JSON.stringify({ items: [] }) })).status).toBe(401); // ohne Zugang
+  });
+
+  it("aktualisieren, einzeln/alle löschen, Austritt löscht alles; Alter und Anzahl begrenzt", async () => {
+    const a = await joinAs("Emil");
+    const m = () => store.data.members[a.communityId]!;
+    await put(a.token, [detail("ride-upd-0001", now - DAY), detail("ride-old-0001", now - 401 * DAY)]);
+    expect(store.detailsOf(m()).map((d) => d.clientId)).toEqual(["ride-upd-0001"]); // > 400 Tage faellt weg
+    await put(a.token, [detail("ride-upd-0001", now - DAY, { name: "Neu" })]);
+    expect(store.detailsOf(m())).toHaveLength(1);
+    expect(store.detailsOf(m())[0]!.name).toBe("Neu");
+    expect((await call("/v1/details", { token: a.token })).body.ids).toEqual(["ride-upd-0001"]);
+    expect((await call("/v1/details/ride-upd-0001", { method: "DELETE", token: a.token })).body.deleted).toBe(1);
+    await put(a.token, [detail("ride-del-0001", now), detail("ride-del-0002", now)]);
+    expect((await call("/v1/details", { method: "DELETE", token: a.token })).body.deleted).toBe(2);
+    expect(store.data.details[a.communityId]).toBeUndefined();
+
+    // Anzahl begrenzt (aelteste fallen weg)
+    for (let i = 0; i < MAX_DETAILS_PER_MEMBER + 10; i += 25) {
+      await put(a.token, Array.from({ length: 25 }, (_, k) => detail(`ride-cap-${String(i + k).padStart(4, "0")}`, now - (i + k) * 3600_000)));
+    }
+    expect(store.detailsOf(m())).toHaveLength(MAX_DETAILS_PER_MEMBER);
+    expect(store.detailsOf(m())[0]!.clientId).toBe("ride-cap-0000");
+
+    await call("/v1/me", { method: "DELETE", token: a.token });
+    expect(store.data.details[a.communityId]).toBeUndefined();
+    await store.save();
+    expect(await readFile(join(dir, "community.json"), "utf8")).not.toContain(a.communityId);
+  });
+});

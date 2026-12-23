@@ -42,6 +42,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
 | **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
 | **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings/der Strecke; Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben | HF, Gewicht, W/kg, GPS; Simulator-Fahrten; wird nicht gespeichert |
+| **Community: Fahrt-Details** | nur mit Häkchen „Fahrt-Details am Handy“ (Standard: aus) | je echter Fahrt der letzten 12 Monate: Key Facts (Dauer, km, Hm, Tempo, Ø/NP/Max W, IF, TSS, kJ, Trittfrequenz), Zeit je Leistungszone, beste Leistung 5 s–60 min und Bestwert der 90 Tage davor; HF nur mit HF-Häkchen | nur du; **verbundene** Mitglieder nur bei Fahrten, die du auch teilst | Gewicht, W/kg, FTP, GPS, Rohdaten; Simulator-/Demo-Fahrten. Ausschalten löscht alles auf dem Server |
 | **Handy-Ansicht** | nach „Handy verbinden“ | nichts Neues – das Handy liest dieselben Community-Daten (nur lesen) | nur du auf deinem Handy | Desktop-Zugang, Rohdaten |
 
 ## Maßnahmen
@@ -161,6 +162,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
 - je Mitglied: Community-ID, öffentliche Kennung, Anzeigename, Avatar, Level, Beitritts- und letzter Kontakt-Zeitpunkt;
   Zugang und Wiederherstellungscode **nur als Hash**
 - geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen
+- Fahrt-Details nur bei eingeschaltetem Häkchen (max. 600 je Mitglied, älter als 400 Tage wird gelöscht; Ausschalten/Austreten löscht sofort)
 - Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
 - **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Anfragen-Zähler je IP/Mitglied
 - **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte
@@ -169,7 +171,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
   **14 Tage**; danach sind die Daten auch dort weg.
 
 **Web-Ansicht am Handy**
-- Nur lesen: Feed, Woche, Mitglieder. Kein Teilen, Folgen, Austreten oder Ändern vom Handy aus.
+- Nur lesen: Feed, Ich (eigene Fahrt-Details), Woche, Mitglieder. Fremde Details nur bei verbunden + geteilt, sonst 404. Kein Teilen, Folgen, Austreten oder Ändern vom Handy aus.
 - Anmelden nur mit einem Einmal-Code aus der Desktop-App (10 min gültig, einmal verwendbar, 40 Bit, Anmeldeversuche max. 10/min je IP).
   Das Handy bekommt einen eigenen Zugang im Cookie `__Host-rideapp` (`HttpOnly; Secure; SameSite=Strict`) – für JavaScript unsichtbar,
   nicht der Zugang der Desktop-App.

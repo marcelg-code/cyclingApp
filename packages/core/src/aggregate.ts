@@ -29,7 +29,7 @@ export interface RideRecord {
   /** Virtuelle Strecke, auf der gefahren wurde */
   route?: { id: string; name: string };
   /** Status der Uploads zu externen Diensten (z.B. Strava) */
-  uploads?: { strava?: UploadState; /** in die Community geteilt */ community?: { at: number } };
+  uploads?: { strava?: UploadState; /** in die Community geteilt */ community?: { at: number }; /** Fahrt-Details fuers Handy: Pruefsumme des zuletzt gesendeten Stands */ details?: { at: number; sig: string } };
 }
 
 export interface UploadState {

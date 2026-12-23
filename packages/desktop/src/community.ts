@@ -6,8 +6,9 @@ import { USER_AGENT } from "./mapServices";
  * zum lokalen Testen auch http://127.0.0.1 bzw. localhost. Keine Umleitungen, Zeit- und Groessenlimits.
  */
 export interface CommunitySecrets { url: string; communityId: string; publicId: string; token: string }
-export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean }
-export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false };
+export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean;
+  /** Fahrt-Details fuer die Web-Ansicht (privat; bei geteilten Fahrten auch fuer Verbundene) */ shareDetails: boolean }
+export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: false };
 export const MAX_COMMUNITY_RESPONSE = 2 * 1024 * 1024;
 
 export class CommunityError extends Error { constructor(m: string, readonly status = 502) { super(m); } }
@@ -57,6 +58,28 @@ export function filterActivity(b: Record<string, unknown>, p: CommunityPrefs): R
   for (const k of allowed) if (b[k] !== undefined) out[k] = b[k];
   if (p.shareHr && b.avgHr !== undefined) out.avgHr = b.avgHr;
   if (p.shareWkg && b.wkg !== undefined) out.wkg = b.wkg;
+  return out;
+}
+
+/** Hoechstens so viele Fahrt-Details je Anfrage (wie der Server) */
+export const MAX_DETAILS_PER_REQUEST = 25;
+const DETAIL_FIELDS = ["clientId", "startedAt", "name", "category", "kind", "app", "durationSec", "distanceKm", "gainM", "workKj", "avgPower", "maxPower",
+  "np", "if", "tss", "avgSpeed", "avgCadence", "powerEstimated", "zones", "efforts"] as const;
+/**
+ * Fahrt-Details – zweite Sicherung im Dienst: nur bekannte Felder (kein Gewicht, FTP, W/kg, GPS, Rohdaten), HF nur mit Freigabe.
+ * Zonen/Intervalle werden auf Zahlen reduziert; den Rest prueft der Server.
+ */
+export function filterDetail(b: unknown, p: CommunityPrefs): Record<string, unknown> {
+  if (!b || typeof b !== "object" || Array.isArray(b)) throw new CommunityError("Detail ungueltig", 400);
+  const o = b as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of DETAIL_FIELDS) if (o[k] !== undefined) out[k] = o[k];
+  if (Array.isArray(out.zones)) out.zones = out.zones.slice(0, 7).map((z) => (typeof z === "number" ? z : 0));
+  if (Array.isArray(out.efforts)) out.efforts = out.efforts.slice(0, 8).map((e) => {
+    const x = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
+    return { sec: x.sec, watts: x.watts ?? null, best90: x.best90 ?? null };
+  });
+  if (p.shareHr) { if (o.avgHr !== undefined) out.avgHr = o.avgHr; if (o.maxHr !== undefined) out.maxHr = o.maxHr; }
   return out;
 }
 

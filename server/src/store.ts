@@ -27,6 +27,17 @@ export interface Activity {
 }
 export interface AchievementPost { key: string; at: number; kind: string; icon: string; title: string; detail?: string; sharedAt: number }
 export interface Invite { code: string; createdAt: number; uses: number; maxUses: number; note?: string }
+/**
+ * Fahrt-Details fuer die Web-Ansicht (privat): Kennzahlen, Zonen, Bestleistung je Intervall vs. 90 Tage davor.
+ * Sichtbar fuer das Mitglied selbst; ist die Fahrt in der Community geteilt, auch fuer verbundene Mitglieder.
+ * Nie Gewicht, W/kg, FTP, GPS oder Rohdaten (siehe core/community.ts `rideDetail`).
+ */
+export interface RideEffort { sec: number; watts: number | null; best90: number | null }
+export interface RideDetail {
+  clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
+  durationSec: number; distanceKm: number; gainM: number; workKj: number; avgPower: number; maxPower: number; np: number; if: number; tss: number;
+  avgSpeed: number; avgCadence?: number; avgHr?: number; maxHr?: number; powerEstimated?: boolean; zones: number[]; efforts: RideEffort[]; updatedAt: number;
+}
 /** Web-Zugang (Handy/Browser, nur lesen): Cookie-Wert nur als SHA-256 gespeichert. */
 export interface WebSession { id: string; communityId: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
 
@@ -40,10 +51,15 @@ export interface Data {
   achievements: Record<string, AchievementPost[]>;
   /** Web-Zugaenge, Schluessel = SHA-256 des Cookie-Werts */
   webSessions: Record<string, WebSession>;
+  /** Fahrt-Details je Mitglied (neueste zuerst) */
+  details: Record<string, RideDetail[]>;
 }
 
 export const MAX_ITEMS_PER_MEMBER = 2000;
-const empty = (): Data => ({ version: 1, members: {}, invites: {}, follows: [], activities: {}, achievements: {}, webSessions: {} });
+const empty = (): Data => ({ version: 1, members: {}, invites: {}, follows: [], activities: {}, achievements: {}, webSessions: {}, details: {} });
+/** Fahrt-Details: hoechstens so viele je Mitglied, aelter als 400 Tage fallen weg */
+export const MAX_DETAILS_PER_MEMBER = 600;
+export const DETAIL_MAX_AGE_MS = 400 * 86_400_000;
 /** Web-Zugang: hoechstens so lange gueltig, hoechstens so viele je Mitglied (aelteste fallen weg) */
 export const WEB_SESSION_TTL_MS = 90 * 86_400_000;
 export const MAX_WEB_SESSIONS = 5;
@@ -166,6 +182,7 @@ export class Store {
     delete this.data.members[m.communityId];
     delete this.data.activities[m.communityId];
     delete this.data.achievements[m.communityId];
+    delete this.data.details[m.communityId];
     this.data.follows = this.data.follows.filter(([a, b]) => a !== m.communityId && b !== m.communityId);
     this.revokeWeb(m);
     this.byToken.delete(m.tokenHash); this.byPublic.delete(m.publicId);
@@ -260,6 +277,38 @@ export class Store {
     this.data.activities[m.communityId] = list.filter((x) => x.clientId !== clientId);
     return this.data.activities[m.communityId]!.length !== n;
   }
+  // ---------- Fahrt-Details (privat) ----------
+  upsertDetails(m: Member, items: RideDetail[], now: number) {
+    const list = (this.data.details[m.communityId] ??= []);
+    for (const d of items) {
+      const i = list.findIndex((x) => x.clientId === d.clientId);
+      if (i >= 0) list[i] = d; else list.push(d);
+    }
+    this.pruneDetails(m, now);
+  }
+  pruneDetails(m: Member, now: number) {
+    const list = (this.data.details[m.communityId] ?? []).filter((x) => x.startedAt >= now - DETAIL_MAX_AGE_MS);
+    list.sort((x, y) => y.startedAt - x.startedAt);
+    if (list.length > MAX_DETAILS_PER_MEMBER) list.length = MAX_DETAILS_PER_MEMBER;
+    if (list.length) this.data.details[m.communityId] = list; else delete this.data.details[m.communityId];
+  }
+  /** Eine Fahrt oder (ohne clientId) alle Details loeschen; gibt die Anzahl zurueck. */
+  deleteDetails(m: Member, clientId?: string): number {
+    const list = this.data.details[m.communityId] ?? [];
+    const keep = clientId ? list.filter((x) => x.clientId !== clientId) : [];
+    const n = list.length - keep.length;
+    if (keep.length) this.data.details[m.communityId] = keep; else delete this.data.details[m.communityId];
+    return n;
+  }
+  detailsOf(m: Member): RideDetail[] { return this.data.details[m.communityId] ?? []; }
+  detail(m: Member, clientId: string): RideDetail | null { return this.detailsOf(m).find((x) => x.clientId === clientId) ?? null; }
+  /** Darf `viewer` die Details dieser Fahrt sehen? Eigene immer; fremde nur, wenn verbunden und die Fahrt geteilt ist. */
+  canSeeDetail(viewer: Member, owner: Member, clientId: string): boolean {
+    if (viewer.communityId === owner.communityId) return true;
+    if (!this.connected(viewer).has(owner.communityId)) return false;
+    return (this.data.activities[owner.communityId] ?? []).some((a) => a.clientId === clientId);
+  }
+
   upsertAchievement(m: Member, a: AchievementPost) {
     const list = (this.data.achievements[m.communityId] ??= []);
     if (list.some((x) => x.key === a.key)) return false;

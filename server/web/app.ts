@@ -12,7 +12,7 @@ interface Activity {
   durationSec: number; distanceKm: number; gainM: number; avgPower: number; np: number; tss: number; drops: number; avgHr?: number; wkg?: number;
 }
 interface Achievement { key: string; at: number; kind: string; icon: string; title: string; detail?: string }
-type FeedItem = { type: "activity"; at: number; author: Author; activity: Activity } | { type: "achievement"; at: number; author: Author; achievement: Achievement };
+type FeedItem = { type: "activity"; at: number; author: Author; activity: Activity; details?: boolean } | { type: "achievement"; at: number; author: Author; achievement: Achievement };
 interface Rank { author: Author; value: number }
 interface Dashboard {
   weekStart: number; members: number; activeMembers: number; me: Author;
@@ -20,6 +20,12 @@ interface Dashboard {
   leaderboard: { hours: Rank[]; km: Rank[]; tss: Rank[] };
   recentAchievements: { author: Author; achievement: Achievement }[];
 }
+interface Effort { sec: number; watts: number | null; best90: number | null }
+interface RideDetail extends Omit<Activity, "drops" | "wkg"> {
+  workKj: number; maxPower: number; if: number; avgSpeed: number; avgCadence?: number; maxHr?: number; powerEstimated?: boolean; zones: number[]; efforts: Effort[];
+}
+interface MyRide { clientId: string; startedAt: number; name: string; category: string; kind: Activity["kind"]; app?: string; durationSec: number; distanceKm: number;
+  gainM: number; avgPower: number; np: number; tss: number; shared: boolean; prs: number }
 interface Member extends Author { joinedAt: number; isMe: boolean; following: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
 
 class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
@@ -98,13 +104,15 @@ function avatarEl(a: Author, size = 40): HTMLElement {
 }
 
 // ---------- Zustand ----------
-type View = "feed" | "week" | "members";
+type View = "feed" | "me" | "week" | "members";
 const state = {
   me: null as Author | null,
   view: "feed" as View,
   scope: "all" as "all" | "following",
   board: "hours" as "hours" | "km" | "tss",
   loadedAt: 0,
+  /** geoeffnete Fahrt-Details (Unteransicht); zurueck fuehrt zum vorherigen Reiter */
+  detail: null as { publicId: string; clientId: string } | null,
 };
 const root = () => document.getElementById("app")!;
 
@@ -144,10 +152,10 @@ function loginView(prefill = "", err?: string) {
 
 // ---------- Rahmen ----------
 function shell(content: Node) {
-  const tabs: [View, string, string][] = [["feed", "Feed", "📰"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
+  const tabs: [View, string, string][] = [["feed", "Feed", "📰"], ["me", "Ich", "🚴"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
   const nav = h("nav", { class: "tabs", "aria-label": "Bereiche" },
     ...tabs.map(([id, label, icon]) => on(h("button", { class: state.view === id ? "tab on" : "tab", "aria-current": state.view === id ? "page" : undefined, type: "button" },
-      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; void show(); })));
+      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; state.detail = null; void show(); })));
   const logout = on(h("button", { class: "btn ghost sm", type: "button" }, "Abmelden"), "click", () => {
     if (!confirm("Dieses Gerät abmelden?")) return;
     api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; loginView(); });
@@ -180,7 +188,8 @@ function activityCard(i: Extract<FeedItem, { type: "activity" }>) {
       a.drops > 0 ? h("span", { class: "drops", title: "Schweißtropfen" }, `💧 ${num(a.drops)}`) : null),
     h("h3", {}, a.name),
     h("span", { class: "chip" }, catLabel),
-    h("dl", { class: "kpis" }, ...kpis.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))));
+    h("dl", { class: "kpis" }, ...kpis.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    i.details ? on(h("button", { class: "btn sm details-btn", type: "button" }, "Details ›"), "click", () => openDetail(i.author.publicId, a.clientId)) : null);
   card.style.setProperty("--cat", catColor);
   return card;
 }
@@ -278,12 +287,130 @@ async function membersView() {
     h("p", { class: "muted small" }, "Folgen und „Gemeinsam fahren“ gehen in der Desktop-App.")));
 }
 
+// ---------- Ich: eigene Fahrten mit Details ----------
+function openDetail(publicId: string, clientId: string) { state.detail = { publicId, clientId }; void show(); }
+const kindLabel = (k: Activity["kind"], app?: string) => (k === "outdoor" ? "Outdoor" : k === "import" ? (app ?? "Import") : "Indoor");
+
+function myRideCard(me: Author, r: MyRide) {
+  const [catLabel, catColor] = CATEGORY[r.category] ?? CATEGORY.mixed!;
+  const card = on(h("button", { class: "card ride my-ride", type: "button", "aria-label": `${r.name} – Details` },
+    h("div", { class: "row" }, h("b", {}, r.name), h("span", { class: "spacer" }), r.prs > 0 ? h("span", { class: "chip pr", title: "Neue 90-Tage-Bestwerte", "aria-label": `${r.prs} neue 90-Tage-Bestwerte` }, `⭐ ${r.prs} neu`) : null),
+    h("div", { class: "muted small" }, `${new Date(r.startedAt).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })} · ${kindLabel(r.kind, r.app)} · ${catLabel}${r.shared ? " · geteilt" : ""}`),
+    h("div", { class: "mini" }, dur(r.durationSec), r.distanceKm > 0 ? ` · ${num(r.distanceKm, 1)} km` : "", r.avgPower ? ` · Ø ${num(r.avgPower)} W` : "", r.tss ? ` · ${num(r.tss)} TSS` : "")),
+    "click", () => openDetail(me.publicId, r.clientId));
+  card.style.setProperty("--cat", catColor);
+  return card;
+}
+
+async function meView() {
+  shell(h("p", { class: "muted" }, "Lade …"));
+  const load = (before?: number) => api<{ me: Author; rides: MyRide[] }>(`/web/api/rides${before ? `?before=${before}` : ""}`);
+  const first = await load();
+  if (!first.rides.length) {
+    shell(h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
+      h("div", { class: "card empty" },
+        h("p", {}, "Noch keine Fahrt-Details."),
+        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details am Handy“ einschalten. Dann erscheinen hier deine Fahrten der letzten 12 Monate – nur für dich."))));
+    return;
+  }
+  const list = h("div", { class: "feed" });
+  let lastMonth = "";
+  const append = (rides: MyRide[]) => {
+    for (const r of rides) {
+      const m = new Date(r.startedAt).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+      if (m !== lastMonth) { list.append(h("h4", { class: "day" }, m)); lastMonth = m; }
+      list.append(myRideCard(first.me, r));
+    }
+  };
+  append(first.rides);
+  const addMore = (rides: MyRide[]) => {
+    if (rides.length < 30) return;
+    let oldest = rides[rides.length - 1]!.startedAt;
+    const more = on(h("button", { class: "btn more", type: "button" }, "Ältere laden"), "click", () => {
+      more.setAttribute("disabled", "");
+      load(oldest).then((r) => { more.remove(); append(r.rides); if (r.rides.length >= 30) { oldest = r.rides[r.rides.length - 1]!.startedAt; more.removeAttribute("disabled"); list.append(more); } })
+        .catch((e) => { more.removeAttribute("disabled"); list.append(errorBox(e)); });
+    });
+    list.append(more);
+  };
+  addMore(first.rides);
+  shell(h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), list));
+}
+
+const effortLabel = (sec: number) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
+const ZONES = ["Z1 Erholung", "Z2 Grundlage", "Z3 Tempo", "Z4 Schwelle", "Z5 VO2max", "Z6 Anaerob", "Z7 Neuromuskulär"];
+
+async function detailView() {
+  const ref = state.detail!;
+  const back = on(h("button", { class: "btn ghost sm back", type: "button" }, "‹ Zurück"), "click", () => { state.detail = null; void show(); });
+  shell(h("section", {}, back, h("p", { class: "muted" }, "Lade …")));
+  const r = await api<{ author: Author; isMe: boolean; detail: RideDetail }>(`/web/api/rides/${encodeURIComponent(ref.publicId)}/${encodeURIComponent(ref.clientId)}`);
+  const d = r.detail;
+  const [catLabel, catColor] = CATEGORY[d.category] ?? CATEGORY.mixed!;
+  const facts: [string, string][] = [["Dauer", dur(d.durationSec)]];
+  if (d.distanceKm > 0) facts.push(["Strecke", `${num(d.distanceKm, 1)} km`]);
+  if (d.gainM > 0) facts.push(["Höhe", `${num(d.gainM)} Hm`]);
+  if (d.avgSpeed > 0) facts.push(["Ø Tempo", `${num(d.avgSpeed, 1)} km/h`]);
+  if (d.avgPower > 0) facts.push(["Ø Leistung", `${num(d.avgPower)} W`], ["NP", `${num(d.np)} W`], ["Max", `${num(d.maxPower)} W`]);
+  if (d.if > 0) facts.push(["IF", num(d.if, 2)]);
+  if (d.tss > 0) facts.push(["TSS", num(d.tss)]);
+  if (d.workKj > 0) facts.push(["Arbeit", `${num(d.workKj)} kJ`]);
+  if (d.avgCadence) facts.push(["Ø Trittfrequenz", `${num(d.avgCadence)} U/min`]);
+  if (d.avgHr) facts.push(["Ø HF", `${num(d.avgHr)} bpm`]);
+  if (d.maxHr) facts.push(["Max HF", `${num(d.maxHr)} bpm`]);
+
+  const efforts = d.efforts.filter((e) => e.watts != null);
+  const curve = h("div", { class: "curve", role: "table", "aria-label": "Bestleistung je Intervall im Vergleich zu den 90 Tagen davor" },
+    ...efforts.map((e) => {
+      const w = e.watts!, best = e.best90;
+      const top = Math.max(w, best ?? 0) || 1;
+      const isPr = best != null && w > best;
+      const bar = h("div", { class: `bar${isPr ? " pr" : ""}` }, h("span", { class: "fill" }), best != null ? h("span", { class: "mark", title: `90-Tage-Best ${best} W` }) : null);
+      (bar.firstChild as HTMLElement).style.width = `${Math.round((w / top) * 100)}%`;
+      if (best != null) (bar.lastChild as HTMLElement).style.left = `${Math.round((best / top) * 100)}%`;
+      const cmp = best == null ? h("span", { class: "muted small" }, "erstmals")
+        : isPr ? h("span", { class: "pr-text" }, `⭐ +${num(((w - best) / best) * 100)} %`)
+        : h("span", { class: "muted small" }, `${num((w / best) * 100)} %`);
+      return h("div", { class: "curve-row", role: "row" },
+        h("span", { class: "lbl", role: "cell" }, effortLabel(e.sec)),
+        h("b", { role: "cell" }, `${num(w)} W`),
+        h("div", { class: "bar-cell", role: "cell" }, bar),
+        h("span", { class: "cmp", role: "cell" }, cmp, best != null ? h("span", { class: "muted small block" }, `Best ${num(best)} W`) : null));
+    }));
+  const prs = efforts.filter((e) => e.best90 != null && e.watts! > e.best90).length;
+
+  const total = d.zones.reduce((a, b) => a + b, 0) || 1;
+  const stack = h("div", { class: "zone-stack", "aria-hidden": "true" }, ...d.zones.map((z, i) => {
+    const seg = h("span", { class: `z z${i + 1}` });
+    seg.style.width = `${(z / total) * 100}%`;
+    return seg;
+  }));
+  const zoneList = h("ul", { class: "zones" }, ...d.zones.map((z, i) => z > 0 ? h("li", {}, h("span", { class: `dot z${i + 1}` }), h("span", { class: "grow" }, ZONES[i]!), h("span", { class: "muted small" }, z < 60 ? `${Math.round(z)} s` : dur(z)), h("b", {}, `${num((z / total) * 100)} %`)) : null));
+
+  const head = h("div", { class: "detail-head" },
+    r.isMe ? null : h("div", { class: "who" }, avatarEl(r.author, 32), h("b", {}, r.author.displayName)),
+    h("h2", {}, d.name),
+    h("div", { class: "muted small" }, `${new Date(d.startedAt).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} · ${kindLabel(d.kind, d.app)}`),
+    h("span", { class: "chip" }, catLabel));
+  head.style.setProperty("--cat", catColor);
+  shell(h("section", { class: "detail" }, back, head,
+    h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    d.powerEstimated ? h("p", { class: "notice warn small" }, "Leistung aus dem Physikmodell geschätzt (kein Leistungsmesser).") : null,
+    efforts.length ? h("div", { class: "card" },
+      h("div", { class: "head" }, h("h3", {}, "Leistung vs. 90-Tage-Best"), prs ? h("span", { class: "chip pr" }, `⭐ ${prs} neu`) : null),
+      h("p", { class: "muted small" }, "Beste Leistung dieser Fahrt je Intervall im Vergleich zur Bestleistung der 90 Tage davor (Indoor-Fahrten)."),
+      curve) : null,
+    total > 1 ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen"), stack, zoneList) : null));
+}
+
 // ---------- Ablauf ----------
 let showing = 0;
 async function show() {
   const run = ++showing;
   try {
-    if (state.view === "feed") await feedView();
+    if (state.detail) await detailView();
+    else if (state.view === "feed") await feedView();
+    else if (state.view === "me") await meView();
     else if (state.view === "week") await weekView();
     else await membersView();
     state.loadedAt = Date.now();
@@ -291,6 +418,7 @@ async function show() {
   } catch (e) {
     if (run !== showing) return;
     if (e instanceof ApiError && e.status === 401) { state.me = null; loginView("", "Abgemeldet – bitte neu koppeln."); return; }
+    if (state.detail && e instanceof ApiError && e.status === 404) { state.detail = null; shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Zurück"), "click", () => void show()))); return; }
     shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void show())));
   }
 }

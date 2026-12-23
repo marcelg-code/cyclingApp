@@ -30,6 +30,8 @@ Die App-Seite spricht weiterhin nur mit dem lokalen Dienst. Nur der Dienst spric
 4. Profil → Einstellungen → **Community**: festlegen, was geteilt wird.
 
 Weitere Einladung: `pnpm community invite` (optional `--uses 3 --note "Radgruppe"`), während der Server läuft.
+Welche Codes noch frei sind: `pnpm community invites` (Code, freie Beitritte, genutzt/gesamt, Datum, Notiz; `--all` zeigt auch
+verbrauchte). Auf dem eigenen Server: `invites.sh` ([COMMUNITY-SERVER.md](COMMUNITY-SERVER.md#schritt-10--freunde-einladen)).
 
 ## Identität
 - **Community-ID** (`RA-XXXX-XXXX-XX`): vergibt der Server beim Beitritt, bleibt **für immer gleich**, **nur du siehst sie**
@@ -75,6 +77,18 @@ Der Community-Server liefert eine kleine Web-Seite aus: **`https://myrideapp.duc
 Servers). Feed (Alle/Gefolgt), **Woche** (km, Stunden, Fahrten, Höhenmeter, Podium und Bestenliste nach Stunden/km/TSS,
 Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch als Symbol auf dem Startbildschirm
 (*Zum Home-Bildschirm*). Nur lesen: Teilen, Folgen, Einstellungen und „Gemeinsam fahren“ bleiben in der Desktop-App.
+
+**Fahrt-Details (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details am Handy“**
+einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
+- **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit dem HF-Häkchen
+- **Leistung vs. 90-Tage-Best:** deine beste Leistung über 5 s, 30 s, 1, 5, 10, 20, 30 und 60 min im Vergleich zur Bestleistung
+  der 90 Tage davor (wie in RideApp: Indoor-Fahrten), mit ⭐ für neue Bestwerte
+- **Zeit in Leistungszonen** Z1–Z7
+
+Sichtbar für **dich** – und für **verbundene** Mitglieder (gegenseitig gefolgt) nur bei Fahrten, die du ohnehin in der Community
+teilst („Details ›“ im Feed). Alle anderen bekommen „nicht gefunden“. Nie dabei: Gewicht, W/kg, FTP, GPS, Rohdaten, Simulator-
+und Demo-Fahrten. Hinweis: Aus NP und IF lässt sich deine FTP ungefähr ablesen – deshalb nur für Verbundene. **Ausschalten löscht
+alle Details auf dem Server**, Austreten ebenso; Details älter als 400 Tage löscht der Server selbst (max. 600 je Mitglied).
 
 ![Community am Handy: Anmelden, Feed, Woche](images/community-web.jpg)
 
@@ -128,6 +142,7 @@ systemd-Dienst. Fertige Dateien liegen in [`server/deploy/`](../server/deploy):
 | `Caddyfile` | HTTPS mit automatischem Zertifikat, nur `/v1/*`, `/web/*`, `/` und das Manifest werden weitergereicht, HSTS, kein Zugriffs-Log |
 | `community.env.example` | Einstellungen (siehe unten) → `/etc/rideapp-community.env` |
 | `invite.sh` | Einladung auf dem Server erzeugen: `invite.sh 1 "Anna"` |
+| `invites.sh` | offene Einladungen mit freien Beitritten anzeigen (`--all`: auch verbrauchte) |
 | `backup.sh` | tägliche Kopie von `community.json`, 14 Tage aufbewahrt |
 
 Der Server ist eine einzelne Datei ohne Abhängigkeiten (Node ≥ 22): `pnpm build:server` erzeugt `server/dist/server.mjs`.
@@ -162,7 +177,8 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
-`POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members`. Code: `server/web/`, Tests: `server/test/web.test.ts`.
+`POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·
+`GET /web/api/rides/:publicId/:clientId` (Detail; eigene oder verbunden + geteilt, sonst 404). Code: `server/web/`, Tests: `server/test/web.test.ts`.

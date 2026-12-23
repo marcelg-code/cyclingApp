@@ -38,7 +38,19 @@ async function adminToken(): Promise<string> {
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const cmd = process.argv[2] ?? "start";
 
-if (cmd === "invite") {
+if (cmd === "invites") {
+  // Einladungen mit verbleibenden Beitritten anzeigen (--all: auch verbrauchte)
+  const res = await fetch(`http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}/v1/admin/invites`, { headers: { "X-Admin-Token": await adminToken() } }).catch(() => null);
+  if (!res) { console.error("Server nicht erreichbar – läuft er? (pnpm community)"); process.exit(1); }
+  const b = (await res.json()) as { invites?: { code: string; note?: string; createdAt: number; uses: number; maxUses: number; left: number }[]; error?: string };
+  if (!res.ok || !b.invites) { console.error(b.error ?? res.status); process.exit(1); }
+  const list = process.argv.includes("--all") ? b.invites : b.invites.filter((i) => i.left > 0);
+  if (!list.length) console.log(process.argv.includes("--all") ? "Keine Einladungen." : "Keine offenen Einladungen (alle verbraucht). Neue: invite");
+  else {
+    console.log("Code           frei  genutzt  erstellt    Notiz");
+    for (const i of list) console.log(`${i.code.padEnd(14)} ${String(i.left).padStart(4)}  ${`${i.uses}/${i.maxUses}`.padStart(7)}  ${new Date(i.createdAt).toLocaleDateString("de-DE").padEnd(10)}  ${i.note ?? ""}`);
+  }
+} else if (cmd === "invite") {
   const res = await fetch(`http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}/v1/admin/invites`, {
     method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": await adminToken() },
     body: JSON.stringify({ maxUses: Number(arg("--uses") ?? 1), ...(arg("--note") ? { note: arg("--note") } : {}) }),

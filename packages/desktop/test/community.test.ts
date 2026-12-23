@@ -73,6 +73,30 @@ describe("Community ueber den lokalen Dienst", () => {
     expect((await api("/api/community/activities/ride-0001-test", { method: "DELETE" })).status).toBe(200); // Teilen zuruecknehmen geht immer
   });
 
+  it("Fahrt-Details: nur nach Freigabe, Dienst filtert Fremdfelder und HF (ohne Freigabe), Ausschalten löscht auf dem Server", async () => {
+    const d = { clientId: "ride-det-0001", startedAt: Date.now() - 3600_000, name: "Details", category: "sweetspot", kind: "indoor", durationSec: 3600, distanceKm: 30,
+      gainM: 100, workKj: 700, avgPower: 200, maxPower: 600, np: 215, if: 0.86, tss: 70, avgSpeed: 30, avgCadence: 88, avgHr: 142, maxHr: 170,
+      zones: [600, 1200, 900, 700, 150, 40, 10], efforts: [{ sec: 60, watts: 400, best90: 420, extra: "x" }], weightKg: 75, ftp: 250, lat: 47.9, wkg: 2.7 };
+    const put = (items: unknown[]) => api("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) });
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: false }) });
+    expect((await put([d])).status).toBe(409); // Standard: aus
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: true }) });
+    expect((await put([d])).status).toBe(200);
+    const raw = JSON.stringify(store.data.details);
+    for (const leak of ["weightKg", "ftp", "lat", "wkg", "avgHr", "maxHr", "extra"]) expect(raw).not.toContain(leak);
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: true }) });
+    await put([d]);
+    expect(Object.values(store.data.details)[0]![0]).toMatchObject({ avgHr: 142, maxHr: 170 });
+    expect((await (await api("/api/community/details")).json()).ids).toEqual(["ride-det-0001"]);
+    expect((await put(Array.from({ length: 26 }, () => d))).status).toBe(400);
+    expect((await api("/api/community/details/ride-det-0001", { method: "DELETE" })).status).toBe(200);
+    await put([d]);
+    // ausschalten -> alle Details sofort vom Server
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false }) });
+    expect(Object.keys(store.data.details)).toEqual([]);
+    expect((await put([d])).status).toBe(409);
+  });
+
   it("Am Handy ansehen: Kopplungscode erzeugen, Geräte auflisten und abmelden – Token bleibt im Dienst", async () => {
     const r = await api("/api/community/web/pair", { method: "POST", body: "{}" });
     const body = await r.json();

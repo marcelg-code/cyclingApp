@@ -1,0 +1,11 @@
+{
+  "name": "RideApp Community",
+  "short_name": "RideApp",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0c1220",
+  "theme_color": "#0c1220",
+  "lang": "de",
+  "icons": [{ "src": "/web/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

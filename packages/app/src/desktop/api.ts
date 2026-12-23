@@ -29,6 +29,9 @@ export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
 // ---------- Community ----------
 export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean }
+/** Am Handy/im Browser ansehen: einmaliger Kopplungscode und verbundene Geraete (nur lesen) */
+export interface WebPairing { code: string; expiresAt: number; ttlSec: number; url: string }
+export interface WebSessionInfo { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
 export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs }
 export interface CommunityAvatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: import("@rideapp/core").RiderLook }
 export interface CommunityAuthor { publicId: string; displayName: string; avatar: CommunityAvatar; level: number }
@@ -142,6 +145,9 @@ export const desktopApi = {
   communityFollow: (publicId: string, on: boolean) => call<{ following: boolean }>(`/api/community/follow/${encodeURIComponent(publicId)}`, { method: on ? "PUT" : "DELETE" }),
   communityShareActivity: (a: CommunityActivity) => call<{ ok: true }>(`/api/community/activities/${encodeURIComponent(a.clientId)}`, { method: "PUT", body: JSON.stringify(a) }),
   communityUnshareActivity: (clientId: string) => call<{ deleted: boolean }>(`/api/community/activities/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
+  communityWebPair: () => call<WebPairing>("/api/community/web/pair", { method: "POST", body: "{}" }),
+  communityWebSessions: () => call<{ sessions: WebSessionInfo[] }>("/api/community/web/sessions"),
+  communityWebRevoke: (id?: string) => call<{ revoked: number }>(`/api/community/web/sessions${id ? `/${encodeURIComponent(id)}` : ""}`, { method: "DELETE" }),
   communityLive: () => call<LiveBoardView>("/api/community/live"),
   communityLivePut: (u: LiveUpdate) => call<{ ok: true }>("/api/community/live", { method: "PUT", body: JSON.stringify(u) }),
   communityLiveStop: () => call<{ ok: true }>("/api/community/live", { method: "DELETE" }),

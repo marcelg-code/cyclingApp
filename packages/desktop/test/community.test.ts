@@ -73,6 +73,26 @@ describe("Community ueber den lokalen Dienst", () => {
     expect((await api("/api/community/activities/ride-0001-test", { method: "DELETE" })).status).toBe(200); // Teilen zuruecknehmen geht immer
   });
 
+  it("Am Handy ansehen: Kopplungscode erzeugen, Geräte auflisten und abmelden – Token bleibt im Dienst", async () => {
+    const r = await api("/api/community/web/pair", { method: "POST", body: "{}" });
+    const body = await r.json();
+    expect(r.status).toBe(200);
+    expect(body).toMatchObject({ code: expect.stringMatching(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/), ttlSec: 600, url: `${base}/` });
+    expect(JSON.stringify(body)).not.toMatch(/token|RA-/i);
+    // Handy loest den Code beim Community-Server ein
+    const login = await fetch(`${base}/web/api/login`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base, "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36" }, body: JSON.stringify({ code: body.code }) });
+    expect(login.status).toBe(200);
+    const list = (await (await api("/api/community/web/sessions")).json()).sessions as { id: string; label: string }[];
+    expect(list).toHaveLength(1);
+    expect(list[0]!.label).toBe("Chrome auf Android");
+    expect((await api("/api/community/web/sessions/../../x", { method: "DELETE" })).status).toBe(404);
+    expect((await (await api(`/api/community/web/sessions/${list[0]!.id}`, { method: "DELETE" })).json()).revoked).toBe(1);
+    expect((await (await api("/api/community/web/sessions")).json()).sessions).toHaveLength(0);
+    // ohne Session-Token des Dienstes / von fremder Herkunft: abgelehnt
+    expect((await fetch(`${srv.origin}/api/community/web/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status).toBe(401);
+    expect((await fetch(`${srv.origin}/api/community/web/pair`, { method: "POST", headers: { "Content-Type": "application/json", "X-RideApp-Session": srv.token, Origin: "https://evil.example" }, body: "{}" })).status).toBe(403);
+  });
+
   it("Dashboard, Mitglieder, Folgen; Austritt loescht beim Server und lokal", async () => {
     // zweites Mitglied direkt beim Server
     const other = await (await fetch(`${base}/v1/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invite: await invite(), displayName: "Anna" }) })).json();

@@ -50,7 +50,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Community** mit Freunden: Willkommensseite, Feed nach Tagen mit Wochen-Ziel und den Fleißigsten, Dashboard mit Podium,
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
-  `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
+  `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md);
+  **am Handy ansehen** (Web, nur lesen) nach „Handy verbinden“ mit Einmal-Code
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
 - **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;
@@ -117,6 +118,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.4.1 && git push origin v0.4.1`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v0.5.0 && git push origin v0.5.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

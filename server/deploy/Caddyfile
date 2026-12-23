@@ -1,9 +1,9 @@
 # /etc/caddy/Caddyfile – HTTPS mit automatischem Let's-Encrypt-Zertifikat
 # community.example.org durch die eigene (Sub-)Domain ersetzen.
 community.example.org {
-	# nur die API weiterreichen, alles andere: 404
-	@api path /v1/*
-	handle @api {
+	# API (/v1/*) und Web-Ansicht fuers Handy (/, /web/*, /manifest.webmanifest) – alles andere beantwortet der Server mit 401/404
+	@app path /v1/* /web/* / /index.html /manifest.webmanifest
+	handle @app {
 		request_body {
 			max_size 64KB
 		}

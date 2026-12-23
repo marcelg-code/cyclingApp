@@ -607,6 +607,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       return send(res, 200, await communityStatus(settings));
     }
     if (m === "GET" && path === "/api/community/me") return send(res, 200, await api("/v1/me"));
+    // ---- Am Handy/im Browser ansehen: einmaliger Kopplungscode (10 min) und Geraete verwalten ----
+    // Der Code ist zum Abtippen gedacht (wie der Wiederherstellungscode); das Token des Dienstes bleibt hier.
+    if (m === "POST" && path === "/api/community/web/pair") {
+      const r = await api<{ code: unknown; expiresAt: unknown; ttlSec: unknown }>("/v1/web/pair", { method: "POST", body: {} });
+      if (typeof r.code !== "string" || !/^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(r.code) || typeof r.expiresAt !== "number") throw new CommunityError("Unerwartete Antwort vom Community-Server");
+      return send(res, 200, { code: r.code, expiresAt: r.expiresAt, ttlSec: Number(r.ttlSec) || 600, url: `${c.url}/` });
+    }
+    if (m === "GET" && path === "/api/community/web/sessions") return send(res, 200, await api("/v1/web/sessions"));
+    const wsess = /^\/api\/community\/web\/sessions(?:\/([A-Za-z0-9_-]{12}))?$/.exec(path);
+    if (wsess && m === "DELETE") return send(res, 200, await api(`/v1/web/sessions${wsess[1] ? `/${wsess[1]}` : ""}`, { method: "DELETE" }));
     // ---- Gemeinsam fahren ----
     if (path === "/api/community/live") {
       if (m === "PUT") {

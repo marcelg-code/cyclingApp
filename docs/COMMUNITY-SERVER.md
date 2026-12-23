@@ -169,8 +169,9 @@ Caddy holt das Zertifikat in den ersten Sekunden. Prüfen, am besten vom Laptop:
 curl.exe -s https://community.deinedomain.de/v1/health
 ```
 
-Erwartet: `{"ok":true,"api":"1","name":"RideApp Community"}`. Jede andere Adresse (z. B. `https://community.deinedomain.de/`)
-liefert 404. Das ist gewollt.
+Erwartet: `{"ok":true,"api":"1","name":"RideApp Community"}`. Unter `https://community.deinedomain.de/` erscheint die
+**Web-Ansicht fürs Handy** (Anmelden mit Kopplungscode, siehe [COMMUNITY.md](COMMUNITY.md#am-handy-ansehen-web-nur-lesen)).
+Caddy reicht nur `/v1/*`, `/web/*`, `/` und das Manifest weiter, alles andere liefert 404.
 
 Läuft das nicht, siehe [Fehlerbehebung](#fehlerbehebung).
 
@@ -241,6 +242,14 @@ ssh root@203.0.113.10 "systemctl restart rideapp-community && curl -s http://127
 ```
 
 Die Daten bleiben erhalten. Laufende „Gemeinsam fahren“-Anzeigen sind kurz leer, weil sie nur im Arbeitsspeicher liegen.
+Die Web-Ansicht steckt in `server.mjs` und wird mit aktualisiert; angemeldete Handys bleiben angemeldet.
+
+**Caddyfile** (nur wenn es sich geändert hat, z. B. mit der Web-Ansicht ab v0.5.0):
+
+```powershell
+scp server/deploy/Caddyfile root@203.0.113.10:/tmp/Caddyfile
+ssh root@203.0.113.10 "sed -i 's/community.example.org/community.deinedomain.de/' /tmp/Caddyfile && install -m 644 /tmp/Caddyfile /etc/caddy/Caddyfile && caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy"
+```
 
 **Betriebssystem:** Sicherheitsupdates spielt `unattended-upgrades` automatisch ein. Etwa einmal im Monat
 `apt update && apt -y full-upgrade` ausführen und bei Bedarf `reboot`. Der Dienst startet von selbst wieder.
@@ -258,6 +267,8 @@ Die Daten bleiben erhalten. Laufende „Gemeinsam fahren“-Anzeigen sind kurz l
 - [ ] `COMMUNITY_TRUST_PROXY=1` nur, solange ausschließlich Caddy davorsteht
 - [ ] Admin-Schlüssel (`admin.token`) nie weitergeben. Einladungen nur über `invite.sh` auf dem Server erzeugen.
 - [ ] Automatische Updates an, Sicherung läuft (Schritt 11)
+- [ ] Web-Ansicht: `https://…/` zeigt die Anmeldung; im Browser (Entwicklertools → Application → Cookies) hat `__Host-rideapp`
+      die Häkchen *HttpOnly* und *Secure*
 
 Der Server selbst schützt sich ohne weitere Einstellungen:
 - nur mit Einladung beitreten; Tokens und Codes nur gehasht gespeichert
@@ -344,8 +355,10 @@ scp server/dist/server.mjs server/deploy/* ubuntu@203.0.113.10:/tmp/rideapp/
 
 ```powershell
 pnpm build:server
-scp server/dist/server.mjs ubuntu@203.0.113.10:/tmp/server.mjs
+scp server/dist/server.mjs server/deploy/Caddyfile ubuntu@203.0.113.10:/tmp/
 ssh -t ubuntu@203.0.113.10 "sudo install -m 644 /tmp/server.mjs /opt/rideapp-community/server.mjs && sudo systemctl restart rideapp-community && curl -s http://127.0.0.1:5280/v1/health"
+# nur wenn sich das Caddyfile geaendert hat:
+ssh -t ubuntu@203.0.113.10 "sed -i 's/community.example.org/myrideapp.duckdns.org/' /tmp/Caddyfile && sudo install -m 644 /tmp/Caddyfile /etc/caddy/Caddyfile && sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy"
 ```
 
 **Sicherung:** Schritt 11 (cron) wie oben. Zusätzlich ab und zu ein Boot-Volume-Backup in der Konsole

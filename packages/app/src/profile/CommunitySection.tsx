@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { UserProfile } from "@rideapp/core";
 import { desktopApi, isDesktop, type CommunityPrefs, type CommunityStatus } from "../desktop/api";
 import { syncCommunity } from "../community/sync";
+import { WebAccess } from "./WebAccess";
 
 const SWITCHES: { k: keyof CommunityPrefs; label: string; hint: string }[] = [
   { k: "shareRides", label: "Fahrten in der Community teilen", hint: "Zusammenfassung: Datum, Name, Kategorie, Dauer, km, Hm, Ø W, NP, TSS, Tropfen – keine Rohdaten, keine GPS-Spur. Automatisch für neue Fahrten (bis 14 Tage zurück), ältere einzeln im Tagebuch." },
@@ -53,6 +54,7 @@ export function CommunitySection({ profile, onChange, onOpenCommunity }: { profi
               <span><span>{s.label}</span><span className="muted small block">{s.hint}</span></span>
             </label>
           ))}
+          <WebAccess serverUrl={st.url} />
           <div className="row-btns">
             <button className="btn sm" disabled={busy} onClick={() => void run(async () => { setCode((await desktopApi.communityNewRecovery()).recoveryCode); })}>Neuen Wiederherstellungscode erzeugen</button>
             {leave === 0 && <button className="btn sm danger" disabled={busy} onClick={() => setLeave(1)}>Community verlassen</button>}

@@ -137,6 +137,12 @@ Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links i
 Der gemeinsame Server `https://myrideapp.duckdns.org` ist beim Beitreten schon eingetragen – du brauchst nur einen
 Einladungscode. Eigenen Server betreiben: [Anleitung](COMMUNITY-SERVER.md).
 
+**Am Handy:** Profil → Einstellungen → Community → „📱 Handy verbinden“ zeigt einen Code für 10 Minuten. Am Handy
+`https://myrideapp.duckdns.org/` öffnen, Code eingeben – schon siehst du Feed, Woche und Mitglieder (nur lesen).
+Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMUNITY.md#am-handy-ansehen-web-nur-lesen).
+
+![Community am Handy](images/community-web.jpg)
+
 ![Community-Feed](images/community-feed.jpg)
 ![Community-Dashboard](images/community-dashboard.jpg)
 ![Community-Mitglieder](images/community-members.jpg)

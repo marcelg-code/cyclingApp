@@ -1,5 +1,5 @@
 # Baut RideApp.exe auf Windows und haengt sie (mit SHA-256) an ein GitHub-Release.
-# Ausloesen: Tag pushen, z.B.  git tag v0.4.1 && git push origin v0.4.1
+# Ausloesen: Tag pushen, z.B.  git tag v0.5.0 && git push origin v0.5.0
 # Manuell (ohne Release, nur Artefakt): Actions -> Release -> Run workflow
 name: Release
 on:

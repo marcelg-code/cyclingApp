@@ -8,7 +8,7 @@
     "start": "node scripts/run.mjs",
     "build": "node scripts/build.mjs",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p web"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

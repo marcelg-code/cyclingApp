@@ -14,7 +14,9 @@ const addRide = (daysAgo: number, seed = 1) => saveRide({ streams: simulateWorko
 /** Fake des lokalen Dienstes (Community-Routen) – zeichnet auf, was geteilt wird. */
 function fakeService() {
   const state = { joined: false, url: "https://myrideapp.duckdns.org", settings: { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false }, communityId: null as string | null };
-  const shared: { activities: Record<string, any>; achievements: Record<string, any>; profile: any; follows: string[] } = { activities: {}, achievements: {}, profile: null, follows: [] };
+  type WebSess = { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number };
+  const shared: { activities: Record<string, any>; achievements: Record<string, any>; profile: any; follows: string[]; web: WebSess[] } = { activities: {}, achievements: {}, profile: null, follows: [],
+    web: [{ id: "abcdefghijkl", label: "Safari auf iPhone", createdAt: Date.now() - 86_400_000, lastUsed: Date.now(), expiresAt: Date.now() + 80 * 86_400_000 }] };
   const status = () => ({ joined: state.joined, url: state.joined ? state.url : null, communityId: state.communityId, settings: state.settings });
   const anna = { publicId: "pub-anna-01", displayName: "Anna", avatar: { emoji: "🦊", color: "#ff8519" }, level: 9 };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -32,6 +34,9 @@ function fakeService() {
     }
     if (url === "/api/community/settings") { Object.assign(state.settings, body); return json(status()); }
     if (url === "/api/community/profile") { shared.profile = body; return json({ ok: true }); }
+    if (url === "/api/community/web/pair") return json({ code: "K7QM-2XHT", expiresAt: Date.now() + 600_000, ttlSec: 600, url: `${state.url}/` });
+    if (url === "/api/community/web/sessions" && m === "GET") return json({ sessions: shared.web });
+    if (url.startsWith("/api/community/web/sessions") && m === "DELETE") { const id = url.split("/").pop(); const n = shared.web.length; shared.web = id === "sessions" ? [] : shared.web.filter((x) => x.id !== id); return json({ revoked: n - shared.web.length }); }
     if (url.startsWith("/api/community/activities/")) { const id = url.split("/").pop()!; if (m === "DELETE") delete shared.activities[id]; else shared.activities[id] = body; return json({ ok: true }); }
     if (url.startsWith("/api/community/achievements/")) { shared.achievements[url.split("/").pop()!] = body; return json({ added: true }); }
     if (url.startsWith("/api/community/feed")) return json({ items: [
@@ -123,6 +128,22 @@ describe("Community", () => {
     svc.state.joined = true; svc.state.communityId = "RA-7K3P-9XQM-2H"; svc.state.url = "http://127.0.0.1:5280";
     render(<App manager={new DeviceManager()} initialTab="community" />);
     expect((await screen.findByText(/lokalen Test-Community/)).textContent).toMatch(/myrideapp\.duckdns\.org/);
+  });
+
+  it("Am Handy ansehen: Code mit Adresse, Geräte abmelden", async () => {
+    desktop(); const svc = fakeService();
+    svc.state.joined = true; svc.state.communityId = "RA-7K3P-9XQM-2H";
+    render(<App manager={new DeviceManager()} initialTab="community" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Einstellungen" }));
+    expect(await screen.findByText("Safari auf iPhone")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Handy verbinden/ }));
+    expect((await screen.findByLabelText("Code")).textContent).toBe("K7QM-2XHT");
+    expect(screen.getByText("https://myrideapp.duckdns.org/")).toBeTruthy();
+    expect(screen.getByText(/Gültig noch \d+:\d{2} min/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fertig" }));
+    fireEvent.click(screen.getByRole("button", { name: "Safari auf iPhone abmelden" }));
+    await waitFor(() => expect(svc.shared.web).toHaveLength(0));
+    await waitFor(() => expect(screen.queryByText("Safari auf iPhone")).toBeNull());
   });
 
   it("Teilen: erst nach Freigabe; nur frische Fahrten; ohne HF/W/kg; Erfolge nur frische; Name/Level im Profil", async () => {

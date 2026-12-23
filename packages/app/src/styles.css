@@ -749,6 +749,15 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .ml-main small { color: var(--muted); }
 .community-id { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px dashed var(--line); }
 .community-id code { font-size: 1.1rem; letter-spacing: .06em; user-select: all; }
+.web-access { display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); margin: 4px 0; }
+.web-access h4 { margin: 0; }
+.web-access p { margin: 0; }
+.web-access > .btn { justify-self: start; }
+.pair-box { display: grid; gap: 6px; justify-items: start; }
+.pair-box ol { margin: 0; padding-left: 18px; line-height: 1.6; }
+.pair-code { font-size: 1.8rem; letter-spacing: .16em; padding: 8px 16px; font-family: var(--num); }
+.web-sessions { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.web-sessions li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .link-btn { background: none; border: 0; padding: 0; color: #7cc8ff; cursor: pointer; text-decoration: underline; font: inherit; }
 .ach-toast { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: grid; gap: 8px; max-width: 380px; padding: 14px 16px; border-radius: 14px;
   background: var(--panel); border: 2px solid #f6d32d; box-shadow: 0 18px 40px #0009; animation: celpop .3s ease-out; }

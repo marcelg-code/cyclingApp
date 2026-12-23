@@ -63,6 +63,35 @@ Daten auf dem Server (Fahrten, Erfolge, Follower).
 |---|---|---|
 | ![Feed](images/community-feed.jpg) | ![Dashboard](images/community-dashboard.jpg) | ![Mitglieder](images/community-members.jpg) |
 
+## Am Handy ansehen (Web, nur lesen)
+Der Community-Server liefert eine kleine Web-Seite aus: **`https://myrideapp.duckdns.org/`** (bzw. die Adresse des eigenen
+Servers). Feed (Alle/Gefolgt), **Woche** (km, Stunden, Fahrten, Höhenmeter, Podium und Bestenliste nach Stunden/km/TSS,
+Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch als Symbol auf dem Startbildschirm
+(*Zum Home-Bildschirm*). Nur lesen: Teilen, Folgen, Einstellungen und „Gemeinsam fahren“ bleiben in der Desktop-App.
+
+![Community am Handy: Anmelden, Feed, Woche](images/community-web.jpg)
+
+**Verbinden:**
+1. RideApp → Profil → Einstellungen → Community → **„📱 Handy verbinden“**. Es erscheinen Adresse und ein Code wie `K7QM-2XHT`
+   (10 Minuten gültig, nur einmal verwendbar). „Link kopieren“ liefert `https://…/#code=K7QM-2XHT` zum Selbst-Schicken.
+2. Am Handy die Adresse öffnen, Code eingeben → **Anmelden**. RideApp zeigt danach „Verbunden: Safari auf iPhone“.
+3. Unter „Am Handy ansehen“ stehen alle verbundenen Geräte – einzeln oder alle **abmelden**. Am Handy: oben „Abmelden“.
+
+**Sicherheit:**
+- Das Handy bekommt **nie** den Zugang der Desktop-App, sondern einen eigenen **Web-Zugang nur zum Lesen** (256 Bit) im Cookie
+  `__Host-rideapp` (`HttpOnly`, `Secure`, `SameSite=Strict` – für Skripte unsichtbar, nur an die eigene Adresse). Der Server
+  speichert ihn nur als SHA-256, dazu eine grobe Gerätebezeichnung („Chrome auf Android“), nie den ganzen User-Agent.
+- Höchstens **5 Geräte** je Mitglied (das älteste fällt weg), jeder Web-Zugang gilt höchstens **90 Tage**. **Wiederherstellen**
+  (neuer Rechner) und **Austreten** beenden alle Web-Zugänge.
+- Kopplungscode: 40 Bit, 10 min, einmalig, nur im Arbeitsspeicher des Servers (als Hash); ein neuer Code ersetzt den alten.
+  Anmelden höchstens 10-mal pro Minute je IP.
+- Anmelden/Abmelden nur von der eigenen Seite (`Origin`/`Sec-Fetch-Site` geprüft, nur JSON, kein CORS). Alle anderen
+  Web-Routen nur `GET`; der Web-Zugang gilt nicht für die API `/v1` und umgekehrt.
+- Strenge CSP (`default-src 'none'; script-src 'self'; connect-src 'self'` …), keine Inline-Skripte, keine fremden Dateien,
+  Schriften oder Tracker; Inhalte werden nur als Text eingesetzt (kein `innerHTML`). Die Seite wird beim Bauen in
+  `server.mjs` eingebettet (`server/web/`, `scripts/web.mjs`), es gibt keinen Zugriff auf Dateien des Servers.
+- Die Seite zeigt nur, was du als Mitglied in der Desktop-App ohnehin siehst (geteilte Zusammenfassungen, keine Community-IDs).
+
 ## Gemeinsam fahren (live)
 Wer sich gegenseitig folgt, ist **verbunden** (Kennzeichen in der Mitgliederliste). Mit dem Schalter
 **Profil → Einstellungen → Community → „Gemeinsam fahren: live mit Verbundenen teilen“** zeigt das Fahrbild links unter den Bestwerten,
@@ -124,4 +153,8 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 ## API (v1, Server zu Server)
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
-`GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.
+`GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
+`DELETE /v1/web/sessions[/:id]` · `GET /v1/health` · `POST /v1/admin/invites` (Admin). Code: `server/src/app.ts`, Tests: `server/test`.
+
+**Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
+`POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members`. Code: `server/web/`, Tests: `server/test/web.test.ts`.

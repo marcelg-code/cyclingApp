@@ -1,12 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { AchievementPost, Activity, Avatar, Member, Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
  * RideApp-Community-API (v1). Wird nur von den lokalen RideApp-Diensten aufgerufen (Server zu Server) – kein CORS,
- * keine Cookies, keine HTML-Ausgabe. Zugang per Bearer-Token (serverseitig nur als SHA-256 gespeichert).
- * In Produktion hinter einem HTTPS-Reverse-Proxy betreiben (z. B. Caddy), siehe docs/COMMUNITY.md.
+ * Zugang per Bearer-Token (serverseitig nur als SHA-256 gespeichert).
+ * Dazu die Web-Ansicht fuer Handy/Browser (nur lesen, `/` und `/web/*`): Anmeldung per einmaligem Kopplungscode aus der
+ * Desktop-App, danach eigener Web-Zugang im HttpOnly-Cookie (SameSite=Strict) – nie das Desktop-Token. Kein CORS.
+ * In Produktion hinter einem HTTPS-Reverse-Proxy betreiben (z. B. Caddy), siehe docs/COMMUNITY-SERVER.md.
  */
 export const API_VERSION = "1";
 export const MAX_BODY = 64 * 1024;
@@ -15,6 +17,21 @@ const HEADERS = {
   "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
 };
 const DAY = 86_400_000;
+
+/** Statische Dateien der Web-Ansicht (beim Bauen eingebettet, siehe scripts/build.mjs) */
+export interface WebAssets { html: string; js: string; css: string; icon: string; manifest: string }
+/** Strenge CSP fuer die Web-Ansicht: nur eigene Dateien, keine Inline-Skripte, keine fremden Verbindungen */
+export const WEB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const WEB_HEADERS = {
+  "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+/** Grobe Geraete-Bezeichnung fuer die Liste der Web-Zugaenge – nie den ganzen User-Agent speichern. */
+export function deviceLabel(ua: string): string {
+  const dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X|Macintosh/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Gerät";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Browser";
+  return `${br} auf ${dev}`;
+}
 
 export interface AppOptions {
   store: Store;
@@ -26,6 +43,10 @@ export interface AppOptions {
   authLimitPerMin?: number;
   /** Hinter einem Reverse Proxy: Client-IP aus X-Forwarded-For (nur aktivieren, wenn der Proxy den Header setzt) */
   trustProxy?: boolean;
+  /** Web-Ansicht (Handy/Browser); ohne: nur die API */
+  web?: WebAssets;
+  /** Cookie mit Secure/__Host- (Standard: wie trustProxy, d. h. hinter dem HTTPS-Proxy) */
+  secureCookie?: boolean;
   now?: () => number;
   log?: (m: string) => void;
 }
@@ -153,6 +174,98 @@ export function createCommunityApp(o: AppOptions) {
     return req.socket.remoteAddress ?? "?";
   };
 
+  // ---------- Web-Ansicht ----------
+  const secure = o.secureCookie ?? !!o.trustProxy;
+  const COOKIE = secure ? "__Host-rideapp" : "rideapp_web";
+  const cookieAttrs = `Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+  const etag = (s: string) => `"${createHash("sha256").update(s).digest("base64url").slice(0, 22)}"`;
+  const assets = o.web ? new Map<string, { body: string; type: string; tag: string; html?: boolean }>([
+    ["/", { body: o.web.html, type: "text/html; charset=utf-8", tag: etag(o.web.html), html: true }],
+    ["/index.html", { body: o.web.html, type: "text/html; charset=utf-8", tag: etag(o.web.html), html: true }],
+    ["/web/app.js", { body: o.web.js, type: "text/javascript; charset=utf-8", tag: etag(o.web.js) }],
+    ["/web/app.css", { body: o.web.css, type: "text/css; charset=utf-8", tag: etag(o.web.css) }],
+    ["/web/icon.svg", { body: o.web.icon, type: "image/svg+xml", tag: etag(o.web.icon) }],
+    ["/manifest.webmanifest", { body: o.web.manifest, type: "application/manifest+json", tag: etag(o.web.manifest) }],
+  ]) : null;
+
+  function sendWeb(req: IncomingMessage, res: ServerResponse, path: string): boolean {
+    const a = assets?.get(path);
+    if (!a) return false;
+    const h: Record<string, string> = { ...WEB_HEADERS, "Content-Type": a.type, "Cache-Control": "no-cache", ETag: a.tag,
+      "Content-Security-Policy": a.html ? WEB_CSP : "default-src 'none'; frame-ancestors 'none'" };
+    if (secure) h["Strict-Transport-Security"] = "max-age=31536000";
+    if (req.headers["if-none-match"] === a.tag) { res.writeHead(304, h); res.end(); return true; }
+    res.writeHead(200, h);
+    res.end(req.method === "HEAD" ? undefined : a.body);
+    return true;
+  }
+
+  function readCookie(req: IncomingMessage): string | null {
+    for (const part of String(req.headers.cookie ?? "").split(";")) {
+      const i = part.indexOf("=");
+      if (i > 0 && part.slice(0, i).trim() === COOKIE) { const v = part.slice(i + 1).trim(); return /^[A-Za-z0-9_-]{20,100}$/.test(v) ? v : null; }
+    }
+    return null;
+  }
+
+  /** Schreibende Web-Anfragen nur von der eigenen Seite (gegen CSRF; zusaetzlich SameSite=Strict und JSON-Pflicht). */
+  function sameOrigin(req: IncomingMessage) {
+    const site = req.headers["sec-fetch-site"];
+    if (site !== undefined && site !== "same-origin") throw new HttpError(403, "Nicht erlaubt");
+    const origin = req.headers.origin, host = req.headers.host;
+    if (!origin || !host || origin !== `${secure ? "https" : "http"}://${host}`) throw new HttpError(403, "Nicht erlaubt");
+  }
+
+  function webAuth(req: IncomingMessage): Member {
+    const t = readCookie(req);
+    const r = t ? store.webSession(t, now()) : null;
+    if (!r) { rateLimit(`ip:${clientIp(req)}`); throw new HttpError(401, "Nicht angemeldet"); }
+    rateLimit(`m:${r.member.communityId}`);
+    // „Zuletzt genutzt“ nur stuendlich speichern (keine Schreiblast je Anfrage)
+    if (now() - r.session.lastUsed > 3600_000) { r.session.lastUsed = now(); void store.save(); }
+    return r.member;
+  }
+
+  async function handleWeb(req: IncomingMessage, res: ServerResponse, p: string, m: string, url: URL, ip: string) {
+    if (m === "POST" && p === "/web/api/login") {
+      sameOrigin(req);
+      rateLimit(`auth:${ip}`, authLimit);
+      const b = await readJson(req);
+      const raw = text(b.code, 20, "Code")!.toUpperCase().replace(/[\s-]/g, "");
+      if (!/^[0-9A-Z]{8}$/.test(raw)) throw new HttpError(400, "Code ungueltig");
+      const r = store.redeemPairing(`${raw.slice(0, 4)}-${raw.slice(4)}`, deviceLabel(String(req.headers["user-agent"] ?? "")), now());
+      if (!r) throw new HttpError(403, "Code ungueltig oder abgelaufen – in RideApp einen neuen erzeugen");
+      await store.save();
+      log("Web-Zugang eingerichtet.");
+      res.setHeader("Set-Cookie", `${COOKIE}=${r.token}; Max-Age=${Math.floor((r.session.expiresAt - now()) / 1000)}; ${cookieAttrs}`);
+      const me = store.data.members[r.session.communityId]!;
+      return send(res, 200, { ok: true, me: author(me) });
+    }
+    if (m === "POST" && p === "/web/api/logout") {
+      sameOrigin(req);
+      const t = readCookie(req);
+      if (t && store.revokeWebToken(t)) await store.save();
+      res.setHeader("Set-Cookie", `${COOKIE}=; Max-Age=0; ${cookieAttrs}`);
+      return send(res, 200, { ok: true });
+    }
+    if (m !== "GET") throw new HttpError(405, "Nur lesen");
+    const me = webAuth(req);
+    if (p === "/web/api/me") return send(res, 200, { me: author(me) });
+    if (p === "/web/api/feed") {
+      const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
+      const before = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
+      return send(res, 200, { items: feed(me, scope, Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER, 30) });
+    }
+    if (p === "/web/api/dashboard") return send(res, 200, dashboard(me));
+    if (p === "/web/api/members") {
+      const following = store.following(me);
+      // ohne „verbunden“ (Gemeinsam fahren gibt es nur in der Desktop-App)
+      return send(res, 200, { members: Object.values(store.data.members).map((x) => ({ ...memberView(x, me, following, new Set()), connected: undefined }))
+        .sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
   function auth(req: IncomingMessage): Member {
     const h = req.headers.authorization ?? "";
     const m = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(h);
@@ -212,6 +325,8 @@ export function createCommunityApp(o: AppOptions) {
     if (!req.headers.authorization) rateLimit(`ip:${ip}`);
     if (m === "POST" && (p === "/v1/join" || p === "/v1/recover")) rateLimit(`auth:${ip}`, authLimit);
     if (m === "GET" && p === "/v1/health") return send(res, 200, { ok: true, api: API_VERSION, name: "RideApp Community" });
+    if ((m === "GET" || m === "HEAD") && sendWeb(req, res, p)) return;
+    if (p.startsWith("/web/api/")) return handleWeb(req, res, p, m, url, ip);
 
     // Admin: Einladungen erzeugen (nur mit Admin-Schluessel)
     if (m === "POST" && p === "/v1/admin/invites") {
@@ -254,6 +369,18 @@ export function createCommunityApp(o: AppOptions) {
       if (m === "DELETE") { live.drop(me.communityId); store.remove(me); await store.save(); log("Mitglied ausgetreten, Daten geloescht."); return send(res, 200, { deleted: true }); }
     }
     if (m === "POST" && p === "/v1/me/recovery") { const code = store.newRecovery(me); await store.save(); return send(res, 200, { recoveryCode: code }); }
+
+    // ---- Web-Zugang fuer Handy/Browser: Kopplungscode erzeugen, Geraete ansehen und abmelden ----
+    if (m === "POST" && p === "/v1/web/pair") {
+      rateLimit(`pair:${me.communityId}`, 10);
+      const r = store.createPairing(me, now());
+      return send(res, 200, { ...r, ttlSec: Math.round((r.expiresAt - now()) / 1000) });
+    }
+    if (m === "GET" && p === "/v1/web/sessions") {
+      return send(res, 200, { sessions: store.webSessionsOf(me, now()).map(({ id, label, createdAt, lastUsed, expiresAt }) => ({ id, label, createdAt, lastUsed, expiresAt })) });
+    }
+    const ws = /^\/v1\/web\/sessions(?:\/([A-Za-z0-9_-]{12}))?$/.exec(p);
+    if (ws && m === "DELETE") { const n = store.revokeWeb(me, ws[1]); await store.save(); return send(res, 200, { revoked: n }); }
 
     const act = /^\/v1\/activities\/([A-Za-z0-9-]{8,64})$/.exec(p);
     if (act) {

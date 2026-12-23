@@ -27,6 +27,8 @@ export interface Activity {
 }
 export interface AchievementPost { key: string; at: number; kind: string; icon: string; title: string; detail?: string; sharedAt: number }
 export interface Invite { code: string; createdAt: number; uses: number; maxUses: number; note?: string }
+/** Web-Zugang (Handy/Browser, nur lesen): Cookie-Wert nur als SHA-256 gespeichert. */
+export interface WebSession { id: string; communityId: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
 
 export interface Data {
   version: 1;
@@ -36,10 +38,17 @@ export interface Data {
   follows: [string, string][];
   activities: Record<string, Activity[]>;
   achievements: Record<string, AchievementPost[]>;
+  /** Web-Zugaenge, Schluessel = SHA-256 des Cookie-Werts */
+  webSessions: Record<string, WebSession>;
 }
 
 export const MAX_ITEMS_PER_MEMBER = 2000;
-const empty = (): Data => ({ version: 1, members: {}, invites: {}, follows: [], activities: {}, achievements: {} });
+const empty = (): Data => ({ version: 1, members: {}, invites: {}, follows: [], activities: {}, achievements: {}, webSessions: {} });
+/** Web-Zugang: hoechstens so lange gueltig, hoechstens so viele je Mitglied (aelteste fallen weg) */
+export const WEB_SESSION_TTL_MS = 90 * 86_400_000;
+export const MAX_WEB_SESSIONS = 5;
+/** Kopplungscode fuer das Handy: so lange gueltig, einmalig */
+export const PAIR_TTL_MS = 10 * 60_000;
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** Community-ID: „RA-XXXX-XXXX-XX“ (Crockford-Base32 ohne I, L, O, U – gut ablesbar, 50 Bit Zufall). */
@@ -54,12 +63,19 @@ export const newToken = () => randomBytes(32).toString("base64url");
 export function newRecoveryCode(): string {
   return Array.from({ length: 5 }, () => Array.from({ length: 5 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")).join("-");
 }
+/** Kopplungscode „XXXX-XXXX“ (40 Bit, gut abtippbar) */
+export function newPairCode(): string {
+  const c = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
 export const newInviteCode = () => `RIDE-${Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")}`;
 
 export class Store {
   data: Data = empty();
   private byToken = new Map<string, string>();
   private byPublic = new Map<string, string>();
+  /** Kopplungscodes nur im Arbeitsspeicher (Hash → Mitglied, Ablauf) – nach einem Neustart einfach neu erzeugen */
+  private pairings = new Map<string, { communityId: string; expiresAt: number }>();
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
 
@@ -132,6 +148,7 @@ export class Store {
     const m = this.data.members[communityId];
     if (!m || m.recoveryHash !== sha256(recoveryCode)) return null;
     this.byToken.delete(m.tokenHash);
+    this.revokeWeb(m); // neuer Rechner, evtl. altes Geraet verloren: auch alle Web-Zugaenge beenden
     const token = newToken(), code = newRecoveryCode();
     m.tokenHash = sha256(token); m.recoveryHash = sha256(code);
     this.byToken.set(m.tokenHash, communityId);
@@ -150,7 +167,68 @@ export class Store {
     delete this.data.activities[m.communityId];
     delete this.data.achievements[m.communityId];
     this.data.follows = this.data.follows.filter(([a, b]) => a !== m.communityId && b !== m.communityId);
+    this.revokeWeb(m);
     this.byToken.delete(m.tokenHash); this.byPublic.delete(m.publicId);
+  }
+
+  // ---------- Web-Zugang (Handy/Browser, nur lesen) ----------
+  /** Neuer Kopplungscode fuer ein Mitglied; ein noch offener Code des Mitglieds wird ersetzt. */
+  createPairing(m: Member, now: number): { code: string; expiresAt: number } {
+    for (const [h, p] of this.pairings) if (p.communityId === m.communityId || p.expiresAt <= now) this.pairings.delete(h);
+    const code = newPairCode(), expiresAt = now + PAIR_TTL_MS;
+    this.pairings.set(sha256(code), { communityId: m.communityId, expiresAt });
+    return { code, expiresAt };
+  }
+
+  /** Code einloesen (einmalig): neuer Web-Zugang, Cookie-Wert nur hier im Klartext. */
+  redeemPairing(code: string, label: string, now: number): { token: string; session: WebSession } | null {
+    const h = sha256(code.toUpperCase());
+    const p = this.pairings.get(h);
+    this.pairings.delete(h);
+    if (!p || p.expiresAt <= now) return null;
+    const member = this.data.members[p.communityId];
+    if (!member) return null;
+    this.pruneWeb(now);
+    const mine = Object.entries(this.data.webSessions).filter(([, s]) => s.communityId === member.communityId).sort(([, a], [, b]) => a.createdAt - b.createdAt);
+    while (mine.length >= MAX_WEB_SESSIONS) delete this.data.webSessions[mine.shift()![0]];
+    const token = newToken();
+    const session: WebSession = { id: randomBytes(9).toString("base64url"), communityId: member.communityId, label, createdAt: now, lastUsed: now, expiresAt: now + WEB_SESSION_TTL_MS };
+    this.data.webSessions[sha256(token)] = session;
+    return { token, session };
+  }
+
+  /** Web-Zugang zum Cookie-Wert (abgelaufene gelten nicht). */
+  webSession(token: string, now: number): { session: WebSession; member: Member } | null {
+    const s = this.data.webSessions[sha256(token)];
+    if (!s || s.expiresAt <= now) return null;
+    const member = this.data.members[s.communityId];
+    return member ? { session: s, member } : null;
+  }
+
+  webSessionsOf(m: Member, now: number): WebSession[] {
+    return Object.values(this.data.webSessions).filter((s) => s.communityId === m.communityId && s.expiresAt > now).sort((a, b) => b.lastUsed - a.lastUsed);
+  }
+
+  /** Einen (id) oder alle Web-Zugaenge des Mitglieds beenden; liefert die Anzahl. */
+  revokeWeb(m: Member, id?: string): number {
+    let n = 0;
+    for (const [h, s] of Object.entries(this.data.webSessions)) {
+      if (s.communityId === m.communityId && (id === undefined || s.id === id)) { delete this.data.webSessions[h]; n++; }
+    }
+    for (const [h, p] of this.pairings) if (p.communityId === m.communityId && id === undefined) this.pairings.delete(h);
+    return n;
+  }
+
+  /** Web-Zugang per Cookie-Wert beenden (Abmelden am Handy). */
+  revokeWebToken(token: string): boolean {
+    const h = sha256(token);
+    if (!this.data.webSessions[h]) return false;
+    delete this.data.webSessions[h];
+    return true;
+  }
+
+  pruneWeb(now: number) {
+    for (const [h, s] of Object.entries(this.data.webSessions)) if (s.expiresAt <= now) delete this.data.webSessions[h];
   }
 
   following(m: Member): Set<string> {

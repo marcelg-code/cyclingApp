@@ -2,7 +2,11 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Store } from "./store";
-import { startCommunityServer } from "./app";
+import { startCommunityServer, type WebAssets } from "./app";
+
+/** Web-Ansicht (Handy/Browser), beim Bauen eingebettet (scripts/build.mjs) */
+declare const __RIDEAPP_WEB__: WebAssets | undefined;
+const web = typeof __RIDEAPP_WEB__ !== "undefined" ? __RIDEAPP_WEB__ : undefined;
 
 /**
  * RideApp-Community-Server.
@@ -53,9 +57,10 @@ if (cmd === "invite") {
     first = store.createInvite(5, "Erster Start").code;
     await store.save();
   }
-  const s = await startCommunityServer({ store, adminToken: admin, port, host, trustProxy: env.COMMUNITY_TRUST_PROXY === "1", log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
+  const s = await startCommunityServer({ store, adminToken: admin, port, host, trustProxy: env.COMMUNITY_TRUST_PROXY === "1", web, log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
   console.log(`RideApp Community läuft: http://${host}:${s.port}  (Daten: ${dataDir})`);
   console.log(`Mitglieder: ${Object.keys(store.data.members).length}`);
+  if (web) console.log(`Web-Ansicht (nur lesen): http://${host}:${s.port}/  – Anmelden mit Code aus RideApp (Einstellungen → Community → Handy verbinden)`);
   const open = Object.values(store.data.invites).filter((i) => i.uses < i.maxUses);
   if (open.length) console.log(`Offene Einladungen: ${open.map((i) => `${i.code} (${i.maxUses - i.uses}×)`).join(", ")}`);
   if (first) console.log(`→ In RideApp: Community → Beitreten mit Server http://${host}:${s.port} und Code ${first}`);

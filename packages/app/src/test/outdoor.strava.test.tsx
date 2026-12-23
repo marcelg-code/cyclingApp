@@ -59,7 +59,7 @@ describe("Outdoor-Ansicht", () => {
 describe("Strava im Profil", () => {
   it("ohne Desktop-Dienst: Hinweis statt Eingabefeldern (Secret nie im Browser)", () => {
     render(<ProfileScreen profile={profile} rides={[]} onChange={() => {}} onOpenRide={() => {}} stravaNotice="x" />);
-    expect(screen.getAllByText("Desktop-App nötig")).toHaveLength(2); // Strava + Wahoo
+    expect(screen.getAllByText("Desktop-App nötig")).toHaveLength(3); // Strava + Wahoo + intervals.icu
     expect(screen.queryByLabelText("Client-Secret")).toBeNull();
   });
 

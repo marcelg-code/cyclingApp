@@ -5,6 +5,7 @@ import { readBytes } from "../fileBytes";
 import { autoBackup } from "../desktop/autoBackup";
 import { desktopApi, fromBase64, isDesktop, type DesktopStatus } from "../desktop/api";
 import { fmtDur, fmtNum } from "../theme";
+import { IntervalsKeyForm } from "../profile/IntervalsCard";
 
 export const ZWIFT_KIND = "zwift";
 const MAX_FILES = 5000;
@@ -37,7 +38,6 @@ export function ZwiftImport({ profile, onClose, onOpen, onImported }: { profile:
   // Automatische Quellen (nur Desktop-App): intervals.icu und Zwift-Ordner auf diesem PC
   const desktop = isDesktop();
   const [st, setSt] = useState<DesktopStatus | null>(null);
-  const [apiKey, setApiKey] = useState("");
   const [since, setSince] = useState(() => localStorage.getItem(INTERVALS_SINCE) ?? isoDay(Date.now() - 365 * 86_400_000));
   const [allFiles, setAllFiles] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -171,11 +171,8 @@ export function ZwiftImport({ profile, onClose, onOpen, onImported }: { profile:
               </>
             ) : (
               <>
-                <span className="muted small">Zwift und Rouvy haben keine offene Schnittstelle – intervals.icu sammelt deine Fahrten von dort (kostenlos). Schlüssel: intervals.icu → Einstellungen → Developer Settings → API Key.</span>
-                <form className="row-btns" onSubmit={(e) => { e.preventDefault(); setBusy(true); setErr(null); desktopApi.intervalsConnect(apiKey.trim()).then((s) => { setSt(s); setApiKey(""); }).catch((x) => setErr((x as Error).message)).finally(() => setBusy(false)); }}>
-                  <input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API-Schlüssel" aria-label="intervals.icu API-Schlüssel" />
-                  <button className="btn" disabled={busy || apiKey.trim().length < 16}>Verbinden</button>
-                </form>
+                <span className="muted small">Zwift und Rouvy haben keine offene Schnittstelle – intervals.icu sammelt deine Fahrten von dort (kostenlos). Schlüssel: intervals.icu → Settings → Developer Settings → API Key. Die Verbindung findest du auch unter Profil → Einstellungen → Verbindungen.</span>
+                <IntervalsKeyForm disabled={busy} onConnected={setSt} onError={setErr} />
               </>
             )}
           </div>

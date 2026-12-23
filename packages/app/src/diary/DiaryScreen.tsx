@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CATEGORY_LABELS, RIDE_CATEGORIES, type RideCategory, type RideRecord, type UserProfile } from "@rideapp/core";
 import { CategoryBadge, Segmented, ZoneMiniBar } from "../components/ui";
 import { CATEGORY_COLORS, SERIES_COLORS, fmtDateTime, fmtHours, fmtNum } from "../theme";
@@ -13,14 +13,17 @@ const RANGES: { id: Range; label: string }[] = [
 ];
 const MAX_COMPARE = 4;
 
-interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | null; onOpen: (id: string | null) => void; onRideRoute?: (routeId: string) => void }
+interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | null; onOpen: (id: string | null) => void; onRideRoute?: (routeId: string) => void;
+  /** Import-Dialog sofort oeffnen (Sprung aus Profil → Verbindungen) */
+  startImport?: boolean; onImportStarted?: () => void }
 
-export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute }: Props) {
+export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, startImport, onImportStarted }: Props) {
   const [range, setRange] = useState<Range>("90");
   const [cats, setCats] = useState<Set<RideCategory>>(new Set());
   const [selected, setSelected] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(!!startImport);
+  useEffect(() => { if (startImport) { setImporting(true); onImportStarted?.(); } }, [startImport, onImportStarted]);
 
   const filtered = useMemo(() => {
     const since = range === "all" ? 0 : Date.now() - Number(range) * 86_400_000;

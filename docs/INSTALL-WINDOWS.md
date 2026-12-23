@@ -81,7 +81,7 @@ Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher 
 ## 7. Deinstallieren
 1. `RideApp.exe` löschen.
 2. Ordner `%APPDATA%\RideApp` löschen – enthält auch die automatische Sicherung (vorher ggf. *Sicherung herunterladen*; und unter
-   Profil → Einstellungen → Verbindungen Strava/Wahoo trennen, damit der Zugriff dort widerrufen wird).
+   Profil → Einstellungen → Verbindungen Strava/Wahoo/intervals.icu trennen, damit der Zugriff dort widerrufen wird).
 3. Optional im Browser die Websitedaten für `127.0.0.1` löschen.
 
 ## Fehlerbehebung

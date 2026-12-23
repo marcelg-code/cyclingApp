@@ -102,6 +102,7 @@ describe("Import ohne Export: Zwift-Ordner und intervals.icu (Desktop-Dienst)", 
       if (url === "/api/status") return json({ intervals: { connected, athlete: connected ? "Alex" : null }, zwift: { folder: "C:\\Users\\x\\Documents\\Zwift\\Activities", custom: "" } });
       if (url === "/api/zwift/files") return json({ folder: "x", files: [{ name: "2026-11-03-18-00-00.fit", size: 1, mtime: 2000 }, { name: "2026-05-12-17-00-00.fit", size: 1, mtime: 1000 }] });
       if (url.startsWith("/api/zwift/file?name=")) { const n = decodeURIComponent(url.split("=")[1]!); return json({ fitBase64: await b64(n.startsWith("2026-05") ? files.a : files.b) }); }
+      if (url === "/api/intervals/key" && init?.method === "DELETE") { connected = false; return json({ intervals: { connected: false, athlete: null }, zwift: { folder: null, custom: "" } }); }
       if (url === "/api/intervals/key" && init?.method === "PUT") { connected = true; return json({ intervals: { connected: true, athlete: "Alex" }, zwift: { folder: null, custom: "" } }); }
       if (url.startsWith("/api/intervals/activities?")) return json({ activities: [
         { id: "i1", name: "ROUVY - Alpe", startedAt: 1, type: "VirtualRide", source: "ROUVY", durationSec: 2100, distanceKm: 20, avgWatts: 200, downloadable: true },
@@ -145,5 +146,28 @@ describe("Import ohne Export: Zwift-Ordner und intervals.icu (Desktop-Dienst)", 
     await screen.findByText(/1 Fahrt aus Zwift im Tagebuch/);
     expect(await db.rides.count()).toBe(1);
     expect(calls.find((c) => c.startsWith("PUT /api/intervals/key"))).toBeTruthy();
+  });
+
+  it("Profil → Verbindungen: intervals.icu verbinden, Sprung in den Import, Trennen", async () => {
+    const calls = fakeService({ connected: false });
+    render(<App manager={new DeviceManager()} initialTab="profile" />);
+    fireEvent.click(await screen.findByText("⚙ Einstellungen"));
+    const card = (await screen.findByText("intervals.icu", { selector: "strong" })).closest("article")!;
+    expect(within(card as HTMLElement).getByText("Nicht verbunden")).toBeTruthy();
+    fireEvent.change(within(card as HTMLElement).getByLabelText("intervals.icu API-Schlüssel"), { target: { value: "abcdefghijklmnop1234" } });
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Verbinden" }));
+    expect(await within(card as HTMLElement).findByText(/Verbunden als Alex/)).toBeTruthy();
+    expect(calls.find((c) => c.startsWith("PUT /api/intervals/key"))).toBeTruthy();
+    // Abholen passiert im Import-Dialog des Tagebuchs – ein Klick fuehrt dorthin
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Fahrten holen" }));
+    expect(await screen.findByRole("button", { name: "Indoor-Fahrten holen" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Zwift-Fahrten importieren" })).toBeTruthy();
+    // zurueck ins Profil: Trennen loescht den Schluessel
+    fireEvent.click(screen.getByRole("button", { name: "Profil öffnen" }));
+    fireEvent.click(await screen.findByText("⚙ Einstellungen"));
+    const card2 = (await screen.findByText("intervals.icu", { selector: "strong" })).closest("article") as HTMLElement;
+    fireEvent.click(await within(card2).findByRole("button", { name: "Trennen" }));
+    expect(await within(card2).findByText(/Schlüssel wurde gelöscht/)).toBeTruthy();
+    expect(calls.find((c) => c.startsWith("DELETE /api/intervals/key"))).toBeTruthy();
   });
 });

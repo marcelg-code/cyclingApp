@@ -28,13 +28,14 @@ die seit dem letzten Import dazugekommen sind (Häkchen „alle Dateien prüfen"
 
 **intervals.icu (für Rouvy, Zwift von anderen Rechnern, Garmin u. a.).** Zwift und Rouvy haben keine öffentliche Schnittstelle,
 synchronisieren aber auf Wunsch zu [intervals.icu](https://intervals.icu). Dort unter *Settings → Developer Settings* einen persönlichen
-API-Schlüssel erzeugen und in RideApp einfügen. RideApp holt dann nur **Indoor-Fahrten** (VirtualRide bzw. Rollentrainer) ab dem gewählten
+API-Schlüssel erzeugen und in RideApp einfügen – unter **Profil → Einstellungen → Verbindungen → intervals.icu** (neben Strava und
+Wahoo) oder direkt hier im Import-Dialog. „Fahrten holen“ in den Verbindungen öffnet diesen Dialog. RideApp holt dann nur **Indoor-Fahrten** (VirtualRide bzw. Rollentrainer) ab dem gewählten
 Datum als FIT-Datei – die Vorschau und Duplikat-Erkennung sind dieselben wie oben. Fahrten, die intervals.icu von Strava hat,
 gibt intervals.icu nicht als Datei heraus; sie werden mit Hinweis übersprungen.
 
 Sicherheit: Der Schlüssel wird beim Verbinden geprüft und nur im lokalen Dienst verschlüsselt gespeichert (DPAPI), nie an die Seite
 zurückgegeben. Abfragen nur per HTTPS an `intervals.icu`, keine Umleitungen, 30 s Zeitlimit, max. 30 MB je Datei, Dateiformat geprüft.
-„Trennen" löscht den Schlüssel.
+„Trennen" (Verbindungen oder Import-Dialog) löscht den Schlüssel.
 
 ## Was übernommen wird
 - **Leistung, Herzfrequenz, Trittfrequenz, Tempo, Strecke und Höhe** genau so, wie Zwift sie aufgezeichnet hat – nichts wird geschätzt.

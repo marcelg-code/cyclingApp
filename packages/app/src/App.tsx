@@ -110,6 +110,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [openRide, setOpenRide] = useState<string | null>(null);
+  /** Tagebuch mit geoeffnetem Import-Dialog starten (aus den Verbindungen) */
+  const [diaryImport, setDiaryImport] = useState(false);
   const [profileSection, setProfileSection] = useState<"record" | "settings">("record");
 
   // Erfolge lokal nachfuehren (bei neuen Fahrten oder geaendertem Wochenziel); frische anzeigen; dann mit der Community abgleichen
@@ -215,7 +217,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {tab === "trainings" && <TrainingsScreen workouts={workouts} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId}
           onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
           profile={profile} rides={rides} onChange={updateProfile} routes={routes} routeId={route.id} onRideRoute={rideRoute} />}
-        {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} />}
+        {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} startImport={diaryImport} onImportStarted={() => setDiaryImport(false)} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} />}
@@ -225,7 +227,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
         {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}
         {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection}
-          onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")} />}
+          onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")}
+          onOpenImport={() => { setOpenRide(null); setDiaryImport(true); setTab("diary"); }} />}
         </Suspense>
       </main>
       {(newAch.length > 0 || newJerseys.length > 0) && (

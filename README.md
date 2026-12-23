@@ -100,13 +100,13 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/devices` – DeviceManager, BLE-Treiber (FTMS mit Bestätigung/Wiederholung, HF, Zwift), Simulatoren
 - `packages/app` – React-UI, Session, Persistenz (IndexedDB/Dexie), Strava-Client (spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava, Wahoo,
-  Community, Karten; Build zur EXE
+  intervals.icu, Community, Karten, Wetter; Build zur EXE
 - `server/` – Community-Server ohne Laufzeit-Abhängigkeiten; `server/web/` = Web-Ansicht fürs Handy (wird eingebettet),
   `server/deploy/` = Dateien für den Betrieb im Internet
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-390 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+391 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI

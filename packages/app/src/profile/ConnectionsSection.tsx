@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { UserProfile } from "@rideapp/core";
 import { WahooCard } from "./WahooCard";
+import { IntervalsCard } from "./IntervalsCard";
 import { DesktopApiError, desktopApi, isDesktop, type DesktopStatus, type StravaSettings } from "../desktop/api";
 
 const NOTICES: Record<string, { ok: boolean; text: string }> = {
@@ -11,13 +12,14 @@ const NOTICES: Record<string, { ok: boolean; text: string }> = {
   error: { ok: false, text: "Verbindung fehlgeschlagen. Stimmen Client-ID und Secret? Details im RideApp-Fenster." },
 };
 
-export function ConnectionsSection({ notice, wahooNotice, profile }: { notice?: string | null; wahooNotice?: string | null; profile: UserProfile }) {
+export function ConnectionsSection({ notice, wahooNotice, profile, onOpenImport }: { notice?: string | null; wahooNotice?: string | null; profile: UserProfile; onOpenImport?: () => void }) {
   return (
     <section className="panel connections">
       <h3>Verbindungen</h3>
       <div className="conn-grid">
         <StravaCard notice={notice} />
         <WahooCard profile={profile} notice={wahooNotice} />
+        <IntervalsCard onOpenImport={onOpenImport} />
       </div>
     </section>
   );

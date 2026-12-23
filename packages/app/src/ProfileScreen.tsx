@@ -27,9 +27,11 @@ interface Props {
   /** Einstellungen direkt oeffnen (z. B. aus der Community) */
   initialSection?: "record" | "settings";
   onOpenCommunity?: () => void;
+  /** Tagebuch mit geoeffnetem Import-Dialog (intervals.icu, Zwift-Ordner) */
+  onOpenImport?: () => void;
 }
 
-export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, onOpenCommunity }: Props) {
+export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, onOpenCommunity, onOpenImport }: Props) {
   const [section, setSection] = useState<Section>(stravaNotice || wahooNotice ? "settings" : initialSection ?? "record");
   const ftp = currentFtp(profile);
   const t = useMemo(() => totals(rides), [rides]);
@@ -75,7 +77,7 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
 
       {section === "record"
         ? <TrackRecord profile={profile} rides={rides} onOpenRide={onOpenRide} onChange={onChange} />
-        : <Settings profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} />}
+        : <Settings profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} onOpenImport={onOpenImport} />}
     </div>
   );
 }
@@ -149,7 +151,7 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
 }
 
 /** Einstellungen: alles, was du an dir und der App einstellen kannst. */
-function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooNotice, onOpenCommunity }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void }) {
+function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooNotice, onOpenCommunity, onOpenImport }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void; onOpenImport?: () => void }) {
   const ftp = currentFtp(profile);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const maxHr = effectiveMaxHr(profile);
@@ -166,7 +168,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
 
   return (
     <div className="profile2">
-      {(stravaNotice || wahooNotice) && <ConnectionsSection notice={stravaNotice} wahooNotice={wahooNotice} profile={profile} />}
+      {(stravaNotice || wahooNotice) && <ConnectionsSection notice={stravaNotice} wahooNotice={wahooNotice} profile={profile} onOpenImport={onOpenImport} />}
       <div className="profile-grid">
         <section className="panel form">
           <h3>Persönlich</h3>
@@ -283,7 +285,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
       </div>
 
       <WeeklyGoalSection profile={profile} onChange={onChange} />
-      {!stravaNotice && !wahooNotice && <ConnectionsSection profile={profile} />}
+      {!stravaNotice && !wahooNotice && <ConnectionsSection profile={profile} onOpenImport={onOpenImport} />}
       <CommunitySection profile={profile} onChange={onChange} onOpenCommunity={onOpenCommunity} />
 
       <BackupSection profile={profile} rides={rides} onProfile={onChange} />

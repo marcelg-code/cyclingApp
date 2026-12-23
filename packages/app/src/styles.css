@@ -308,6 +308,7 @@ table.compare td { color: #c8d0e0; }
 .conn-logo { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; font-weight: 800; font-size: 1.2rem; color: #fff; }
 .conn-logo.strava { background: #fc5200; }
 .conn-logo.wahoo { background: #1d1d1f; border: 1px solid #555; }
+.conn-logo.intervals { background: #1f7a8c; font-family: Georgia, serif; font-style: italic; }
 .chip.ok { border-color: var(--good); color: var(--good); }
 .chip.bad { border-color: var(--bad); color: var(--bad); }
 .notice { padding: 8px 12px; border-radius: 8px; font-size: .88rem; }

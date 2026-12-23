@@ -53,9 +53,9 @@ export function pickLive(devices: DeviceInfo[]) {
 }
 
 /** Grenze, ab der Live-Werte als veraltet gelten (CLAUDE.md: > 3 s ohne Update). */
-/** Schaltschritt im Workout (Intensitaet in %): spuerbar, aber fein genug – bei 200 W sind 5 % = 10 W. */
-export const INTENSITY_STEP = 5;
-export const INTENSITY_BIG = 10;
+/** Schaltschritt im Workout (Intensitaet in %): fein 1 %, grosser Schritt (Shift / Pfeil am Zwift Play) 5 %. */
+export const INTENSITY_STEP = 1;
+export const INTENSITY_BIG = 5;
 
 export const STALE_MS = 3000;
 export const isStale = (lastSeen: number | undefined, now: number) => lastSeen !== undefined && now - lastSeen > STALE_MS;

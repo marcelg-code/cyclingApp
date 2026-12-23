@@ -45,7 +45,7 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
 - Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
   automatisch beendet und **gespeichert**.
-- **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±5 % Intensität (Shift: ±10 %), in der freien Fahrt ±10 W (Shift: ±25 W),
+- **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt ±10 W (Shift: ±25 W),
   im Strecken-Modus (Taste M) ein virtueller Gang. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
 - **Nächster Block** im Workout: Zwift-Taste **Z** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
 - **Abgebrochen?** Stürzt der Rechner ab oder wird das Fenster geschlossen, ist die Fahrt bis auf höchstens 30 s gesichert. Beim nächsten

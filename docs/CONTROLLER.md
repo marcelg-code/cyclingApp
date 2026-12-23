@@ -4,9 +4,9 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 
 | Befehl | Workout (ERG) | Freie Fahrt · ERG | Freie Fahrt · Strecke |
 |---|---|---|---|
-| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +5 % (bei 200 W = +10 W) | Ziel +10 W | virtueller Gang +1 |
-| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −5 % | Ziel −10 W | Gang −1 |
-| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±10 % | ±25 W | ±3 Gänge |
+| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +1 % (bei 200 W = +2 W) | Ziel +10 W | virtueller Gang +1 |
+| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −1 % | Ziel −10 W | Gang −1 |
+| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
 | **Z** / N – **5 s halten** | nächster Block | – | – |

@@ -17,7 +17,7 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     await seedDemo(p, 182);
     vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { errors.push(a.map(String).join(" ")); });
     vi.spyOn(console, "warn").mockImplementation(() => {}); // Recharts warnt in jsdom wegen Breite 0
-  });
+  }, 60_000); // 182 Tage Demo-Daten: unter Volllast > 10 s
   afterAll(() => { cleanup(); vi.restoreAllMocks(); });
 
   it("durchläuft alle Ansichten ohne Fehler", { timeout: 120_000 }, async () => {
@@ -131,11 +131,14 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     fireEvent.click(screen.getByRole("button", { name: /Climb Academy/ }));
     const climbCards = document.querySelectorAll(".wo-card");
     expect(climbCards.length).toBeGreaterThanOrEqual(4);
+    // Dauer kommt zur Art hinzu (kombiniert): Climb Academy unter 30 min gibt es nicht → leer mit Zuruecksetzen
     fireEvent.click(screen.getByRole("button", { name: /Unter 30 min/ }));
+    expect(document.querySelectorAll(".wo-card").length).toBeLessThan(climbCards.length);
+    fireEvent.click(screen.getByRole("button", { name: /^Alle Arten/ }));
     const shortNames = [...document.querySelectorAll(".wo-card header strong")].map((e) => e.textContent);
     console.log("Unter 30 min:", shortNames.join(", "));
     expect(shortNames.length).toBeGreaterThanOrEqual(4);
-    fireEvent.click(screen.getByText("Alle"));
+    fireEvent.click(screen.getByRole("button", { name: /^Alle \d/ }));
     const card = [...document.querySelectorAll(".wo-card")].find((c) => c.textContent?.includes("VO2max 4 × 4 min"))!;
     expect(card.querySelector(".chillies")!.getAttribute("aria-label")).toBe("5 von 5 Chilis");
     fireEvent.click(within(card as HTMLElement).getByText("Fahren"));

@@ -51,7 +51,7 @@ describe("Widerstand am Trainer: nur bestaetigte Werte zaehlen, Fehler sichtbar,
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-  it("Workout: Schalten aendert das Ziel spuerbar; abgelehnte Befehle werden gemeldet und wiederholt, bis der Trainer sie uebernimmt", { timeout: 60_000 }, async () => {
+  it("Workout: Schalten aendert das Ziel (1 %, Shift 5 %); abgelehnte Befehle werden gemeldet und wiederholt, bis der Trainer sie uebernimmt", { timeout: 60_000 }, async () => {
     const { trainer } = await setup();
     fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
     fireEvent.click(screen.getByText("▶ Training starten"));
@@ -62,7 +62,7 @@ describe("Widerstand am Trainer: nur bestaetigte Werte zaehlen, Fehler sichtbar,
 
     // Trainer nimmt die naechsten 3 Befehle nicht an
     trainer.failNext = 3;
-    fireEvent.keyDown(window, { key: "ArrowUp" }); // +5 %
+    fireEvent.keyDown(window, { key: "ArrowUp", shiftKey: true }); // grosser Schritt +5 %
     await act(async () => {});
     const wanted = Math.round((start * 105) / 100);
     expect(trainer.sent.at(-1)).toBe(wanted);

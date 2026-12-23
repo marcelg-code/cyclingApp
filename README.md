@@ -26,7 +26,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
 - **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
-- **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
+- **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: Outdoor-Fahrten automatisch ins Tagebuch ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen

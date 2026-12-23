@@ -82,3 +82,35 @@ describe("Level-System", () => {
     expect(l).toMatchObject({ level: 7, into: 1000 });
   });
 });
+
+import { filterWorkouts, WORKOUT_LIBRARY as LIB, workoutInfo as info, workoutDuration as dur } from "./index";
+describe("Trainings filtern: Dauer UND Trainingsart", () => {
+  const minutes = (w: (typeof LIB)[number]) => dur(w) / 60;
+  it("kombiniert Dauer und Art, jedes Ergebnis erfuellt beide", () => {
+    const r = filterWorkouts(LIB, { duration: "30-60", type: "vo2max" });
+    expect(r.length).toBeGreaterThan(0);
+    for (const w of r) {
+      expect(minutes(w)).toBeGreaterThanOrEqual(31); expect(minutes(w)).toBeLessThanOrEqual(60);
+      expect(info(w).collections).toContain("vo2max");
+    }
+    // Schnittmenge ist kleiner als jeder Filter allein
+    expect(r.length).toBeLessThan(filterWorkouts(LIB, { duration: "30-60" }).length);
+    expect(r.length).toBeLessThan(filterWorkouts(LIB, { type: "vo2max" }).length);
+  });
+  it("'all' bzw. leer = kein Filter; Freie Fahrt nie; nach Dauer sortiert", () => {
+    const all = filterWorkouts(LIB, { duration: "all", type: "all" });
+    expect(all.length).toBe(LIB.filter((w) => w.steps.length > 0).length);
+    expect(filterWorkouts(LIB, {}).length).toBe(all.length);
+    for (let i = 1; i < all.length; i++) expect(dur(all[i]!)).toBeGreaterThanOrEqual(dur(all[i - 1]!));
+  });
+  it("Anstrengung, Suche und eigene Workouts wirken zusaetzlich", () => {
+    const hard = filterWorkouts(LIB, { type: "vo2max", chillies: new Set([5]) });
+    for (const w of hard) expect(info(w).chillies).toBe(5);
+    const q = filterWorkouts(LIB, { duration: "under30", query: "hiit" });
+    expect(q.map((w) => w.id)).toContain("vo2-hiit-20");
+    const mine = { ...LIB[5]!, id: "custom-x", custom: true };
+    expect(filterWorkouts([...LIB, mine], { duration: "mine" }).map((w) => w.id)).toEqual(["custom-x"]);
+    // keine Treffer: leere Liste statt Fehler
+    expect(filterWorkouts(LIB, { duration: "under30", type: "endurance", query: "gibt es nicht" })).toEqual([]);
+  });
+});

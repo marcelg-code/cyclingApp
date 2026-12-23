@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useState } from "react";
-import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutsInCollection, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { COLLECTIONS, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
@@ -53,24 +53,26 @@ export function TrainingsScreen(props: Props) {
 }
 
 function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, onEdit, profile, onChange }: Props & { onEdit: (id: string | null) => void }) {
-  const [col, setCol] = useState<string>("all");
+  // Zwei unabhaengige Filter: Dauer UND Trainingsart (kombinierbar), dazu Anstrengung und Suche
+  const [dur, setDur] = useState<string>("all");
+  const [type, setType] = useState<string>("all");
   const [chili, setChili] = useState<Set<number>>(new Set());
   const [q, setQ] = useState("");
   const all = useMemo(() => workouts.filter((w) => w.steps.length > 0), [workouts]);
 
-  const list = useMemo(() => {
-    const base = col === "all" ? all : col === "mine" ? all.filter((w) => w.custom) : workoutsInCollection(col, all);
-    const term = q.trim().toLowerCase();
-    return base.filter((w) => (chili.size === 0 || chili.has(workoutInfo(w).chillies))
-      && (!term || w.name.toLowerCase().includes(term) || (w.description ?? "").toLowerCase().includes(term)));
-  }, [all, col, chili, q]);
+  const list = useMemo(() => filterWorkouts(all, { duration: dur, type, chillies: chili, query: q }), [all, dur, type, chili, q]);
 
   const typeCols = COLLECTIONS.filter((c) => !c.auto);
   const durCols = COLLECTIONS.filter((c) => c.auto);
-  const count = (id: string) => workoutsInCollection(id, all).length;
+  // Zaehler je Knopf: wie viele Trainings mit der jeweils anderen Auswahl uebrig bleiben
+  const countDur = (id: string) => filterWorkouts(all, { duration: id, type }).length;
+  const countType = (id: string) => filterWorkouts(all, { duration: dur, type: id }).length;
   const toggleChili = (n: number) => setChili((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
   const free = workouts.find((w) => w.steps.length === 0);
   const mineCount = all.filter((w) => w.custom).length;
+  const filtered = dur !== "all" || type !== "all" || chili.size > 0 || q.trim() !== "";
+  const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); };
+  const label = (id: string) => { const c = COLLECTIONS.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : id === "mine" ? "⭐ Meine" : id; };
   const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
@@ -87,12 +89,15 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
 
       <div className="col-groups">
         <div className="filters" role="group" aria-label="Dauer">
-          <button className={`filter ${col === "all" ? "on" : ""}`} onClick={() => setCol("all")}>Alle <span className="muted">{all.length}</span></button>
-          {durCols.map((c) => <button key={c.id} className={`filter ${col === c.id ? "on" : ""}`} onClick={() => setCol(c.id)}>{c.icon} {c.name} <span className="muted">{count(c.id)}</span></button>)}
-          <button className={`filter ${col === "mine" ? "on" : ""}`} onClick={() => setCol("mine")}>⭐ Meine <span className="muted">{mineCount}</span></button>
+          <span className="muted small filter-label">Dauer:</span>
+          <button className={`filter ${dur === "all" ? "on" : ""}`} aria-pressed={dur === "all"} onClick={() => setDur("all")}>Alle <span className="muted">{countDur("all")}</span></button>
+          {durCols.map((c) => <button key={c.id} className={`filter ${dur === c.id ? "on" : ""}`} aria-pressed={dur === c.id} onClick={() => setDur(c.id)}>{c.icon} {c.name} <span className="muted">{countDur(c.id)}</span></button>)}
+          <button className={`filter ${dur === "mine" ? "on" : ""}`} aria-pressed={dur === "mine"} onClick={() => setDur("mine")}>⭐ Meine <span className="muted">{countDur("mine")}</span></button>
         </div>
         <div className="filters" role="group" aria-label="Trainingsart">
-          {typeCols.map((c) => <button key={c.id} className={`filter ${col === c.id ? "on" : ""}`} onClick={() => setCol(c.id)} title={c.description}>{c.icon} {c.name} <span className="muted">{count(c.id)}</span></button>)}
+          <span className="muted small filter-label">Art:</span>
+          <button className={`filter ${type === "all" ? "on" : ""}`} aria-pressed={type === "all"} onClick={() => setType("all")}>Alle Arten <span className="muted">{countType("all")}</span></button>
+          {typeCols.map((c) => { const n = countType(c.id); return <button key={c.id} className={`filter ${type === c.id ? "on" : ""} ${n === 0 && type !== c.id ? "empty" : ""}`} aria-pressed={type === c.id} onClick={() => setType(c.id)} title={c.description}>{c.icon} {c.name} <span className="muted">{n}</span></button>; })}
         </div>
         <div className="filters" role="group" aria-label="Anstrengung">
           <span className="muted small">Anstrengung:</span>
@@ -102,8 +107,17 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         </div>
       </div>
 
-      {col !== "all" && col !== "mine" && <p className="muted">{COLLECTIONS.find((c) => c.id === col)?.description}</p>}
-      {col === "mine" && mineCount === 0 && <p className="muted">Noch keine eigenen Workouts – im Baukasten per Drag &amp; Drop zusammenstellen.</p>}
+      {filtered && (
+        <p className="filter-summary" role="status">
+          <b>{list.length}</b> {list.length === 1 ? "Training" : "Trainings"}
+          {dur !== "all" && <> · {label(dur)}</>}
+          {type !== "all" && <> · {label(type)} <span className="muted">– {COLLECTIONS.find((c) => c.id === type)?.description}</span></>}
+          {chili.size > 0 && <> · Anstrengung {[...chili].sort().join(", ")}</>}
+          {q.trim() && <> · „{q.trim()}“</>}
+          <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button>
+        </p>
+      )}
+      {dur === "mine" && mineCount === 0 && <p className="muted">Noch keine eigenen Workouts – im Baukasten per Drag &amp; Drop zusammenstellen.</p>}
 
       <div className="wo-grid">
         {list.map((w) => {
@@ -137,7 +151,9 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
             </article>
           );
         })}
-        {list.length === 0 && col !== "mine" && <p className="muted">Keine Trainings für diese Auswahl.</p>}
+        {list.length === 0 && !(dur === "mine" && mineCount === 0) && (
+          <p className="muted">Keine Trainings für diese Kombination. <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button></p>
+        )}
       </div>
     </>
   );

@@ -69,3 +69,28 @@ export function workoutsInCollection(collectionId: string, list: Workout[]): Wor
     .filter((w) => w.steps.length > 0 && workoutInfo(w).collections.includes(collectionId))
     .sort((a, b) => workoutDuration(a) - workoutDuration(b));
 }
+
+/** Auswahl in der Trainingskollektion: Dauer und Trainingsart sind unabhaengig und werden kombiniert (UND). */
+export interface WorkoutFilter {
+  /** "all", "mine" (eigene Workouts) oder eine Dauer-Kollektion (under30, 30-60, 60-90, 90plus) */
+  duration?: string;
+  /** "all" oder eine Trainingsart (recovery, endurance, vo2max, …) */
+  type?: string;
+  /** Anstrengung 1–5; leer = alle */
+  chillies?: ReadonlySet<number>;
+  /** Suchtext in Name und Beschreibung */
+  query?: string;
+}
+
+const matches = (w: Workout, id: string | undefined) =>
+  !id || id === "all" ? true : id === "mine" ? !!w.custom : workoutInfo(w).collections.includes(id);
+
+/** Workouts, die zu allen gewaehlten Filtern passen, nach Dauer sortiert (Freie Fahrt ohne Schritte nie). */
+export function filterWorkouts(list: Workout[], f: WorkoutFilter): Workout[] {
+  const term = (f.query ?? "").trim().toLowerCase();
+  return list
+    .filter((w) => w.steps.length > 0 && matches(w, f.duration) && matches(w, f.type)
+      && (!f.chillies?.size || f.chillies.has(workoutInfo(w).chillies))
+      && (!term || w.name.toLowerCase().includes(term) || (w.description ?? "").toLowerCase().includes(term)))
+    .sort((a, b) => workoutDuration(a) - workoutDuration(b));
+}

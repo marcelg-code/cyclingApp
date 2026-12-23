@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeviceManager } from "@rideapp/devices";
-import { VIRTUAL_ROUTES, WORKOUT_LIBRARY, createPlan, defaultProfile, isValidPlan, targetPowerAt, templateById, type UserProfile } from "@rideapp/core";
+import { VIRTUAL_ROUTES, WORKOUT_LIBRARY, createPlan, filterWorkouts, defaultProfile, isValidPlan, targetPowerAt, templateById, type UserProfile } from "@rideapp/core";
 import { App } from "../App";
 import { db } from "../db";
 import { loadProfile, saveProfile } from "../profileStore";
@@ -26,6 +26,35 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     expect(await screen.findByText(/14\d Workouts/)).toBeTruthy();
     expect(screen.getAllByText(/📚/).length).toBeGreaterThan(50);
     expect(screen.getByText(/Ermüdungsresistenz/, { selector: "button" })).toBeTruthy();
+  });
+
+  it("Filter: Dauer und Trainingsart lassen sich kombinieren; Zähler, Zusammenfassung, Zurücksetzen", async () => {
+    start();
+    await screen.findByText(/14\d Workouts/);
+    const dauer = screen.getByRole("group", { name: "Dauer" }), art = screen.getByRole("group", { name: "Trainingsart" });
+    const cards = () => document.querySelectorAll(".wo-card").length;
+    const total = cards();
+    fireEvent.click(within(dauer).getByRole("button", { name: /30–60 min/ }));
+    const afterDur = cards();
+    expect(afterDur).toBeLessThan(total);
+    // Art zusaetzlich waehlen: Dauer bleibt aktiv (frueher hat die Art die Dauer ersetzt)
+    fireEvent.click(within(art).getByRole("button", { name: /VO2max/ }));
+    expect(within(dauer).getByRole("button", { name: /30–60 min/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(art).getByRole("button", { name: /VO2max/ }).getAttribute("aria-pressed")).toBe("true");
+    const both = cards();
+    expect(both).toBeGreaterThan(0);
+    expect(both).toBeLessThan(afterDur);
+    expect(both).toBe(filterWorkouts(WORKOUT_LIBRARY, { duration: "30-60", type: "vo2max" }).length);
+    // Zaehler am Art-Knopf = Treffer mit der aktuellen Dauer
+    expect(within(art).getByRole("button", { name: /VO2max/ }).textContent).toMatch(new RegExp(`${both}$`));
+    const summary = screen.getByRole("status");
+    expect(summary.textContent).toMatch(new RegExp(`^${both} Trainings · ⏱ 30–60 min · 🫀 VO2max`));
+    // jede Karte erfuellt beide Filter
+    for (const c of document.querySelectorAll(".wo-card")) expect(c.textContent).toMatch(/VO2max/);
+    // Zuruecksetzen
+    fireEvent.click(within(summary).getByRole("button", { name: "Filter zurücksetzen" }));
+    expect(cards()).toBe(total);
+    expect(screen.queryByText(/Filter zurücksetzen/)).toBeNull();
   });
 
   it("Baukasten: Bausteine per Drag & Drop, Werte in % FTP mit Watt, speichern und fahren", async () => {

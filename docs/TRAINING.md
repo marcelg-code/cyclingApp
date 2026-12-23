@@ -19,9 +19,10 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - Neue Kategorien: **Ermüdungsresistenz** 🔋 und **Rennsimulation** 🏁 (Kriterium, Zeitfahren, Straßenrennen, Gruppenausfahrt, Bergrennen, Ausreißer).
 - Weitere Tests: 5-min-Test (MAP), Critical-Power-Test (3 + 12 min), Sprinttest, FTP-Bestätigung.
 - **Anpassen** öffnet ein eingebautes Training als Vorlage im Baukasten.
+- **Filter kombinierbar**: eine Zeile für die **Dauer** (unter 30 min … über 90 min, ⭐ Meine) und eine für die **Art** (Grundlage, VO2max, Schwelle …), dazu Anstrengung (Chilis) und Suche. Die Zahl an jedem Knopf zeigt, wie viele Trainings mit der jeweils anderen Auswahl übrig bleiben; „Filter zurücksetzen“ hebt alles auf.
 
-**Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±5 % (Shift bzw. großer Schritt:
-±10 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Z bzw. N 5 s halten.
+**Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±1 % (Shift bzw. großer Schritt:
+±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Z bzw. N 5 s halten.
 
 ## Pläne: mehrwöchig und lernend
 

@@ -1166,3 +1166,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
   border-radius: 12px; background: rgba(60, 10, 16, .92); border: 1px solid #ff5c6c; color: #ffe3e6; text-align: center; z-index: 5; }
 .hud-alert small { color: #ffc2c8; }
 @keyframes pulse { 50% { opacity: .45; } }
+
+/* Trainings: Dauer + Art kombinierbar */
+.filter-label { align-self: center; min-width: 3.2em; }
+.filter.empty { opacity: .45; }
+.filter-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.filter-summary .btn { margin-left: 8px; }

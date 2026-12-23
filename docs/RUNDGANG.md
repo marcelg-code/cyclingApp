@@ -21,7 +21,7 @@ Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Ver
 
 ![Fahrmodus](images/ride.jpg)
 
-**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±5 % Intensität, in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Y)
+**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±1 % Intensität (großer Schritt ±5 %), in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Y)
 folgt der Widerstand der Steigung, die Gänge 1–24 verschieben sie um je 0,6 %. Der Trainer bekommt dazu Roll- und Luftwiderstand des
 aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“; lehnt er ab, erklärt ein
 roter Hinweis den Grund, und die App sendet automatisch erneut.
@@ -60,6 +60,7 @@ Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINI
 
 **Workouts**: 141 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
 Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
+Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max).
 
 ![Trainings](images/trainings.jpg)
 

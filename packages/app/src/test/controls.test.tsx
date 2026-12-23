@@ -38,10 +38,10 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await tick(3);
     expect(document.querySelector(".overlay")).toBeNull(); // laeuft (Simulator tritt)
     await press("plus"); await press("plus");
-    expect(document.querySelector(".intensity b")!.textContent).toBe("110 %");
-    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 110 % · Ziel \d+ W/);
+    expect(document.querySelector(".intensity b")!.textContent).toBe("102 %");
+    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 102 % · Ziel \d+ W/);
     await press("minus");
-    expect(document.querySelector(".intensity b")!.textContent).toBe("105 %");
+    expect(document.querySelector(".intensity b")!.textContent).toBe("101 %");
     // Z kurz gedrueckt: nichts passiert (Schutz gegen versehentliches Ueberspringen)
     await press("z");
     await tick(1);
@@ -56,14 +56,14 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await up("z");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).not.toMatch(/Belastung/);
-    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,05 von 200 W)
+    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
     await down("z");
     await tick(5);
     await up("z");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
-    expect(trainer.targetPower).toBe(242); // 115 % × 1,05 von 200 W
-    expect(trainer.info.values.targetPower).toBe(242); // vom Trainer bestaetigt
+    expect(trainer.targetPower).toBe(232); // 115 % × 1,01 von 200 W
+    expect(trainer.info.values.targetPower).toBe(232); // vom Trainer bestaetigt
     expect(document.querySelector(".blocks-count")!.textContent).toMatch(/1 \/ 12/);
     await press("a"); // Pause
     await tick(1);

@@ -24,6 +24,26 @@ Wetter, Untergrund – ohne persönliche Daten) – und nur an den jeweiligen Di
 Handy-Browser ──HTTPS, eigenes Cookie, nur lesen──▶ Community-Server (Web-Ansicht)
 ```
 
+## Was verlässt den Rechner – und wer sieht es?
+
+Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht nichts davon nach außen.
+
+| Ziel | Wann | Was genau | Wer sieht es | Nie |
+|---|---|---|---|---|
+| **Strava** | nach dem Verbinden; automatisch nach jeder Fahrt (abschaltbar) oder per Klick | TCX: Zeit, Leistung, Trittfrequenz, Tempo, Distanz; Name und Kurzbeschreibung (Kategorie, NP, Ø W, IF, TSS); HF nur mit Häkchen | je nach deiner Strava-Privatsphäre | Gewicht, Alter, FTP, Avatar; Demo-, Simulator-, importierte und Outdoor-Fahrten |
+| **Wahoo** | nach dem Verbinden | Abruf deiner Workouts (nur lesen); Routen nur, wenn „Routen an Wahoo senden“ an ist (dann die geplante Strecke als FIT-Kurs) | nur du | Indoor-Fahrten, Profil |
+| **intervals.icu** | nach dem Eintragen deines API-Schlüssels | Abruf deiner Indoor-Fahrten ab dem gewählten Datum (nur lesen) | nur du | – (es wird nichts hochgeladen) |
+| **Kartenkacheln** (`tile.openstreetmap.org`) | beim Anzeigen der Karte | Kachelnummern (Kartenausschnitt) | OSM-Betreiber | Fahrten, Name |
+| **Routing** (`brouter.de`) | beim Planen einer Tour | Koordinaten deiner Wegpunkte, Profil/Untergrund-Auswahl | BRouter-Betreiber | Fahrten, Name |
+| **Wetter** (Open-Meteo) | beim Analysieren/Planen mit Datum | Ort auf ~1 km gerundet, Datum | Open-Meteo | genaue Strecke, Uhrzeit, Name |
+| **Untergrund** (Overpass/OSM) | beim Analysieren/Planen | vereinfachte Linie **ohne** die ersten/letzten 500 m (Start/Ziel bleiben privat) | Overpass-Betreiber | Start, Ziel, Name |
+| **Community: Profil** | beim Beitreten und bei Änderungen | Anzeigename, Avatar (Farbe/Emoji/Initialen/gezeichneter Fahrer – **nie ein Foto**), Level, Beitrittsdatum | alle Mitglieder | Community-ID (nur du), E-Mail, Gewicht, Alter |
+| **Community: Fahrten** | nur mit Häkchen „Fahrten teilen“ (Standard: aus); neue automatisch, ältere einzeln | Zusammenfassung: Datum, Name, Kategorie, Art (Indoor/Outdoor/Import), Dauer, km, Hm, Ø W, NP, TSS, Tropfen; Ø HF und W/kg nur mit eigenem Häkchen | alle Mitglieder (Feed, Woche, auch am Handy) | Rohdaten, GPS-Spur, Gewicht, FTP; Simulator-/Demo-Fahrten; Importe ohne eigenes Häkchen |
+| **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
+| **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
+| **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings/der Strecke; Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben | HF, Gewicht, W/kg, GPS; Simulator-Fahrten; wird nicht gespeichert |
+| **Handy-Ansicht** | nach „Handy verbinden“ | nichts Neues – das Handy liest dieselben Community-Daten (nur lesen) | nur du auf deinem Handy | Desktop-Zugang, Rohdaten |
+
 ## Maßnahmen
 
 | Risiko | Schutz |
@@ -44,7 +64,7 @@ Handy-Browser ──HTTPS, eigenes Cookie, nur lesen──▶ Community-Server (
 | Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, kaputte %-Kodierung → 400, JSON-Pflicht. Profil, Pläne, eigene Workouts und Räder werden beim Laden geprüft (kaputte Einträge verhindern den Start nicht; Rahmenfarbe nur `#rrggbb`). |
 | Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP = letzter Eintrag in `X-Forwarded-For`, nicht vom Client fälschbar) – sonst teilen sich alle die Proxy-IP. |
 | Community am Handy (Web-Ansicht): Kontoübernahme, CSRF, XSS | Eigener Web-Zugang **nur zum Lesen** statt des Desktop-Tokens, ausgestellt gegen einen einmaligen Kopplungscode (40 Bit, 10 min, als Hash im RAM, Anmelden max. 10/min je IP). Cookie `__Host-rideapp` `HttpOnly; Secure; SameSite=Strict`, serverseitig nur SHA-256, max. 5 Geräte, max. 90 Tage, in RideApp einzeln abmeldbar; Wiederherstellen/Austreten beendet alle. Login/Logout nur mit passender `Origin` (und `Sec-Fetch-Site`), nur JSON, kein CORS; alle anderen Web-Routen nur `GET`. CSP `default-src 'none'; script-src 'self'; connect-src 'self'`, keine Inline-Skripte, Inhalte nur als Text (kein `innerHTML`). Getestet (`server/test/web.test.ts`, 8 Tests). |
-| Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (App: nur Bluetooth; Web-Ansicht: alles aus). |
+| Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (App: nur Bluetooth; Web-Ansicht: Kamera, Mikrofon, Standort, Zahlung aus). |
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
 ## Was liegt wo?
@@ -124,6 +144,38 @@ Baukasten, Community-Oberfläche) und die Fahrt-Aufzeichnung. Ergebnis und Ände
   an. Abgelehnte Werte erscheinen im Fahrbild.
 - Behoben: `COMMUNITY_ADMIN_TOKEN` wurde in beliebiger Länge akzeptiert. Kürzer als 32 Zeichen startet der Server jetzt nicht.
 - CI: Audit (`--prod`, ab „high“) als eigener Job; App- und Server-Build sowie ein Start-Test des Community-Servers bei jedem Push.
+
+## Community-Server und Web-Ansicht
+
+Der gemeinsame Server `https://myrideapp.duckdns.org` läuft auf einer Oracle-Cloud-VM in Frankfurt (Always Free). Aufbau und
+Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
+
+**Betrieb**
+- Nach außen nur Caddy (HTTPS mit Let's-Encrypt-Zertifikat, HSTS, **kein Zugriffs-Log**). Weitergereicht werden nur die API (`/v1/*`)
+  und die Web-Ansicht (`/`, `/web/*`, Manifest), alles andere → 404. Der Server selbst lauscht nur auf `127.0.0.1:5280`.
+- systemd-Dienst als eigener Benutzer ohne Login und Root-Rechte, `ProtectSystem=strict`, keine Capabilities, nur der Datenordner
+  beschreibbar. Eine Datei ohne Abhängigkeiten (`server.mjs`, Node 22), aus dem Quellcode gebaut, im Release mit SHA-256.
+- Firewall nur 22/80/443 (Oracle Security List + iptables), SSH nur mit Schlüssel, kein Root-Login, automatische Sicherheitsupdates.
+
+**Was auf dem Server liegt** (`/var/lib/rideapp-community/community.json`)
+- je Mitglied: Community-ID, öffentliche Kennung, Anzeigename, Avatar, Level, Beitritts- und letzter Kontakt-Zeitpunkt;
+  Zugang und Wiederherstellungscode **nur als Hash**
+- geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen
+- Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
+- **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Anfragen-Zähler je IP/Mitglied
+- **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte
+  („Neues Mitglied“, „Mitglied ausgetreten“).
+- Austreten löscht Profil, Fahrten, Erfolge, Folgen und Web-Geräte sofort. Die tägliche Sicherung (`backup.sh`) hält ältere Stände
+  **14 Tage**; danach sind die Daten auch dort weg.
+
+**Web-Ansicht am Handy**
+- Nur lesen: Feed, Woche, Mitglieder. Kein Teilen, Folgen, Austreten oder Ändern vom Handy aus.
+- Anmelden nur mit einem Einmal-Code aus der Desktop-App (10 min gültig, einmal verwendbar, 40 Bit, Anmeldeversuche max. 10/min je IP).
+  Das Handy bekommt einen eigenen Zugang im Cookie `__Host-rideapp` (`HttpOnly; Secure; SameSite=Strict`) – für JavaScript unsichtbar,
+  nicht der Zugang der Desktop-App.
+- Strenge CSP (`default-src 'none'`, nur eigene Skripte/Styles, keine Inline-Skripte, keine fremden Quellen), Inhalte nur als Text,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` ohne Kamera, Mikrofon, Standort, Zahlung.
+- Geräte in RideApp (Profil → Einstellungen → Community) einzeln oder alle abmelden; Wiederherstellen und Austreten melden alle ab.
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.

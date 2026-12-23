@@ -55,7 +55,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | DNS-Rebinding | `Host`-Header muss `127.0.0.1:<port>` oder `localhost:<port>` sein, sonst 421. |
 | Untergeschobene Strava-Anmeldung | OAuth-`state` ist ein Einmalwert (192 Bit, 10 min gültig). Fehlender Scope wird abgelehnt. |
 | Daten an falsche Server | Der Dienst sendet nur per HTTPS an feste Host-Listen je Dienst (Strava, Wahoo, intervals.icu, Karten/Routing, Wetter/Untergrund; Community nur an die eingetragene https-Adresse), folgt keinen Umleitungen, mit Zeit- und Größenlimits. |
-| Zu viele Rechte | Strava-Scope nur `activity:write` (keine Lese-Rechte). Wahoo nur Lese-Scopes (`user_read`, `workouts_read`, `offline_data`). |
+| Zu viele Rechte | Strava-Scope nur `activity:write` (keine Lese-Rechte). Wahoo nur Lese-Scopes (`user_read`, `workouts_read`; `routes_write` nur auf Wunsch). Wahoo-Client-ID je Nutzer, nur lokal verschlüsselt. |
 | Wahoo: Token-Diebstahl, untergeschobene Downloads | OAuth mit PKCE (S256, kein Secret nötig), Einmal-State. API nur `api.wahooligan.com`; FIT-Downloads nur von `*.wahooligan.com` per HTTPS, **ohne** Token, max. 30 MB, Dateiformat geprüft (Schutz vor SSRF). Workout-IDs streng validiert. |
 | Bekannte Schwachstellen in Abhängigkeiten | `pnpm audit` ohne Befund (Stand Dezember 2026). Die App selbst hat nur React, Dexie, Recharts, uPlot als Laufzeit-Abhängigkeiten; der lokale Dienst keine (nur Node-Standardbibliothek). |
 | Gesundheitsdaten | Herzfrequenz geht nur nach ausdrücklicher Freigabe an Strava bzw. in die Community. Gewicht, Alter, Größe, FTP nie. Demo-Daten werden nie hochgeladen. |

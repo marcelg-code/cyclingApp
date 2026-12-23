@@ -70,7 +70,7 @@ export function WahooCard({ profile, notice }: { profile: UserProfile; notice?: 
                   ? <span className="muted small block">Wahoo verlangt eine https-Adresse. Diese Brückenseite reicht die Anmeldung nur an RideApp auf diesem Rechner (127.0.0.1) weiter – ohne den geheimen PKCE-Schlüssel in RideApp ist der Code wertlos.</span>
                   : <span className="muted small block">Direkte lokale Adresse (nur, wenn dein Wahoo-Portal http erlaubt).</span>}
               </li>
-              <li>Scopes: <code>user_read</code>, <code>workouts_read</code>, <code>offline_data</code></li>
+              <li>Scopes: <code>user_read</code>, <code>workouts_read</code> (optional <code>routes_write</code> zum Senden von Routen)</li>
             </ul>
           </li>
           <li className="small">

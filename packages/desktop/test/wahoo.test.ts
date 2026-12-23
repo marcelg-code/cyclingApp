@@ -72,6 +72,7 @@ describe("Wahoo: Sicherheit des Clients", () => {
     expect(u.host).toBe("api.wahooligan.com");
     expect(u.searchParams.get("code_challenge_method")).toBe("S256");
     expect(u.searchParams.get("scope")).not.toMatch(/write/);
+    expect(u.searchParams.get("scope")).toBe("user_read workouts_read"); // kein offline_data (nur fuer Webhooks)
   });
 });
 

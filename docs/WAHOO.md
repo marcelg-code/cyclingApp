@@ -10,11 +10,15 @@ Nur in der Desktop-App (`RideApp.exe`) – die Zugangsdaten bleiben verschlüsse
    - **Confidential?** → **No** (öffentlicher Client mit PKCE – es gibt kein Secret, das gestohlen werden könnte)
    - **Redirect URI** → `https://marcelg-code.github.io/cyclingApp/oauth/wahoo/` (HTTPS-Brücke, siehe unten –
      Wahoo akzeptiert nur https-Adressen)
-   - **Scopes** → `user_read`, `workouts_read`, `offline_data` (nur Lesen)
+   - **Scopes** → `user_read`, `workouts_read` (nur Lesen); optional `routes_write` (Routen senden, siehe unten).
+     `offline_data` ist nicht nötig (nur für Webhooks) – RideApp fragt es nicht an.
+   - Ein **Secret** braucht RideApp nicht (PKCE). Zeigt das Portal trotzdem eines an: nirgends eintragen, nicht weitergeben.
 2. RideApp → Profil → Einstellungen → Verbindungen → Wahoo: **Client-ID** eintragen.
 3. **Mit Wahoo verbinden** → bei Wahoo anmelden und zustimmen.
 
-Neue Wahoo-Apps starten im „Sandbox“-Modus (begrenzte Anfragen). Für dich allein reicht das.
+Neue Wahoo-Apps starten im „Sandbox“-Modus (Wahoo: 25 Anfragen je 5 min, 100/h, 250/Tag; Anmeldung, Token und
+Datei-Downloads zählen nicht). Für dich allein reicht das. Die Client-ID ist **dein persönlicher Zugang**: Sie liegt nur
+verschlüsselt in deinem `%APPDATA%\RideApp` und gehört nicht ins Repository – Freunde legen ihre eigene Wahoo-App an.
 
 ## Warum eine HTTPS-Brücke?
 Wahoo verlangt für die Redirect-URI eine **https**-Adresse; RideApp läuft aber lokal unter `http://127.0.0.1`. Die Brücke ist eine

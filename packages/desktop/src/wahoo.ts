@@ -11,8 +11,11 @@ export const WAHOO_ENDPOINTS: WahooEndpoints = {
   token: "https://api.wahooligan.com/oauth/token",
   api: "https://api.wahooligan.com/v1",
 };
-/** Nur lesen: Profil (Pflicht fuer die API), Workouts; offline_data fuer dauerhaften Zugriff. */
-export const WAHOO_SCOPE = "user_read workouts_read offline_data";
+/**
+ * Nur lesen: Profil (Pflicht fuer die API) und Workouts. Kein offline_data – das braucht Wahoo nur fuer Webhooks;
+ * Refresh-Tokens gibt es auch ohne (Zugriff bleibt bestehen, bis du trennst).
+ */
+export const WAHOO_SCOPE = "user_read workouts_read";
 /** Optional (nur wenn eingeschaltet): Routen an den Radcomputer senden. */
 export const WAHOO_ROUTES_SCOPE = "routes_write";
 export const canWriteRoutes = (t: WahooTokens | undefined) => !!t && t.scope.split(/[ ,]/).includes(WAHOO_ROUTES_SCOPE);

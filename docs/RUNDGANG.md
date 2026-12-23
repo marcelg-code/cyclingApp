@@ -134,7 +134,8 @@ gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein 
 **Mitglieder** erscheinen als Karten mit Avatar, Level und Wochenbalken.
 Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
 (km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
-Für Freunde außerhalb des eigenen Laptops läuft der Server im Internet: [Anleitung](COMMUNITY-SERVER.md).
+Der gemeinsame Server `https://myrideapp.duckdns.org` ist beim Beitreten schon eingetragen – du brauchst nur einen
+Einladungscode. Eigenen Server betreiben: [Anleitung](COMMUNITY-SERVER.md).
 
 ![Community-Feed](images/community-feed.jpg)
 ![Community-Dashboard](images/community-dashboard.jpg)

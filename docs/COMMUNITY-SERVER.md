@@ -3,6 +3,11 @@
 Bisher läuft die Community nur auf deinem Laptop (`pnpm community`, `http://127.0.0.1:5280`). Damit Freunde mitmachen
 können, braucht der Server eine feste Adresse im Internet mit HTTPS. RideApp akzeptiert draußen **nur `https://`**.
 
+> **Gemeinsamer Server:** Die RideApp-Community läuft unter **`https://myrideapp.duckdns.org`** (Oracle Cloud „Always Free“,
+> Frankfurt). RideApp füllt diese Adresse beim Beitreten vor – Mitglieder brauchen nur einen Einladungscode.
+> Diese Anleitung brauchst du nur, um den Server zu betreuen oder eine **eigene** Community zu betreiben.
+> Kostenlos geht das mit Oracle: [Variante Oracle Cloud „Always Free“](#variante-oracle-cloud-always-free-kostenlos).
+
 **Aufbau:**
 
 ```
@@ -18,7 +23,7 @@ RideApp (Laptop) ──HTTPS──▶ Caddy :443 (Zertifikat automatisch) ──
 
 | | Beispiel | Kosten |
 |---|---|---|
-| Kleiner Linux-Server (VPS) | 2 vCPU, 2–4 GB RAM, Ubuntu 24.04, Standort Deutschland/EU | ca. 4–6 € im Monat |
+| Kleiner Linux-Server (VPS) | 2 vCPU, 2–4 GB RAM, Ubuntu 24.04, Standort Deutschland/EU | ca. 4–6 € im Monat – oder kostenlos bei [Oracle](#variante-oracle-cloud-always-free-kostenlos) |
 | (Sub-)Domain | `community.deinedomain.de` (vorhandene Domain) oder kostenlos bei DuckDNS | 0–1 € im Monat |
 | SSH-Schlüssel | einmal auf dem Laptop erzeugen | – |
 
@@ -176,7 +181,8 @@ Läuft das nicht, siehe [Fehlerbehebung](#fehlerbehebung).
 2. Warst du schon in der lokalen Test-Community: In RideApp unter **Profil → Einstellungen → Community** auf **„Community
    verlassen“** klicken. Das löscht nur die Testdaten auf dem Laptop-Server, deine Fahrten bleiben.
 3. **Community → Beitreten**:
-   - **Community-Server:** `https://community.deinedomain.de`
+   - **Community-Server:** `https://community.deinedomain.de` (vorausgefüllt ist `https://myrideapp.duckdns.org`; für eine
+     eigene Community überschreiben)
    - **Einladungscode:** der Code aus Punkt 1
    - **Anzeigename:** wie du in der Community heißen willst
 4. Den **Wiederherstellungscode** notieren. Mit ihm kommst du nach einer Neuinstallation wieder in dein Konto.
@@ -196,7 +202,7 @@ Auf dem Server, je Person eine Einladung für einen Beitritt:
 Deinen Freunden schickst du:
 
 1. **RideApp:** `RideApp.exe` aus dem GitHub-Release (Anleitung: [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)).
-2. **Adresse:** `https://community.deinedomain.de`
+2. **Adresse:** `https://community.deinedomain.de` (beim gemeinsamen Server ab v0.4.1 schon vorausgefüllt)
 3. **Einladungscode:** z. B. `RIDE-7KX2QM`
 
 Jeder Code gilt nur für die angegebene Zahl von Beitritten. Für eine Gruppe geht z. B. `invite.sh 5 "Mittwochsrunde"`.
@@ -270,13 +276,82 @@ Gewicht; HF/W/kg nur mit Freigabe). Sag deinen Freunden, was geteilt wird. Wer a
 
 | Problem | Ursache / Lösung |
 |---|---|
-| `curl https://…/v1/health` hängt oder Zertifikatsfehler | DNS zeigt noch nicht auf den Server (`Resolve-DnsName`) oder Port 80/443 zu (Anbieter-Firewall und `ufw status`). Log: `journalctl -u caddy -n 50 --no-pager` |
+| `curl https://…/v1/health` hängt oder Zertifikatsfehler | DNS zeigt noch nicht auf den Server (`Resolve-DnsName`) oder Port 80/443 zu (Anbieter-Firewall bzw. Oracle *Security List*, auf dem Server `ufw status` bzw. bei Oracle `iptables -L INPUT -n`). Log: `journalctl -u caddy -n 50 --no-pager` |
+| Oracle: keine Public IP | Primäre VNIC → IPv4 Addresses → *Edit* → *Ephemeral public IP* (geht nur im öffentlichen Subnetz) |
+| Oracle: „Out of capacity“ / Image nicht kompatibel | Andere Availability Domain oder E2.1.Micro; bei der Micro Image danach neu wählen (ohne `aarch64`) |
 | 502 Bad Gateway | Community-Server läuft nicht: `systemctl status rideapp-community`, `journalctl -u rideapp-community -n 50 --no-pager` |
 | RideApp: „Community-Adresse muss https sein“ | Adresse mit `https://` eintragen, ohne Pfad und ohne `/` am Ende |
 | RideApp: „Einladungscode ungueltig oder schon verbraucht“ | Code schon verbraucht oder vertippt. Neue Einladung mit `invite.sh` |
 | „Zu viele Anfragen“ (429) | Schutz gegen Durchprobieren, nach einer Minute geht es wieder |
 | `invite.sh`: „Server nicht erreichbar“ | Dienst läuft nicht oder `COMMUNITY_PORT` in der env-Datei geändert. `systemctl restart rideapp-community` |
 | Wochenwerte springen am Montag zur falschen Zeit | `TZ=Europe/Berlin` in `/etc/rideapp-community.env`, danach Neustart |
+
+## Variante: Oracle Cloud „Always Free“ (kostenlos)
+
+So läuft der gemeinsame Server `myrideapp.duckdns.org`. Die Schritte oben gelten, mit diesen Unterschieden:
+
+**Konto**
+- Anmelden auf oracle.com/cloud/free. Die **Home Region** (z. B. Germany Central/Frankfurt) lässt sich später nicht ändern.
+  Die Kreditkarte dient nur der Prüfung.
+- **Budget-Warnung:** ☰ → Billing & Cost Management → Budgets → 1 € im Monat, Alarm bei 100 % *Actual Spend*.
+- **Pay As You Go** (Upgrade unter *Upgrade and Manage Payment*): Fast leere Gratis-Server fordert Oracle in reinen
+  Free-Konten nach 7 Tagen zurück. Nach dem Upgrade nicht mehr, und innerhalb der Always-Free-Grenzen bleibt es kostenlos.
+
+**Server anlegen** (statt Schritt 2): Compute → Instances → *Create instance*
+- Image **Canonical Ubuntu 24.04** (nicht „Minimal“).
+- Shape **VM.Standard.A1.Flex** (Ampere/ARM, 1 OCPU, 6 GB) oder, wenn „Out of capacity“, **VM.Standard.E2.1.Micro**
+  (AMD, 1 GB). Bei der Micro **danach** das Image neu wählen (Build ohne `aarch64`), sonst „nicht kompatibel“.
+  Ist die Shape in der Availability Domain nicht verfügbar: andere AD wählen.
+- *Security*: Shielded instance und Confidential computing aus lassen.
+- *Networking*: neues VCN, **öffentliches** Subnetz, *Automatically assign public IPv4 address* an. SSH-Schlüssel einfügen.
+- Fehlt danach die Public IP: Instanz → Networking/Attached VNICs → primäre VNIC → IPv4 Addresses → ⋮ → *Edit* →
+  **Ephemeral public IP**.
+
+**Ports 80/443 öffnen** (zusätzlich zur Firewall auf dem Server): Subnetz → *Default Security List* → *Add Ingress Rules*:
+Source `0.0.0.0/0`, TCP, Port `80` und eine zweite Regel mit Port `443`.
+
+**Anmelden:** Benutzer ist `ubuntu`, nicht `root`: `ssh ubuntu@203.0.113.10`, dann `sudo -i`.
+
+**Absichern** (statt Schritt 4): Oracle-Images haben eine eigene iptables-Firewall, die außer SSH alles ablehnt.
+**Kein `ufw`** verwenden (kommt ihr in die Quere), sondern 80/443 vor der REJECT-Regel einfügen:
+
+```bash
+apt update && apt -y full-upgrade
+apt -y install unattended-upgrades
+dpkg-reconfigure -plow unattended-upgrades
+iptables -L INPUT -n --line-numbers          # Zeile 5 = REJECT
+iptables -I INPUT 5 -p tcp -m state --state NEW -m multiport --dports 80,443 -j ACCEPT
+netfilter-persistent save
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/10-rideapp.conf
+sshd -t && systemctl reload ssh              # vorher zweites Fenster: ssh ubuntu@… muss weiter gehen
+```
+
+Auf der **E2.1.Micro** (1 GB RAM) zusätzlich 2 GB Auslagerungsspeicher:
+
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+**Hochladen** (statt Schritt 6) als `ubuntu` nach `/tmp`, die Schritte 7–8 danach als root unverändert:
+
+```powershell
+ssh ubuntu@203.0.113.10 "mkdir -p /tmp/rideapp"
+scp server/dist/server.mjs server/deploy/* ubuntu@203.0.113.10:/tmp/rideapp/
+```
+
+**Updates** (statt Schritt 12):
+
+```powershell
+pnpm build:server
+scp server/dist/server.mjs ubuntu@203.0.113.10:/tmp/server.mjs
+ssh -t ubuntu@203.0.113.10 "sudo install -m 644 /tmp/server.mjs /opt/rideapp-community/server.mjs && sudo systemctl restart rideapp-community && curl -s http://127.0.0.1:5280/v1/health"
+```
+
+**Sicherung:** Schritt 11 (cron) wie oben. Zusätzlich ab und zu ein Boot-Volume-Backup in der Konsole
+(Block Storage → Boot Volumes → *Create backup*; Always Free umfasst 5 Backups).
+
+**Domain:** DuckDNS (Schritt 3) – IP bei der Subdomain eintragen, *update ip*.
 
 ## Alternativen
 

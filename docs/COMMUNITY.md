@@ -1,8 +1,13 @@
 # Community: Fahrten und Erfolge mit Freunden teilen
 
-Feed, Wochen-Dashboard, Mitglieder und Folgen auf einem eigenen, kleinen Server. Zum Ausprobieren läuft er lokal auf dem Laptop.
-Für Freunde läuft er auf einem günstigen Server im Internet: **[Anleitung in 12 Schritten](COMMUNITY-SERVER.md)**.
+Feed, Wochen-Dashboard, Mitglieder und Folgen auf einem eigenen, kleinen Server. Der gemeinsame Server läuft unter
+**`https://myrideapp.duckdns.org`** (kostenlos bei Oracle Cloud, [Betrieb](COMMUNITY-SERVER.md)). Zum Ausprobieren geht er
+auch lokal auf dem Laptop.
 Beitreten geht nur mit Einladungscode.
+
+**Standard-Server:** Im Beitreten-Formular ist der gemeinsame Server `https://myrideapp.duckdns.org` vorausgefüllt
+(`DEFAULT_COMMUNITY_URL` in `app/community/CommunityScreen.tsx`). Wer in einer lokalen Test-Community ist, bekommt im
+Community-Bereich einen Hinweis zum Wechsel (Community verlassen, neu beitreten).
 
 ```
 RideApp (Seite) ──nur lokal──▶ lokaler Dienst ──HTTPS──▶ Community-Server (server/)
@@ -13,7 +18,7 @@ Die App-Seite spricht weiterhin nur mit dem lokalen Dienst. Nur der Dienst spric
 ## Lokal ausprobieren
 1. `pnpm community` – startet den Server auf `http://127.0.0.1:5280` (Daten in `server/community-data/`). Beim ersten Start
    wird eine Einladung für 5 Beitritte erzeugt und angezeigt.
-2. RideApp (Desktop-App bzw. `pnpm desktop`) → **Community** → Server `http://127.0.0.1:5280`, Einladungscode, Name → **Beitreten**.
+2. RideApp (Desktop-App bzw. `pnpm desktop`) → **Community** → Server von Hand auf `http://127.0.0.1:5280` ändern, Einladungscode, Name → **Beitreten**.
 3. Den **Wiederherstellungscode** aufschreiben (wird nur einmal angezeigt).
 4. Profil → Einstellungen → **Community**: festlegen, was geteilt wird.
 

@@ -13,9 +13,9 @@ const addRide = (daysAgo: number, seed = 1) => saveRide({ streams: simulateWorko
 
 /** Fake des lokalen Dienstes (Community-Routen) – zeichnet auf, was geteilt wird. */
 function fakeService() {
-  const state = { joined: false, settings: { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false }, communityId: null as string | null };
+  const state = { joined: false, url: "https://myrideapp.duckdns.org", settings: { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false }, communityId: null as string | null };
   const shared: { activities: Record<string, any>; achievements: Record<string, any>; profile: any; follows: string[] } = { activities: {}, achievements: {}, profile: null, follows: [] };
-  const status = () => ({ joined: state.joined, url: state.joined ? "http://127.0.0.1:5280" : null, communityId: state.communityId, settings: state.settings });
+  const status = () => ({ joined: state.joined, url: state.joined ? state.url : null, communityId: state.communityId, settings: state.settings });
   const anna = { publicId: "pub-anna-01", displayName: "Anna", avatar: { emoji: "🦊", color: "#ff8519" }, level: 9 };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input), m = init?.method ?? "GET";
@@ -27,7 +27,7 @@ function fakeService() {
     if (url === "/api/community/status") return json(status());
     if (url === "/api/community/join") {
       if (body.invite !== "RIDE-TEST01") return json({ error: "Einladungscode ungueltig oder schon verbraucht" }, 403);
-      state.joined = true; state.communityId = "RA-7K3P-9XQM-2H";
+      state.joined = true; state.communityId = "RA-7K3P-9XQM-2H"; state.url = body.url;
       return json({ ...status(), recoveryCode: "ABCDE-FGHJK-MNPQR-STVWX-YZ012" });
     }
     if (url === "/api/community/settings") { Object.assign(state.settings, body); return json(status()); }
@@ -87,7 +87,8 @@ describe("Community", () => {
     desktop(); const svc = fakeService();
     render(<App manager={new DeviceManager()} initialTab="ride" />);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Community"));
-    fireEvent.change(await screen.findByLabelText("Einladungscode"), { target: { value: "FALSCH" } });
+    expect((await screen.findByLabelText("Community-Server") as HTMLInputElement).value).toBe("https://myrideapp.duckdns.org");
+    fireEvent.change(screen.getByLabelText("Einladungscode"), { target: { value: "FALSCH" } });
     fireEvent.click(screen.getByRole("button", { name: "Beitreten" }));
     expect(await screen.findByText(/Einladungscode ungueltig/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Einladungscode"), { target: { value: "RIDE-TEST01" } });
@@ -102,6 +103,8 @@ describe("Community", () => {
     expect(screen.getByText("Level 9 erreicht")).toBeTruthy();
     expect(screen.getByText(/Du teilst noch nichts/)).toBeTruthy();
     expect(svc.state.joined).toBe(true);
+    expect(svc.state.url).toBe("https://myrideapp.duckdns.org");
+    expect(screen.queryByText(/lokalen Test-Community/)).toBeNull();
     // Mitglieder: folgen
     fireEvent.click(screen.getByRole("radio", { name: "Mitglieder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Anna folgen" }));
@@ -113,6 +116,13 @@ describe("Community", () => {
     // Profil-Einstellungen: ID sichtbar (nur hier, fuer mich)
     fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
     expect((await screen.findByLabelText("Community-ID")).textContent).toBe("RA-7K3P-9XQM-2H");
+  });
+
+  it("lokale Test-Community: Hinweis auf den gemeinsamen Server", async () => {
+    desktop(); const svc = fakeService();
+    svc.state.joined = true; svc.state.communityId = "RA-7K3P-9XQM-2H"; svc.state.url = "http://127.0.0.1:5280";
+    render(<App manager={new DeviceManager()} initialTab="community" />);
+    expect((await screen.findByText(/lokalen Test-Community/)).textContent).toMatch(/myrideapp\.duckdns\.org/);
   });
 
   it("Teilen: erst nach Freigabe; nur frische Fahrten; ohne HF/W/kg; Erfolge nur frische; Name/Level im Profil", async () => {

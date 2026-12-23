@@ -10,7 +10,10 @@ import {
 } from "../desktop/api";
 import { COMMUNITY_EVENT, syncCommunity } from "./sync";
 
-export const DEFAULT_COMMUNITY_URL = "http://127.0.0.1:5280";
+/** Gemeinsamer Community-Server (Einladung noetig). Zum Ausprobieren geht weiter ein lokaler: `pnpm community`. */
+export const DEFAULT_COMMUNITY_URL = "https://myrideapp.duckdns.org";
+/** Lokaler Test-Server (127.0.0.1/localhost) – nur auf diesem Rechner, Freunde sehen ihn nicht. */
+export const isLocalCommunity = (url: string | null) => !!url && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url);
 type View = "feed" | "dashboard" | "members";
 const VIEWS: { id: View; label: string }[] = [{ id: "feed", label: "Feed" }, { id: "dashboard", label: "Dashboard" }, { id: "members", label: "Mitglieder" }];
 
@@ -78,6 +81,10 @@ export function CommunityScreen({ profile, onOpenSettings }: { profile: UserProf
           {st.settings.shareRides ? "Du teilst deine Fahrten" : "Du teilst noch nichts"}</span>
         <button className="btn sm" onClick={onOpenSettings}>Einstellungen</button>
       </div>
+      {isLocalCommunity(st.url) && (
+        <div className="notice warn small" role="status">Du bist in einer lokalen Test-Community (<code>{st.url}</code>) – deine Freunde sehen dich dort nicht.
+          Zur gemeinsamen Community (<code>{DEFAULT_COMMUNITY_URL}</code>): in den Einstellungen „Community verlassen“ und mit Einladungscode neu beitreten.</div>
+      )}
       {!st.settings.shareRides && (
         <div className="notice warn small">Deine Fahrten sind für die anderen noch nicht sichtbar. Teilen schaltest du in Profil → Einstellungen → Community ein
           – Herzfrequenz und W/kg bleiben dabei privat, solange du sie nicht extra freigibst.</div>
@@ -408,7 +415,7 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
     <section className="panel community-intro">
       <h2>Community</h2>
       <p>Sieh, was deine Freunde fahren, folge ihnen und vergleicht gemeinsam die Woche. Die Community läuft auf einem eigenen Server
-        (zum Ausprobieren lokal: <code>pnpm community</code>) – beitreten geht nur mit Einladungscode.</p>
+        (<code>{DEFAULT_COMMUNITY_URL}</code>) – beitreten geht nur mit Einladungscode.</p>
       <ul className="small muted privacy-list">
         <li>Du bekommst eine Community-ID, die für immer gleich bleibt und nur du siehst. Andere sehen nur deinen Namen und Avatar.</li>
         <li>Geteilt wird nur, was du freigibst – und nur Zusammenfassungen: keine Rohdaten, keine GPS-Spur, kein Gewicht.

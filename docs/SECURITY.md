@@ -166,6 +166,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
   Zugang und Wiederherstellungscode **nur als Hash**
 - geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen
 - Fahrt-Details nur bei eingeschaltetem Häkchen (max. 600 je Mitglied, älter als 400 Tage wird gelöscht; Ausschalten/Austreten löscht sofort)
+- „Meine Statistik“ mit demselben Häkchen: Level/Titel/Tropfen und Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ; max. 5.500 Tage) – nur für das Mitglied selbst lesbar, Ausschalten/Austreten löscht sofort
 - Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
 - **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Anfragen-Zähler je IP/Mitglied
 - **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte
@@ -174,7 +175,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
   **14 Tage**; danach sind die Daten auch dort weg.
 
 **Web-Ansicht am Handy**
-- Nur lesen: Feed, Ich (eigene Fahrt-Details), Woche, Mitglieder. Fremde Details nur bei verbunden + geteilt, sonst 404. Kein Teilen, Folgen, Austreten oder Ändern vom Handy aus.
+- Nur lesen: Feed, Ich (eigene Statistik und Fahrt-Details), Woche, Mitglieder. Fremde Details nur bei verbunden + geteilt, sonst 404. Kein Teilen, Folgen, Austreten oder Ändern vom Handy aus.
 - Anmelden nur mit einem Einmal-Code aus der Desktop-App (10 min gültig, einmal verwendbar, 40 Bit, Anmeldeversuche max. 10/min je IP).
   Das Handy bekommt einen eigenen Zugang im Cookie `__Host-rideapp` (`HttpOnly; Secure; SameSite=Strict`) – für JavaScript unsichtbar,
   nicht der Zugang der Desktop-App.

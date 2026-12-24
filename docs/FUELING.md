@@ -22,4 +22,7 @@ Richtwerte nach gängigen sportwissenschaftlichen Empfehlungen, **keine medizini
   (≥ 100 % FTP), wird sie an den Anfang der nächsten Erholung verschoben (max. 6 min).
 - **Nachher:** ~1 g/kg Kohlenhydrate + 0,3 g/kg Eiweiß in 1–2 h nach langen/harten Einheiten.
 
+**Erinnerung im Fahrbild:** „Jetzt verpflegen“ bleibt 30 s stehen. Quittieren mit **A** am Zwift-Controller, der Leertaste oder dem Knopf
+*Erledigt* – solange der Hinweis sichtbar ist, pausiert A/Leertaste die Fahrt nicht.
+
 Einstellungen: Profil → Einstellungen → „Verpflegung beim Training“ (Quelle: Gel, Riegel, Iso-Getränk, Banane, Brezn).

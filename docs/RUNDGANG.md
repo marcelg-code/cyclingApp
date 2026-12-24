@@ -17,11 +17,12 @@ Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der s
 Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
 Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
 Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert; ein neuer Bestwert wird während der
-Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Verpflegungsplan.
+Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Verpflegungsplan. Zur Einnahmezeit erscheint ein Verpflegungs-Hinweis – quittieren mit
+**A** am Zwift-Controller, der Leertaste oder per Klick.
 
 ![Fahrmodus](images/ride.jpg)
 
-**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±1 % Intensität (großer Schritt ±5 %), in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Y)
+**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±1 % Intensität (großer Schritt ±5 %), in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Z)
 folgt der Widerstand der Steigung, die Gänge 1–24 verschieben sie um je 0,6 %. Der Trainer bekommt dazu Roll- und Luftwiderstand des
 aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“; lehnt er ab, erklärt ein
 roter Hinweis den Grund, und die App sendet automatisch erneut.
@@ -60,7 +61,9 @@ Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINI
 
 **Workouts**: 149 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
 Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
-Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max).
+Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max). Ein Klick auf eine Karte öffnet die **Vorschau**: Ablauf Block
+für Block mit Watt zu deiner FTP, Zeit je Zone, Kennzahlen und Verpflegung – direkt fahren oder anpassen. Erholung gibt es in jedem
+Zeitrahmen von 15 min bis 2 h.
 
 ![Trainings](images/trainings.jpg)
 
@@ -157,6 +160,10 @@ Key Facts, die beste Leistung von 5 s bis 60 min im Vergleich zum Bestwert der 9
 in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst. Aktualisieren: nach unten ziehen.
 
 ![Fahrt-Details am Handy](images/community-web-details.jpg)
+
+**Meine Statistik** (oben im Reiter **Ich**, nur für dich):
+
+![Meine Statistik am Handy](images/community-web-stats.jpg)
 
 > Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

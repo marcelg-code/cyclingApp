@@ -1,5 +1,7 @@
 # RideApp
 
+> **Version 1.0** – die erste vollständige, mit echtem Rad getestete Version. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
 
@@ -16,7 +18,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
   (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe
   des nächsten Blocks; Zielbox mit Zeitbalken und Vorschau „Danach“,
-  Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
+  Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage (neuer Bestwert wird sofort gemeldet), kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
   jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
 - Trainingskollektion mit **149 Workouts**, davon 100 auf Basis der Trainingswissenschaft (30/15 nach Rønnestad, 4 × 8 nach Seiler,
@@ -29,7 +31,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Modus (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
-- **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
+- **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen im Fahrbild (quittieren mit A) ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: neue Outdoor-Fahrten beim Start anzeigen, erst nach „Übernehmen“ ins Tagebuch; geplante Touren ans
   Wahoo-Konto senden ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – geprüftes Fahrmodell mit Trägheit,
@@ -125,6 +127,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.6.1 && git push origin v0.6.1`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.0.0 && git push origin v1.0.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

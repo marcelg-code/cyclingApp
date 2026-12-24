@@ -50,8 +50,15 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const askDiscard = () => { ride.hold(); setConfirmDiscard(true); };
   const doDiscard = () => { setConfirmDiscard(false); ride.discard(); };
   useEffect(() => { if (status === "idle") setConfirmDiscard(false); }, [status]);
+  // Verpflegungs-Hinweis sichtbar: Start/Pause (Zwift A, Leertaste) quittiert ihn, statt die Fahrt anzuhalten
+  const fuelAckRef = useRef<(() => void) | null>(null);
   useEffect(() => bus.subscribe((e) => {
     if (confirmDiscard) { if (e.command === "back") setConfirmDiscard(false); return; } // waehrend der Rueckfrage nichts fortsetzen
+    if (e.command === "startPause" && fuelAckRef.current) {
+      fuelAckRef.current();
+      setFlash({ text: `${e.label} → Verpflegung erledigt`, at: Date.now() });
+      return;
+    }
     const res = ride.command(e.command);
     if (res) setFlash({ text: `${e.label} → ${res}`, at: Date.now() });
   }), [bus, ride, confirmDiscard]);
@@ -68,6 +75,8 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const [fuelDone, setFuelDone] = useState<Set<number>>(new Set());
   useEffect(() => { if (status === "idle") setFuelDone(new Set()); }, [status]);
   const dueFuel = status === "running" ? fuel.events.find((e) => ride.planT >= e.atSec && ride.planT < e.atSec + 30 && !fuelDone.has(e.atSec)) : undefined;
+  const ackFuel = dueFuel ? () => setFuelDone((s) => new Set(s).add(dueFuel.atSec)) : null;
+  fuelAckRef.current = ackFuel;
 
   // Beim Start den Fokus von Auswahllisten/Knoepfen loesen, damit ↑ ↓ sofort die Intensitaet steuern
   useEffect(() => {
@@ -192,7 +201,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             </div>
           )}
           {hold && hold.command === "nextBlock" && !isFree && ride.current && status !== "idle" && !confirmDiscard && <HoldIndicator hold={hold} />}
-          {dueFuel && <FuelReminder event={dueFuel} onDone={() => setFuelDone((s) => new Set(s).add(dueFuel.atSec))} />}
+          {dueFuel && <FuelReminder event={dueFuel} onDone={ackFuel!} />}
           {confirmDiscard
             ? <DiscardOverlay ride={ride} onConfirm={doDiscard} onCancel={() => setConfirmDiscard(false)} />
             : <StatusOverlay ride={ride} onDiscard={askDiscard} />}
@@ -399,7 +408,8 @@ function BestsPanel({ ride, rides, onOpenRide, onPr }: { ride: Ride; rides: Ride
   }, [ride.analysis.bests, ride.running, ref90, onPr]);
   return (
     <div className="panel live-bests">
-      <div className="blocks-head"><strong>Bestwerte</strong><span className="muted small">heute · 90 Tage</span></div>
+      <div className="blocks-head"><strong>Bestwerte</strong></div>
+      <div className="lb-row lb-head" aria-hidden><span /><span>heute</span><span>90 Tage</span><span /></div>
       {LIVE_BEST_WINDOWS.map((w) => {
         const today = ride.analysis.bests[w] ?? null;
         const ref = ref90[w] ?? null;

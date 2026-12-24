@@ -158,8 +158,14 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await tick(905);
     const rem = document.querySelector(".fuel-reminder");
     expect(rem!.textContent).toMatch(/ml trinken/);
-    fireEvent.click(within(rem as HTMLElement).getByText("Erledigt"));
+    expect(within(rem as HTMLElement).getByRole("button", { name: /Erledigt/ })).toBeTruthy();
+    // Start/Pause (Zwift A bzw. Leertaste) quittiert den Hinweis – die Fahrt laeuft weiter
+    const before = document.querySelector(".hud-time")!.textContent;
+    fireEvent.keyDown(window, { code: "Space" }); fireEvent.keyUp(window, { code: "Space" });
     expect(document.querySelector(".fuel-reminder")).toBeNull();
+    await tick(3);
+    expect(document.querySelector(".hud-time")!.textContent).not.toBe(before);
+    expect(screen.queryByText(/pausiert/i)).toBeNull();
     expect(document.querySelector(".fuel-next")!.textContent).toMatch(/Nächste Einnahme/);
   });
 });

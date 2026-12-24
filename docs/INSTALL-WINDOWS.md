@@ -56,6 +56,7 @@ Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 - **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt ±10 W (Shift: ±25 W),
   im Strecken-Modus (Taste M) ein virtueller Gang. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
 - **Nächster Block** im Workout: Zwift-Taste **Y** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
+- **Verpflegung:** Zur Einnahmezeit erscheint „Jetzt verpflegen“ – mit **A** (Zwift) bzw. der Leertaste quittieren; die Fahrt läuft dabei weiter.
 - **Abgebrochen?** Stürzt der Rechner ab oder wird das Fenster geschlossen, ist die Fahrt bis auf höchstens 30 s gesichert. Beim nächsten
   Öffnen von *Fahren* erscheint „Unterbrochene Fahrt gefunden“ → *Fahrt speichern* oder *Verwerfen*.
 - **Beenden & speichern**: Fahrt landet im Tagebuch (und wird – falls eingerichtet – zu Strava hochgeladen und gesichert).
@@ -85,7 +86,7 @@ Wichtig:
 ## 6. Updates
 1. Alte RideApp beenden: App-Fenster schließen **und** das Konsolenfenster schließen (sonst läuft die alte Version weiter).
 2. Neue `RideApp.exe` aus dem Release herunterladen (Prüfsumme wie oben prüfen) und die alte Datei ersetzen.
-3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.6.1“).
+3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 1.0.0“).
 
 Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 
@@ -105,6 +106,8 @@ Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher 
 | Schalten ändert den Widerstand nicht / roter Hinweis „Trainer übernimmt den Widerstand nicht“ | Der Grund steht im Hinweis. Meist hält eine andere App die Steuerung: Zwift, Wahoo-App (auch auf dem Handy) schließen. RideApp sendet alle 2 s erneut und holt sich die Steuerung zurück; sonst Trainer im Verbindungsmenü trennen und neu verbinden. Im ERG-Modus regelt der KICKR 2–3 s nach. |
 | „Trainer übernimmt …“ bleibt stehen | Der Trainer antwortet nicht: Verbindung prüfen (Abstand, Strom), ggf. neu verbinden. |
 | Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
+| Bekannte Geräte verbinden sich nicht von selbst (Hinweis „Geräte merken“ im Verbindungsmenü) | Edge/Chrome ganz schließen und RideApp neu starten – oder die im Hinweis genannte Einstellung unter `edge://flags` einschalten. Danach jedes Gerät einmal neu verbinden. Mit *Trennen* abgemeldete Geräte bleiben bis zum nächsten *Verbinden* getrennt. |
+| „Meine Statistik“ fehlt am Handy | Häkchen „Fahrt-Details und Statistik am Handy“ setzen und RideApp (ab v0.6.1) einmal starten – der Abgleich läuft automatisch. |
 | Zweite Zwift Play lässt sich nicht wählen | Im Dialog die noch nicht verbundene „Zwift Play“ wählen und an ihr eine Taste drücken. |
 | Neue Funktionen fehlen nach einem Update | Die alte Version läuft noch (Konsole zeigte „Läuft bereits“). Alle RideApp-Konsolenfenster schließen bzw. im Task-Manager „RideApp“ beenden, dann neu starten. |
 | Community zeigt „0 von N aktiv“ | „Aktiv“ = hat seit Montag eine Fahrt geteilt. Teilen ist anfangs aus: Profil → Einstellungen → Community → „Fahrten in der Community teilen“. Simulator-Fahrten werden nie geteilt. |

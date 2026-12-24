@@ -314,7 +314,11 @@ async function meView() {
   loading(h("p", { class: "muted" }, "Lade …"));
   const load = (before?: number) => api<{ me: Author; rides: MyRide[] }>(`/web/api/rides${before ? `?before=${before}` : ""}`);
   const [first, st] = await Promise.all([load(), api<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
-  const statsCard = st.stats ? statsView(st.stats) : null;
+  // Fahrt-Details da, Statistik (noch) nicht: z. B. RideApp vor v0.6.1 oder noch nicht abgeglichen
+  const statsCard = st.stats ? statsView(st.stats) : first.rides.length
+    ? h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
+        h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")))
+    : null;
   if (!first.rides.length) {
     shell(h("div", {}, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
       h("div", { class: "card empty" },
@@ -376,8 +380,8 @@ function statsView(s: Stats): HTMLElement {
       ["Fahrzeit", (x) => hours(x.sec)],
       ["Kilometer", (x) => num(x.km)],
       ["Höhenmeter", (x) => num(x.hm)],
-      ...s.fun.map((u): [string, (x: Sum) => string] => [`${u.icon} ${u.plural}`, (x) => count(inUnit(u, x.kj))]),
-      [`${s.mountain.icon} ${s.mountain.name}`, (x) => `${count(x.hm / s.mountain.heightM)}×`],
+      ...s.fun.map((u): [string, (x: Sum) => string] => [`${u.icon}\u00a0${u.plural}`, (x) => count(inUnit(u, x.kj))]),
+      [`${s.mountain.icon}\u00a0${s.mountain.name}`, (x) => `${count(x.hm / s.mountain.heightM)}×`],
     ];
     const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Zeitraum" },
       ...([["all", "Gesamt"], ["90", "90 Tage"], ["7", "7 Tage"]] as const).map(([id, label]) => on(h("button", { type: "button", role: "radio", "aria-checked": String(state.range === id), class: state.range === id ? "on" : "" }, label),

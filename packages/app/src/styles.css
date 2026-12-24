@@ -460,10 +460,13 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .bl-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--zone); }
 
 .live-bests { padding: 10px 12px; display: grid; gap: 3px; }
-.lb-row { display: grid; grid-template-columns: 1fr 3.4em 3.4em 1.4em; gap: 6px; align-items: baseline; font-size: .85rem; }
+.lb-row { display: grid; grid-template-columns: 1fr 3rem 3.3rem 1.2rem; gap: 6px; align-items: baseline; font-size: .85rem; }
 .lb-row b { font-family: var(--num); font-weight: 400; font-size: 1.15rem; text-align: right; font-variant-numeric: tabular-nums; }
 .lb-row .muted { text-align: right; font-variant-numeric: tabular-nums; }
 .lb-row.empty b { color: var(--muted); }
+.lb-row.lb-head { font-size: .7rem; color: var(--muted); margin-bottom: -2px; }
+.lb-row.lb-head span { text-align: right; white-space: nowrap; }
+.fuel-reminder kbd { font: inherit; font-size: .75em; padding: 0 5px; margin-left: 4px; border: 1px solid currentColor; border-radius: 4px; opacity: .8; }
 
 .world-wrap { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #10213d; }
 .world-canvas { display: block; width: 100%; height: clamp(300px, 46vh, 520px); }

@@ -98,6 +98,11 @@ Indoor. Ausschalten löscht auch die Statistik auf dem Server.
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 
+![Meine Statistik am Handy](images/community-web-stats.jpg)
+
+Fehlt „Meine Statistik“, obwohl deine Fahrten am Handy erscheinen: RideApp am Rechner ist älter als v0.6.1 oder hat seitdem noch
+nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft dann automatisch.
+
 ![Community am Handy: Anmelden, Feed, Woche](images/community-web.jpg)
 
 **Verbinden:**

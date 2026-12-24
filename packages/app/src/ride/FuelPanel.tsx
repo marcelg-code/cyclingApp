@@ -45,7 +45,7 @@ export function FuelReminder({ event, onDone }: { event: FuelEvent; onDone: () =
     <div className="fuel-reminder" role="status">
       <span className="fr-icon" aria-hidden>{event.carbsG > 0 ? "🍌" : "💧"}</span>
       <div><strong>Jetzt verpflegen</strong><span>{event.label}</span></div>
-      <button className="btn sm" onClick={onDone}>Erledigt</button>
+      <button className="btn sm" onClick={onDone} title="Controller: A · Tastatur: Leertaste">Erledigt <kbd>A</kbd></button>
     </div>
   );
 }

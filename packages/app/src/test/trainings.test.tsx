@@ -32,12 +32,14 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     start();
     await screen.findByText(/14\d Workouts/);
     fireEvent.click(screen.getByRole("button", { name: "Vorschau: Regenerative Ausfahrt 2 h" }));
-    const dlg = await screen.findByRole("dialog", { name: "Vorschau: Regenerative Ausfahrt 2 h" }, { timeout: 10000 }); // lazy geladen
+    // lazy geladen; direkte Abfrage statt findByRole (Rollenberechnung ueber 149 Karten ist in jsdom sehr langsam)
+    const dlg = await waitFor(() => { const d = document.querySelector<HTMLElement>('[role="dialog"].wo-preview'); if (!d) throw new Error("Dialog fehlt"); return d; }, { timeout: 10000 });
+    expect(dlg.getAttribute("aria-label")).toBe("Vorschau: Regenerative Ausfahrt 2 h");
     expect(within(dlg).getAllByText(/2:00 h|120 min|2 h/).length).toBeGreaterThan(0);
     expect(within(dlg).getByRole("region", { name: "Ablauf" }).textContent).toMatch(/114 W/); // 57 % von 200 W
     expect(within(dlg).getByRole("button", { name: /Fahren/ })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   }, 60000);
 
   it("Filter: Dauer und Trainingsart lassen sich kombinieren; Zähler, Zusammenfassung, Zurücksetzen", async () => {

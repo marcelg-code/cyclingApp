@@ -16,6 +16,7 @@ import { CommunityShare } from "../community/CommunityShare";
 import { RideRecap } from "./RideRecap";
 import { unshareRide } from "../community/sync";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
+import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void }
 
@@ -108,14 +109,14 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           <Kpi label="Höhenmeter" value={`↑ ${Math.round(s.elevation.gainM)}`} unit="m"
             sub={`max ${fmtNum(s.elevation.maxGradePct, 1)} % · ${fmtDur(s.elevation.climbingSec)} bergauf (Ø ${fmtNum(s.elevation.avgClimbGradePct, 1)} %)`} />
         )}
-        <Kpi label="Ø Leistung" value={Math.round(s.avgPower)} unit="W" sub={`${fmtNum(s.avgWkg, 2)} W/kg`} />
-        <Kpi label="Normalized Power" value={Math.round(s.np)} unit="W" sub={`max. ${Math.round(s.maxPower)} W`} />
-        <Kpi label="Intensität (IF)" value={fmtNum(s.intensityFactor, 2)} sub={`TSS ${Math.round(s.tss)}`} />
-        <Kpi label="Arbeit" value={fmtNum(s.workKj)} unit="kJ" sub={`${fmtNum(s.kwh, 3)} kWh`} />
-        <Kpi label="Herzfrequenz" value={s.avgHr ? Math.round(s.avgHr) : "–"} unit={s.avgHr ? "bpm" : undefined} sub={s.maxHr ? `max. ${s.maxHr} bpm` : "kein Sensor"} />
-        <Kpi label="Trittfrequenz" value={s.avgCadence ? Math.round(s.avgCadence) : "–"} unit={s.avgCadence ? "rpm" : undefined} />
-        <Kpi label="Ziel-Treue" value={ride.compliance !== null ? `${Math.round(ride.compliance * 100)} %` : "–"} sub="Sekunden im Zielkorridor ±5 %" />
-        <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(ride.drops)}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
+        <Kpi label="Ø Leistung" value={Math.round(s.avgPower)} unit="W" sub={`${fmtNum(s.avgWkg, 2)} W/kg`} info="wkg" />
+        <Kpi label="Normalized Power" value={Math.round(s.np)} unit="W" sub={`max. ${Math.round(s.maxPower)} W`} info="np" />
+        <Kpi label="Intensität (IF)" value={fmtNum(s.intensityFactor, 2)} sub={`TSS ${Math.round(s.tss)}`} info="if" />
+        <Kpi label="Arbeit" value={fmtNum(s.workKj)} unit="kJ" sub={`${fmtNum(s.kwh, 3)} kWh`} info="work" />
+        <Kpi label="Herzfrequenz" value={s.avgHr ? Math.round(s.avgHr) : "–"} unit={s.avgHr ? "bpm" : undefined} sub={s.maxHr ? `max. ${s.maxHr} bpm` : "kein Sensor"} info="hr-zones" />
+        <Kpi label="Trittfrequenz" value={s.avgCadence ? Math.round(s.avgCadence) : "–"} unit={s.avgCadence ? "rpm" : undefined} info="cadence" />
+        <Kpi label="Ziel-Treue" value={ride.compliance !== null ? `${Math.round(ride.compliance * 100)} %` : "–"} sub="Sekunden im Zielkorridor ±5 %" info="stars" />
+        <Kpi label="Schweißtropfen" info="drops" value={`💧 ${fmtNum(ride.drops)}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
       </section>
 
       {workout && workout.steps.length > 0 && (
@@ -140,18 +141,18 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
 
       <div className="two-col">
         <section className="panel">
-          <h3>Zeit in Leistungszonen</h3>
+          <h3>Zeit in Leistungszonen <InfoLink topic="power-zones" label="Leistungszonen" /></h3>
           <ZoneDistribution seconds={s.powerZoneSec} />
         </section>
         <section className="panel">
-          <h3>Zeit in HF-Zonen</h3>
+          <h3>Zeit in HF-Zonen <InfoLink topic="hr-zones" label="HF-Zonen" /></h3>
           {s.avgHr ? <ZoneDistribution seconds={s.hrZoneSec} kind="hr" /> : <p className="muted">Keine Herzfrequenz aufgezeichnet.</p>}
         </section>
       </div>
 
       <div className="two-col">
         <section className="panel">
-          <h3>Bestwerte dieser Fahrt</h3>
+          <h3>Bestwerte dieser Fahrt <InfoLink topic="bests" label="Bestwerte" /></h3>
           {!countsBest && <p className="muted small">Outdoor-Fahrt: Die Werte zählen nicht für deine Bestwerte – die kommen nur aus Indoor-Fahrten, wo der Trainer misst.</p>}
           <div className="chart-box" style={{ height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">

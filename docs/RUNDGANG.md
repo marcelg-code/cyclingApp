@@ -2,6 +2,11 @@
 
 Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispieldaten und zwei Test-Mitgliedern in der Community.
 
+## Wissen
+Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 26 Themen in sieben Gruppen –
+je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
+(„TSS“, „Form“, „Brezn“) und Querverweisen. Dieselben Inhalte gibt es am Handy (ⓘ oben in der Web-Ansicht). Code: `core/knowledge.ts`.
+
 ## Home
 Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und
 den letzten Tagen – „Los geht's“ startet sie direkt), Wochenziel in Minuten mit Balken je Tag, **Wochen-Challenges**

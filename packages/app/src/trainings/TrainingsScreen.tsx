@@ -4,6 +4,7 @@ import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
+import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props {
   workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void;
@@ -103,7 +104,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
           {typeCols.map((c) => { const n = countType(c.id); return <button key={c.id} className={`filter ${type === c.id ? "on" : ""} ${n === 0 && type !== c.id ? "empty" : ""}`} aria-pressed={type === c.id} onClick={() => setType(c.id)} title={c.description}>{c.icon} {c.name} <span className="muted">{n}</span></button>; })}
         </div>
         <div className="filters" role="group" aria-label="Anstrengung">
-          <span className="muted small">Anstrengung:</span>
+          <span className="muted small">Anstrengung <InfoLink topic="chillies" label="Anstrengung in Chilis" />:</span>
           {[1, 2, 3, 4, 5].map((n) => (
             <button key={n} className={`filter chili-f ${chili.has(n) ? "on" : ""}`} onClick={() => toggleChili(n)} aria-pressed={chili.has(n)}><Chillies n={n} size=".8em" /></button>
           ))}

@@ -21,6 +21,7 @@ import { WORKOUTS } from "./workouts";
 import { isDesktop } from "./desktop/api";
 import { refreshAchievements, syncCommunity } from "./community/sync";
 import type { StoredAchievement } from "./db";
+import { INFO_EVENT } from "./knowledge/InfoLink";
 
 // Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
 type BackupOpts = Parameters<typeof import("./desktop/autoBackup").autoBackup>[1];
@@ -38,6 +39,7 @@ const OutdoorScreen = lazyScreen(() => import("./outdoor/OutdoorScreen").then((m
 const GarageScreen = lazyScreen(() => import("./garage/GarageScreen").then((m) => m.GarageScreen));
 const HomeScreen = lazyScreen(() => import("./home/HomeScreen").then((m) => m.HomeScreen));
 const CommunityScreen = lazyScreen(() => import("./community/CommunityScreen").then((m) => m.CommunityScreen));
+const KnowledgeScreen = lazyScreen(() => import("./knowledge/KnowledgeScreen").then((m) => m.KnowledgeScreen));
 // Trainings (Kollektion, Plaene, Strecken, Baukasten) – die Unterbereiche laden beim Vorladen gleich mit
 const TrainingsScreen = lazyScreen(() => import("./trainings/TrainingsScreen").then(async (m) => { await m.preloadTrainingPanels(); return m.TrainingsScreen; }));
 
@@ -62,7 +64,7 @@ function usePersisted(key: string, initial: string, valid: (v: string) => boolea
 /** Alle nachgeladenen Bildschirme vorab laden (nach dem Start im Hintergrund; in Tests vorab). */
 export const preloadScreens = () => Promise.all([ProfileScreen, DiaryScreen, PeriodScreen, OutdoorScreen, GarageScreen, HomeScreen, CommunityScreen, TrainingsScreen].map((c) => c.preload())).then(() => {});
 
-export type Tab = "home" | "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage";
+export type Tab = "home" | "ride" | "trainings" | "diary" | "period" | "outdoor" | "community" | "profile" | "garage" | "info";
 const TABS: { id: Tab; label: string }[] = [
   { id: "home", label: "Home" }, { id: "ride", label: "Fahren" }, { id: "trainings", label: "Trainings" }, { id: "diary", label: "Tagebuch" },
   { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" }, { id: "community", label: "Community" },
@@ -100,6 +102,13 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const [notices] = useState(takeNotices);
   const stravaNotice = notices.strava, wahooNotice = notices.wahoo;
   const [tab, setTab] = useState<Tab>(stravaNotice || wahooNotice ? "profile" : initialTab ?? "home");
+  // Wissen: ⓘ-Links ueberall in der App oeffnen das passende Thema (die laufende Fahrt geht weiter)
+  const [infoTopic, setInfoTopic] = useState<string | null>(null);
+  useEffect(() => {
+    const onInfo = (e: Event) => { setInfoTopic((e as CustomEvent<string | null>).detail ?? null); setTab("info"); };
+    window.addEventListener(INFO_EVENT, onInfo);
+    return () => window.removeEventListener(INFO_EVENT, onInfo);
+  }, []);
   // Beim Start nur nachsehen, ob neue Wahoo-Fahrten warten – ins Tagebuch kommen sie erst nach „Übernehmen“
   const [syncNote, setSyncNote] = useState<string | null>(null);
   useEffect(() => {
@@ -203,6 +212,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {recording && tab !== "ride" && (
           <button className="rec" onClick={() => setTab("ride")} title="Zur laufenden Fahrt"><i />{ride.status === "running" ? "Aufnahme" : "Pause"}</button>
         )}
+        <button className={`info-btn ${tab === "info" ? "active" : ""}`} onClick={() => { setInfoTopic(null); setTab("info"); }} title="Wissen: Kennzahlen erklärt" aria-label="Wissen öffnen">ⓘ</button>
         <DeviceHub manager={manager} devices={devices} bus={bus} />
         <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => setTab("garage")} title="Garage" aria-label="Garage öffnen">
           <BikeArt bike={activeBike(profile)} width={34} className="bike-mini" title="Garage" />
@@ -228,6 +238,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
+        {tab === "info" && <KnowledgeScreen topic={infoTopic} />}
         {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}
         {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection}
           onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")}

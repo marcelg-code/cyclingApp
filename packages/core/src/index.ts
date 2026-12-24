@@ -40,3 +40,4 @@ export * from "./plans";
 export * from "./customWorkout";
 export * from "./personalStats";
 export * from "./workoutPreview";
+export * from "./knowledge";

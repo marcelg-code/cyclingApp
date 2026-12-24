@@ -1,6 +1,6 @@
 # RideApp
 
-> **Version 1.0** – die erste vollständige, mit echtem Rad getestete Version. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+> **Version 1.1** – neu: „Wissen“ zu allen Kennzahlen. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
@@ -14,6 +14,8 @@ und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes A
 Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 **Funktionen**
+- **Wissen** (ⓘ oben rechts und neben vielen Kennzahlen): Theorie und Hintergründe zu allen Kennzahlen – FTP, Zonen, NP, IF, TSS,
+  Fitness/Ermüdung/Form, HF, Physik, Chilis, Kategorien, Tropfen, Verpflegung – mit Formel, „So rechnet RideApp“ und Quellen; auch am Handy
 - **Home**: Tageszusammenfassung mit Empfehlung für heute, Wochenziel, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
   (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe
@@ -112,7 +114,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-419 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+427 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -127,6 +129,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v1.0.0 && git push origin v1.0.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.1.0 && git push origin v1.1.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

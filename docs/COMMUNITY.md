@@ -98,6 +98,8 @@ Indoor. Ausschalten löscht auch die Statistik auf dem Server.
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 
+**Wissen:** ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
+
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 
 ![Meine Statistik am Handy](images/community-web-stats.jpg)

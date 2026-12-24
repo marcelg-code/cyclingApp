@@ -13,6 +13,7 @@ import { AchievementsSection, WeeklyProgress } from "./profile/AchievementsSecti
 import { Segmented } from "./components/ui";
 import { AvatarView } from "./components/Avatar";
 import { AvatarBuilder } from "./profile/AvatarBuilder";
+import { InfoLink } from "./knowledge/InfoLink";
 
 type Section = "record" | "settings";
 
@@ -127,7 +128,7 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
       <AchievementsSection onOpenRide={onOpenRide} />
 
       <section className="panel">
-        <h3>Level-System</h3>
+        <h3>Level-System <InfoLink topic="levels" label="Level-System" /></h3>
         <p className="muted small">Schweißtropfen pro Fahrt: 5 je kJ · 100 je 3 min · 50 je TSS-Punkt · +100 je Minute in Z4 oder höher.
           Am Anfang bringt jede mittlere 1-h-Fahrt ein Level, später wird es Schritt für Schritt anspruchsvoller. {LEVEL_TITLES.length} Titel.</p>
         <ol className="levels row">
@@ -190,8 +191,8 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
             <label>Größe (cm)<input type="number" min={120} max={220} value={profile.heightCm ?? ""} onChange={(e) => set({ heightCm: optNum(e.target.value) })} /></label>
           </div>
           <div className="row2">
-            <label>FTP (W)<input type="number" min={50} max={600} value={ftp} onChange={(e) => onChange(withFtp(profile, num(e.target.value)))} /></label>
-            <div className="field"><span>W/kg bei FTP</span><b className="ro big">{fmtNum(wattsPerKg(ftp, profile.weightKg), 2)}</b></div>
+            <label>FTP (W) <InfoLink topic="ftp" label="FTP" /><input type="number" min={50} max={600} value={ftp} onChange={(e) => onChange(withFtp(profile, num(e.target.value)))} /></label>
+            <div className="field"><span>W/kg bei FTP <InfoLink topic="wkg" label="W/kg" /></span><b className="ro big">{fmtNum(wattsPerKg(ftp, profile.weightKg), 2)}</b></div>
           </div>
           <div className="row2">
             <label>Max. Herzfrequenz<input type="number" min={120} max={230} value={profile.maxHr ?? ""} placeholder={`${maxHr} (geschätzt)`} onChange={(e) => set({ maxHr: optNum(e.target.value) })} /></label>
@@ -258,7 +259,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
 
       <div className="profile-grid two">
         <section className="panel">
-          <h3>Leistungszonen (FTP {ftp} W)</h3>
+          <h3>Leistungszonen (FTP {ftp} W) <InfoLink topic="power-zones" label="Leistungszonen" /></h3>
           {powerZoneRanges(ftp).map((z) => (
             <div key={z.zone} className="zone-row">
               <span className="zchip" style={{ ["--zone" as string]: ZONE_COLORS[z.zone] }}>Z{z.zone}</span>

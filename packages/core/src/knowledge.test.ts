@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { KNOWLEDGE, KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, topicText } from "./knowledge";
+import { chilliesFromStrain } from "./catalog";
+import { formState } from "./pmc";
+import { levelStep, sweatDrops } from "./gamification";
+import { POSITIONS, TYRES } from "./bike";
+
+describe("Wissen: Kennzahlen erklärt", () => {
+  it("jedes Thema vollständig, eindeutige IDs, Querverweise gültig, Gruppen bekannt", () => {
+    const ids = KNOWLEDGE.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(KNOWLEDGE.length).toBeGreaterThanOrEqual(25);
+    const groups = new Set(KNOWLEDGE_GROUPS.map((g) => g.id));
+    for (const t of KNOWLEDGE) {
+      expect(t.title, t.id).toBeTruthy();
+      expect(t.short.length, t.id).toBeGreaterThan(20);
+      expect(t.body.length, t.id).toBeGreaterThan(0);
+      expect(t.inApp.length, t.id).toBeGreaterThan(20);
+      expect(groups.has(t.group), t.id).toBe(true);
+      for (const r of t.related ?? []) expect(ids, `${t.id} → ${r}`).toContain(r);
+    }
+    for (const g of KNOWLEDGE_GROUPS) expect(KNOWLEDGE.some((t) => t.group === g.id), g.id).toBe(true);
+  });
+
+  it("Leistungszonen-Tabelle entspricht den Zonen der App (aus zones.ts erzeugt)", () => {
+    const rows = knowledgeTopic("power-zones")!.body.flatMap((b) => ("table" in b ? b.table.rows : []));
+    expect(rows).toHaveLength(7);
+    expect(rows[0]![1]).toBe("bis 55 %");
+    expect(rows[3]![1]).toBe("91–105 %");
+    expect(rows[6]![1]).toBe("über 150 %");
+  });
+
+  it("Zahlen im Text stimmen mit der Berechnung überein (Chilis, Form, Tropfen, Level)", () => {
+    // Chili-Grenzen 2/4/6/8
+    expect([1.9, 2, 3.9, 4, 5.9, 6, 7.9, 8].map(chilliesFromStrain)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
+    expect(topicText(knowledgeTopic("chillies")!)).toMatch(/unter 2 → 1 .* unter 4 → 2 .* unter 6 → 3 .* unter 8 → 4/);
+    // Form-Grenzen +15/+5/−10/−30
+    expect([16, 15, 6, 5, -9, -10, -29, -30].map(formState)).toEqual(["fresh", "neutral", "neutral", "optimal", "optimal", "tired", "tired", "overreached"]);
+    expect(topicText(knowledgeTopic("tsb")!)).toMatch(/über \+15.*\+5 bis \+15.*−10 bis \+5.*−30 bis −10.*unter −30/s);
+    // Tropfen: 1 h, 600 kJ, 60 TSS, 10 min Z4+ → 3000 + 2000 + 3000 + 1000
+    expect(sweatDrops({ workKj: 600, durationSec: 3600, tss: 60, powerZoneSec: [0, 0, 0, 600, 0, 0, 0] })).toBe(9000);
+    expect(topicText(knowledgeTopic("drops")!)).toMatch(/9\.000/);
+    expect(levelStep(1)).toBe(5000);
+    expect(topicText(knowledgeTopic("levels")!)).toMatch(/5\.000/);
+  });
+
+  it("Fahrmodell: CdA- und Crr-Tabellen kommen aus der Garage", () => {
+    const tables = knowledgeTopic("physics")!.body.flatMap((b) => ("table" in b ? [b.table] : []));
+    expect(tables[0]!.rows.map((r) => r[0])).toEqual(Object.values(POSITIONS).map((p) => p.label));
+    expect(tables[1]!.rows.map((r) => r[0])).toEqual(Object.values(TYRES).map((t) => t.label));
+    expect(tables[0]!.rows.find((r) => r[0] === POSITIONS.hoods.label)![1]).toBe("0,320 m²");
+  });
+
+  it("Suche findet Themen über Titel, Kürzel und Text", () => {
+    expect(searchKnowledge("tss")[0]!.id).toBe("tss");
+    expect(searchKnowledge("Normalized")[0]!.id).toBe("np");
+    expect(searchKnowledge("brezn").map((t) => t.id)).toContain("fun-units");
+    expect(searchKnowledge("")).toHaveLength(KNOWLEDGE.length);
+    expect(searchKnowledge("xyzunbekannt")).toEqual([]);
+    expect(topicLabel(knowledgeTopic("tss")!)).toBe("TSS");
+    expect(topicLabel(knowledgeTopic("drops")!)).toBe("Schweißtropfen");
+  });
+});

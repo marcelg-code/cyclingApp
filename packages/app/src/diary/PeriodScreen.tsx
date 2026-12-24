@@ -105,11 +105,11 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <Kpi label="Distanz" value={fmtNum(agg.distanceKm)} unit="km" sub={shortDelta(agg.distanceKm, prev.distanceKm)} />
           <Kpi label="Höhenmeter" value={`↑ ${fmtNum(agg.gainM)}`} unit="m" sub={shortDelta(agg.gainM, prev.gainM)} />
           <Kpi label="Arbeit" value={fmtNum(agg.kwh, 2)} unit="kWh" sub={`${fmtNum(agg.workKj)} kJ`} />
-          <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={shortDelta(agg.tss, prev.tss)} />
-          <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} />
+          <Kpi label="Trainingsbelastung" value={fmtNum(agg.tss)} unit="TSS" sub={shortDelta(agg.tss, prev.tss)} info="tss" />
+          <Kpi label={u1.plural} value={`${u1.icon} ${fmtNum(inFunUnit(u1, agg.workKj))}`} sub={u1.hint} info="fun-units" />
           <Kpi label={u2.plural} value={`${u2.icon} ${fmtNum(inFunUnit(u2, agg.workKj))}`} sub={u2.hint} />
           <Kpi label={`× ${mtn.name}`} value={`${mtn.icon} ${fmtTimes(inMountains(agg.gainM, mtn))}`} sub={`${fmtNum(mtn.heightM)} m · ${mtn.region}`} />
-          <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(agg.drops)}`} />
+          <Kpi label="Schweißtropfen" value={`💧 ${fmtNum(agg.drops)}`} info="drops" />
         </div>
       </section>
 

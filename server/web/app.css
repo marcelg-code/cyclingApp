@@ -183,3 +183,32 @@ h3 { font-size: 1.05rem; margin: 10px 0 6px; overflow-wrap: anywhere; }
 .stat-table td.total { color: var(--text); font-size: 1.08rem; }
 .stat-table td:not(.total) { color: #c9d2e6; }
 .stat-note { margin: 6px 0 0; }
+
+/* ---- Wissen: Kennzahlen erklaert ---- */
+.top .btn.on { border-color: var(--accent, #3da5ff); color: var(--accent, #3da5ff); }
+.info-link { background: none; border: 0; padding: 0 4px; margin-left: 2px; color: var(--muted); font: inherit; font-size: .9em; cursor: pointer; line-height: 1; }
+.info-link:active, .info-link:focus-visible { color: #7cc8ff; }
+.knowledge { display: grid; gap: 10px; }
+.kn-search { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; }
+.kn-list { display: grid; gap: 8px; }
+.kn-topic { padding: 0; }
+.kn-topic > summary { list-style: none; display: grid; gap: 3px; padding: 12px 14px; cursor: pointer; }
+.kn-topic > summary::-webkit-details-marker { display: none; }
+.kn-topic[open] > summary { border-bottom: 1px solid var(--line); }
+.kn-title b { font-size: 1rem; }
+.kn-abbr { margin-left: 8px; font-size: .72rem; padding: 1px 7px; border-radius: 6px; background: #3da5ff22; color: #7cc8ff; }
+.kn-body { padding: 12px 14px 14px; display: grid; gap: 10px; line-height: 1.5; font-size: .95rem; }
+.kn-body p, .kn-body ul { margin: 0; }
+.kn-body ul { padding-left: 20px; display: grid; gap: 4px; }
+.kn-formula { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid #3da5ff; overflow-x: auto; }
+.kn-formula code { font-size: .9rem; white-space: pre-wrap; }
+.kn-table-wrap { overflow-x: auto; }
+.kn-table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+.kn-table th, .kn-table td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.kn-table th { color: var(--muted); font-weight: 600; }
+.kn-inapp { padding: 10px 12px; border-radius: 10px; background: #33d17a14; border: 1px solid #33d17a33; }
+.kn-inapp b { font-size: .85rem; color: #6ee39f; }
+.kn-inapp p { margin-top: 3px; }
+.kn-related { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kn-related .chip { font: inherit; font-size: .8rem; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: inherit; }
+.kn-sources ul { margin: 6px 0 0; }

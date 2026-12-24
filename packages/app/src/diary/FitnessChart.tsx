@@ -4,6 +4,7 @@ import { FORM_LABELS, formState, pmcSeries, type RideRecord } from "@rideapp/cor
 import { Kpi, Segmented } from "../components/ui";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum } from "../theme";
+import { InfoLink } from "../knowledge/InfoLink";
 
 type Span = "42" | "90" | "180" | "365";
 const SPANS: { id: Span; label: string }[] = [{ id: "42", label: "6 Wochen" }, { id: "90", label: "3 Monate" }, { id: "180", label: "6 Monate" }, { id: "365", label: "1 Jahr" }];
@@ -21,13 +22,13 @@ export function FitnessChart({ rides }: { rides: RideRecord[] }) {
   return (
     <section className="panel fitness">
       <div className="toolbar">
-        <h3>Fitness & Form</h3>
+        <h3>Fitness & Form <InfoLink topic="tsb" label="Fitness & Form" /></h3>
         <Segmented label="Zeitraum Fitness" value={span} options={SPANS} onChange={setSpan} />
       </div>
       <div className="kpis">
-        <Kpi label="Fitness (CTL)" value={fmtNum(today.ctl)} sub="TSS/Tag, 42-Tage-Mittel" />
-        <Kpi label="Ermüdung (ATL)" value={fmtNum(today.atl)} sub="TSS/Tag, 7-Tage-Mittel" />
-        <Kpi label="Form (TSB)" value={`${today.tsb > 0 ? "+" : ""}${fmtNum(today.tsb)}`} sub={FORM_LABELS[st]} />
+        <Kpi label="Fitness (CTL)" value={fmtNum(today.ctl)} sub="TSS/Tag, 42-Tage-Mittel" info="ctl" />
+        <Kpi label="Ermüdung (ATL)" value={fmtNum(today.atl)} sub="TSS/Tag, 7-Tage-Mittel" info="atl" />
+        <Kpi label="Form (TSB)" value={`${today.tsb > 0 ? "+" : ""}${fmtNum(today.tsb)}`} sub={FORM_LABELS[st]} info="tsb" />
       </div>
       <div className="chart-box" style={{ height: 260 }}>
         <ResponsiveContainer width="100%" height="100%">

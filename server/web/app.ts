@@ -1,3 +1,4 @@
+import { KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, type KnowledgeBlock, type KnowledgeTopic } from "../../packages/core/src/knowledge";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
  * Spricht nur mit dem eigenen Server (`/web/api/*`, CSP connect-src 'self'). Der Zugang liegt im HttpOnly-Cookie –
@@ -117,6 +118,9 @@ const state = {
   range: "all" as "all" | "90" | "7",
   /** Aktualisieren ohne Lade-Platzhalter (Wischen/↻): alter Inhalt bleibt, bis die neuen Daten da sind */
   quiet: false,
+  /** Wissen-Seite: undefined = zu, null = offen ohne Thema, sonst Thema-ID */
+  info: undefined as string | null | undefined,
+  infoQuery: "",
 };
 const root = () => document.getElementById("app")!;
 
@@ -161,7 +165,7 @@ function shell(content: Node) {
   const tabs: [View, string, string][] = [["feed", "Feed", "📰"], ["me", "Ich", "🚴"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
   const nav = h("nav", { class: "tabs", "aria-label": "Bereiche" },
     ...tabs.map(([id, label, icon]) => on(h("button", { class: state.view === id ? "tab on" : "tab", "aria-current": state.view === id ? "page" : undefined, type: "button" },
-      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; state.detail = null; void show(); })));
+      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; state.detail = null; state.info = undefined; void show(); })));
   const logout = on(h("button", { class: "btn ghost sm", type: "button" }, "Abmelden"), "click", () => {
     if (!confirm("Dieses Gerät abmelden?")) return;
     api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; loginView(); });
@@ -171,6 +175,7 @@ function shell(content: Node) {
     h("header", { class: "top" },
       h("span", { class: "brand" }, "RideApp"),
       h("span", { class: "spacer" }),
+      on(h("button", { class: `btn ghost sm${state.info !== undefined ? " on" : ""}`, type: "button", "aria-label": "Wissen: Kennzahlen erklärt", title: "Wissen: Kennzahlen erklärt" }, "ⓘ"), "click", () => openInfo(null)),
       refreshBtn,
       state.me ? h("span", { class: "me" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)) : null,
       logout),
@@ -399,7 +404,7 @@ function statsView(s: Stats): HTMLElement {
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "sr" }, "Wert")), ...cols.map(([c]) => h("th", { scope: "col" }, c)))),
       h("tbody", {}, ...rows.map(([label, f]) => h("tr", {}, h("th", { scope: "row" }, label), ...cols.map(([, x], i) => h("td", { class: i === 0 ? "total" : "" }, f(x)))))));
     box.replaceChildren(
-      h("div", { class: "head" }, h("h2", {}, "Meine Statistik"), seg),
+      h("div", { class: "head" }, h("h2", {}, "Meine Statistik", infoLink("levels", "Level und Werte")), seg),
       h("div", { class: "card level-card" },
         h("div", { class: "lvl-head" }, h("span", { class: "lvl-num" }, `Level ${s.level}`), h("span", { class: "lvl-title" }, s.title)),
         bar,
@@ -509,7 +514,7 @@ async function detailView() {
     h("span", { class: "chip" }, catLabel));
   head.style.setProperty("--cat", catColor);
   shell(h("section", { class: "detail" }, back, head,
-    h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k, FACT_INFO[k] ? infoLink(FACT_INFO[k]!, k) : null), h("dd", {}, v)))),
     d.powerEstimated ? h("p", { class: "notice warn small" }, "Leistung aus dem Physikmodell geschätzt (kein Leistungsmesser).") : null,
     efforts.length ? h("div", { class: "card" },
       h("div", { class: "head" }, h("h3", {}, "Leistung vs. 90-Tage-Best"), prs ? h("span", { class: "chip pr" }, `⭐ ${prs} neu`) : null),
@@ -518,12 +523,65 @@ async function detailView() {
     total > 1 ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen"), stack, zoneList) : null));
 }
 
+// ---------- Wissen: Kennzahlen erklaert (Inhalte aus core/knowledge.ts, wie in der Desktop-App) ----------
+/** Kennzahl in den Fahrt-Details → Thema */
+const FACT_INFO: Record<string, string> = { "Ø Leistung": "wkg", NP: "np", IF: "if", TSS: "tss", Arbeit: "work", Verbrannt: "work", "Ø Trittfrequenz": "cadence", "Ø HF": "hr-zones", "Höhe": "elevation", "Ø Tempo": "physics" };
+let infoReturnY = 0;
+function openInfo(topic: string | null) {
+  if (state.info === undefined) infoReturnY = window.scrollY;
+  state.info = topic; state.infoQuery = "";
+  void show();
+}
+function infoLink(topic: string, label: string): HTMLElement {
+  return on(h("button", { class: "info-link", type: "button", "aria-label": `Erklärung: ${label}`, title: `${label}: Erklärung` }, "ⓘ"), "click", (e) => { e.stopPropagation(); openInfo(topic); });
+}
+function knowledgeBlock(b: KnowledgeBlock): HTMLElement {
+  if ("p" in b) return h("p", {}, b.p);
+  if ("list" in b) return h("ul", {}, ...b.list.map((x) => h("li", {}, x)));
+  if ("formula" in b) return h("div", { class: "kn-formula" }, h("code", {}, b.formula), b.note ? h("span", { class: "muted small" }, b.note) : null);
+  return h("div", { class: "kn-table-wrap" }, h("table", { class: "kn-table" },
+    h("thead", {}, h("tr", {}, ...b.table.head.map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, ...b.table.rows.map((r) => h("tr", {}, ...r.map((c) => h("td", {}, c)))))));
+}
+function knowledgeCard(t: KnowledgeTopic, open: boolean): HTMLElement {
+  const d = h("details", { class: "card kn-topic", id: `wissen-${t.id}` },
+    h("summary", {}, h("span", { class: "kn-title" }, h("b", {}, t.title), t.abbr ? h("span", { class: "kn-abbr" }, t.abbr) : null), h("span", { class: "muted small" }, t.short)),
+    h("div", { class: "kn-body" },
+      ...t.body.map(knowledgeBlock),
+      h("div", { class: "kn-inapp" }, h("b", {}, "So rechnet RideApp"), h("p", {}, t.inApp)),
+      t.related?.length ? h("p", { class: "kn-related" }, h("span", { class: "muted small" }, "Siehe auch: "),
+        ...t.related.map((id) => { const r = knowledgeTopic(id); return r ? on(h("button", { class: "chip", type: "button" }, topicLabel(r)), "click", () => openInfo(id)) : null; })) : null,
+      t.sources?.length ? h("details", { class: "kn-sources" }, h("summary", { class: "muted small" }, "Quellen"), h("ul", {}, ...t.sources.map((x) => h("li", { class: "muted small" }, x)))) : null)) as HTMLDetailsElement;
+  d.open = open;
+  return d;
+}
+function infoView() {
+  const back = on(h("button", { class: "btn ghost sm back", type: "button" }, "‹ Zurück"), "click", () => { state.info = undefined; void show().then(() => window.scrollTo(0, infoReturnY)); });
+  const list = h("div", { class: "kn-list" });
+  const draw = () => {
+    const q = state.infoQuery.trim();
+    const hits = searchKnowledge(q);
+    list.replaceChildren(...(q
+      ? (hits.length ? hits.map((t) => knowledgeCard(t, true)) : [h("p", { class: "muted" }, "Nichts gefunden.")])
+      : KNOWLEDGE_GROUPS.flatMap((g) => [h("h3", { class: "day" }, `${g.icon} ${g.title}`), ...hits.filter((t) => t.group === g.id).map((t) => knowledgeCard(t, t.id === state.info))])));
+  };
+  const search = on(h("input", { class: "kn-search", type: "search", placeholder: "Suchen, z. B. TSS, Form, Brezn …", "aria-label": "Wissen durchsuchen", value: state.infoQuery }) as HTMLInputElement,
+    "input", (e) => { state.infoQuery = (e.target as HTMLInputElement).value; draw(); });
+  draw();
+  shell(h("section", { class: "knowledge" }, back,
+    h("div", { class: "head" }, h("h2", {}, "Wissen")),
+    h("p", { class: "muted small" }, "Theorie und Hintergründe zu allen Kennzahlen – und wie RideApp sie berechnet. Richtwerte, keine medizinische Beratung."),
+    search, list));
+  if (state.info) requestAnimationFrame(() => document.getElementById(`wissen-${state.info}`)?.scrollIntoView({ block: "start" }));
+}
+
 // ---------- Ablauf ----------
 let showing = 0;
 async function show() {
   const run = ++showing;
   try {
-    if (state.detail) await detailView();
+    if (state.info !== undefined) infoView();
+    else if (state.detail) await detailView();
     else if (state.view === "feed") await feedView();
     else if (state.view === "me") await meView();
     else if (state.view === "week") await weekView();

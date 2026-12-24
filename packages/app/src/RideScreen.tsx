@@ -17,6 +17,7 @@ import { useAvatarProgress } from "./profile/useAvatarProgress";
 import { useLiveRide } from "./community/useLiveRide";
 import { LivePanel } from "./community/LivePanel";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
+import { InfoLink } from "./knowledge/InfoLink";
 
 const W_STEP = 10;
 
@@ -220,7 +221,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         <CompactStats ride={ride} profile={profile} totalDrops={totalDrops} />
         <FuelPanel plan={fuel} planT={ride.planT} prefs={profile.fuel} started={status !== "idle"} />
         <section className="panel ride-zones">
-          <div className="chart-head"><span>Zeit in Zonen</span></div>
+          <div className="chart-head"><span>Zeit in Zonen <InfoLink topic="power-zones" label="Leistungszonen" /></span></div>
           <ZoneDistribution seconds={s.powerZoneSec} />
         </section>
       </aside>
@@ -408,7 +409,7 @@ function BestsPanel({ ride, rides, onOpenRide, onPr }: { ride: Ride; rides: Ride
   }, [ride.analysis.bests, ride.running, ref90, onPr]);
   return (
     <div className="panel live-bests">
-      <div className="blocks-head"><strong>Bestwerte</strong></div>
+      <div className="blocks-head"><strong>Bestwerte <InfoLink topic="bests" label="Bestwerte" /></strong></div>
       <div className="lb-row lb-head" aria-hidden><span /><span>heute</span><span>90 Tage</span><span /></div>
       {LIVE_BEST_WINDOWS.map((w) => {
         const today = ride.analysis.bests[w] ?? null;

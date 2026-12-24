@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutPreview, type FuelPrefs, type PowerZone, type PreviewPart, type Workout } from "@rideapp/core";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { ZONE_COLORS, ZONE_NAMES, ZONES, fmtDur, fmtHours, fmtNum } from "../theme";
+import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props {
   workout: Workout;
@@ -50,11 +51,11 @@ export function WorkoutPreviewDialog({ workout: w, ftp, weightKg, fuelPrefs, onC
 
         <dl className="wo-preview-facts">
           <div><dt>Dauer</dt><dd>{fmtHours(info.durationSec)}</dd></div>
-          <div><dt>TSS</dt><dd>{Math.round(info.tss)}</dd></div>
-          <div><dt>IF</dt><dd>{fmtNum(info.intensityFactor, 2)}</dd></div>
+          <div><dt>TSS <InfoLink topic="tss" label="TSS" /></dt><dd>{Math.round(info.tss)}</dd></div>
+          <div><dt>IF <InfoLink topic="if" label="IF" /></dt><dd>{fmtNum(info.intensityFactor, 2)}</dd></div>
           <div><dt>Ø Ziel</dt><dd>{Math.round((pv.avgPct / 100) * ftp)} W</dd></div>
           <div><dt>Spitze</dt><dd>{Math.round((info.peakPct / 100) * ftp)} W</dd></div>
-          <div><dt>Arbeit</dt><dd>{Math.round(pv.workKj)} kJ</dd></div>
+          <div><dt>Arbeit <InfoLink topic="work" label="Arbeit" /></dt><dd>{Math.round(pv.workKj)} kJ</dd></div>
           {pv.efforts > 0 && <div><dt>Belastungen</dt><dd>{pv.efforts}</dd></div>}
         </dl>
 

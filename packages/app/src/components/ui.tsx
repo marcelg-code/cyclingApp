@@ -1,6 +1,7 @@
 import { CATEGORY_LABELS, type RideCategory } from "@rideapp/core";
 import type { ReactNode } from "react";
 import { CATEGORY_COLORS, HR_COLORS, HR_ZONE_NAMES, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur } from "../theme";
+import { InfoLink } from "../knowledge/InfoLink";
 
 export function CategoryBadge({ category, title }: { category: RideCategory; title?: string }) {
   return (
@@ -10,11 +11,12 @@ export function CategoryBadge({ category, title }: { category: RideCategory; tit
   );
 }
 
-export function Kpi({ label, value, unit, sub }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode }) {
+/** Kennzahl-Kachel; `info` = Thema im Bereich „Wissen“ (zeigt ein ⓘ neben der Bezeichnung). */
+export function Kpi({ label, value, unit, sub, info }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; info?: string }) {
   return (
     <div className="kpi">
       <div className="kpi-value">{value}{unit && <span className="unit">{unit}</span>}</div>
-      <div className="kpi-label">{label}</div>
+      <div className="kpi-label">{label}{info && <InfoLink topic={info} label={label} />}</div>
       {sub && <div className="kpi-sub">{sub}</div>}
     </div>
   );

@@ -134,4 +134,36 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     await store.save();
     expect(await readFile(join(dir, "community.json"), "utf8")).not.toContain(a.communityId);
   });
+
+  it("Persoenliche Statistik: nur fuer sich selbst, strikt geprueft, loeschbar, Austreten loescht", async () => {
+    const a = await joinAs("Stats-A"), b = await joinAs("Stats-B");
+    const stats = (days: unknown[] = [{ d: "2026-12-20", k: "i", n: 2, sec: 5400, km: 40, hm: 250, kj: 1000 }, { d: "2026-12-21", k: "o", n: 1, sec: 10800, km: 80, hm: 1200, kj: 2000 }]) => ({
+      v: 1, level: 7, title: "Kettenblatt", drops: 12345, progress: 0.4, toNext: 800, fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220 }],
+      mountain: { name: "Zugspitze", heightM: 2962, icon: "⛰️" }, days, weightKg: 75, ftp: 250 });
+    const putS = (token: string, body: unknown) => call("/v1/stats", { method: "PUT", token, body: JSON.stringify(body) });
+    expect((await putS(a.token, stats())).status).toBe(200);
+    const ca = await login(a.token), cb = await login(b.token);
+    const got = (await call("/web/api/stats", { cookie: ca })).body.stats;
+    expect(got).toMatchObject({ level: 7, mountain: { name: "Zugspitze" }, days: [{ d: "2026-12-20", k: "i" }, { d: "2026-12-21", k: "o" }] });
+    expect(JSON.stringify(got)).not.toMatch(/weight|ftp/); // Unbekanntes verworfen
+    expect((await call("/web/api/stats", { cookie: cb })).body.stats).toBeNull(); // B sieht nur eigene (keine)
+    expect((await call("/web/api/stats")).status).toBe(401);
+    expect((await call("/v1/stats", { method: "PUT", body: JSON.stringify(stats()) })).status).toBe(401);
+    // strikte Pruefung
+    expect((await putS(a.token, stats([{ d: "20.12.2026", k: "i", n: 1, sec: 1, km: 1, hm: 1, kj: 1 }]))).status).toBe(400);
+    expect((await putS(a.token, stats([{ d: "2026-12-20", k: "x", n: 1, sec: 1, km: 1, hm: 1, kj: 1 }]))).status).toBe(400);
+    expect((await putS(a.token, stats([{ d: "2026-12-20", k: "i", n: 1, sec: -5, km: 1, hm: 1, kj: 1 }]))).status).toBe(400);
+    expect((await putS(a.token, { ...stats(), fun: [] })).status).toBe(400);
+    // grosse Historie (≈ 15 Jahre) passt, mehr nicht
+    const many = Array.from({ length: 5500 }, (_, i) => ({ d: `20${String(10 + Math.floor(i / 366)).padStart(2, "0")}-01-01`, k: i % 2 ? "i" : "o", n: 1, sec: 3600, km: 30.5, hm: 300, kj: 700 }));
+    expect((await putS(a.token, stats(many))).status).toBe(200);
+    expect((await putS(a.token, stats([...many, many[0]]))).status).toBe(400);
+    // Web darf nicht schreiben, Loeschen wirkt
+    expect((await call("/web/api/stats", { method: "DELETE", cookie: ca })).status).toBe(405);
+    expect((await call("/v1/stats", { method: "DELETE", token: a.token })).body).toEqual({ deleted: true });
+    expect((await call("/web/api/stats", { cookie: ca })).body.stats).toBeNull();
+    await putS(a.token, stats());
+    await call("/v1/me", { method: "DELETE", token: a.token });
+    expect(store.data.stats?.[a.communityId]).toBeUndefined();
+  });
 });

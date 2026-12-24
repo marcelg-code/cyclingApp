@@ -83,13 +83,59 @@ describe("Automatische Sicherung (lokaler Dienst)", () => {
     expect((await api("/api/backup/settings", { method: "PUT", body: JSON.stringify({ auto: "ja" }) })).status).toBe(400);
   });
 
-  it("legt keinen neuen Schluessel an, wenn alte Sicherungen existieren (sonst Datenverlust)", async () => {
+  it("Schluessel doppelt: fehlt einer, wird er aus der Kopie ergaenzt", async () => {
     const d = await mkdtemp(join(tmpdir(), "rideapp-bak2-"));
-    const s1 = new BackupStore(join(d, "b"), new AesFileKeyProtector(join(d, "k.key")));
+    const prot = () => new AesFileKeyProtector(join(d, "k.key"));
+    const s1 = new BackupStore(join(d, "b"), prot());
     await s1.markRun(USER);
+    expect((await readdir(join(d, "b"))).sort()).toEqual(["backup.key", "backup.key.bak", USER].sort());
     await rm(join(d, "b", "backup.key"));
-    const s2 = new BackupStore(join(d, "b"), new AesFileKeyProtector(join(d, "k.key")));
-    await expect(s2.index(USER)).rejects.toThrow(/Sicherungsschlüssel fehlt/);
+    const s2 = new BackupStore(join(d, "b"), prot());
+    expect((await s2.index(USER)).lastRun).toBeGreaterThan(0); // aus der Kopie gelesen
+    expect(await readdir(join(d, "b"))).toContain("backup.key"); // wieder ergaenzt
+    expect(s2.notice).toBeNull();
+    await rm(d, { recursive: true, force: true });
+  });
+
+  it("ohne jeden Schluessel: alte Sicherung beiseitelegen (nicht loeschen) und neu beginnen", async () => {
+    const d = await mkdtemp(join(tmpdir(), "rideapp-bak3-"));
+    const prot = () => new AesFileKeyProtector(join(d, "k.key"));
+    const s1 = new BackupStore(join(d, "b"), prot());
+    await s1.putRide(USER, ride("ride-0001-aaaa"));
+    await rm(join(d, "b", "backup.key")); await rm(join(d, "b", "backup.key.bak"));
+    const s2 = new BackupStore(join(d, "b"), prot());
+    // parallele Leser legen nur EINEN neuen Schluessel an
+    const [a, b] = await Promise.all([s2.index(USER), s2.index(USER)]);
+    expect(a.rides).toEqual({}); expect(b.rides).toEqual({});
+    const entries = await readdir(join(d, "b"));
+    const aside = entries.find((e) => e.startsWith("_ohne-schluessel-"))!;
+    expect(aside).toBeTruthy();
+    expect(await readdir(join(d, "b", aside, USER, "rides"))).toEqual(["ride-0001-aaaa.rab"]); // nichts geloescht
+    expect(s2.notice).toMatch(/beiseitegelegt/);
+    await s2.putRide(USER, ride("ride-0002-bbbb"));
+    const s3 = new BackupStore(join(d, "b"), prot());
+    expect(Object.keys((await s3.index(USER)).rides)).toEqual(["ride-0002-bbbb"]);
+    expect((await s3.users()).map((u) => u.userId)).toEqual([USER]); // beiseitegelegter Ordner zaehlt nicht
+    await rm(d, { recursive: true, force: true });
+  });
+
+  it("Liste zuerst abgefragt (wie beim Oeffnen der Sicherung): beiseitegelegte Alt-Sicherung erscheint nicht", async () => {
+    const d = await mkdtemp(join(tmpdir(), "rideapp-bak5-"));
+    const prot = () => new AesFileKeyProtector(join(d, "k.key"));
+    await new BackupStore(join(d, "b"), prot()).putRide(USER, ride("ride-0001-aaaa"));
+    await rm(join(d, "b", "backup.key")); await rm(join(d, "b", "backup.key.bak"));
+    const s2 = new BackupStore(join(d, "b"), prot());
+    expect(await s2.users()).toEqual([]);
+    expect(s2.notice).toMatch(/beiseitegelegt/);
+    await rm(d, { recursive: true, force: true });
+  });
+
+  it("Schluessel vorhanden, aber nicht zu oeffnen (anderes Windows-Konto): nichts verschieben, klare Meldung", async () => {
+    const d = await mkdtemp(join(tmpdir(), "rideapp-bak4-"));
+    await new BackupStore(join(d, "b"), new AesFileKeyProtector(join(d, "k1.key"))).markRun(USER);
+    const s2 = new BackupStore(join(d, "b"), new AesFileKeyProtector(join(d, "k2.key"))); // anderer Schutzschluessel
+    await expect(s2.index(USER)).rejects.toThrow(/anderen Windows-Anmeldung/);
+    expect((await readdir(join(d, "b"))).some((e) => e.startsWith("_"))).toBe(false);
     await rm(d, { recursive: true, force: true });
   });
 });

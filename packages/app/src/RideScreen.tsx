@@ -230,7 +230,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             <button className="btn" onClick={() => ride.command("shiftUp")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang hoch" : "Zielwatt erhöhen"}>{ride.simMode ? "Gang +" : `+ ${W_STEP} W`}</button>
           </span>
         )}
-        {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Z 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
+        {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Y 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
         <select value={routeId} onChange={(e) => onRoute(e.target.value)} aria-label="Strecke wählen" disabled={elapsed > 0}>
           {(Object.keys(SCENERY_LABEL) as (keyof typeof SCENERY_LABEL)[]).map((sc) => (
             <optgroup key={sc} label={`Welt: ${SCENERY_LABEL[sc]}`}>

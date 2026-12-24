@@ -17,6 +17,13 @@ export function chromiumCandidates(env: NodeJS.ProcessEnv = process.env): string
 }
 
 /**
+ * Startargumente: App-Fenster plus der Schalter, mit dem Chrome/Edge freigegebene Bluetooth-Geraete wiederfinden
+ * (getDevices/watchAdvertisements – bekannte Geraete verbinden dann ohne Klick). Wirkt nur, wenn der Browser nicht
+ * schon laeuft; dauerhaft geht es ueber edge://flags bzw. chrome://flags (Hinweis in der App).
+ */
+export const appArgs = (url: string) => [`--app=${url}`, "--window-size=1440,900", "--enable-features=WebBluetoothNewPermissionsBackend"];
+
+/**
  * Oeffnet die App als eigenes Fenster (App-Modus, ohne Adressleiste). Faellt auf den Standardbrowser zurueck.
  * Die URL ist immer unsere eigene Loopback-Adresse – es werden keine Fremdseiten geoeffnet.
  */
@@ -25,7 +32,7 @@ export function openAppWindow(url: string, platform = process.platform): string 
   if (platform === "win32") {
     const exe = chromiumCandidates().find((p) => existsSync(p));
     if (exe) {
-      spawn(exe, [`--app=${url}`, "--window-size=1440,900"], { detached: true, stdio: "ignore" }).unref();
+      spawn(exe, appArgs(url), { detached: true, stdio: "ignore" }).unref();
       return exe;
     }
     spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true }).unref();

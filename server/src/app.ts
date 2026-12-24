@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { AchievementPost, Activity, Avatar, Member, RideDetail, Store } from "./store";
+import type { AchievementPost, Activity, Avatar, Member, PersonalStats, RideDetail, StatsDay, Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -144,6 +144,31 @@ function parseDetail(v: unknown, now: number): RideDetail {
     zones, efforts, updatedAt: now,
   };
 }
+/** Persoenliche Statistik: Groesse der Anfrage und Zahl der Tage begrenzt, nur bekannte Felder. */
+export const MAX_STATS_BODY = 512 * 1024;
+export const MAX_STATS_DAYS = 5500;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
+  if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new HttpError(400, `days: Liste mit hoechstens ${MAX_STATS_DAYS} Tagen`);
+  const days = b.days.map((x, i): StatsDay => {
+    if (!isObj(x) || typeof x.d !== "string" || !DAY_RE.test(x.d) || (x.k !== "i" && x.k !== "o")) throw new HttpError(400, `days[${i}] ungueltig`);
+    return { d: x.d, k: x.k, n: Math.round(num(x.n, 0, 500, `days[${i}].n`)!), sec: Math.round(num(x.sec, 0, 86_400 * 3, `days[${i}].sec`)!),
+      km: num(x.km, 0, 5000, `days[${i}].km`)!, hm: Math.round(num(x.hm, 0, 50_000, `days[${i}].hm`)!), kj: Math.round(num(x.kj, 0, 200_000, `days[${i}].kj`)!) };
+  });
+  if (!Array.isArray(b.fun) || b.fun.length < 1 || b.fun.length > 2) throw new HttpError(400, "fun ungueltig");
+  const fun = b.fun.map((u, i) => {
+    if (!isObj(u) || (u.basis !== "kcal" && u.basis !== "kwh")) throw new HttpError(400, `fun[${i}] ungueltig`);
+    return { singular: text(u.singular, 30, "singular")!, plural: text(u.plural, 30, "plural")!, icon: text(u.icon, 8, "icon")!, basis: u.basis as "kcal" | "kwh", per: num(u.per, 0.001, 10_000, "per")! };
+  });
+  const mt = b.mountain;
+  if (!isObj(mt)) throw new HttpError(400, "mountain ungueltig");
+  return {
+    level: Math.round(num(b.level, 1, 1000, "level")!), title: text(b.title, 60, "title")!, drops: Math.round(num(b.drops, 0, 1e9, "drops")!),
+    progress: num(b.progress, 0, 1, "progress")!, toNext: Math.round(num(b.toNext, 0, 1e9, "toNext")!),
+    fun, mountain: { name: text(mt.name, 40, "mountain.name")!, heightM: num(mt.heightM, 100, 9000, "mountain.heightM")!, icon: text(mt.icon, 8, "mountain.icon")! },
+    days, updatedAt: t,
+  };
+}
 function parseAchievement(b: Record<string, unknown>, key: string, now: number): AchievementPost {
   return {
     key, at: num(b.at, 946_684_800_000, now + DAY, "at")!, kind: text(b.kind, 30, "kind")!, icon: text(b.icon, 16, "icon")!,
@@ -175,11 +200,11 @@ export function weekStart(at: number): number {
 }
 const author = (m: Member) => ({ publicId: m.publicId, displayName: m.displayName, avatar: m.avatar, level: m.level });
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJson(req: IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
   if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) throw new HttpError(415, "JSON erwartet");
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const c of req) { size += (c as Buffer).length; if (size > MAX_BODY) throw new HttpError(413, "Anfrage zu gross"); chunks.push(c as Buffer); }
+  for await (const c of req) { size += (c as Buffer).length; if (size > max) throw new HttpError(413, "Anfrage zu gross"); chunks.push(c as Buffer); }
   try { const v = JSON.parse(Buffer.concat(chunks).toString("utf8")); if (!isObj(v)) throw new Error(); return v; }
   catch { throw new HttpError(400, "Ungueltiges JSON"); }
 }
@@ -295,6 +320,13 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { items: feed(me, scope, Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER, 30) });
     }
     if (p === "/web/api/dashboard") return send(res, 200, dashboard(me));
+    // Persoenliche Statistik (nur fuer dich; Zeitraeume rechnet die Seite zum heutigen Tag)
+    if (p === "/web/api/stats") {
+      const s = store.statsOf(me);
+      if (!s) return send(res, 200, { stats: null });
+      const { updatedAt, ...rest } = s;
+      return send(res, 200, { stats: { ...rest, updatedAt } });
+    }
     // Eigene Fahrten mit Details (nur fuer dich)
     if (p === "/web/api/rides") {
       const before = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
@@ -455,6 +487,11 @@ export function createCommunityApp(o: AppOptions) {
     if (act) {
       if (m === "PUT") { store.upsertActivity(me, parseActivity(await readJson(req), act[1]!, now())); await store.save(); return send(res, 200, { ok: true }); }
       if (m === "DELETE") { const ok = store.deleteActivity(me, act[1]!); await store.save(); return send(res, 200, { deleted: ok }); }
+    }
+    // Persoenliche Statistik (privat): ersetzen oder loeschen
+    if (p === "/v1/stats") {
+      if (m === "PUT") { store.setStats(me, parseStats(await readJson(req, MAX_STATS_BODY), now())); await store.save(); return send(res, 200, { ok: true }); }
+      if (m === "DELETE") { const had = store.deleteStats(me); if (had) await store.save(); return send(res, 200, { deleted: had }); }
     }
     // Fahrt-Details (privat): gesammelt hochladen, einzeln oder alle loeschen
     if (p === "/v1/details") {

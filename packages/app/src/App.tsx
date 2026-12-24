@@ -144,7 +144,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     const a = profile.avatar ?? { color: "#3da5ff" };
     updateProfile({ ...profile, avatar: { ...a, style: "rider", rider: { ...(a.rider ?? DEFAULT_RIDER), special: id } } });
   };
-  const goalKey = profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : "";
+  // Wochenziel und Einheiten (Spass-Einheiten, Berg) – Aenderung stoesst Erfolge und Community-Abgleich an
+  const goalKey = `${profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : ""}|${profile.funUnit ?? ""}|${profile.funUnit2 ?? ""}|${profile.mountain ?? ""}`;
   // Bildschirme kurz nach dem Start im Hintergrund laden → Tab-Wechsel ohne Ladepause
   useEffect(() => { const t = setTimeout(() => void preloadScreens(), 1500); return () => clearTimeout(t); }, []);
   const mounted = useRef(true);

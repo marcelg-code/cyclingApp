@@ -257,3 +257,26 @@ export const RESEARCH_WORKOUTS: Workout[] = [
   w({ id: "r-test-ftp-confirm", name: "FTP-Bestätigung 2 × 10 min", description: "2 × 10 min an der aktuellen FTP – fühlt es sich machbar an?", collections: ["ftp-tests", "threshold"], science: "Kontrolltest: FTP ≈ Leistung, die ~40–60 min gehalten werden kann",
     steps: [warm(12), rep(2, on(min(10), 100, "FTP", 92), off(min(5), 55)), cool(6)] }),
 ];
+
+const REGEN = "Aktive Erholung < 55–60 % FTP: Durchblutung ohne neue Ermüdung (Mika et al. 2016)";
+const LSD = "Lange, sehr lockere Ausfahrten: Erholung und Fettstoffwechsel zugleich (Seiler 2010)";
+
+/** Zusätzliche Erholungstrainings, damit jede Dauer-Kollektion lockere Einheiten bietet. */
+export const RECOVERY_WORKOUTS: Workout[] = [
+  w({ id: "rec-15", name: "Mini-Regeneration 15 min", description: "Viertelstunde locker kurbeln – auch nach einem langen Arbeitstag", collections: ["recovery"], science: REGEN,
+    steps: [ramp(min(3), 40, 50, "Anrollen", 90), on(min(9), 50, "Locker", 92), ramp(min(3), 50, 40, "Ausrollen", 90)] }),
+  w({ id: "rec-25-spin", name: "Kadenz-Lockerung 25 min", description: "Locker mit 5 × 30 s schneller Kurbel – Beine aufwecken, nicht ermüden", collections: ["recovery", "cadence"], science: "Hohe Kadenz bei niedriger Last: neuromuskuläre Aktivierung ohne Belastung",
+    steps: [ramp(min(4), 40, 50, "Anrollen", 90), rep(5, on(30, 52, "Spin", 110), on(min(2) + 30, 50, "Locker", 90)), on(min(2), 50, "Locker", 90), ramp(min(4), 50, 40, "Ausrollen", 88)] }),
+  w({ id: "rec-50-breath", name: "Ruhige Atmung 50 min", description: "Gleichmäßig in Z1, ruhige Nasenatmung – ideal nach einer harten Woche", collections: ["recovery"], science: REGEN,
+    steps: [ramp(min(5), 40, 52, "Anrollen", 90), rep(3, on(min(12), 54, "Locker", 90), on(min(1), 48, "Lockern", 95)), ramp(min(6), 52, 40, "Ausrollen", 90)] }),
+  w({ id: "rec-65-sunday", name: "Sonntagsrunde locker 65 min", description: "Gleichmäßig locker, am Ende 3 × 20 s schnelle Kurbel zum Lockern", collections: ["recovery"], science: REGEN,
+    steps: [ramp(min(6), 40, 52, "Anrollen", 90), on(min(45), 55, "Locker", 90), rep(3, on(20, 55, "Spin", 110), on(min(1) + 40, 50, "Locker", 90)), ramp(min(8), 50, 40, "Ausrollen", 88)] }),
+  w({ id: "rec-75", name: "Regeneration 75 min", description: "Lange, sehr lockere Einheit mit kurzen Kadenzwechseln", collections: ["recovery"], science: REGEN,
+    steps: [ramp(min(6), 40, 52, "Anrollen", 90), rep(4, on(min(13), 54, "Locker", 90), on(min(2), 52, "100 rpm", 100)), ramp(min(9), 52, 40, "Ausrollen", 90)] }),
+  w({ id: "rec-90-ladder", name: "Kadenzleiter locker 90 min", description: "Sehr locker, Kadenz wandert 80 → 105 rpm – Technik ohne Belastung", collections: ["recovery", "cadence"], science: "Variierende Kadenz bei niedriger Last schult den runden Tritt",
+    steps: [ramp(min(8), 40, 54, "Anrollen", 90), rep(4, on(min(5), 55, "80 rpm", 80), on(min(5), 55, "90 rpm", 90), on(min(5), 55, "100 rpm", 100), on(min(3), 52, "105 rpm", 105)), ramp(min(10), 54, 40, "Ausrollen", 90)] }),
+  w({ id: "rec-105-coffee", name: "Kaffeefahrt 1:45 h", description: "Gemütlich und lang – Erholungswoche mit etwas mehr Zeit", collections: ["recovery"], science: LSD,
+    steps: [ramp(min(8), 40, 55, "Anrollen", 90), rep(3, on(min(25), 57, "Locker", 90), on(min(3), 50, "Lockern", 92)), ramp(min(13), 55, 40, "Ausrollen", 90)] }),
+  w({ id: "rec-120", name: "Regenerative Ausfahrt 2 h", description: "Zwei Stunden ganz locker – hält die Ausdauer, ohne zu ermüden", collections: ["recovery"], science: LSD,
+    steps: [ramp(min(10), 40, 55, "Anrollen", 90), rep(4, on(min(22), 57, "Locker", 90), on(min(3), 52, "100 rpm", 100)), ramp(min(10), 55, 40, "Ausrollen", 90)] }),
+];

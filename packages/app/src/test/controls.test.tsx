@@ -30,7 +30,7 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-  it("Workout: Click +/− aendert die Intensitaet, Z ueberspringt den Block, A pausiert", { timeout: 60_000 }, async () => {
+  it("Workout: Click +/− aendert die Intensitaet, Y ueberspringt den Block, A pausiert", { timeout: 60_000 }, async () => {
     const { trainer, press, down, up } = await setup();
     fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "vo2-5x3" } });
     expect(document.querySelector(".conn-dots i:nth-child(2)")!.className).toBe("on"); // Statuspunkt Steuerung blau
@@ -42,24 +42,24 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Click \+ → Intensität 102 % · Ziel \d+ W/);
     await press("minus");
     expect(document.querySelector(".intensity b")!.textContent).toBe("101 %");
-    // Z kurz gedrueckt: nichts passiert (Schutz gegen versehentliches Ueberspringen)
-    await press("z");
+    // Y kurz gedrueckt: nichts passiert (Schutz gegen versehentliches Ueberspringen)
+    await press("y");
     await tick(1);
-    expect(document.querySelector(".hold-skip.cancelled")!.textContent).toMatch(/Abgebrochen – Z 5 s halten/);
+    expect(document.querySelector(".hold-skip.cancelled")!.textContent).toMatch(/Abgebrochen – Y 5 s halten/);
     expect(document.querySelector(".blocks-count")!.textContent).toMatch(/0 \/ 12/);
     const before = document.querySelector(".hud-time")!.textContent;
     expect(before).not.toMatch(/Belastung/);
-    // Z 3 s halten und loslassen: abgebrochen
-    await down("z");
+    // Y 3 s halten und loslassen: abgebrochen
+    await down("y");
     await tick(3);
-    expect(document.querySelector(".hold-skip")!.textContent).toMatch(/Z halten …Block wird in 2 s übersprungen/);
-    await up("z");
+    expect(document.querySelector(".hold-skip")!.textContent).toMatch(/Y halten …Block wird in 2 s übersprungen/);
+    await up("y");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).not.toMatch(/Belastung/);
-    // Z 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
-    await down("z");
+    // Y 5 s halten: naechster Block -> direkt ins erste Intervall (115 % × 1,01 von 200 W)
+    await down("y");
     await tick(5);
-    await up("z");
+    await up("y");
     await tick(1);
     expect(document.querySelector(".hud-time")!.textContent).toMatch(/Belastung/);
     expect(trainer.targetPower).toBe(232); // 115 % × 1,01 von 200 W
@@ -73,14 +73,14 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(document.querySelector(".overlay")).toBeNull();
   });
 
-  it("Freie Fahrt: Y wechselt in den Strecken-Modus, Schalten aendert den Gang und den Widerstand", { timeout: 60_000 }, async () => {
+  it("Freie Fahrt: Z wechselt in den Strecken-Modus, Schalten aendert den Gang und den Widerstand", { timeout: 60_000 }, async () => {
     const { trainer, press } = await setup();
     fireEvent.change(screen.getByLabelText("Strecke wählen"), { target: { value: "waldwellen" } });
     await press("a");
     await tick(2);
     await press("plus");
     expect(trainer.targetPower).toBe(160); // ERG: +10 W
-    await press("y");
+    await press("z");
     await tick(2);
     expect(hud()).toMatch(/Gang · Strecke/);
     expect(hud()).toMatch(/12\/24/);
@@ -97,7 +97,7 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await press("up"); // grosser Schritt +3
     await tick(1);
     expect(hud()).toMatch(/18\/24/);
-    await press("y"); // zurueck zu ERG
+    await press("z"); // zurueck zu ERG
     await tick(1);
     expect(trainer.mode).toBe("erg");
   });

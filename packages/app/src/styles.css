@@ -1207,3 +1207,37 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .leaflet-container path.leaflet-interactive:focus, .leaflet-container svg:focus { outline: none; }
 .surface-pick { margin: 6px 0 8px; display: grid; gap: 4px; }
 .surface-pick .filter.off { opacity: .55; text-decoration: line-through; }
+
+/* Hinweis: Browser-Schalter fuer bekannte Bluetooth-Geraete */
+.bt-hint { display: grid; gap: 6px; margin: 0 0 10px; }
+.bt-hint ol { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.bt-hint code { overflow-wrap: anywhere; }
+
+/* Trainings-Vorschau */
+.wo-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.wo-open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.wo-open header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wo-preview-backdrop { position: fixed; inset: 0; z-index: 60; background: #050a14cc; display: grid; place-items: center; padding: 20px; overflow-y: auto; }
+.wo-preview { width: min(860px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 14px; box-shadow: 0 20px 60px #000a; }
+.wo-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wo-preview-head h2 { margin: 0 0 6px; }
+.wo-preview-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wo-preview-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 0; }
+.wo-preview-facts div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.wo-preview-facts dt { font-size: .75rem; color: var(--muted); }
+.wo-preview-facts dd { margin: 2px 0 0; font-family: var(--num); font-size: 1.25rem; }
+.wo-preview-desc { margin: 0; }
+.wo-preview h3 { margin: 0 0 8px; font-size: 1rem; }
+.wo-preview .zone-stack { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin-bottom: 8px; }
+.wo-preview .zone-stack span { min-width: 2px; }
+.zone-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .9rem; }
+.zone-legend b { font-family: var(--num); font-weight: 400; }
+.wo-blocks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wo-blocks li.rep { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: grid; gap: 4px; }
+.rep-head { font-size: .9rem; }
+.wo-step { display: grid; grid-template-columns: 76px 100px 92px 42px 1fr; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--zone) 10%, var(--panel-2)); border-left: 4px solid var(--zone); font-size: .92rem; }
+.wo-step .dur, .wo-step .pct, .wo-step .w { font-family: var(--num); }
+.wo-step .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wo-preview-actions { position: sticky; bottom: -16px; background: var(--panel); padding: 10px 0 0; border-top: 1px solid var(--line); }
+@media (max-width: 560px) { .wo-step { grid-template-columns: 62px 1fr 78px 38px; } .wo-step .note { display: none; } }

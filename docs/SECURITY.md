@@ -42,7 +42,8 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
 | **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
 | **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings/der Strecke; Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben | HF, Gewicht, W/kg, GPS; Simulator-Fahrten; wird nicht gespeichert |
-| **Community: Fahrt-Details** | nur mit Häkchen „Fahrt-Details am Handy“ (Standard: aus) | je echter Fahrt der letzten 12 Monate: Key Facts (Dauer, km, Hm, Tempo, Ø/NP/Max W, IF, TSS, kJ, Trittfrequenz), Zeit je Leistungszone, beste Leistung 5 s–60 min und Bestwert der 90 Tage davor; HF nur mit HF-Häkchen | nur du; **verbundene** Mitglieder nur bei Fahrten, die du auch teilst | Gewicht, W/kg, FTP, GPS, Rohdaten; Simulator-/Demo-Fahrten. Ausschalten löscht alles auf dem Server |
+| **Community: Fahrt-Details** | nur mit Häkchen „Fahrt-Details und Statistik am Handy“ (Standard: aus) | je echter Fahrt der letzten 12 Monate: Key Facts (Dauer, km, Hm, Tempo, Ø/NP/Max W, IF, TSS, kJ, Trittfrequenz), Zeit je Leistungszone, beste Leistung 5 s–60 min und Bestwert der 90 Tage davor; HF nur mit HF-Häkchen | nur du; **verbundene** Mitglieder nur bei Fahrten, die du auch teilst | Gewicht, W/kg, FTP, GPS, Rohdaten; Simulator-/Demo-Fahrten. Ausschalten löscht alles auf dem Server |
+| **Community: Statistik** | mit demselben Häkchen | Level, Titel, Tropfen; Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ) der echten Fahrten; gewählte Spaß-Einheiten und Berg | nur du | einzelne Fahrten, HF, Gewicht, W/kg, FTP, GPS. Ausschalten löscht sie auf dem Server |
 | **Handy-Ansicht** | nach „Handy verbinden“ | nichts Neues – das Handy liest dieselben Community-Daten (nur lesen) | nur du auf deinem Handy | Desktop-Zugang, Rohdaten |
 
 ## Maßnahmen
@@ -75,8 +76,10 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 - `%APPDATA%\RideApp\backups\<Nutzer-ID>\`: automatische Sicherung (`rides\<Fahrt-ID>.rab`, `profile.rab`, `index.rab`).
   Jede Datei AES-256-GCM-verschlüsselt (gzip vor der Verschlüsselung), Pfad „Nutzer-ID/Fahrt-ID“ als AAD – vertauschte oder manipulierte Dateien
   werden erkannt. Der zufällige Schlüssel `backups\backup.key` ist per DPAPI an das Windows-Konto gebunden: Sicherungen sind nur unter diesem
-  Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Existieren Sicherungen, aber der Schlüssel fehlt,
-  wird bewusst **kein** neuer angelegt. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
+  Konto auf diesem Rechner lesbar (für einen Rechnerwechsel die manuelle Sicherung nutzen). Der Schlüssel liegt doppelt (`backup.key` und
+  `backup.key.bak`, beide DPAPI); fehlt einer, wird er aus dem anderen ergänzt. Fehlen beide, sind alte Sicherungen nicht mehr lesbar: sie werden
+  **nicht gelöscht**, sondern nach `backups\_ohne-schluessel-<Zeit>` verschoben, und eine neue Sicherung beginnt (Hinweis in der App). Ist ein
+  Schlüssel da, aber nicht zu öffnen (andere Windows-Anmeldung), wird nichts verschoben und die App meldet das. Routen `/api/backup/*`: Session-Token + Origin-Prüfung, IDs per Regex (kein Pfad-Traversal),
   nur Quellen live/outdoor (keine Demo-Daten), Rohdaten nur Base64 bekannter Kanäle, Profil-ID muss zur Nutzer-ID passen. Gelöschte Fahrten bleiben in der Sicherung.
 - Community (nur Desktop-App, Details `docs/COMMUNITY.md`): Seite → lokaler Dienst → eingetragene Community-Adresse (nur https,
   zum Testen http://127.0.0.1), keine Umleitungen, Zeit-/Größenlimits. Token verschlüsselt im Dienst, nie an die Seite; Server speichert

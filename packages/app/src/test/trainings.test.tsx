@@ -28,6 +28,18 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     expect(screen.getByText(/Ermüdungsresistenz/, { selector: "button" })).toBeTruthy();
   });
 
+  it("Vorschau: Klick auf ein Training zeigt Ablauf mit Watt zur FTP, Escape schließt", async () => {
+    start();
+    await screen.findByText(/14\d Workouts/);
+    fireEvent.click(screen.getByRole("button", { name: "Vorschau: Regenerative Ausfahrt 2 h" }));
+    const dlg = await screen.findByRole("dialog", { name: "Vorschau: Regenerative Ausfahrt 2 h" }, { timeout: 10000 }); // lazy geladen
+    expect(within(dlg).getAllByText(/2:00 h|120 min|2 h/).length).toBeGreaterThan(0);
+    expect(within(dlg).getByRole("region", { name: "Ablauf" }).textContent).toMatch(/114 W/); // 57 % von 200 W
+    expect(within(dlg).getByRole("button", { name: /Fahren/ })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }, 60000);
+
   it("Filter: Dauer und Trainingsart lassen sich kombinieren; Zähler, Zusammenfassung, Zurücksetzen", async () => {
     start();
     await screen.findByText(/14\d Workouts/);

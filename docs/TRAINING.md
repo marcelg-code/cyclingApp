@@ -3,11 +3,14 @@
 Alles unter **Trainings** in vier Bereichen: **Workouts · Pläne · Strecken · Baukasten**.
 Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test), steigen alle Watt-Ziele automatisch mit, auch in Plänen und eigenen Workouts.
 
-## Workouts: 141 Trainings
+## Workouts: 149 Trainings
 
 ![Workout-Karte](images/workout-card.jpg)
 
-- 41 Grundtrainings und **100 Trainings auf Basis der Trainingswissenschaft**. Jedes zeigt unter 📚 eine kurze Einordnung, zum Beispiel:
+- **Vorschau:** Klick auf eine Karte öffnet Profil, Kennzahlen (Dauer, TSS, IF, Ø/Spitze in Watt zu deiner FTP, Arbeit), Zeit je Zone,
+  den Ablauf Block für Block und die Verpflegung – mit *Fahren* und *Anpassen*.
+- **Erholung in jedem Zeitrahmen:** 16 sehr lockere Einheiten von 15 min bis 2 h (Z1, teils mit Kadenz-Elementen).
+- 41 Grundtrainings, **100 Trainings auf Basis der Trainingswissenschaft** und 8 zusätzliche Erholungseinheiten. Jedes zeigt unter 📚 eine kurze Einordnung, zum Beispiel:
   - **30/15-Intervalle** nach Rønnestad et al. (2020): 3 × 13 × 30 s hart / 15 s locker
   - **30/30** nach Billat (2001), **4 × 4 min** nach Helgerud et al. (2007), **4 × 8 min** nach Seiler et al. (2013)
   - **Intervalle mit hartem Start** nach Bossi et al. (2020): erst kurz über VO2max, dann halten
@@ -22,7 +25,7 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - **Filter kombinierbar**: eine Zeile für die **Dauer** (unter 30 min … über 90 min, ⭐ Meine) und eine für die **Art** (Grundlage, VO2max, Schwelle …), dazu Anstrengung (Chilis) und Suche. Die Zahl an jedem Knopf zeigt, wie viele Trainings mit der jeweils anderen Auswahl übrig bleiben; „Filter zurücksetzen“ hebt alles auf.
 
 **Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±1 % (Shift bzw. großer Schritt:
-±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Z bzw. N 5 s halten.
+±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Y (Zwift Controller) bzw. N 5 s halten.
 
 ## Pläne: mehrwöchig und lernend
 

@@ -9,8 +9,8 @@ Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung h
 | **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
-| **Z** / N – **5 s halten** | nächster Block | – | – |
-| **Y** / M | – | → Strecken-Modus | → ERG |
+| **Y** / N – **5 s halten** | nächster Block | – | – |
+| **Z** / M | – | → Strecken-Modus | → ERG |
 
 **Strecken-Modus** (freie Fahrt): Der Trainer bekommt per FTMS „Indoor Bike Simulation“ die Steigung der virtuellen Strecke
 plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24), dazu Rollwiderstand C<sub>rr</sub> und Luftwiderstandsbeiwert
@@ -27,9 +27,9 @@ Smart-Frame. Im Workout bleibt der Trainer immer im ERG-Modus.
 Hilft das nicht: Zwift, die Wahoo-App und andere Trainer-Apps (auch auf dem Handy) schließen, dann den Trainer über das
 Verbindungs-Symbol trennen und neu verbinden. Im ERG-Modus regelt der KICKR die Leistung über 2–3 s nach – das ist normal.
 
-**Block überspringen nur mit Halten:** Damit kein Block versehentlich übersprungen wird, muss **Z** (bzw. **N** auf der
+**Block überspringen nur mit Halten:** Damit kein Block versehentlich übersprungen wird, muss **Y** (bzw. **N** auf der
 Tastatur) **5 Sekunden gehalten** werden. Im Fahrbild füllt sich dabei ein Ring und zählt die Sekunden herunter; wer vorher
-loslässt, bricht ab („Abgebrochen – Z 5 s halten …“). Gilt für jede Taste, der „Nächster Block“ zugeordnet ist. Der Knopf
+loslässt, bricht ab („Abgebrochen – Y 5 s halten …“). Gilt für jede Taste, der „Nächster Block“ zugeordnet ist. Der Knopf
 „Block überspringen“ am Bildschirm ist ein bewusster Klick und wirkt sofort.
 
 **Zwift Play = zwei Controller:** Die **linke** Seite schaltet runter (leichter) und hat das Steuerkreuz (Pfeiltasten),
@@ -48,7 +48,7 @@ Die Belegung jeder Taste lässt sich im Verbindungsmenü ändern („Steuerung�
    nochmals gewählt, weist RideApp darauf hin. Zwift Click und Ride brauchen nur einen Platz.
 4. „Letzte Taste“ zeigt, was ankommt; je Platz stehen Akku und erkannte Seite.
 
-Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seiten jeweils in ihren Platz; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut.
+Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seiten jeweils in ihren Platz; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut. Schaltest du einen Controller erst später ein, verbindet ihn RideApp, sobald er sich meldet (kein Klick nötig). Voraussetzung: „Geräte merken“ im Browser, siehe [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md#3-geräte-koppeln).
 
 ## Technik
 Protokoll aus Community-Reverse-Engineering (zwiftplay, BikeControl/SwiftControl, zwift-joypad):

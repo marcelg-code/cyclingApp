@@ -1,4 +1,4 @@
-import { DETAIL_MAX_AGE_MS, achievementTimeline, levelFor, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { DETAIL_MAX_AGE_MS, achievementTimeline, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -61,7 +61,10 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
         try { await desktopApi.communityShareAchievement(s); await db.achievements.update(a.key, { sharedAt: now }); nAch++; } catch { /* naechster Lauf */ }
       }
     }
-    if (st.settings.shareDetails) await syncDetails(rides, st).catch(() => { /* naechster Lauf */ });
+    if (st.settings.shareDetails) {
+      await syncStats(rides, profile, st).catch(() => { /* naechster Lauf */ });
+      await syncDetails(rides, st).catch(() => { /* naechster Lauf */ });
+    }
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(COMMUNITY_EVENT));
     return { rides: nRides, achievements: nAch };
   })().finally(() => { running = null; });
@@ -69,7 +72,7 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
 }
 
 /** Kurze Pruefsumme (FNV-1a) – erkennt geaenderte Details (z. B. neue 90-Tage-Werte nach einem Import, HF-Freigabe). */
-export function detailSig(d: RideDetail): string {
+export function detailSig(d: object): string {
   let h = 0x811c9dc5;
   const s = JSON.stringify(d);
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -104,6 +107,27 @@ export async function syncDetails(rides: RideRecord[], st: CommunityStatus): Pro
     n += chunk.length;
   }
   return n;
+}
+
+/** Zuletzt hochgeladene Statistik (Pruefsumme, Server, Zeitpunkt) – lokal, nur zum Vermeiden unnoetiger Uploads. */
+export const STATS_SIG_KEY = "rideapp.community.statsSig.v1";
+const STATS_REFRESH_MS = 24 * 3600_000;
+export const forgetStatsUpload = () => { try { localStorage.removeItem(STATS_SIG_KEY); } catch { /* egal */ } };
+
+/**
+ * Persoenliche Statistik fuers Handy (Tagessummen, Level, Einheiten aus dem Profil). Nur bei Aenderung, anderem Server
+ * oder spaetestens taeglich (falls der Server sie verloren hat).
+ */
+export async function syncStats(rides: RideRecord[], profile: UserProfile, st: CommunityStatus): Promise<boolean> {
+  if (!st.joined || !st.settings.shareDetails) return false;
+  const s = personalStats(rides, profile);
+  const sig = detailSig(s);
+  let last: { sig?: string; url?: string; at?: number } = {};
+  try { last = JSON.parse(localStorage.getItem(STATS_SIG_KEY) ?? "{}"); } catch { /* neu */ }
+  if (last.sig === sig && last.url === st.url && Date.now() - (last.at ?? 0) < STATS_REFRESH_MS) return false;
+  await desktopApi.communityPutStats(s);
+  try { localStorage.setItem(STATS_SIG_KEY, JSON.stringify({ sig, url: st.url, at: Date.now() })); } catch { /* egal */ }
+  return true;
 }
 
 /** Eine Fahrt teilen (auch aeltere, manuell aus dem Tagebuch). */

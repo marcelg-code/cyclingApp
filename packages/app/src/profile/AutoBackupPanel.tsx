@@ -17,6 +17,7 @@ export function AutoBackupPanel({ profile, rides, onProfile }: { profile: UserPr
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adopt, setAdopt] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!desktop) return;
@@ -24,6 +25,7 @@ export function AutoBackupPanel({ profile, rides, onProfile }: { profile: UserPr
       const [st, i, u] = await Promise.all([desktopApi.status(), desktopApi.backupIndex(profile.id), desktopApi.backupUsers()]);
       setAuto(st?.backup?.settings.auto ?? true); setDir(typeof u?.dir === "string" ? u.dir : "");
       setIdx(i && Array.isArray(i.rides) ? i : null); setUsers(Array.isArray(u?.users) ? u.users : []); // defensiv: Panel darf das Profil nie lahmlegen
+      setNotice(typeof i?.notice === "string" ? i.notice : typeof u?.notice === "string" ? u.notice : null);
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
   }, [desktop, profile.id]);
   useEffect(() => { void load(); }, [load]);
@@ -84,6 +86,7 @@ export function AutoBackupPanel({ profile, rides, onProfile }: { profile: UserPr
           : <><b>Noch keine Sicherung</b><span>{unsaved === 0 ? "Noch keine eigenen Fahrten" : `${fahrten(unsaved)} warten auf die erste Sicherung`}</span></>}
         <span className="muted small">Ordner: <code>{dir}</code> · verschlüsselt, nur unter diesem Windows-Konto lesbar · gelöschte Fahrten bleiben erhalten</span>
       </div>
+      {notice && <div className="notice warn" role="status">{notice}</div>}
       <div className="row-btns">
         <button className="btn" disabled={busy} onClick={() => void backupNow()}>Jetzt sichern</button>
       </div>

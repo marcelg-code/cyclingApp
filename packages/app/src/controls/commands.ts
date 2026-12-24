@@ -19,19 +19,27 @@ export const COMMAND_LABELS: Record<Command, string> = {
   none: "—",
 };
 
-/** Standardbelegung wie in Zwift: rechte Seite hochschalten (schwerer), linke Seite runterschalten (leichter); Pfeile links, A/B/Y/Z rechts. */
+/**
+ * Standardbelegung wie in Zwift: rechte Seite hochschalten (schwerer), linke Seite runterschalten (leichter); Pfeile links, A/B/Y/Z rechts.
+ * Block ueberspringen liegt auf Y (5 s halten), Modus wechseln auf Z.
+ */
 export const DEFAULT_ZWIFT_MAP: Record<ZwiftButton, Command> = {
   plus: "shiftUp", minus: "shiftDown",
   shiftUpRight: "shiftUp", shiftDownRight: "shiftUp", shiftUpLeft: "shiftDown", shiftDownLeft: "shiftDown",
   up: "bigUp", down: "bigDown", left: "none", right: "none",
-  a: "startPause", b: "back", y: "toggleMode", z: "nextBlock",
+  a: "startPause", b: "back", y: "nextBlock", z: "toggleMode",
   powerUpLeft: "none", powerUpRight: "nextBlock", onOffLeft: "none", onOffRight: "none",
   paddleLeft: "none", paddleRight: "none", // Hebel der Play: frei belegbar
 };
 
 const MAP_KEY = "rideapp.controller.map.v1";
 export function loadControllerMap(): Record<ZwiftButton, Command> {
-  try { return { ...DEFAULT_ZWIFT_MAP, ...(JSON.parse(localStorage.getItem(MAP_KEY) ?? "{}") as Partial<Record<ZwiftButton, Command>>) }; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(MAP_KEY) ?? "{}") as Partial<Record<ZwiftButton, Command>>;
+    // Bis v0.6.0 lag „Nächster Block“ auf Z und „Modus“ auf Y: gespeicherte Standardbelegung tauschen (eigene Belegungen bleiben)
+    if (saved.y === "toggleMode" && saved.z === "nextBlock") { saved.y = "nextBlock"; saved.z = "toggleMode"; }
+    return { ...DEFAULT_ZWIFT_MAP, ...saved };
+  }
   catch { return { ...DEFAULT_ZWIFT_MAP }; }
 }
 export function saveControllerMap(m: Record<ZwiftButton, Command>) {

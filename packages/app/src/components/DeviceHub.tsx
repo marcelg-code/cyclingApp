@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   FtmsTrainer, HeartRateSensor, SimHeartRate, SimTrainer, SimZwiftController, ZWIFT_BUTTON_LABELS, ZwiftController, forgetDevice,
-  isWebBluetoothAvailable, knownDevices, permittedDevices,
+  canRememberDevices, isWebBluetoothAvailable, knownDevices, permittedDevices,
   type Device, type DeviceInfo, type DeviceManager, type DeviceRole, type KnownDevice, type ZwiftButton,
 } from "@rideapp/devices";
 import { isStale, useNow } from "../useRide";
@@ -50,29 +50,67 @@ function connectController(manager: DeviceManager, slot: ControllerSlot, existin
   return c.connect(existing);
 }
 
-/** Beim Start: bereits freigegebene, bekannte Geraete ohne Dialog wiederverbinden (beide Controller-Seiten). */
+/** Vom Nutzer getrennte Geraete (Bluetooth-ID): nicht automatisch wieder verbinden, bis er selbst verbindet. */
+const manualOff = new Set<string>();
+const userDisconnect = (d: Device | undefined) => { const id = d?.info.bluetoothId; if (id) manualOff.add(id); return d?.disconnect(); };
+const userConnect = (id?: string | null) => { if (id) manualOff.delete(id); };
+const isIdle = (s: string) => s === "disconnected" || s === "error";
+/** Takt, in dem nicht verbundene bekannte Geraete wieder beobachtet werden (z. B. nach Ausschalten des Trainers). */
+export const AUTO_CONNECT_INTERVAL_MS = 20_000;
+
+/**
+ * Bekannte, im Browser freigegebene Geraete ohne Klick verbinden – beim Start und laufend:
+ * Kann der Browser Werbepakete beobachten (watchAdvertisements), wird verbunden, sobald das Geraet eingeschaltet ist
+ * (Trainer antreten, Uhr „HF übertragen“, Controller drücken). Vom Nutzer getrennte Geraete bleiben getrennt.
+ */
 export function useAutoReconnect(manager: DeviceManager) {
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    const watches = new Map<string, AbortController>();
+    const stopWatch = (id: string) => { watches.get(id)?.abort(); watches.delete(id); };
+
+    /** Kandidaten: je Geraet „ist sein Platz frei?“ und „jetzt verbinden“ */
+    const candidates = async () => {
+      const out: { device: BluetoothDevice; free: () => boolean; go: () => void }[] = [];
       for (const role of ["trainer", "heartRate"] as const) {
-        const found = await permittedDevices(role);
-        if (cancelled || !found.length) continue;
+        const found = (await permittedDevices(role)).filter((f) => !manualOff.has(f.device.id));
         const dev = getOrCreate(manager, role);
-        if (dev.info.state === "disconnected" || dev.info.state === "error") void dev.connect(found[0]!.device);
+        for (const f of found) out.push({ device: f.device, free: () => isIdle(dev.info.state), go: () => void dev.connect(f.device) });
       }
-      const ctrls = await permittedDevices("controller");
-      if (cancelled) return;
-      const used = new Set<ControllerSlot>();
+      const ctrls = (await permittedDevices("controller")).filter((f) => !manualOff.has(f.device.id));
       for (const { device, known } of ctrls) {
-        const wanted = CONTROLLER_SLOTS.find((s) => s.id === known.slot && !used.has(s.id)) ?? CONTROLLER_SLOTS.find((s) => !used.has(s.id));
-        if (!wanted) break;
-        used.add(wanted.id);
-        const c = getOrCreateController(manager, wanted.id);
-        if (c.info.state === "disconnected" || c.info.state === "error") void connectController(manager, wanted.id, device);
+        const slotState = (s: ControllerSlot) => manager.get(s)?.info;
+        const inUse = () => CONTROLLER_SLOTS.some((s) => { const i = slotState(s.id); return i && !isIdle(i.state) && i.bluetoothId === device.id; });
+        const freeSlot = () => (CONTROLLER_SLOTS.find((s) => s.id === known.slot && isIdle(slotState(s.id)?.state ?? "disconnected"))
+          ?? CONTROLLER_SLOTS.find((s) => isIdle(slotState(s.id)?.state ?? "disconnected")))?.id;
+        out.push({ device, free: () => !inUse() && !!freeSlot(), go: () => { const s = freeSlot(); if (s) void connectController(manager, s, device); } });
       }
-    })();
-    return () => { cancelled = true; };
+      return out;
+    };
+
+    const tick = async (first: boolean) => {
+      const list = await candidates();
+      if (cancelled) return;
+      for (const c of list) {
+        if (!c.free()) { stopWatch(c.device.id); continue; }
+        if (first) { c.go(); continue; } // beim Start einmal direkt versuchen (Geraet ist oft schon an)
+        // danach: auf Werbepakete warten statt blind zu verbinden (kein Flackern, keine Last)
+        if (watches.has(c.device.id) || typeof c.device.watchAdvertisements !== "function") continue;
+        const ac = new AbortController();
+        watches.set(c.device.id, ac);
+        const onAdv = () => {
+          if (ac.signal.aborted) return;
+          stopWatch(c.device.id);
+          if (c.free() && !manualOff.has(c.device.id)) c.go();
+        };
+        c.device.addEventListener("advertisementreceived", onAdv);
+        ac.signal.addEventListener("abort", () => c.device.removeEventListener("advertisementreceived", onAdv));
+        c.device.watchAdvertisements({ signal: ac.signal }).catch(() => stopWatch(c.device.id));
+      }
+    };
+    void tick(true);
+    const iv = setInterval(() => void tick(false), AUTO_CONNECT_INTERVAL_MS);
+    return () => { cancelled = true; clearInterval(iv); for (const id of [...watches.keys()]) stopWatch(id); };
   }, [manager]);
 }
 
@@ -157,6 +195,7 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
       {menu && (
         <div className="dev-panel wide conn-menu" role="dialog" aria-label="Verbindungen" data-esc-closes>
           <h4>Verbindungen</h4>
+          <RememberHint />
           <div className="conn-list">
             {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}
             {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} hint="Wahoo KICKR (FTMS) – Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
@@ -171,6 +210,34 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
   );
 }
 
+/**
+ * Ohne den Browser-Schalter kann Chrome/Edge freigegebene Geraete nicht wiederfinden – dann braucht jedes Verbinden einen Klick.
+ * Einmalige Anleitung, ausblendbar.
+ */
+const HINT_KEY = "rideapp.btRememberHint.hidden";
+function RememberHint() {
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } });
+  const [copied, setCopied] = useState(false);
+  if (hidden || !isWebBluetoothAvailable() || canRememberDevices()) return null;
+  const edge = typeof navigator !== "undefined" && /Edg\//.test(navigator.userAgent);
+  const flag = `${edge ? "edge" : "chrome"}://flags/#enable-web-bluetooth-new-permissions-backend`;
+  return (
+    <div className="notice warn small bt-hint" role="note">
+      <b>Bekannte Geräte automatisch verbinden</b>
+      <span>Damit Trainer, Uhr und Controller sich ohne Klick verbinden, einmalig im Browser einschalten:</span>
+      <ol>
+        <li>Neuen Tab öffnen und <code>{flag}</code> eingeben (Adresse kopieren ↓)</li>
+        <li>„Use the new permissions backend for Web Bluetooth“ auf <b>Enabled</b> stellen, Browser neu starten</li>
+        <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
+      </ol>
+      <div className="row-btns">
+        <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(flag).then(() => setCopied(true)).catch(() => {}); }}>{copied ? "Kopiert ✓" : "Adresse kopieren"}</button>
+        <button className="btn sm ghost" onClick={() => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* egal */ } setHidden(true); }}>Ausblenden</button>
+      </div>
+    </div>
+  );
+}
+
 function RolePanel({ manager, role, devices, hint }: { manager: DeviceManager; role: SensorRole; devices: DeviceInfo[]; hint: string }) {
   const [permitted, setPermitted] = useState<{ device: BluetoothDevice; known: KnownDevice }[]>([]);
   const [known, setKnown] = useState<KnownDevice[]>(() => knownDevices().filter((k) => k.role === role));
@@ -181,8 +248,8 @@ function RolePanel({ manager, role, devices, hint }: { manager: DeviceManager; r
   const bt = isWebBluetoothAvailable();
   const simDev = manager.get(SIM_ID[role]) as (Device & { pedaling?: boolean; setPedaling?: (b: boolean) => void }) | undefined;
 
-  const search = () => void getOrCreate(manager, role).connect(); // aus dem Klick: Browser-Dialog
-  const reconnect = (dev: BluetoothDevice) => void getOrCreate(manager, role).connect(dev);
+  const search = () => { manualOff.clear(); void getOrCreate(manager, role).connect(); }; // aus dem Klick: Browser-Dialog
+  const reconnect = (dev: BluetoothDevice) => { userConnect(dev.id); void getOrCreate(manager, role).connect(dev); };
 
   return (
     <div className="dev-section" role="region" aria-label={role === "trainer" ? "Trainer verbinden" : "Herzfrequenz verbinden"}>
@@ -190,7 +257,7 @@ function RolePanel({ manager, role, devices, hint }: { manager: DeviceManager; r
         <div className={`dev-row ${real.state === "connected" ? "on" : ""}`}>
           <span className={`dot ${real.state}`} />
           <div><b>{real.name}</b><small>{stateText(real)}{real.error ? ` – ${real.error}` : ""}</small></div>
-          {real.state === "connected" && <button className="btn sm" onClick={() => void manager.get(real.id)?.disconnect()}>Trennen</button>}
+          {real.state === "connected" && <button className="btn sm" onClick={() => void userDisconnect(manager.get(real.id))}>Trennen</button>}
         </div>
       )}
       {bt ? (
@@ -282,8 +349,8 @@ function ControllerPanel({ manager, devices, map, onMap }: { manager: DeviceMana
                 {on ? `${d!.name}${d!.battery !== undefined ? ` · Akku ${d!.battery} %` : ""}${sideNote}` : d && d.state !== "disconnected" ? `${stateText(d)}${d.error ? ` – ${d.error}` : ""}` : "nicht verbunden"}
               </small>
               {bt && (on
-                ? <button className="btn sm" onClick={() => void c?.disconnect()}>Trennen</button>
-                : <button className="btn sm primary" disabled={!!busy} onClick={() => void connectController(manager, s.id)}>{s.title} verbinden</button>)}
+                ? <button className="btn sm" onClick={() => void userDisconnect(c)}>Trennen</button>
+                : <button className="btn sm primary" disabled={!!busy} onClick={() => { manualOff.clear(); void connectController(manager, s.id); }}>{s.title} verbinden</button>)}
             </div>
           );
         })}
@@ -297,7 +364,7 @@ function ControllerPanel({ manager, devices, map, onMap }: { manager: DeviceMana
               <div key={k.id} className="dev-row">
                 <span className="dot" />
                 <div><b>{k.name}{k.slot ? ` · ${slotOf(k.slot as ControllerSlot)?.title ?? ""}` : ""}</b><small>{p ? "bekannt – bereit zum Verbinden" : "bekannt – erneut suchen nötig"}</small></div>
-                {p ? <button className="btn sm primary" onClick={() => void connectController(manager, slot, p.device)}>Verbinden</button>
+                {p ? <button className="btn sm primary" onClick={() => { userConnect(p.device.id); void connectController(manager, slot, p.device); }}>Verbinden</button>
                   : <button className="btn sm" onClick={() => void connectController(manager, slot)}>Suchen</button>}
                 <button className="icon-btn" aria-label={`${k.name} vergessen`} onClick={() => { forgetDevice("controller", k.id); setKnown(knownDevices().filter((x) => x.role === "controller")); }}>×</button>
               </div>

@@ -1,4 +1,4 @@
-import type { LiveUpdate, OsmWay, RideDetail, WeatherHour } from "@rideapp/core";
+import type { LiveUpdate, OsmWay, PersonalStats, RideDetail, WeatherHour } from "@rideapp/core";
 /**
  * Client fuer den lokalen RideApp-Dienst (nur in der Desktop-App vorhanden).
  * Der Browser kennt nur ein Sitzungs-Token fuer 127.0.0.1 – Strava-Secret und -Tokens bleiben im Dienst.
@@ -59,7 +59,7 @@ export interface WahooWorkout { id: number; name: string; starts: string; minute
 export interface UploadResult { uploadId: string; activityId: string | null; status: string; error: string | null; duplicate: boolean }
 
 export interface BackupRideMeta { id: string; name: string; startedAt: number; durationSec: number; source: string; sig: string; savedAt: number }
-export interface BackupIndex { userId: string; profileName: string | null; lastRun: number; rides: BackupRideMeta[] }
+export interface BackupIndex { userId: string; profileName: string | null; lastRun: number; rides: BackupRideMeta[]; /** alte, unlesbare Sicherung wurde beiseitegelegt */ notice?: string }
 export interface BackupUser { userId: string; name: string | null; rides: number; lastRun: number }
 export interface BackupRideEntry { ride: unknown; streams: Record<string, string>; track?: [number, number, number][] }
 
@@ -108,7 +108,7 @@ export const desktopApi = {
   wahooDisconnect: () => call<DesktopStatus & { revoked: boolean }>("/api/wahoo/disconnect", { method: "POST", body: "{}" }),
   wahooSettings: (s: Partial<{ autoImport: boolean; lastImport: number; routes: boolean; bridge: string }>) => call<DesktopStatus>("/api/wahoo/settings", { method: "PUT", body: JSON.stringify(s) }),
   wahooWorkouts: (page = 1) => call<{ workouts: WahooWorkout[]; total: number }>(`/api/wahoo/workouts?page=${page}`),
-  backupUsers: () => call<{ dir: string; users: BackupUser[] }>("/api/backup"),
+  backupUsers: () => call<{ dir: string; users: BackupUser[]; notice?: string }>("/api/backup"),
   backupSettings: (s: { auto: boolean }) => call<DesktopStatus>("/api/backup/settings", { method: "PUT", body: JSON.stringify(s) }),
   backupIndex: (userId: string) => call<BackupIndex>(`/api/backup/${encodeURIComponent(userId)}`),
   backupPutRide: (userId: string, entry: BackupRideEntry & { ride: { id: string }; sig: string }) =>
@@ -148,6 +148,7 @@ export const desktopApi = {
   /** Fahrt-Details fuers Handy (privat; geteilte auch fuer Verbundene) – hoechstens 25 je Aufruf */
   communityPutDetails: (items: RideDetail[]) => call<{ ok: true; stored: number }>("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) }),
   communityDetailIds: () => call<{ ids: string[] }>("/api/community/details"),
+  communityPutStats: (s: PersonalStats) => call<{ ok: true }>("/api/community/stats", { method: "PUT", body: JSON.stringify(s) }),
   communityDeleteDetail: (clientId: string) => call<{ deleted: number }>(`/api/community/details/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   communityWebPair: () => call<WebPairing>("/api/community/web/pair", { method: "POST", body: "{}" }),
   communityWebSessions: () => call<{ sessions: WebSessionInfo[] }>("/api/community/web/sessions"),

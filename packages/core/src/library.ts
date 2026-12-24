@@ -1,5 +1,5 @@
 import type { Workout, WorkoutStep } from "./workout";
-import { RESEARCH_WORKOUTS } from "./libraryResearch";
+import { RECOVERY_WORKOUTS, RESEARCH_WORKOUTS } from "./libraryResearch";
 
 // ---- Bausteine (alle Ziele in % FTP) ----
 const warm = (min = 10, to = 75): WorkoutStep => ({ type: "ramp", durationSec: min * 60, fromPercent: 45, toPercent: to, cadence: 88, label: "Einfahren" });
@@ -257,8 +257,8 @@ const BASE_LIBRARY: Workout[] = [
   },
 ];
 
-/** Mitgelieferte Trainingskollektion: Grundbestand + 100 Trainings auf Basis der Trainingswissenschaft. */
-export const WORKOUT_LIBRARY: Workout[] = [...BASE_LIBRARY, ...RESEARCH_WORKOUTS];
+/** Mitgelieferte Trainingskollektion: Grundbestand + 100 Trainings auf Basis der Trainingswissenschaft + Erholung in allen Zeitrahmen. */
+export const WORKOUT_LIBRARY: Workout[] = [...BASE_LIBRARY, ...RESEARCH_WORKOUTS, ...RECOVERY_WORKOUTS];
 
 /** Kollektionen. "auto" = nach Dauer automatisch zugeordnet. */
 export interface WorkoutCollection { id: string; name: string; description: string; icon: string; auto?: (minutes: number) => boolean }

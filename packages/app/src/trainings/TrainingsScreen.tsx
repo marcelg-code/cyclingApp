@@ -14,6 +14,7 @@ interface Props {
 // Plaene, Strecken und Baukasten erst bei Bedarf laden (nicht im Start-Bundle)
 const PlansPanel = lazyScreen(() => import("./PlansPanel").then((m) => m.PlansPanel));
 const RoutesPanel = lazyScreen(() => import("./RoutesPanel").then((m) => m.RoutesPanel));
+const WorkoutPreviewDialog = lazyScreen(() => import("./WorkoutPreviewDialog").then((m) => m.WorkoutPreviewDialog));
 const WorkoutBuilder = lazyScreen(() => import("./WorkoutBuilder").then((m) => m.WorkoutBuilder));
 export const preloadTrainingPanels = () => Promise.all([PlansPanel, RoutesPanel, WorkoutBuilder].map((c) => c.preload())).then(() => {});
 
@@ -75,6 +76,8 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const label = (id: string) => { const c = COLLECTIONS.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : id === "mine" ? "⭐ Meine" : id; };
   const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const previewW = preview ? all.find((w) => w.id === preview) : undefined;
 
   return (
     <>
@@ -124,11 +127,13 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
           const i = workoutInfo(w);
           return (
             <article key={w.id} className={`wo-card ${w.id === selectedId ? "selected" : ""}`}>
-              <header>
-                <strong>{w.name}</strong>
-                <Chillies n={i.chillies} />
-              </header>
-              <WorkoutProfile workout={w} elapsed={0} ftp={ftp} height={52} />
+              <button className="wo-open" onClick={() => setPreview(w.id)} aria-label={`Vorschau: ${w.name}`} title="Vorschau öffnen">
+                <header>
+                  <strong>{w.name}</strong>
+                  <Chillies n={i.chillies} />
+                </header>
+                <WorkoutProfile workout={w} elapsed={0} ftp={ftp} height={52} />
+              </button>
               <div className="wo-meta">
                 <span><b>{fmtHours(i.durationSec)}</b></span>
                 <span>TSS <b>{Math.round(i.tss)}</b></span>
@@ -147,10 +152,17 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
                   ? <span className="confirm">Löschen? <button className="btn sm danger" onClick={() => { removeCustom(w.id); setConfirmDel(null); }}>Ja</button><button className="btn sm" onClick={() => setConfirmDel(null)}>Nein</button></span>
                   : <button className="btn danger" onClick={() => setConfirmDel(w.id)} aria-label={`${w.name} löschen`}>Löschen</button>)}
                 {!w.custom && <button className="btn" onClick={() => onEdit(`copy:${w.id}`)} title="Als Vorlage im Baukasten öffnen">Anpassen</button>}
+                <button className="btn ghost" onClick={() => setPreview(w.id)}>Vorschau</button>
               </div>
             </article>
           );
         })}
+        {previewW && (
+          <Suspense fallback={null}>
+            <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={weightKg} fuelPrefs={fuelPrefs} chillies={<Chillies n={workoutInfo(previewW).chillies} />}
+              onClose={() => setPreview(null)} onRide={(id) => { setPreview(null); onRide(id); }} onEdit={(id) => { setPreview(null); onEdit(id); }} />
+          </Suspense>
+        )}
         {list.length === 0 && !(dur === "mine" && mineCount === 0) && (
           <p className="muted">Keine Trainings für diese Kombination. <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button></p>
         )}

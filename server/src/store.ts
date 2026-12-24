@@ -53,6 +53,16 @@ export interface Data {
   webSessions: Record<string, WebSession>;
   /** Fahrt-Details je Mitglied (neueste zuerst) */
   details: Record<string, RideDetail[]>;
+  /** Persoenliche Statistik je Mitglied (Tagessummen, Level, Einheiten) – nur fuer das Mitglied selbst */
+  stats?: Record<string, PersonalStats>;
+}
+
+/** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
+export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number }
+export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
+export interface PersonalStats {
+  level: number; title: string; drops: number; progress: number; toNext: number;
+  fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; updatedAt: number;
 }
 
 export const MAX_ITEMS_PER_MEMBER = 2000;
@@ -183,6 +193,7 @@ export class Store {
     delete this.data.activities[m.communityId];
     delete this.data.achievements[m.communityId];
     delete this.data.details[m.communityId];
+    if (this.data.stats) delete this.data.stats[m.communityId];
     this.data.follows = this.data.follows.filter(([a, b]) => a !== m.communityId && b !== m.communityId);
     this.revokeWeb(m);
     this.byToken.delete(m.tokenHash); this.byPublic.delete(m.publicId);
@@ -277,6 +288,11 @@ export class Store {
     this.data.activities[m.communityId] = list.filter((x) => x.clientId !== clientId);
     return this.data.activities[m.communityId]!.length !== n;
   }
+  // ---------- Persoenliche Statistik (privat) ----------
+  setStats(m: Member, s: PersonalStats) { (this.data.stats ??= {})[m.communityId] = s; }
+  statsOf(m: Member): PersonalStats | null { return this.data.stats?.[m.communityId] ?? null; }
+  deleteStats(m: Member): boolean { const had = !!this.data.stats?.[m.communityId]; if (had) delete this.data.stats![m.communityId]; return had; }
+
   // ---------- Fahrt-Details (privat) ----------
   upsertDetails(m: Member, items: RideDetail[], now: number) {
     const list = (this.data.details[m.communityId] ??= []);

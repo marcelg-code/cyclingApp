@@ -12,6 +12,9 @@ import { SecretStore, type Protector } from "./secrets";
  * - Verschluesselung: AES-256-GCM. Der Schluessel ist zufaellig und selbst per DPAPI an das Windows-Konto gebunden
  *   (backup.key). Der Dateipfad (Nutzer-ID/Fahrt-ID) ist als AAD gebunden: vertauschte oder manipulierte Dateien
  *   werden erkannt. Inhalt vor der Verschluesselung gzip-komprimiert.
+ * - Der Schluessel liegt doppelt vor (backup.key + backup.key.bak). Fehlen beide, sind alte Dateien nicht mehr zu
+ *   entschluesseln: sie werden in einen Ordner "_ohne-schluessel-<Zeit>" verschoben (nicht geloescht) und eine neue
+ *   Sicherung beginnt – statt die Sicherung dauerhaft zu blockieren.
  */
 
 export const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
@@ -27,12 +30,19 @@ export class BackupError extends Error {}
 
 export class BackupStore {
   private keyStore: SecretStore<{ key: string }>;
+  private keyCopy: SecretStore<{ key: string }>;
   private keyCache: Buffer | null = null;
+  private keyInit: Promise<Buffer> | null = null;
   private chain: Promise<unknown> = Promise.resolve();
+  /** Hinweis fuer die App, wenn eine unlesbare alte Sicherung beiseitegelegt wurde (bleibt bis zum Neustart des Dienstes). */
+  notice: string | null = null;
 
   constructor(readonly dir: string, protector: Protector) {
     this.keyStore = new SecretStore(join(dir, "backup.key"), protector);
+    this.keyCopy = new SecretStore(join(dir, "backup.key.bak"), protector);
   }
+
+
 
   /** Schreibzugriffe nacheinander (Index konsistent halten). */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -41,14 +51,39 @@ export class BackupStore {
     return p;
   }
 
-  private async key(): Promise<Buffer> {
-    if (this.keyCache) return this.keyCache;
-    const s = await this.keyStore.get();
-    if (s?.key) return (this.keyCache = Buffer.from(s.key, "base64"));
-    // Nur neu anlegen, wenn noch keine Sicherung existiert – sonst waeren alte Dateien unlesbar.
-    if ((await this.listUserIds()).length > 0) throw new BackupError("Sicherungsschlüssel fehlt oder ist unter diesem Windows-Konto nicht lesbar");
-    const k = randomBytes(32);
-    await this.keyStore.set({ key: k.toString("base64") });
+  /** Schluessel laden oder anlegen – nur einmal gleichzeitig (Lesen laeuft nicht ueber serial). */
+  private key(): Promise<Buffer> {
+    if (this.keyCache) return Promise.resolve(this.keyCache);
+    return (this.keyInit ??= this.loadKey().finally(() => { this.keyInit = null; }));
+  }
+
+  private async loadKey(): Promise<Buffer> {
+    const main = await this.keyStore.get(), copy = await this.keyCopy.get();
+    const s = main?.key ? main : copy?.key ? copy : null;
+    if (s) {
+      // fehlende Kopie bzw. fehlenden Hauptschluessel still ergaenzen
+      if (!main?.key && !(await this.keyStore.exists())) await this.keyStore.set(s).catch(() => {});
+      if (!copy?.key && !(await this.keyCopy.exists())) await this.keyCopy.set(s).catch(() => {});
+      return (this.keyCache = Buffer.from(s.key, "base64"));
+    }
+    if ((await this.keyStore.exists()) || (await this.keyCopy.exists())) {
+      // Schluessel da, aber nicht zu oeffnen: anderes Windows-Konto oder DPAPI gerade gestoert – nichts anfassen
+      throw new BackupError("Der Sicherungsschlüssel lässt sich mit diesem Windows-Konto nicht öffnen. Wurde die Sicherung unter einer anderen Windows-Anmeldung angelegt? "
+        + "Dann dort anmelden – oder RideApp neu starten, falls es nur ein kurzer Fehler war.");
+    }
+    // Kein Schluessel mehr vorhanden: alte Dateien sind nicht zu entschluesseln. Beiseitelegen statt blockieren.
+    const old = await this.listUserIds();
+    if (old.length) {
+      const aside = join(this.dir, `_ohne-schluessel-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}`);
+      await mkdir(aside, { recursive: true });
+      for (const u of old) await rename(join(this.dir, u), join(aside, u));
+      this.notice = "Die bisherige Sicherung war nicht mehr lesbar (Schlüssel fehlte) und wurde beiseitegelegt: "
+        + `${aside}. RideApp hat eine neue Sicherung begonnen – deine Fahrten in der App sind davon nicht betroffen.`;
+      console.error("Sicherung: Schluessel fehlte, alte Sicherung verschoben nach", aside);
+    }
+    const k = randomBytes(32), v = { key: k.toString("base64") };
+    await this.keyStore.set(v);
+    await this.keyCopy.set(v);
     return (this.keyCache = k);
   }
 
@@ -85,6 +120,7 @@ export class BackupStore {
   }
 
   private async readSealed<T>(file: string, aad: string): Promise<T | null> {
+    await this.key(); // erst Schluessel klaeren (kann eine unlesbare alte Sicherung beiseitelegen), dann lesen
     let buf: Buffer;
     try { buf = await readFile(file); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
     return this.open<T>(aad, buf);
@@ -106,6 +142,8 @@ export class BackupStore {
 
   async users(): Promise<BackupUser[]> {
     const out: BackupUser[] = [];
+    // erst den Schluessel klaeren: eine unlesbare Alt-Sicherung wird dabei beiseitegelegt und nicht mehr gelistet
+    try { await this.key(); } catch { return out; }
     for (const id of await this.listUserIds()) {
       try { const i = await this.index(id); out.push({ userId: id, name: i.profileName, rides: Object.keys(i.rides).length, lastRun: i.lastRun }); }
       catch { /* unlesbar (anderes Windows-Konto) – nicht anzeigen */ }

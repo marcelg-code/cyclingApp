@@ -38,6 +38,15 @@ export async function permittedDevices(role: DeviceRole): Promise<{ device: Blue
     .filter((x): x is { known: KnownDevice; device: BluetoothDevice } => !!x.device);
 }
 
+/**
+ * Kann der Browser freigegebene Geraete ohne Auswahldialog wiederfinden? In Chrome/Edge nur mit dem Schalter
+ * „enable-web-bluetooth-new-permissions-backend“ (getDevices/watchAdvertisements). Sonst braucht jedes Verbinden einen Klick.
+ */
+export const canRememberDevices = () => {
+  const bt = typeof navigator !== "undefined" ? (navigator as Navigator & { bluetooth?: Bluetooth }).bluetooth : undefined;
+  return !!bt && typeof bt.getDevices === "function";
+};
+
 export const isWebBluetoothAvailable = () =>
   typeof navigator !== "undefined" && !!(navigator as Navigator & { bluetooth?: Bluetooth }).bluetooth;
 

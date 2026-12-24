@@ -78,7 +78,7 @@ Servers). Feed (Alle/Gefolgt), **Woche** (km, Stunden, Fahrten, Höhenmeter, Pod
 Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch als Symbol auf dem Startbildschirm
 (*Zum Home-Bildschirm*). Nur lesen: Teilen, Folgen, Einstellungen und „Gemeinsam fahren“ bleiben in der Desktop-App.
 
-**Fahrt-Details (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details am Handy“**
+**Fahrt-Details und Statistik (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details und Statistik am Handy“**
 einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
 - **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit dem HF-Häkchen
 - **Leistung vs. 90-Tage-Best:** deine beste Leistung über 5 s, 30 s, 1, 5, 10, 20, 30 und 60 min im Vergleich zur Bestleistung
@@ -89,6 +89,14 @@ Sichtbar für **dich** – und für **verbundene** Mitglieder (gegenseitig gefol
 teilst („Details ›“ im Feed). Alle anderen bekommen „nicht gefunden“. Nie dabei: Gewicht, W/kg, FTP, GPS, Rohdaten, Simulator-
 und Demo-Fahrten. Hinweis: Aus NP und IF lässt sich deine FTP ungefähr ablesen – deshalb nur für Verbundene. **Ausschalten löscht
 alle Details auf dem Server**, Austreten ebenso; Details älter als 400 Tage löscht der Server selbst (max. 600 je Mitglied).
+
+**Meine Statistik** (oben im Reiter „Ich“, nur für dich): Level mit Fortschritt zum nächsten, und für **Gesamt / 90 Tage / 7 Tage**
+je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine Spaß-Einheiten (z. B. 🥨 Brezn) und wie oft du
+deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
+Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ – keine einzelnen Fahrten, keine HF, kein Gewicht); importierte Indoor-Fahrten zählen als
+Indoor. Ausschalten löscht auch die Statistik auf dem Server.
+
+**Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 
 ![Community am Handy: Anmelden, Feed, Woche](images/community-web.jpg)
 
@@ -177,8 +185,8 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen). Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
 `POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·
-`GET /web/api/rides/:publicId/:clientId` (Detail; eigene oder verbunden + geteilt, sonst 404). Code: `server/web/`, Tests: `server/test/web.test.ts`.
+`GET /web/api/rides/:publicId/:clientId` (Detail; eigene oder verbunden + geteilt, sonst 404) · `GET /web/api/stats` (nur eigene). Code: `server/web/`, Tests: `server/test/web.test.ts`.

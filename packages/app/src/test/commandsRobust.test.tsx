@@ -43,4 +43,14 @@ describe("Befehle: robust gegen verlorenes Loslassen und Tasten-Wiederholung", (
     await c.disconnect();
     expect(released).toContain("z");
   });
+  it("Belegung: Y überspringt den Block (Standard); alte gespeicherte Standardbelegung wird getauscht, eigene bleibt", async () => {
+    const { DEFAULT_ZWIFT_MAP, loadControllerMap } = await import("../controls/commands");
+    expect(DEFAULT_ZWIFT_MAP.y).toBe("nextBlock");
+    expect(DEFAULT_ZWIFT_MAP.z).toBe("toggleMode");
+    localStorage.setItem("rideapp.controller.map.v1", JSON.stringify({ ...DEFAULT_ZWIFT_MAP, y: "toggleMode", z: "nextBlock", a: "back" }));
+    expect(loadControllerMap()).toMatchObject({ y: "nextBlock", z: "toggleMode", a: "back" });
+    localStorage.setItem("rideapp.controller.map.v1", JSON.stringify({ y: "none", z: "nextBlock" }));
+    expect(loadControllerMap()).toMatchObject({ y: "none", z: "nextBlock" }); // bewusst eigene Belegung
+    localStorage.removeItem("rideapp.controller.map.v1");
+  });
 });

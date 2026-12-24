@@ -113,10 +113,16 @@ const state = {
   loadedAt: 0,
   /** geoeffnete Fahrt-Details (Unteransicht); zurueck fuehrt zum vorherigen Reiter */
   detail: null as { publicId: string; clientId: string } | null,
+  /** Zeitraum der persoenlichen Statistik */
+  range: "all" as "all" | "90" | "7",
+  /** Aktualisieren ohne Lade-Platzhalter (Wischen/↻): alter Inhalt bleibt, bis die neuen Daten da sind */
+  quiet: false,
 };
 const root = () => document.getElementById("app")!;
 
 function render(...nodes: Node[]) { root().replaceChildren(...nodes); }
+/** Lade-Platzhalter – beim stillen Aktualisieren nicht (sonst flackert die Seite) */
+function loading(node: Node) { if (!state.quiet) shell(node); }
 function errorBox(e: unknown) { return h("div", { class: "notice bad", role: "alert" }, (e as Error).message || "Fehler"); }
 
 // ---------- Anmelden ----------
@@ -160,12 +166,12 @@ function shell(content: Node) {
     if (!confirm("Dieses Gerät abmelden?")) return;
     api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; loginView(); });
   });
-  const refresh = on(h("button", { class: "btn ghost sm", type: "button", "aria-label": "Aktualisieren", title: "Aktualisieren" }, "↻"), "click", () => void show());
+  const refreshBtn = on(h("button", { class: "btn ghost sm", type: "button", "aria-label": "Aktualisieren", title: "Aktualisieren (oder nach unten wischen)" }, "↻"), "click", () => void refresh());
   render(
     h("header", { class: "top" },
       h("span", { class: "brand" }, "RideApp"),
       h("span", { class: "spacer" }),
-      refresh,
+      refreshBtn,
       state.me ? h("span", { class: "me" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)) : null,
       logout),
     h("main", { class: "content" }, content),
@@ -205,7 +211,8 @@ async function feedView() {
     ...([["all", "Alle"], ["following", "Gefolgt"]] as const).map(([id, label]) => on(h("button", { type: "button", role: "radio", "aria-checked": String(state.scope === id), class: state.scope === id ? "on" : "" }, label),
       "click", () => { state.scope = id; void show(); })));
   const list = h("div", { class: "feed" }, h("p", { class: "muted" }, "Lade …"));
-  shell(h("section", {}, h("div", { class: "head" }, h("h2", {}, "Feed"), scopeBtns), list));
+  const page = h("section", {}, h("div", { class: "head" }, h("h2", {}, "Feed"), scopeBtns), list);
+  loading(page);
   let lastDay = "";
   const append = (items: FeedItem[], target: HTMLElement) => {
     for (const it of items) {
@@ -220,6 +227,7 @@ async function feedView() {
   };
   const items = await load();
   list.replaceChildren();
+  if (state.quiet) shell(page);
   if (!items.length) {
     list.append(h("div", { class: "card empty" }, h("p", {}, state.scope === "following" ? "Noch nichts von Leuten, denen du folgst." : "Noch keine Fahrten in der Community."),
       h("p", { class: "muted small" }, state.scope === "following" ? "Folgen geht in der Desktop-App unter Community → Mitglieder." : "Geteilte Fahrten erscheinen hier, sobald jemand das Teilen in RideApp einschaltet.")));
@@ -242,7 +250,7 @@ async function feedView() {
 
 // ---------- Woche ----------
 async function weekView() {
-  shell(h("p", { class: "muted" }, "Lade …"));
+  loading(h("p", { class: "muted" }, "Lade …"));
   const d = await api<Dashboard>("/web/api/dashboard");
   const tile = (label: string, value: string) => h("div", { class: "tile" }, h("span", { class: "muted small" }, label), h("b", {}, value));
   const unit = state.board === "hours" ? " h" : state.board === "km" ? " km" : "";
@@ -274,7 +282,7 @@ async function weekView() {
 
 // ---------- Mitglieder ----------
 async function membersView() {
-  shell(h("p", { class: "muted" }, "Lade …"));
+  loading(h("p", { class: "muted" }, "Lade …"));
   const { members } = await api<{ members: Member[] }>("/web/api/members");
   shell(h("section", {},
     h("div", { class: "head" }, h("h2", {}, `Mitglieder (${members.length})`)),
@@ -303,14 +311,15 @@ function myRideCard(me: Author, r: MyRide) {
 }
 
 async function meView() {
-  shell(h("p", { class: "muted" }, "Lade …"));
+  loading(h("p", { class: "muted" }, "Lade …"));
   const load = (before?: number) => api<{ me: Author; rides: MyRide[] }>(`/web/api/rides${before ? `?before=${before}` : ""}`);
-  const first = await load();
+  const [first, st] = await Promise.all([load(), api<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
+  const statsCard = st.stats ? statsView(st.stats) : null;
   if (!first.rides.length) {
-    shell(h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
+    shell(h("div", {}, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
       h("div", { class: "card empty" },
         h("p", {}, "Noch keine Fahrt-Details."),
-        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details am Handy“ einschalten. Dann erscheinen hier deine Fahrten der letzten 12 Monate – nur für dich."))));
+        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich.")))));
     return;
   }
   const list = h("div", { class: "feed" });
@@ -334,7 +343,101 @@ async function meView() {
     list.append(more);
   };
   addMore(first.rides);
-  shell(h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), list));
+  shell(h("div", {}, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), list)));
+}
+
+// ---------- Persoenliche Statistik ----------
+interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number }
+interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
+interface Stats { level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; updatedAt: number }
+type Sum = { n: number; sec: number; km: number; hm: number; kj: number };
+
+/** lokales Datum JJJJ-MM-TT vor `back` Tagen (0 = heute) */
+function dayFrom(back: number) {
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - back);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function sumDays(days: StatsDay[], from: string | null, kind?: "i" | "o"): Sum {
+  const s: Sum = { n: 0, sec: 0, km: 0, hm: 0, kj: 0 };
+  for (const d of days) { if ((from && d.d < from) || (kind && d.k !== kind)) continue; s.n += d.n; s.sec += d.sec; s.km += d.km; s.hm += d.hm; s.kj += d.kj; }
+  return s;
+}
+const hours = (sec: number) => { const m = Math.round(sec / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
+const inUnit = (u: StatsUnit, kj: number) => (u.basis === "kcal" ? kj / u.per : kj / 3600 / u.per);
+const count = (v: number) => (v === 0 ? "0" : v < 10 ? num(v, 1) : num(v));
+
+function statsView(s: Stats): HTMLElement {
+  const box = h("section", { class: "stats" });
+  const draw = () => {
+    const from = state.range === "all" ? null : dayFrom(state.range === "90" ? 89 : 6);
+    const cols: [string, Sum][] = [["Gesamt", sumDays(s.days, from)], ["Indoor", sumDays(s.days, from, "i")], ["Outdoor", sumDays(s.days, from, "o")]];
+    const rows: [string, (x: Sum) => string][] = [
+      ["Fahrten", (x) => num(x.n)],
+      ["Fahrzeit", (x) => hours(x.sec)],
+      ["Kilometer", (x) => num(x.km)],
+      ["Höhenmeter", (x) => num(x.hm)],
+      ...s.fun.map((u): [string, (x: Sum) => string] => [`${u.icon} ${u.plural}`, (x) => count(inUnit(u, x.kj))]),
+      [`${s.mountain.icon} ${s.mountain.name}`, (x) => `${count(x.hm / s.mountain.heightM)}×`],
+    ];
+    const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Zeitraum" },
+      ...([["all", "Gesamt"], ["90", "90 Tage"], ["7", "7 Tage"]] as const).map(([id, label]) => on(h("button", { type: "button", role: "radio", "aria-checked": String(state.range === id), class: state.range === id ? "on" : "" }, label),
+        "click", () => { state.range = id; draw(); })));
+    const bar = h("div", { class: "lvl-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(s.progress * 100)) }, h("span", {}));
+    (bar.firstChild as HTMLElement).style.width = `${Math.round(s.progress * 100)}%`;
+    const table = h("table", { class: "stat-table" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "sr" }, "Wert")), ...cols.map(([c]) => h("th", { scope: "col" }, c)))),
+      h("tbody", {}, ...rows.map(([label, f]) => h("tr", {}, h("th", { scope: "row" }, label), ...cols.map(([, x], i) => h("td", { class: i === 0 ? "total" : "" }, f(x)))))));
+    box.replaceChildren(
+      h("div", { class: "head" }, h("h2", {}, "Meine Statistik"), seg),
+      h("div", { class: "card level-card" },
+        h("div", { class: "lvl-head" }, h("span", { class: "lvl-num" }, `Level ${s.level}`), h("span", { class: "lvl-title" }, s.title)),
+        bar,
+        h("div", { class: "muted small" }, `💧 ${num(s.drops)} Schweißtropfen · noch ${num(s.toNext)} bis Level ${s.level + 1}`)),
+      h("div", { class: "card stat-card" }, table,
+        h("p", { class: "muted small stat-note" }, `${state.range === "all" ? "Alle Fahrten" : `Letzte ${state.range} Tage`} · Stand der App: ${new Date(s.updatedAt).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`)));
+  };
+  draw();
+  return box;
+}
+
+// ---------- Wischen zum Aktualisieren ----------
+let ptrReady = false;
+function setupPullToRefresh() {
+  if (ptrReady) return;
+  ptrReady = true;
+  const ind = h("div", { class: "ptr", "aria-hidden": "true" }, h("span", {}, "↻"));
+  document.body.append(ind);
+  const MAX = 90, GO = 60; // Anzeige in px (halber Fingerweg)
+  let y0: number | null = null, pull = 0, busy = false;
+  const reset = () => { ind.classList.remove("ready", "spin", "show"); ind.style.transform = ""; pull = 0; };
+  const atTop = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0;
+  addEventListener("touchstart", (e) => {
+    y0 = !busy && state.me && e.touches.length === 1 && atTop() ? e.touches[0]!.clientY : null;
+  }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0]!.clientY - y0;
+    if (dy <= 0 || !atTop()) { if (dy < 0) { y0 = null; reset(); } return; }
+    pull = Math.min(MAX, dy * 0.5);
+    ind.classList.add("show");
+    ind.classList.toggle("ready", pull >= GO);
+    ind.style.transform = `translate(-50%, ${pull}px) rotate(${Math.round(pull * 4)}deg)`;
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (pull < GO) { reset(); return; }
+    busy = true;
+    ind.classList.add("spin"); ind.style.transform = `translate(-50%, ${GO}px)`;
+    void refresh().finally(() => { busy = false; reset(); });
+  };
+  addEventListener("touchend", end, { passive: true });
+  addEventListener("touchcancel", () => { y0 = null; reset(); }, { passive: true });
+}
+/** Aktuellen Bereich neu laden, ohne die Seite zu leeren */
+async function refresh() {
+  state.quiet = true;
+  try { await show(); } finally { state.quiet = false; }
 }
 
 const effortLabel = (sec: number) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
@@ -343,7 +446,7 @@ const ZONES = ["Z1 Erholung", "Z2 Grundlage", "Z3 Tempo", "Z4 Schwelle", "Z5 VO2
 async function detailView() {
   const ref = state.detail!;
   const back = on(h("button", { class: "btn ghost sm back", type: "button" }, "‹ Zurück"), "click", () => { state.detail = null; void show(); });
-  shell(h("section", {}, back, h("p", { class: "muted" }, "Lade …")));
+  loading(h("section", {}, back, h("p", { class: "muted" }, "Lade …")));
   const r = await api<{ author: Author; isMe: boolean; detail: RideDetail }>(`/web/api/rides/${encodeURIComponent(ref.publicId)}/${encodeURIComponent(ref.clientId)}`);
   const d = r.detail;
   const [catLabel, catColor] = CATEGORY[d.category] ?? CATEGORY.mixed!;
@@ -414,7 +517,7 @@ async function show() {
     else if (state.view === "week") await weekView();
     else await membersView();
     state.loadedAt = Date.now();
-    window.scrollTo(0, 0);
+    if (!state.quiet) window.scrollTo(0, 0);
   } catch (e) {
     if (run !== showing) return;
     if (e instanceof ApiError && e.status === 401) { state.me = null; loginView("", "Abgemeldet – bitte neu koppeln."); return; }
@@ -424,6 +527,7 @@ async function show() {
 }
 
 async function start() {
+  setupPullToRefresh();
   // Code aus dem Link (#code=XXXX-XXXX): nur vorausfuellen, sofort aus der Adresszeile/Verlauf entfernen
   const m = /^#code=([0-9A-Za-z]{4}-?[0-9A-Za-z]{4})$/.exec(location.hash);
   if (location.hash) history.replaceState(null, "", location.pathname);

@@ -40,7 +40,14 @@ Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. k
 4. **Steuerung** (optional): Zwift Play – *Links verbinden* und *Rechts verbinden*, je eine Seite pro Browser-Dialog;
    Zwift Click/Ride nur ein Platz. Details: [CONTROLLER.md](CONTROLLER.md).
 
-Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
+Bekannte Geräte verbinden sich beim nächsten Start automatisch – ohne Klick, sobald sie eingeschaltet sind (RideApp lauscht
+alle 20 s auf ihr Signal). Ein Gerät, das du mit *Trennen* abmeldest, bleibt bis zum nächsten *Verbinden* getrennt.
+Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
+
+> **Hinweis „Geräte merken“ im Verbindungsmenü:** Das Wiederfinden gekoppelter Geräte braucht in Edge/Chrome die Einstellung
+> *Web Bluetooth new permissions backend*. RideApp startet sein Fenster bereits damit; läuft Edge/Chrome schon, gilt sie erst nach
+> einem Neustart des Browsers. Alternativ einmalig `edge://flags/#enable-web-bluetooth-new-permissions-backend` (bzw. `chrome://…`)
+> öffnen → *Enabled* → *Neu starten*. Danach jedes Gerät **einmal** neu verbinden – ab dann geht es automatisch.
 
 ## 4. Training fahren
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
@@ -48,7 +55,7 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch. Zum Ausprobier
   automatisch beendet und **gespeichert**.
 - **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt ±10 W (Shift: ±25 W),
   im Strecken-Modus (Taste M) ein virtueller Gang. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
-- **Nächster Block** im Workout: Zwift-Taste **Z** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
+- **Nächster Block** im Workout: Zwift-Taste **Y** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
 - **Abgebrochen?** Stürzt der Rechner ab oder wird das Fenster geschlossen, ist die Fahrt bis auf höchstens 30 s gesichert. Beim nächsten
   Öffnen von *Fahren* erscheint „Unterbrochene Fahrt gefunden“ → *Fahrt speichern* oder *Verwerfen*.
 - **Beenden & speichern**: Fahrt landet im Tagebuch (und wird – falls eingerichtet – zu Strava hochgeladen und gesichert).
@@ -70,11 +77,15 @@ Wichtig:
   unter Profil → Einstellungen → *Daten & Sicherung* wiederherstellen. Nach dem Löschen der Browserdaten („Cookies und Websitedaten“)
   dort das alte Profil mit *Profil & Fahrten übernehmen* wieder koppeln.
 - Die automatische Sicherung ist an dein Windows-Konto gebunden. Für einen neuen Rechner: *Sicherung herunterladen* (Datei) und dort *einspielen*.
+- Meldung „Die bisherige Sicherung war nicht mehr lesbar … beiseitegelegt“: Der Sicherungsschlüssel fehlte. RideApp legt die alte Sicherung
+  unverändert in `backups\_ohne-schluessel-…` ab und beginnt eine neue – deine Fahrten in der App sind nicht betroffen und werden neu gesichert.
+- Meldung „… lässt sich mit diesem Windows-Konto nicht öffnen“: Die Sicherung stammt von einer anderen Windows-Anmeldung. Dort anmelden
+  oder RideApp neu starten, falls es nur ein kurzer Fehler war.
 
 ## 6. Updates
 1. Alte RideApp beenden: App-Fenster schließen **und** das Konsolenfenster schließen (sonst läuft die alte Version weiter).
 2. Neue `RideApp.exe` aus dem Release herunterladen (Prüfsumme wie oben prüfen) und die alte Datei ersetzen.
-3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.6.0“).
+3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 0.6.1“).
 
 Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 

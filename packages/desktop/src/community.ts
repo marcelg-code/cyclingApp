@@ -83,6 +83,25 @@ export function filterDetail(b: unknown, p: CommunityPrefs): Record<string, unkn
   return out;
 }
 
+/**
+ * Persoenliche Statistik – zweite Sicherung im Dienst: nur Tagessummen (Datum, Indoor/Outdoor, Anzahl, Zeit, km, Hm, kJ),
+ * Level und Einheiten. Alles andere wird verworfen; Bereiche prueft der Server.
+ */
+export const MAX_STATS_DAYS = 5500;
+export function filterStats(b: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new CommunityError(`days: hoechstens ${MAX_STATS_DAYS} Tage`, 400);
+  const days = b.days.map((x) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    return { d: o.d, k: o.k, n: o.n, sec: o.sec, km: o.km, hm: o.hm, kj: o.kj };
+  });
+  const fun = (Array.isArray(b.fun) ? b.fun : []).slice(0, 2).map((x) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    return { singular: o.singular, plural: o.plural, icon: o.icon, basis: o.basis, per: o.per };
+  });
+  const m = (b.mountain && typeof b.mountain === "object" ? b.mountain : {}) as Record<string, unknown>;
+  return { level: b.level, title: b.title, drops: b.drops, progress: b.progress, toNext: b.toNext, fun, mountain: { name: m.name, heightM: m.heightM, icon: m.icon }, days };
+}
+
 const LIVE_MODES = new Set(["workout", "route", "free"]);
 /**
  * Gemeinsam fahren – zweite Sicherung im Dienst: nur km, Tempo, Fahrzeit, Modus, Pause und Name; Watt nur mit Freigabe.

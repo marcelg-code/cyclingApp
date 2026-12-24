@@ -89,10 +89,17 @@ export class SecretStore<T extends object> {
       if (raw.alg !== this.protector.alg) throw new Error(`Unbekanntes Verfahren ${raw.alg}`);
       this.cache = JSON.parse((await this.protector.unprotect(Buffer.from(raw.data, "base64"))).toString("utf8")) as T;
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error("Geheimnisse nicht lesbar:", (e as Error).message);
-      this.cache = null;
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") { this.cache = null; return null; }
+      // Unlesbar (z. B. DPAPI kurz nicht verfuegbar): nicht merken, beim naechsten Aufruf erneut versuchen
+      console.error("Geheimnisse nicht lesbar:", (e as Error).message);
+      return null;
     }
     return this.cache;
+  }
+
+  /** Liegt die Datei vor (unabhaengig davon, ob sie lesbar ist)? */
+  async exists(): Promise<boolean> {
+    try { await readFile(this.file); return true; } catch { return false; }
   }
 
   async set(value: T): Promise<void> {

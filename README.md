@@ -19,15 +19,16 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage, kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
 - Aufmerksamkeitsmodus: Start mit dem ersten Tritt, Auto-Pause nach 10 s ohne Treten, Nachfrage nach 20 s, automatisches Ende nach weiteren 30 s;
   jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
-- Trainingskollektion mit **141 Workouts**, davon 100 auf Basis der Trainingswissenschaft (30/15 nach Rønnestad, 4 × 8 nach Seiler,
-  Hard-Start-Intervalle, Ermüdungsresistenz, Rennsimulation …), in Kategorien und mit Anstrengung in 1–5 Chilis
+- Trainingskollektion mit **149 Workouts**, davon 100 auf Basis der Trainingswissenschaft (30/15 nach Rønnestad, 4 × 8 nach Seiler,
+  Hard-Start-Intervalle, Ermüdungsresistenz, Rennsimulation …), Erholung in jedem Zeitrahmen (15 min – 2 h), in Kategorien und mit
+  Anstrengung in 1–5 Chilis; **Vorschau** per Klick (Ablauf, Watt zur FTP, Zonen, Verpflegung)
 - **Trainingspläne** über mehrere Wochen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg): Level aus W/kg und Fitness,
   3:1-Rhythmus, FTP-Test am Ende; der Plan **passt sich wöchentlich an** (verpasst → leichter, alles geschafft → anspruchsvoller,
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
 - **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
-- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte werden automatisch wiederverbunden
+- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
-  A/B/Y/Z für Start, Weiter, Modus, nächster Block (Z 5 s halten – kein versehentliches Überspringen) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
+  A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Modus (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: neue Outdoor-Fahrten beim Start anzeigen, erst nach „Übernehmen“ ins Tagebuch; geplante Touren ans
   Wahoo-Konto senden ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
@@ -53,7 +54,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
 - **Community am Handy** (Web, nur lesen): Feed, Woche, Mitglieder und – nach Häkchen – deine **Fahrt-Details** (Key Facts,
-  Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) im Handy-Browser – koppeln per Einmal-Code aus der Desktop-App
+  Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
+  Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
@@ -108,7 +110,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-403 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+419 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -123,6 +125,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v0.6.0 && git push origin v0.6.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v0.6.1 && git push origin v0.6.1`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

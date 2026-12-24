@@ -58,7 +58,7 @@ Zeitfahrhelm und tiefer Haltung, aufrecht auf dem Stadtrad; nachts leuchtet das 
 ## Trainings
 Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINING.md](TRAINING.md).
 
-**Workouts**: 141 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
+**Workouts**: 149 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
 Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
 Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max).
 
@@ -151,9 +151,10 @@ Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMU
 
 ![Community am Handy](images/community-web.jpg)
 
-Mit dem Häkchen **„Fahrt-Details am Handy“** kommt der Reiter **Ich** dazu: deine Fahrten der letzten 12 Monate, je Fahrt die
+Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** kommt der Reiter **Ich** dazu: oben **Meine Statistik** (Level, Fahrzeit, km, Hm,
+Brezn und Berg – Gesamt/Indoor/Outdoor für Gesamt, 90 Tage oder 7 Tage), darunter deine Fahrten der letzten 12 Monate, je Fahrt die
 Key Facts, die beste Leistung von 5 s bis 60 min im Vergleich zum Bestwert der 90 Tage davor (⭐ = neuer Bestwert) und die Zeit
-in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst.
+in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst. Aktualisieren: nach unten ziehen.
 
 ![Fahrt-Details am Handy](images/community-web-details.jpg)
 

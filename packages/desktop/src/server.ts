@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, MAX_DETAILS_PER_REQUEST, filterActivity, filterDetail, filterLive, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
+import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, MAX_DETAILS_PER_REQUEST, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
 import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -504,7 +504,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   }
 
   async function handleBackup(req: IncomingMessage, res: ServerResponse, m: string, path: string) {
-    if (m === "GET" && path === "/api/backup") return send(res, 200, { dir: backups.dir, users: await backups.users() });
+    if (m === "GET" && path === "/api/backup") { const users = await backups.users(); return send(res, 200, { dir: backups.dir, users, ...(backups.notice ? { notice: backups.notice } : {}) }); }
     if (m === "PUT" && path === "/api/backup/settings") {
       const b = await readJson(req);
       const cur = await loadSettings();
@@ -517,7 +517,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (!ID_RE.test(userId)) throw new HttpError(400, "Ungueltige Nutzer-ID");
     if (seg.length === 1 && m === "GET") {
       const i = await backups.index(userId);
-      return send(res, 200, { userId, profileName: i.profileName, lastRun: i.lastRun, rides: Object.values(i.rides).sort((a, b) => b.startedAt - a.startedAt) });
+      return send(res, 200, { userId, profileName: i.profileName, lastRun: i.lastRun, rides: Object.values(i.rides).sort((a, b) => b.startedAt - a.startedAt), ...(backups.notice ? { notice: backups.notice } : {}) });
     }
     if (seg.length === 2 && seg[1] === "done" && m === "POST") {
       const i = await backups.markRun(userId);
@@ -604,7 +604,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       // Live-Teilen ausgeschaltet: sofort vom Server nehmen (nicht erst nach 60 s)
       if (b.shareLive === false) await api("/v1/live", { method: "DELETE" }).catch(() => {});
       // Fahrt-Details ausgeschaltet: alle vom Server loeschen (Fehler melden – sonst glaubt man sie geloescht)
-      if (b.shareDetails === false) await api("/v1/details", { method: "DELETE" });
+      if (b.shareDetails === false) {
+        await api("/v1/details", { method: "DELETE" });
+        // Statistik: aeltere Server (vor v0.6.1) kennen sie nicht (404) – dort liegt auch keine
+        await api("/v1/stats", { method: "DELETE" }).catch((e) => { if (!(e instanceof CommunityError && e.status === 404)) throw e; });
+      }
       await saveSettings(settings);
       return send(res, 200, await communityStatus(settings));
     }
@@ -650,6 +654,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const b = await readJson(req);
       if (b.kind === "import" && !settings.community.shareImported) throw new HttpError(409, "Importierte Fahrten teilen ist ausgeschaltet");
       return send(res, 200, await api(`/v1/activities/${act[1]}`, { method: "PUT", body: filterActivity(b, settings.community) }));
+    }
+    // ---- Persoenliche Statistik fuer die Web-Ansicht (nur fuer das Mitglied selbst) ----
+    if (path === "/api/community/stats" && m === "PUT") {
+      if (!settings.community.shareDetails) throw new HttpError(409, "Fahrt-Details am Handy sind ausgeschaltet");
+      return send(res, 200, await api("/v1/stats", { method: "PUT", body: filterStats(await readJson(req)) }));
     }
     // ---- Fahrt-Details fuer die Web-Ansicht (privat; geteilte auch fuer Verbundene) ----
     if (path === "/api/community/details" && m === "PUT") {

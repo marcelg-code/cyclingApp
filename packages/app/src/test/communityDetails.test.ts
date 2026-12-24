@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RideRecord } from "@rideapp/core";
 import { db } from "../db";
-import { syncDetails } from "../community/sync";
+import { STATS_SIG_KEY, forgetStatsUpload, syncDetails, syncStats } from "../community/sync";
 import type { CommunityStatus } from "../desktop/api";
 
 const DAY = 86_400_000;
@@ -22,12 +22,13 @@ function ride(id: string, startedAt: number, o: Partial<RideRecord> = {}, best60
 describe("Fahrt-Details fürs Handy: Abgleich mit dem Server", () => {
   let puts: { clientId: string; avgHr?: number; efforts: { sec: number; best90: number | null }[] }[][];
   let serverIds: Set<string>;
+  let statsPuts: { level: number; days: { d: string; k: string }[]; fun: { plural: string }[]; mountain: { name: string } }[];
   const st = (o: Partial<CommunityStatus["settings"]> = {}): CommunityStatus => ({ joined: true, url: "https://x", communityId: "RA-1", settings: {
     shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: true, ...o } });
 
   beforeEach(async () => {
     await db.rides.clear();
-    puts = []; serverIds = new Set();
+    puts = []; serverIds = new Set(); statsPuts = []; localStorage.removeItem(STATS_SIG_KEY);
     const meta = document.createElement("meta"); meta.name = "rideapp-session"; meta.content = "t"; document.head.appendChild(meta);
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -38,6 +39,7 @@ describe("Fahrt-Details fürs Handy: Abgleich mit dem Server", () => {
         return json({ ok: true, stored: items.length });
       }
       if (String(input) === "/api/community/details") return json({ ids: [...serverIds] });
+      if (String(input) === "/api/community/stats" && init?.method === "PUT") { statsPuts.push(JSON.parse(String(init.body))); return json({ ok: true }); }
       return json({});
     });
   });
@@ -89,5 +91,22 @@ describe("Fahrt-Details fürs Handy: Abgleich mit dem Server", () => {
     expect(await syncDetails(await db.rides.toArray(), st({ shareDetails: false }))).toBe(0);
     expect(await syncDetails(await db.rides.toArray(), { ...st(), joined: false })).toBe(0);
     expect(puts).toEqual([]);
+  });
+
+  it("Statistik: Tagessummen ohne Demo, nur bei Änderung/Serverwechsel/Einheitenwechsel, nach Aus/Ein erneut", async () => {
+    const rides = [ride("ride-a-0001", NOW - DAY), ride("ride-o-0001", NOW - 2 * DAY, { source: "outdoor" }), ride("ride-demo-0002", NOW - DAY, { source: "demo" })];
+    const prof = { funUnit: "brezn", mountain: "zugspitze" } as never;
+    expect(await syncStats(rides, prof, st())).toBe(true);
+    expect(statsPuts[0]!.days.map((d) => d.k).sort()).toEqual(["i", "o"]);
+    expect(statsPuts[0]!.fun[0]!.plural).toBe("Brezn");
+    expect(JSON.stringify(statsPuts[0])).not.toMatch(/weightKg|"ftp"|avgHr|Fahrt ride/);
+    expect(await syncStats(rides, prof, st())).toBe(false); // unverändert
+    expect(await syncStats(rides, { funUnit: "pizza", mountain: "everest" } as never, st())).toBe(true); // Einheiten geändert
+    expect(statsPuts[1]!.mountain.name).toBe("Mount Everest");
+    expect(await syncStats(rides, { funUnit: "pizza", mountain: "everest" } as never, { ...st(), url: "https://y" })).toBe(true); // anderer Server
+    forgetStatsUpload(); // Schalter aus/ein
+    expect(await syncStats(rides, { funUnit: "pizza", mountain: "everest" } as never, { ...st(), url: "https://y" })).toBe(true);
+    expect(await syncStats(rides, prof, st({ shareDetails: false }))).toBe(false);
+    expect(statsPuts).toHaveLength(4);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLECTIONS, RESEARCH_WORKOUTS, WORKOUT_LIBRARY, dropsForLevel, levelFor, levelStep, levelTitle, workoutInfo, workoutsInCollection } from "./index";
+import { COLLECTIONS, RECOVERY_WORKOUTS, RESEARCH_WORKOUTS, WORKOUT_LIBRARY, dropsForLevel, levelFor, levelStep, levelTitle, workoutInfo, workoutsInCollection } from "./index";
 
 const byId = (id: string) => WORKOUT_LIBRARY.find((w) => w.id === id)!;
 
@@ -25,6 +25,22 @@ describe("Trainingskollektion", () => {
     // Erholung bleibt locker, VO2max ist hart
     for (const w of workoutsInCollection("recovery", RESEARCH_WORKOUTS)) expect(workoutInfo(w).intensityFactor, w.id).toBeLessThan(0.66);
     for (const w of workoutsInCollection("vo2max", RESEARCH_WORKOUTS)) expect(workoutInfo(w).chillies, w.id).toBeGreaterThanOrEqual(3);
+  });
+  it("Erholung in jedem Zeitrahmen: mindestens zwei sehr lockere Trainings je Dauer-Kollektion", () => {
+    expect(RECOVERY_WORKOUTS.length).toBeGreaterThanOrEqual(8);
+    for (const w of RECOVERY_WORKOUTS) {
+      const i = workoutInfo(w);
+      expect(w.science, w.id).toBeTruthy();
+      expect(i.collections, w.id).toContain("recovery");
+      expect(i.intensityFactor, w.id).toBeLessThan(0.62);
+      expect(i.peakPct, w.id).toBeLessThanOrEqual(75);
+      expect(WORKOUT_LIBRARY, w.id).toContain(w);
+    }
+    for (const d of ["under30", "30-60", "60-90", "90plus"]) {
+      const rec = workoutsInCollection("recovery", WORKOUT_LIBRARY).filter((w) => workoutInfo(w).collections.includes(d));
+      expect(rec.length, d).toBeGreaterThanOrEqual(2);
+      for (const w of rec) expect(workoutInfo(w).intensityFactor, w.id).toBeLessThan(0.66);
+    }
   });
   it("eindeutige IDs, jedes Training in mindestens einer Trainingsart und einer Dauer-Kollektion", () => {
     const ids = WORKOUT_LIBRARY.map((w) => w.id);

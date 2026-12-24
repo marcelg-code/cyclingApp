@@ -368,6 +368,13 @@ function sumDays(days: StatsDay[], from: string | null, kind?: "i" | "o"): Sum {
 }
 const hours = (sec: number) => { const m = Math.round(sec / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`; };
 const inUnit = (u: StatsUnit, kj: number) => (u.basis === "kcal" ? kj / u.per : kj / 3600 / u.per);
+/** Verbrannte kcal aus der mechanischen Arbeit: Wirkungsgrad ~24 %, 1 kcal = 4,184 kJ → 1 kJ Trittarbeit ≈ 1 kcal (wie in der App). */
+const kcalFromKj = (kj: number) => kj / (0.24 * 4.184);
+/** Erklaert die Umrechnung der Spass-Einheiten, z. B. „1 Brezn ≈ 220 kcal · 1 Handyladung ≈ 15 Wh“. */
+const unitHint = (units: StatsUnit[]) => units
+  .filter((u) => !(u.basis === "kcal" && u.per === 1))
+  .map((u) => (u.basis === "kcal" ? `1 ${u.singular} ≈ ${num(u.per)} kcal` : `1 ${u.singular} ≈ ${num(u.per * 1000)} Wh Trittarbeit`).replace(/ /g, "\u00a0"))
+  .join(" · ");
 const count = (v: number) => (v === 0 ? "0" : v < 10 ? num(v, 1) : num(v));
 
 function statsView(s: Stats): HTMLElement {
@@ -398,6 +405,7 @@ function statsView(s: Stats): HTMLElement {
         bar,
         h("div", { class: "muted small" }, `💧 ${num(s.drops)} Schweißtropfen · noch ${num(s.toNext)} bis Level ${s.level + 1}`)),
       h("div", { class: "card stat-card" }, table,
+        h("p", { class: "muted small stat-note" }, `Kalorien aus der Trittarbeit: 1 kJ ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %)${unitHint(s.fun) ? ` · ${unitHint(s.fun)}` : ""}`),
         h("p", { class: "muted small stat-note" }, `${state.range === "all" ? "Alle Fahrten" : `Letzte ${state.range} Tage`} · Stand der App: ${new Date(s.updatedAt).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`)));
   };
   draw();
@@ -461,7 +469,7 @@ async function detailView() {
   if (d.avgPower > 0) facts.push(["Ø Leistung", `${num(d.avgPower)} W`], ["NP", `${num(d.np)} W`], ["Max", `${num(d.maxPower)} W`]);
   if (d.if > 0) facts.push(["IF", num(d.if, 2)]);
   if (d.tss > 0) facts.push(["TSS", num(d.tss)]);
-  if (d.workKj > 0) facts.push(["Arbeit", `${num(d.workKj)} kJ`]);
+  if (d.workKj > 0) facts.push(["Arbeit", `${num(d.workKj)} kJ`], ["Verbrannt", `≈ ${num(kcalFromKj(d.workKj))} kcal`]);
   if (d.avgCadence) facts.push(["Ø Trittfrequenz", `${num(d.avgCadence)} U/min`]);
   if (d.avgHr) facts.push(["Ø HF", `${num(d.avgHr)} bpm`]);
   if (d.maxHr) facts.push(["Max HF", `${num(d.maxHr)} bpm`]);

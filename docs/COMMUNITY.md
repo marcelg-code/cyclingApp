@@ -95,6 +95,8 @@ je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine
 deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
 Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ – keine einzelnen Fahrten, keine HF, kein Gewicht); importierte Indoor-Fahrten zählen als
 Indoor. Ausschalten löscht auch die Statistik auf dem Server.
+Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
+die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 

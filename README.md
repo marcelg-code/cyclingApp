@@ -1,6 +1,6 @@
 # RideApp
 
-> **Version 1.5.0** – neu: geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+> **Version 1.6.0** – neu: **Beratung bei der Trainingswahl** (passt das Training zu deiner Form? Wirkung, Nutzen, Form morgen), Zurück-Knopf (auch Alt+← und Maus-Zurück), bekannte Geräte verbinden nach etwa einer Sekunde („sucht…“); seit 1.5 geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
@@ -139,6 +139,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v1.5.0 && git push origin v1.5.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.6.0 && git push origin v1.6.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

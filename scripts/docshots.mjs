@@ -30,6 +30,8 @@ const errs = [], external = [], done = [];
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })).newPage();
 page.on("pageerror", (e) => errs.push(String(e)));
+page.on("crash", () => { errs.push("Seite abgestuerzt (crash)"); console.error("Seite abgestuerzt"); });
+page.on("console", (c) => { if (c.type() === "error") console.error("Konsole:", c.text().slice(0, 300)); });
 page.on("request", (q) => { const u = q.url(); if (!u.startsWith(base) && !u.startsWith("data:") && !u.startsWith("blob:")) external.push(u); });
 const dismiss = async () => { for (let i = 0; i < 6; i++) { const c = page.locator(".celebrate-backdrop"); if (!(await c.count())) break; await c.getByRole("button").last().click(); await page.waitForTimeout(250); } };
 const nav = async (t) => { await dismiss(); await page.getByRole("navigation").getByText(t, { exact: true }).click(); await page.waitForTimeout(700); await dismiss(); };

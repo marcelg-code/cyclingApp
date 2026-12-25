@@ -84,6 +84,21 @@ in der Welt rechnet RideApp selbst, aus der gemessenen Leistung.
 | Ausrollen bei −6 % ohne Treten | 50–65 km/h (Oberlenker) | Test |
 | Virtuelle Gänge als Steigungs-Versatz | bewusst vereinfacht: ±0,6 %/Gang ≈ ±40 W bei 30 km/h | dokumentiert |
 
+## Fahrbild (`packages/core/src/worldView.ts`)
+
+Das Fahrbild rechnet nicht selbst, es zeigt das Fahrmodell an. Damit es ruhig bleibt und Steigungen erkennbar sind:
+
+| Thema | Umsetzung |
+|---|---|
+| Messwerte kommen nur 1× pro Sekunde | `followDistance`: Die Anzeige fährt mit leicht angepasstem Tempo auf die gemessene Distanz zu (Abweichung baut sich mit 1,5/s ab), nie rückwärts; bei > 40 m Abweichung (Streckenwechsel) wird gesetzt. Vorher: lineare Hochrechnung, beim nächsten Wert Sprung vor oder zurück. |
+| Straße unter dem Fahrer | `roadAhead`: Lage der Straße wird **vom Fahrer aus** aufsummiert (Start: Mitte, Höhe 0). Die Kamera steht so weit hinter dem Fahrer, dass die Straße genau an seinen Rädern liegt. Vorher begann die Summe an der nächsten 5-m-Grenze und die Kamerahöhe kam von einem Punkt hinter dem Fahrer – in Kurven ruckte die Straße seitlich, an Kuppen lag sie über oder unter dem Fahrer und wirkte je nach Strecke unterschiedlich breit. |
+| Steigung sichtbar | `visualRise`: Höhenunterschiede 2,5-fach überhöht, weich begrenzt auf scheinbar 22 %. Das Gelände neben der Straße bleibt bergauf auf Höhe des Fahrers (bis 12 m Böschung), die Straße steigt als Rampe; bergab folgt es ins Tal. Ab 5 % Wiegetritt (voll ab 9 %), Höhenvorschau 2 km (`elevationAhead`). |
+| Schräglage | `leanAngle`: tan φ = v² · κ / g mit κ (1/m) über ±10 m gemittelt, höchstens 29°. Vorher fehlte das g – fast jede Kurve lag sofort am Anschlag (25°) und blieb dort, solange die über 50 m geglätteten Kurvenwerte reichten. |
+| Echte GPS-Spuren | `despikeProfile`: Median über 50 m gegen Höhensprünge, `trimEdgeArtifacts`: steiler als 20 % in den ersten/letzten 500 m = Barometer schwingt ein (Beispiel: +89 m auf 105 m am Start) → erste plausible Höhe. Kurven: nur Ausreißer > 40° je 10 m begrenzt, Rest auf die Nachbarn verteilt (Kehren behalten ihren Winkel). |
+
+Tests: `worldView.test.ts` (kein Rückwärtslaufen, kein Sprung je Bild bei schwankendem Takt; Stetigkeit über Segmentgrenzen und in
+Kehren; Rampe sichtbar; Schräglage einer 90°-Ecke; GPS-Ausreißer).
+
 ## Höhe und Steigung in der Aufzeichnung
 
 Jede Sekunde werden Höhe (m) und Steigung (%) der virtuellen Position gespeichert. Daraus entstehen

@@ -41,3 +41,4 @@ export * from "./customWorkout";
 export * from "./personalStats";
 export * from "./workoutPreview";
 export * from "./knowledge";
+export * from "./worldView";

@@ -13,7 +13,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 
 ## Befehle
 - `pnpm install` · `pnpm dev` · `pnpm test` · `pnpm typecheck`
-- `pnpm check` (Typecheck, Tests, App- und Server-Build) · `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung; Betrieb im Internet: `docs/COMMUNITY-SERVER.md`) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
+- `pnpm check` (Typecheck, Tests, App- und Server-Build) · `pnpm docs:shots` (Doku-Bilder neu, nur Demo-Daten; `nur=app,ride,worlds`) · `pnpm community` (Community-Server lokal, `pnpm community invite` = Einladung; Betrieb im Internet: `docs/COMMUNITY-SERVER.md`) · `pnpm desktop` (App + lokaler Dienst wie in der EXE, mit Strava) · `pnpm build:exe` (→ `packages/desktop/release/RideApp.exe`, Node ≥ 22)
 - Smoke-Tests gegen die EXE immer mit eigenem Datenordner: Umgebungsvariable `RIDEAPP_DATA_DIR` (Achtung: `--app-dir` ist der Ordner der Web-App, nicht der Daten) und eigenem `--port`.
 - App-Tests laufen in jsdom mit fake-indexeddb (`packages/app/src/test`), inkl. Fahrt-Simulation mit Fake-Timern.
 
@@ -95,9 +95,11 @@ FIT-Export der Indoor-Fahrten (bisher TCX), Multiplayer (Gruppen-Dashboard ✅ �
 8z3. ✅ v1.0.0 – erste vollständige, mit echtem Rad getestete Version: Verpflegungs-Hinweis mit A/Leertaste quittieren (`RideScreen` `fuelAckRef`), Bestwerte-Kopf „heute/90 Tage“ über den Spalten, Web-Hinweis wenn Statistik fehlt, Doku überarbeitet
 8z4. ✅ Wissen (`core/knowledge.ts`: 26 Themen, Zonen/Form-Tabellen aus dem Code, Test gleicht Zahlen ab; App `knowledge/KnowledgeScreen.tsx`, ⓘ-Links per `InfoLink`/Event `rideapp:info`, Kpi `info`; Web-Ansicht ⓘ mit denselben Inhalten)
 8w. ✅ Trainings-Filter Dauer + Art kombiniert (`core/catalog.ts` `filterWorkouts`), Intensität ±1 %/±5 %; Bestwerte nur Indoor (`countsForBests`); Outdoor: Wegpunkte umordnen/einfügen (`core/waypoints.ts`, Klick auf die Route), erlaubte Untergründe beim Routing (eigenes BRouter-Profil, `desktop/mapServices.ts` `buildSurfaceProfile`), Untergrund automatisch aus OSM (`core/surface.ts`, Crr je Abschnitt `crrAt`, Anteile in %), Datum/Startzeit → Wetter von Open-Meteo (`core/outdoorWeather.ts`); Dienst `desktop/outdoorServices.ts` (Overpass ohne Start/Ziel 500 m, Ort ~1 km gerundet)
+8z5. ✅ Fahrbild überarbeitet (`core/worldView.ts`): Anzeige-Distanz weich nachgeführt (kein Vor-/Zurückspringen), Straße vom Fahrer aus aufsummiert (Fahrer immer auf der Straße, gleiche Breite), Steigung sichtbar (Überhöhung 2,5×, Rampe über dem Gelände, Wiegetritt, Höhenvorschau 2 km), Schräglage tan φ = v²κ/g; GPS-Spuren: `despikeProfile`/`trimEdgeArtifacts`; Doku-Bilder per `pnpm docs:shots` (`scripts/docshots.mjs`)
 9. ✅ Erste Fahrt mit echtem Rad erfolgreich (gespeichert, v1.0.0). Weiter: FIT-Export; Multiplayer
 
 ## Konventionen
+- **Nach jedem erfolgreichen Lauf** (alle Tests grün): Doku aktualisieren (README, `docs/RUNDGANG.md`, Fach-Doku, Wissen, Roadmap hier) und Bilder mit `pnpm docs:shots` erneuern, ansehen, dann Commit + Push – Ablauf im Skill `.claude/skills/doku-update/SKILL.md`.
 - Kleine, testbare Funktionen. Für neue core-Logik zuerst Tests.
 - Vor größeren Änderungen kurz den Plan zeigen.
 - Demo-Daten-Generator (z. B. 6 Monate Fahrten) für Historie/Dashboards einplanen.

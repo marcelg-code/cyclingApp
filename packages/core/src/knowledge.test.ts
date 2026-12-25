@@ -61,3 +61,19 @@ describe("Wissen: Kennzahlen erklärt", () => {
     expect(topicLabel(knowledgeTopic("drops")!)).toBe("Schweißtropfen");
   });
 });
+
+describe("Wissen: Fahrbild und Berg", () => {
+  it("Text nennt die Werte, mit denen Welt und Physik rechnen", async () => {
+    const { knowledgeTopic, topicText, CLIMB_EXAMPLE } = await import("./knowledge");
+    const { steadySpeed } = await import("./physics");
+    const t = topicText(knowledgeTopic("elevation")!);
+    expect(t).toContain("2,5-fach");
+    expect(t).toContain("höchstens 22 %");
+    expect(t).toContain("29°");
+    const flat = Math.round(steadySpeed(250, 0, CLIMB_EXAMPLE.rider, 1.2) * 3.6), steep = Math.round(steadySpeed(250, 0.07, CLIMB_EXAMPLE.rider, 1.2) * 3.6);
+    expect(t).toContain(`etwa ${flat} km/h`);
+    expect(t).toContain(`rund ${steep} km/h`);
+    expect(flat).toBeGreaterThan(33); expect(flat).toBeLessThan(42); // plausibel
+    expect(steep).toBeGreaterThan(11); expect(steep).toBeLessThan(17);
+  });
+});

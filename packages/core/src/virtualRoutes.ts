@@ -78,7 +78,7 @@ function makeRoute(id: string, name: string, description: string, scenery: Scene
  * smoothCurves glaettet die Richtungsaenderungen echter GPS-Spuren, damit die Strasse in der Welt ruhig verlaeuft.
  */
 export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves = false): VirtualRoute {
-  const profile = buildProfile(points, 10);
+  const profile = smoothCurves ? despikeProfile(buildProfile(points, 10)) : buildProfile(points, 10);
   let curve = profile.heading.map((h, i) => {
     if (i === 0) return 0;
     let d = h - profile.heading[i - 1]!;
@@ -90,8 +90,16 @@ export function buildVirtualRoute(id: string, name: string, description: string,
     curve = curve.map((_, i) => {
       let s = 0, n = 0;
       for (let j = Math.max(0, i - 2); j <= Math.min(curve.length - 1, i + 2); j++) { s += curve[j]!; n++; }
-      return Math.max(-25, Math.min(25, s / n));
+      return s / n;
     });
+    // Nur echte Ausreisser begrenzen (> 40° je 10 m); den Rest ueber die Nachbarn verteilen, damit der
+    // Gesamtwinkel einer Kehre erhalten bleibt (vorher abgeschnitten → Strasse bog zu wenig ab)
+    for (let i = 0; i < curve.length; i++) {
+      const over = curve[i]! - Math.max(-40, Math.min(40, curve[i]!));
+      if (over === 0) continue;
+      curve[i] = curve[i]! - over;
+      if (i + 1 < curve.length) curve[i + 1] = curve[i + 1]! + over;
+    }
   }
   const climbs = detectClimbs(profile);
   const climbPois = climbs.flatMap((c, i) => [
@@ -102,6 +110,55 @@ export function buildVirtualRoute(id: string, name: string, description: string,
     id, name, description, scenery, profile, lengthM: profile.totalDist, gainM: profile.gain, climbs, curve,
     pois: [...pois, ...climbPois].sort((a, b) => a.atM - b.atM),
   };
+}
+
+/**
+ * Echte GPS-Hoehen fuer die virtuelle Welt beruhigen: Median ueber 50 m entfernt Spruenge (Start, Bruecken,
+ * Tunnel), danach Steigung neu berechnen. Gesamtanstieg bleibt nahezu gleich, Strasse und Widerstand ruckeln nicht.
+ */
+export function despikeProfile(p: CourseProfile): CourseProfile {
+  const n = p.ele.length;
+  if (n < 5) return p;
+  const raw = trimEdgeArtifacts(p.ele, p.step);
+  const med = raw.map((_, i) => {
+    const w: number[] = [];
+    for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) w.push(raw[j]!);
+    w.sort((a, b) => a - b);
+    return w[Math.floor(w.length / 2)]!;
+  });
+  const ele = med.map((_, i) => {
+    let s = 0, c = 0;
+    for (let j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++) { s += med[j]!; c++; }
+    return s / c;
+  });
+  const grade = ele.map((_, i) => {
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+    const dd = p.dist[b]! - p.dist[a]!;
+    return dd > 0 ? Math.max(-0.3, Math.min(0.3, (ele[b]! - ele[a]!) / dd)) : 0;
+  });
+  let gain = 0, loss = 0;
+  for (let i = 1; i < n; i++) { const d = ele[i]! - ele[i - 1]!; if (d > 0) gain += d; else loss -= d; }
+  return { ...p, ele, grade, gain, loss };
+}
+
+/** Steiler als das gilt am Anfang/Ende einer Spur als Messfehler (Barometer schwingt nach dem Einschalten ein). */
+export const EDGE_ARTIFACT_GRADE = 0.2;
+
+/**
+ * Unplausible Steilstuecke an Anfang und Ende (hoechstens 500 m) durch die erste plausible Hoehe ersetzen.
+ * Hin-und-zurueck-Strecken haben den Startfehler an beiden Enden.
+ */
+export function trimEdgeArtifacts(ele: number[], step: number): number[] {
+  const out = ele.slice();
+  const n = out.length, maxPts = Math.min(Math.floor(n / 3), Math.round(500 / step));
+  const steep = (i: number, j: number) => Math.abs(out[j]! - out[i]!) / step > EDGE_ARTIFACT_GRADE;
+  let a = -1;
+  for (let i = 0; i < maxPts; i++) if (steep(i, i + 1)) a = i + 1;
+  for (let i = 0; i < a; i++) out[i] = out[a]!;
+  let b = n;
+  for (let i = n - 1; i > n - 1 - maxPts; i--) if (steep(i - 1, i)) b = i - 1;
+  for (let i = n - 1; i > b; i--) out[i] = out[b]!;
+  return out;
 }
 
 export const VIRTUAL_ROUTES: VirtualRoute[] = [

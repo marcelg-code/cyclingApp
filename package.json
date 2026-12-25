@@ -12,9 +12,11 @@
     "community": "pnpm --filter @rideapp/server start",
     "build:server": "pnpm --filter @rideapp/server build",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm build:server",
-    "audit:prod": "pnpm audit --prod"
+    "audit:prod": "pnpm audit --prod",
+    "docs:shots": "node scripts/docshots.mjs"
   },
   "devDependencies": {
+    "playwright-core": "1.48.2",
     "typescript": "^5.6.3"
   },
   "engines": {

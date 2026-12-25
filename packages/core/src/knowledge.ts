@@ -1,6 +1,8 @@
 import { powerZoneRanges } from "./zones";
 import { FORM_LABELS, formState, type FormState } from "./pmc";
 import { POSITIONS, TYRES } from "./bike";
+import { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE } from "./worldScale";
+import { steadySpeed, type RiderSetup } from "./physics";
 
 /**
  * Wissen: Theorie und Hintergründe zu allen Kennzahlen der App – eine Quelle für Desktop-App und Web-Ansicht.
@@ -74,6 +76,9 @@ const FORM_ORDER: { range: string; state: FormState; at: number }[] = [
   { range: "unter −30", state: "overreached", at: -40 },
 ];
 const de = (v: number, d: number) => v.toFixed(d).replace(".", ",");
+/** Beispiel fuer den Text „Warum am Berg langsamer“: 83 kg mit Rad, Oberlenker, guter Asphalt, 250 W. */
+export const CLIMB_EXAMPLE: { rider: RiderSetup; watts: number } = { rider: { massKg: 83, cda: 0.32, crr: 0.004, eta: 1 }, watts: 250 };
+const kmh = (grade: number) => Math.round(steadySpeed(CLIMB_EXAMPLE.watts, grade, CLIMB_EXAMPLE.rider, 1.2) * 3.6);
 /** Werte aus der Garage (bike.ts) – so stimmen Text und Fahrmodell immer überein. */
 const crrRows = () => Object.values(TYRES).map((t) => [t.label, de(t.crr, 4)]);
 const cdaRows = () => Object.values(POSITIONS).map((p) => [p.label, `${de(p.cda, 3)} m²`]);
@@ -235,7 +240,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { table: { head: ["Reifen", "Crr bei 0 km/h"], rows: crrRows() } },
     ],
     inApp: "Gewicht von dir und dem aktiven Rad aus der Garage, Crr und CdA aus Reifen und Sitzposition, ρ aus der Streckenhöhe; aufgezeichnet wird das virtuelle Tempo. Am Trainer gemessene Leistung geht ohne Antriebsverlust ein (η = 1). Ausführlich: docs/PHYSICS.md.",
-    sources: [MARTIN], related: ["erg-sim", "wkg"],
+    sources: [MARTIN], related: ["erg-sim", "wkg", "elevation"],
   },
   {
     id: "erg-sim", title: "ERG-Modus, Strecken-Modus und Gänge", group: "fahren",
@@ -266,6 +271,8 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     body: [
       { formula: "Steigung (%) = Höhenunterschied ÷ waagrechte Strecke × 100" },
       { p: "8 % heißt: 8 m Höhe auf 100 m Strecke. Höhenmeter zählen nur bergauf (Summe aller Anstiege). Schwankungen unter 0,5 m werden ignoriert, damit sich Messrauschen nicht zu Höhenmetern aufaddiert." },
+      { p: `Warum man am Berg so viel langsamer wird: Mit 250 W (83 kg mit Rad) rollt man in der Ebene etwa ${kmh(0)} km/h, bei 4 % noch ${kmh(0.04)} km/h und bei 7 % nur rund ${kmh(0.07)} km/h – der Hangabtrieb m·g·sin θ frisst den größten Teil der Leistung. Im Fahrbild sind Höhenunterschiede deshalb ${de(ELEVATION_EXAGGERATION, 1)}-fach überhöht (scheinbar höchstens ${de(MAX_VISUAL_SLOPE * 100, 0)} %): Die Straße steigt als Rampe über das Gelände, ab etwa 5 % geht der Fahrer in den Wiegetritt, und die Höhenvorschau zeigt die nächsten 2 km in Steigungsfarben.` },
+      { p: `Die Schräglage in Kurven folgt dem Gleichgewicht aus Fliehkraft und Gewicht: tan φ = v² / (g · r). Eine 90°-Ecke mit 25 m Radius bei 36 km/h ergibt etwa 22°, ein weiter Bogen kaum etwas; gezeichnet werden höchstens ${de((MAX_LEAN * 180) / Math.PI, 0)}°.` },
     ],
     inApp: "Indoor aus der virtuellen Strecke, outdoor aus GPS/Barometer der Datei. Höhenmeter lassen sich als Berg ausdrücken (z. B. „3× Zugspitze“).",
     related: ["fun-units", "physics"],

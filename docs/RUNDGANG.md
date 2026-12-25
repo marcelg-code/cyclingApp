@@ -17,7 +17,11 @@ die Community. Jede Kachel führt per Klick an die passende Stelle.
 ![Home](images/home.jpg)
 
 ## Fahren
-Virtuelle Strecke mit Physik und echten Kurven (hier der Kehrenberg) – dein Avatar fährt mit Trikot, Helm und Brille aus dem Profil.
+Virtuelle Strecke mit Physik und echten Kurven (hier der Anstieg am Gipfelsturm) – dein Avatar fährt mit Trikot, Helm und Brille aus dem Profil.
+**Steigungen sieht man**: Die Straße steigt als Rampe über das Gelände (Höhen 2,5-fach überhöht), ab etwa 5 % geht der Fahrer in den
+Wiegetritt, und oben links zeigt die **Höhenvorschau** die nächsten 2 km in Steigungsfarben mit Höhenmetern und steilster Stelle – so
+ist klar, warum es gleich langsamer wird. Das Bild läuft ruhig weiter, auch wenn die Messwerte nur einmal pro Sekunde kommen; in Kurven
+legt sich der Fahrer so weit, wie es Tempo und Radius verlangen.
 Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der sich von links nach rechts füllt, und was **danach** kommt.
 Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
 Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
@@ -33,6 +37,10 @@ aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox 
 roter Hinweis den Grund, und die App sendet automatisch erneut.
 
 ![Strecken-Modus mit Gang und Widerstand](images/ride-gears.jpg)
+
+Am Berg: Rampe, Wiegetritt und Höhenvorschau.
+
+![Anstieg im Fahrbild](images/world-climb.jpg)
 
 Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die gerade auch fahren (Beispieldaten):
 

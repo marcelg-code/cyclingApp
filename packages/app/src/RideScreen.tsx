@@ -4,7 +4,7 @@ import {
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
-import { SCENERY_LABEL, type VirtualRoute } from "@rideapp/core";
+import { SCENERY_LABEL, elevationAhead, type VirtualRoute } from "@rideapp/core";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
@@ -190,7 +190,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             </div>
           </div>
 
-          <GradeBadge grade={grade} routeName={route.name} />
+          <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
           <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={nextColor} />
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
@@ -466,8 +466,11 @@ function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: User
 }
 
 /** Aktuelle Steigung, farbcodiert, mit Neigungssymbol (überhöht dargestellt). */
-export function GradeBadge({ grade, routeName }: { grade: number; routeName?: string }) {
-  const cls = grade <= -2 ? "down" : grade < 2 ? "flat" : grade < 5 ? "g1" : grade < 8 ? "g2" : grade < 12 ? "g3" : "g4";
+const gradeClass = (g: number) => (g <= -2 ? "down" : g < 2 ? "flat" : g < 5 ? "g1" : g < 8 ? "g2" : g < 12 ? "g3" : "g4");
+const GRADE_FILL: Record<string, string> = { down: "#3da5ff", flat: "#8d99b3", g1: "#33d17a", g2: "#f6d32d", g3: "#ff8519", g4: "#e5304a" };
+
+export function GradeBadge({ grade, routeName, route, distM }: { grade: number; routeName?: string; route?: VirtualRoute; distM?: number }) {
+  const cls = gradeClass(grade);
   const ang = Math.max(-35, Math.min(35, Math.atan(grade / 100) * (180 / Math.PI) * 3));
   return (
     <div className={`hud-grade ${cls}`} title="Aktuelle Steigung">
@@ -476,6 +479,37 @@ export function GradeBadge({ grade, routeName }: { grade: number; routeName?: st
       </svg>
       <b>{grade >= 0.05 ? "+" : ""}{fmtNum(grade, 1)}<small>%</small></b>
       {routeName && <span>{routeName}</span>}
+      {route && distM !== undefined && <ElevationAhead route={route} distM={distM} />}
+    </div>
+  );
+}
+
+/** Hoehenvorschau: die naechsten 2 km, Flaechen in der Farbe der Steigung – man sieht Anstiege kommen. */
+export function ElevationAhead({ route, distM }: { route: VirtualRoute; distM: number }) {
+  // auf 10 m gerundet: neu berechnet nur, wenn sich das Bild aendert
+  const key = Math.round(distM / 10);
+  const view = useMemo(() => {
+    const pts = elevationAhead(route, key * 10, 2000, 60);
+    const lo = Math.min(...pts.map((p) => p.ele)), hi = Math.max(...pts.map((p) => p.ele));
+    const span = Math.max(25, hi - lo); // mind. 25 m Hoehe im Bild: flach bleibt flach
+    const W = 160, H = 36;
+    const X = (s: number) => (s / 2000) * W, Y = (e: number) => H - 2 - ((e - lo) / span) * (H - 6);
+    const polys = pts.slice(1).map((p, i) => {
+      const a = pts[i]!;
+      return { d: `M${X(a.s).toFixed(1)},${H} L${X(a.s).toFixed(1)},${Y(a.ele).toFixed(1)} L${X(p.s).toFixed(1)},${Y(p.ele).toFixed(1)} L${X(p.s).toFixed(1)},${H} Z`, fill: GRADE_FILL[gradeClass(((a.grade + p.grade) / 2) * 100)]! };
+    });
+    let gain = 0;
+    for (let i = 1; i < pts.length; i++) gain += Math.max(0, pts[i]!.ele - pts[i - 1]!.ele);
+    const maxGrade = Math.max(...pts.slice(0, 41).map((p) => p.grade)) * 100;
+    return { polys, gain, maxGrade, W, H };
+  }, [route, key]);
+  return (
+    <div className="elev-ahead" title="Höhenprofil der nächsten 2 km">
+      <svg viewBox={`0 0 ${view.W} ${view.H}`} role="img" aria-label={`Nächste 2 km: ${Math.round(view.gain)} Höhenmeter, steilste Stelle ${fmtNum(view.maxGrade, 0)} %`}>
+        {view.polys.map((p, i) => <path key={i} d={p.d} fill={p.fill} />)}
+        <line x1="0.5" y1="0" x2="0.5" y2={view.H} className="ea-me" />
+      </svg>
+      <small>2 km · ↑ {Math.round(view.gain)} m{view.maxGrade >= 3 ? ` · max ${fmtNum(view.maxGrade, 0)} %` : ""}</small>
     </div>
   );
 }

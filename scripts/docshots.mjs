@@ -1,0 +1,126 @@
+// Doku-Bilder neu erzeugen: startet die App (Vite) auf einem eigenen Port, legt ein Beispielprofil „Alex“ mit Demo-Daten an
+// (frischer Browser, keine echten Daten), faehrt mit dem Simulator und schreibt die Bilder nach docs/images.
+// Aufruf: pnpm docs:shots [nur=ride,worlds,...]   – braucht Chrome (playwright-core nutzt den installierten Browser)
+// Datenschutz: nur Demo-/Beispieldaten, keine Netzwerkzugriffe nach aussen (wird geprueft).
+import { spawn, execSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const out = join(root, "docs", "images");
+const PORT = Number(process.env.DOCSHOTS_PORT ?? 5301);
+const base = `http://localhost:${PORT}/`;
+const only = new Set((process.argv.find((a) => a.startsWith("nur="))?.slice(4) ?? "").split(",").filter(Boolean));
+const want = (g) => only.size === 0 || only.has(g);
+mkdirSync(out, { recursive: true });
+
+// ---- App starten ----
+const vite = spawn(`pnpm --filter @rideapp/app exec vite --port ${PORT} --strictPort`, { cwd: root, shell: true, stdio: "ignore" });
+const stop = () => { try { process.platform === "win32" ? execSync(`taskkill /pid ${vite.pid} /T /F`, { stdio: "ignore" }) : vite.kill(); } catch { /* schon beendet */ } };
+process.on("exit", stop);
+for (let i = 0; ; i++) {
+  try { if ((await fetch(base)).ok) break; } catch { /* startet noch */ }
+  if (i > 120) { console.error("App startet nicht"); process.exit(1); }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+const errs = [], external = [], done = [];
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })).newPage();
+page.on("pageerror", (e) => errs.push(String(e)));
+page.on("request", (q) => { const u = q.url(); if (!u.startsWith(base) && !u.startsWith("data:") && !u.startsWith("blob:")) external.push(u); });
+const dismiss = async () => { for (let i = 0; i < 6; i++) { const c = page.locator(".celebrate-backdrop"); if (!(await c.count())) break; await c.getByRole("button").last().click(); await page.waitForTimeout(250); } };
+const nav = async (t) => { await dismiss(); await page.getByRole("navigation").getByText(t, { exact: true }).click(); await page.waitForTimeout(700); await dismiss(); };
+const shot = async (name) => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(250); await page.screenshot({ path: join(out, `${name}.jpg`), type: "jpeg", quality: 84 }); done.push(name); };
+const clipShot = async (name, loc) => {
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
+  const b = await loc.boundingBox();
+  await page.screenshot({ path: join(out, `${name}.jpg`), type: "jpeg", quality: 84, clip: { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, 900 - b.y) } });
+  done.push(name);
+};
+const grade = async () => !(await page.locator(".hud-grade b").count()) ? 0 : Number(((await page.locator(".hud-grade b").first().textContent()) ?? "0").replace("%", "").replace(",", ".").replace("+", "").trim());
+const endRide = async () => {
+  await page.getByRole("button", { name: "Ohne Speichern beenden" }).click();
+  await page.getByRole("button", { name: "Ja, verwerfen" }).click();
+  await page.waitForTimeout(600);
+};
+
+try {
+  // ---- Beispielprofil mit Demo-Daten ----
+  await page.goto(base);
+  await page.getByLabel("Profil öffnen").click();
+  await page.getByRole("radio", { name: /Einstellungen/ }).click();
+  await page.getByLabel("Name", { exact: true }).first().fill("Alex");
+  await page.keyboard.press("Tab");
+  await page.getByRole("button", { name: /Demo-Daten laden/ }).click();
+  await page.getByText(/Demo-Fahrten erzeugt/).waitFor({ timeout: 180000 });
+  await page.waitForTimeout(1500); await dismiss();
+
+  if (want("app")) {
+    await nav("Home"); await shot("home");
+    await nav("Tagebuch"); await shot("diary");
+    await page.locator("table.rides tbody tr").nth(1).click(); await page.waitForTimeout(1500); await shot("ride-detail");
+    await nav("Auswertung"); await shot("period");
+    await nav("Trainings"); await page.locator(".wo-card").first().waitFor(); await shot("trainings");
+    await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
+    await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
+  }
+
+  // ---- Fahren mit Simulator ----
+  await nav("Fahren");
+  await page.getByRole("button", { name: /^Verbindungen öffnen/ }).click();
+  const menu = page.getByRole("dialog", { name: "Verbindungen" });
+  await menu.getByRole("button", { name: /^Trainer:/ }).click(); await menu.getByRole("button", { name: "An" }).click();
+  await page.keyboard.press("Escape");
+
+  if (want("ride")) {
+    // Gipfelsturm: Anstieg ab 1,5 km – Fahrbild mitten im Anstieg (Rampe, Wiegetritt, Hoehenvorschau)
+    await page.getByLabel("Workout wählen").selectOption("ss-2x15");
+    await page.getByLabel("Strecke wählen").selectOption("gipfelsturm");
+    await page.getByRole("button", { name: /Training starten/ }).click();
+    for (let i = 0; i < 20; i++) { await page.keyboard.press("ArrowUp"); await page.waitForTimeout(60); } // Intensitaet hoch: schneller am Berg
+    const t0 = Date.now();
+    while ((await grade()) < 6 && Date.now() - t0 < 420000) await page.waitForTimeout(2000);
+    await page.waitForTimeout(6000);
+    await shot("ride");
+    await clipShot("world-climb", page.locator(".world-wrap"));
+    await endRide();
+    // Strecken-Modus (nur freie Fahrt): Duenenwellen beginnen gleich mit einem Anstieg
+    await page.getByLabel("Workout wählen").selectOption("free");
+    await page.getByLabel("Strecke wählen").selectOption("duenenwellen");
+    await page.getByRole("button", { name: /Training starten/ }).click();
+    for (let i = 0; i < 8; i++) { await page.keyboard.press("ArrowUp"); await page.waitForTimeout(60); }
+    await page.waitForTimeout(3000);
+    await page.keyboard.press("m");
+    const t1 = Date.now();
+    while ((await grade()) < 3 && Date.now() - t1 < 120000) await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
+    await clipShot("ride-gears", page.locator(".world-wrap"));
+    await endRide();
+  }
+
+  if (want("worlds")) {
+    await page.getByLabel("Workout wählen").selectOption("r-vo2-3x13-3015");
+    for (const [id, world, wait] of [["neonstadt", "city", 14000], ["kuestenstrasse", "coast", 14000], ["canyonpass", "desert", 26000]]) {
+      await page.getByLabel("Strecke wählen").selectOption(id);
+      await page.getByRole("button", { name: /Training starten/ }).click();
+      await page.waitForTimeout(wait);
+      await clipShot(`world-${world}`, page.locator(".world-canvas"));
+      await endRide();
+    }
+  }
+} catch (e) {
+  await page.screenshot({ path: join(root, "docshots-fehler.png") }).catch(() => {});
+  console.error("Abbruch (Bild: docshots-fehler.png):", e);
+  errs.push(String(e));
+} finally {
+  await browser.close();
+  stop();
+}
+
+console.log(`Bilder: ${done.join(", ")}`);
+if (errs.length) console.log("Seitenfehler:", errs);
+if (external.length) console.log("Externe Anfragen (darf nicht sein):", external);
+process.exit(errs.length || external.length ? 1 : 0);

@@ -1,8 +1,12 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, bikeLook, gateDistance, newBike, routeAt, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, bikeLook, curvatureAt, followDistance, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualRise, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
 
 /**
- * Pseudo-3D-Welt (klassische Segment-Projektion): Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke.
+ * Pseudo-3D-Welt: Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke (Geometrie aus core/worldView).
+ * - Anzeige-Distanz weich nachgefuehrt (followDistance): kein Vor-/Zurueckspringen bei den 1-Hz-Messwerten
+ * - Strasse vom Fahrer aus aufsummiert (roadAhead): Fahrer steht immer auf der Strassenmitte, Bild aendert sich stetig
+ * - Hoehen ueberhoeht (visualRise): Anstiege und Abfahrten sind sofort zu sehen; am Berg geht der Fahrer aus dem Sattel
+ * - Schraeglage physikalisch (leanAngle, tan φ = v²κ/g)
  * Gezeichnet wird von hinten nach vorne (Maleralgorithmus), Nebel blendet die Ferne aus.
  */
 interface Props {
@@ -29,8 +33,8 @@ const DEFAULT_BIKE = bikeLook(newBike("road", "default"));
 const SEG = 5;          // m je Segment
 const VIEW = 180;       // Segmente Sichtweite (~0,9 km)
 const ROAD = 4.2;       // halbe Strassenbreite m
-const CAM_H = 3.0;      // Kamerahoehe ueber der Strasse m (etwas erhoeht: Kurven sind frueher zu sehen)
-const CAM_BACK = 5;     // Kamera m hinter dem Fahrer (Verfolgerperspektive)
+const CAM_H = 3.0;      // Kamerahoehe ueber dem Boden unter dem Fahrer m (etwas erhoeht: Kurven sind frueher zu sehen)
+const RIDER_FROM_BOTTOM = 8; // Fahrer steht so viele px ueber dem unteren Rand – genau dort liegt die Strasse unter ihm
 
 type RGB = [number, number, number];
 // Farben werden pro Frame hundertfach gebraucht: geparst und gemischt nur einmal (Nebel in 64 Stufen – unsichtbarer Unterschied)
@@ -66,6 +70,8 @@ interface Theme {
   road: readonly [string, string]; rumble: readonly [string, string]; line: string;
   far: string; farKind: Far;
   obj: Obj; objColor: string; density: number;
+  /** Boeschung (bergauf, Strasse ueber dem Gelaende) */
+  bank: string;
   /** Objekte nur links (rechts liegt Wasser) */
   leftOnly?: boolean;
   night?: boolean;
@@ -74,15 +80,15 @@ interface Theme {
 }
 const ROAD_DAY = { road: ["#4a4f5a", "#474c57"], rumble: ["#d9dde5", "#c0392b"], line: "#f2f2f2" } as const;
 const THEMES: Record<VirtualRoute["scenery"], Theme> = {
-  lake: { sky: ["#1b3d73", "#7fb4e0"], fog: "#9cc3e6", left: ["#3f8f4e", "#3a8548"], right: ["#3e7fb8", "#3b79b0"], ...ROAD_DAY, far: "#4d6f9a", farKind: "hills", obj: "tree", objColor: "#2f6b3c", density: 0.25, leftOnly: true },
-  forest: { sky: ["#244b6e", "#a7c9d9"], fog: "#a9c4cc", left: ["#2f7a3c", "#2b7037"], right: ["#2f7a3c", "#2b7037"], ...ROAD_DAY, far: "#2e5a46", farKind: "hills", obj: "conifer", objColor: "#1f5a3a", density: 0.75 },
-  alpine: { sky: ["#18365e", "#9fc2e8"], fog: "#b7cde3", left: ["#5e8f4a", "#578645"], right: ["#7b8a7a", "#748272"], ...ROAD_DAY, far: "#6c7f99", farKind: "snowy", obj: "conifer", objColor: "#1f5a3a", density: 0.35 },
+  lake: { bank: "#2f6e3b", sky: ["#1b3d73", "#7fb4e0"], fog: "#9cc3e6", left: ["#3f8f4e", "#3a8548"], right: ["#3e7fb8", "#3b79b0"], ...ROAD_DAY, far: "#4d6f9a", farKind: "hills", obj: "tree", objColor: "#2f6b3c", density: 0.25, leftOnly: true },
+  forest: { bank: "#245c2e", sky: ["#244b6e", "#a7c9d9"], fog: "#a9c4cc", left: ["#2f7a3c", "#2b7037"], right: ["#2f7a3c", "#2b7037"], ...ROAD_DAY, far: "#2e5a46", farKind: "hills", obj: "conifer", objColor: "#1f5a3a", density: 0.75 },
+  alpine: { bank: "#4a6f3b", sky: ["#18365e", "#9fc2e8"], fog: "#b7cde3", left: ["#5e8f4a", "#578645"], right: ["#7b8a7a", "#748272"], ...ROAD_DAY, far: "#6c7f99", farKind: "snowy", obj: "conifer", objColor: "#1f5a3a", density: 0.35 },
   // Kueste: tuerkises Meer rechts, Sandstreifen links, Palmen, Inseln am Horizont
-  coast: { sky: ["#1570b8", "#9fe0f5"], fog: "#bfe8f2", left: ["#e3cf98", "#dcc68c"], right: ["#1ba3b8", "#1898ad"], ...ROAD_DAY, far: "#5f97a8", farKind: "islands", obj: "palm", objColor: "#2f8a43", density: 0.3, leftOnly: true },
+  coast: { bank: "#b9a36e", sky: ["#1570b8", "#9fe0f5"], fog: "#bfe8f2", left: ["#e3cf98", "#dcc68c"], right: ["#1ba3b8", "#1898ad"], ...ROAD_DAY, far: "#5f97a8", farKind: "islands", obj: "palm", objColor: "#2f8a43", density: 0.3, leftOnly: true },
   // Canyon: Abendhimmel, Sand und roter Fels, Kakteen, Tafelberge
-  desert: { sky: ["#3a3f8f", "#f5a25a"], fog: "#f1b98a", left: ["#d79b5e", "#cf9357"], right: ["#b8623f", "#ad5b3a"], road: ["#5a4f4a", "#564b46"], rumble: ["#efe2cf", "#b03a2e"], line: "#f6e7c8", far: "#a4533a", farKind: "mesa", obj: "cactus", objColor: "#4d7a3c", density: 0.22 },
+  desert: { bank: "#a8703f", sky: ["#3a3f8f", "#f5a25a"], fog: "#f1b98a", left: ["#d79b5e", "#cf9357"], right: ["#b8623f", "#ad5b3a"], road: ["#5a4f4a", "#564b46"], rumble: ["#efe2cf", "#b03a2e"], line: "#f6e7c8", far: "#a4533a", farKind: "mesa", obj: "cactus", objColor: "#4d7a3c", density: 0.22 },
   // Stadt bei Nacht: Sterne, Mond, beleuchtete Skyline, Gehweg, Hochhaeuser und Laternen
-  city: { sky: ["#050816", "#1c2550"], fog: "#141a36", left: ["#2b2f3d", "#272b38"], right: ["#2b2f3d", "#272b38"], road: ["#23262f", "#21242c"], rumble: ["#8f96a8", "#d94b8c"], line: "#ffd75e", far: "#161b33", farKind: "skyline", obj: "building", objColor: "#2a3150", density: 0.55, night: true, lamps: 8 },
+  city: { bank: "#1d2029", sky: ["#050816", "#1c2550"], fog: "#141a36", left: ["#2b2f3d", "#272b38"], right: ["#2b2f3d", "#272b38"], road: ["#23262f", "#21242c"], rumble: ["#8f96a8", "#d94b8c"], line: "#ffd75e", far: "#161b33", farKind: "skyline", obj: "building", objColor: "#2a3150", density: 0.55, night: true, lamps: 8 },
 };
 // Sterne einmal festlegen (deterministisch), in drei Helligkeitsstufen – je Stufe ein einziger Pfad
 const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
@@ -93,13 +99,14 @@ const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
 export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({
-    base: distM, at: performance.now(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0,
+    base: distM, at: performance.now(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0, shown: null as number | null, climb: 0, pitch: 0,
     look: look ?? DEFAULT_RIDER, bike: bike ?? DEFAULT_BIKE, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
   });
 
   // Neue 1-Hz-Werte uebernehmen; die Bewegung dazwischen wird interpoliert
   useEffect(() => {
     const s = state.current;
+    if (route !== s.route) s.shown = null; // andere Strecke: Anzeige neu setzen
     s.base = distM; s.at = performance.now(); s.speedMs = speedMs; s.cadence = cadence; s.color = color; s.moving = moving; s.route = route;
     s.look = look ?? DEFAULT_RIDER; s.bike = bike ?? DEFAULT_BIKE; s.gate = gate ?? null;
   }, [distM, speedMs, cadence, color, moving, route, look, bike, gate]);
@@ -123,22 +130,32 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
 
       const r = s.route;
       const theme = THEMES[r.scenery];
-      const ahead = s.moving && !reduced ? Math.min(1.2, (now - s.at) / 1000) * s.speedMs : 0;
-      const D = s.base + ahead;
+      // Anzeige-Distanz: faehrt weich auf die gemessene Distanz zu, nie rueckwaerts (reduzierte Bewegung: genau der Messwert)
+      const v = s.moving ? s.speedMs : 0;
+      s.shown = reduced ? s.base : followDistance(s.shown, s.base, v, (now - s.at) / 1000, dt);
+      const D = s.shown;
       s.crank = (s.crank + (s.moving ? (s.cadence / 60) * Math.PI * 2 * dt : 0)) % (Math.PI * 2);
 
-      const horizon = H * 0.48, f = H * 0.95, cx = W / 2; // Horizont unter der Zielbox, damit Strasse und Tore sichtbar bleiben
-      const camD = D - CAM_BACK;
-      const camEle = routeAt(r, r.profile.ele, camD) + CAM_H;
+      // Blick hebt sich am Berg (Horizont sinkt), bergab senkt er sich: der kommende Anstieg bleibt unter der Zielbox sichtbar
+      const lookAhead = visualRise(routeAt(r, r.profile.ele, D + 150) - routeAt(r, r.profile.ele, D), 150) / 150;
+      const pitchTarget = reduced ? 0 : Math.max(-0.06, Math.min(0.13, lookAhead * 0.7));
+      s.pitch += (pitchTarget - s.pitch) * Math.min(1, dt * 0.8);
+      const horizon = H * (0.48 + s.pitch), f = H * 0.95, cx = W / 2; // Horizont unter der Zielbox, damit Strasse und Tore sichtbar bleiben
+      // Kamera so weit hinter dem Fahrer, dass die Strasse unter ihm genau an seinen Raedern liegt (unabhaengig von der Hoehe des Bilds)
+      // Abstand fest (gleiche Strassenbreite am Fahrer), Hoehe so, dass die Strasse genau an seinen Raedern liegt
+      const camBack = (CAM_H * f) / Math.max(20, H - RIDER_FROM_BOTTOM - H * 0.48);
+      const camH = (Math.max(20, H - RIDER_FROM_BOTTOM - horizon) * camBack) / f;
 
       // Himmel und Hintergrund (verschiebt sich mit den Kurven: Grad je Meter × Tempo → Grad je Sekunde)
-      const curveNow = routeAt(r, r.curve, D);
-      const degPerM = curveNow / r.profile.step;
-      if (s.moving && !reduced) s.bgShift = (s.bgShift + degPerM * s.speedMs * dt * (W / 70)) % (W * 4);
-      // Schraeglage: tan(φ) = v²·κ (κ in 1/m), weich nachgefuehrt, hoechstens ~25°
-      const kappa = (degPerM * Math.PI) / 180;
-      const leanTarget = s.moving && !reduced ? Math.max(-0.45, Math.min(0.45, Math.atan(s.speedMs * s.speedMs * kappa))) : 0;
-      s.lean += (leanTarget - s.lean) * Math.min(1, dt * 3);
+      const degPerM = (curvatureAt(r, D) * 180) / Math.PI;
+      if (s.moving && !reduced) s.bgShift = (s.bgShift + degPerM * v * dt * (W / 70)) % (W * 4);
+      // Schraeglage nur in der Kurve: tan φ = v²κ/g, weich nachgefuehrt
+      const leanTarget = s.moving && !reduced ? leanAngle(r, D, v) : 0;
+      s.lean += (leanTarget - s.lean) * Math.min(1, dt * 4);
+      // Wiegetritt ab ~5 % Steigung (voll ab 9 %)
+      const gradeNow = routeAt(r, r.profile.grade, D);
+      const climbTarget = s.moving ? Math.max(0, Math.min(1, (gradeNow - 0.05) / 0.04)) : 0;
+      s.climb += (climbTarget - s.climb) * Math.min(1, dt * 2);
       const sky = ctx.createLinearGradient(0, 0, 0, horizon);
       sky.addColorStop(0, theme.sky[0]); sky.addColorStop(1, theme.sky[1]);
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon + 2);
@@ -160,21 +177,14 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       }
       drawBackdrop(ctx, W, horizon, s.bgShift, theme.far, theme.farKind);
 
-      // Projektion der Segmente
-      type P = { x: number; y: number; w: number; z: number; k: number };
-      const pts: P[] = [];
-      // Echte Geometrie: Richtung relativ zur Kamera aufsummieren, Querversatz = Σ SEG·sin(θ)
-      let x = 0, theta = 0;
-      // Segmentgrenzen ab der Kamera: erste Grenze 0–5 m vor der Kamera, damit die Strasse am unteren Rand beginnt
-      const first = (Math.floor(camD / SEG) + 1) * SEG;
-      for (let n = 0; n <= VIEW; n++) {
-        const d = first + n * SEG;
-        const z = Math.max(0.4, d - camD);
-        theta = Math.max(-MAX_TURN, Math.min(MAX_TURN, theta + ((routeAt(r, r.curve, d) * (SEG / r.profile.step)) * Math.PI) / 180));
-        x += SEG * Math.sin(theta);
-        const y = routeAt(r, r.profile.ele, d) - camEle;
-        pts.push({ x: cx + (x * f) / z, y: horizon - (y * f) / z, w: (ROAD * f) / z, z, k: Math.floor(d / SEG) });
-      }
+      // Projektion: Strasse im Blickrahmen des Fahrers, Kamera camBack m dahinter und CAM_H m ueber seinem Boden
+      // g = Gelaende neben der Strasse: bleibt bergauf auf Hoehe des Fahrers (Strasse steigt als Rampe sichtbar an),
+      // bergab folgt es der Strasse ins Tal
+      type P = { x: number; y: number; g: number; w: number; z: number; k: number; d: number };
+      const pts: P[] = roadAhead(r, D, { seg: SEG, count: VIEW, maxTurn: MAX_TURN, behind: Math.min(3, camBack - 0.6) }).map((q) => {
+        const z = Math.max(0.4, q.fwd + camBack);
+        return { x: cx + (q.lat * f) / z, y: horizon - ((q.h - camH) * f) / z, g: horizon - ((groundHeight(q.h) - camH) * f) / z, w: (ROAD * f) / z, z, k: Math.floor(q.d / SEG), d: q.d };
+      });
       // Boden bis zum Horizont
       ctx.fillStyle = theme.left[0];
       ctx.fillRect(0, horizon, W, H - horizon);
@@ -195,19 +205,26 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       const fogRGB = hex(theme.fog);
       // Ferne Segmente sind oft < 0,5 px hoch: zu einem Streifen zusammenfassen statt je 5 unsichtbare Flaechen zu fuellen
       let far: P | null = null;
-      for (let n = VIEW - 1; n >= 0; n--) {
+      for (let n = pts.length - 2; n >= 0; n--) {
         const a = pts[n]!, b0 = pts[n + 1]!;
         const b: P = far ?? b0;
-        const merge: boolean = n > 0 && Math.abs(a.y - b.y) < 0.5;
+        const merge: boolean = n > 0 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.g - b.g) < 0.5;
         far = merge ? b : null;
         const t = Math.min(1, b0.z / (VIEW * SEG));
+        const grid = a.d % SEG === 0; // Objekte/Schilder nur an festen Rasterpunkten (nicht am Fahrer)
         const fog = t * t;
         const stripe = a.k % 6 < 3;
         // Seitenstreifen (Gras/Wasser/Fels/Sand/Gehweg)
         const si = stripe ? 0 : 1;
         if (!merge) {
-          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(theme.left[si]), fogRGB, fog), W, true);
-          quad(ctx, 0, a.y, a.x, b.y, b.x, mix(hex(theme.right[si]), fogRGB, fog), W, false);
+          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(hex(theme.left[si]), fogRGB, fog), W, true);
+          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(hex(theme.right[si]), fogRGB, fog), W, false);
+          // Bergauf: Boeschung von der Strasse hinunter zum Gelaende, Bankett auf Strassenhoehe
+          if (a.g - a.y > 0.5 || b.g - b.y > 0.5) {
+            const wall = mix(hex(theme.bank), fogRGB, fog);
+            slope(ctx, a, b, -1, wall); slope(ctx, a, b, 1, wall);
+            trap(ctx, a.x, a.y, a.w * SHOULDER, b.x, b.y, b.w * SHOULDER, mix(hex(theme.left[si]), fogRGB, fog));
+          }
           // Rand (Rumble) und Strasse
           trap(ctx, a.x, a.y, a.w * 1.12, b.x, b.y, b.w * 1.12, mix(hex(theme.rumble[si]), fogRGB, fog));
           trap(ctx, a.x, a.y, a.w, b.x, b.y, b.w, mix(hex(theme.road[si]), fogRGB, fog));
@@ -216,26 +233,26 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
 
         // Objekte am Rand (deterministisch je Segment)
         const h = hash(a.k);
-        if (h < theme.density && a.z > 6) {
+        if (grid && h < theme.density && a.z > 6) {
           const side = hash(a.k + 7) < 0.5 ? -1 : 1;
           if (!(theme.leftOnly && side === 1)) {
             const off = (ROAD + 3 + hash(a.k + 3) * 10) * side;
             const sx = a.x + (off / ROAD) * a.w, sz = (f / a.z);
-            drawObject(ctx, theme.obj, sx, a.y, sz, mix(hex(theme.objColor), fogRGB, fog), hash(a.k + 11), fog, side);
+            drawObject(ctx, theme.obj, sx, a.g, sz, mix(hex(theme.objColor), fogRGB, fog), hash(a.k + 11), fog, side);
           }
         }
         // Laternen (Stadt): beide Seiten, warmes Licht
-        if (theme.lamps && a.k % theme.lamps === 0 && a.z > 4) drawLamps(ctx, a.x, a.y, a.w, f / a.z, fog);
+        if (grid && theme.lamps && a.k % theme.lamps === 0 && a.z > 4) drawLamps(ctx, a.x, a.y, a.w, f / a.z, fog);
         // Kilometerschild
         const dHere = a.k * SEG;
-        if (Math.floor(dHere / 1000) !== Math.floor((dHere - SEG) / 1000) && a.z > 5) {
+        if (grid && Math.floor(dHere / 1000) !== Math.floor((dHere - SEG) / 1000) && a.z > 5) {
           drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, `${Math.round(((dHere % r.lengthM) + r.lengthM) % r.lengthM / 1000)} km`, fog);
         }
         // Bogen bei Orten (POIs)
         for (const p of r.pois) {
           const lap = Math.floor(dHere / r.lengthM) * r.lengthM;
           const at = lap + p.atM;
-          if (at >= dHere && at < dHere + SEG && a.z > 6) drawArch(ctx, a.x, a.y, a.w, f / a.z, p.name, p.kind, fog);
+          if (grid && at >= dHere && at < dHere + SEG && a.z > 6) drawArch(ctx, a.x, a.y, a.w, f / a.z, p.name, p.kind, fog);
         }
         if (g && gateAt !== null && gateAt >= dHere - SEG && gateAt < dHere + SEG && a.z > 1) {
           // Band ueber die ganze Strasse (2 Segmente = 10 m) – bleibt auch nah am Fahrer gut sichtbar
@@ -248,11 +265,11 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
             ctx.moveTo(a.x + l * a.w, a.y + 0.7); ctx.lineTo(a.x + r2 * a.w, a.y + 0.7);
             ctx.lineTo(b0.x + r2 * b0.w, b0.y); ctx.lineTo(b0.x + l * b0.w, b0.y); ctx.closePath(); ctx.fill();
           }
-          if (gateAt >= dHere && a.z > CAM_BACK + 0.5) drawGate(ctx, a.x, a.y, a.w, f / a.z, g.label, g.color, fog);
+          if (grid && gateAt >= dHere && a.z > camBack + 0.5) drawGate(ctx, a.x, a.y, a.w, f / a.z, g.label, g.color, fog);
         }
       }
 
-      drawRider(ctx, cx, H - 8, H * 0.32, s.crank, s.look, s.bike, s.color, s.moving, s.lean, theme.night ?? false);
+      drawRider(ctx, cx, H - RIDER_FROM_BOTTOM, H * 0.32, s.crank, s.look, s.bike, s.color, s.moving, s.lean, theme.night ?? false, reduced ? 0 : s.climb);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -262,6 +279,20 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
   return <canvas ref={canvas} className="world-canvas" role="img" aria-label={`Virtuelle Strecke ${route.name}`} />;
 }
 
+/** Hoechste Boeschung (m sichtbar): naher Anstieg = Rampe ueber dem Gelaende, weiter vorn steigt der Hang mit. */
+const BANK_MAX = 12;
+const groundHeight = (h: number) => (h > 0 ? Math.max(0, h - BANK_MAX) : h);
+/** Bankett neben der Strasse (Vielfaches der halben Strassenbreite) und Fuss der Boeschung. */
+const SHOULDER = 1.45, SLOPE_FOOT = 2.6;
+/** Boeschung einer Seite: vom Bankett auf Strassenhoehe hinunter zum Gelaende. */
+function slope(ctx: CanvasRenderingContext2D, a: { x: number; y: number; g: number; w: number }, b: { x: number; y: number; g: number; w: number }, side: -1 | 1, color: string) {
+  if (b.y >= a.y + 0.7 && b.g >= a.g) return;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(a.x + side * a.w * SHOULDER, a.y + 0.7); ctx.lineTo(b.x + side * b.w * SHOULDER, b.y);
+  ctx.lineTo(b.x + side * b.w * SLOPE_FOOT, b.g); ctx.lineTo(a.x + side * a.w * SLOPE_FOOT, a.g + 0.7);
+  ctx.closePath(); ctx.fill();
+}
 /** Flaeche links bzw. rechts der Strasse zwischen zwei Segmentkanten. */
 function quad(ctx: CanvasRenderingContext2D, _l: number, y1: number, x1: number, y2: number, x2: number, color: string, W: number, left: boolean) {
   if (y2 >= y1) return;
@@ -489,9 +520,11 @@ const HANDS: Record<BikeLook["bar"], { x: number; y: number; bar: number }> = {
  * Fahrer von hinten im eigenen Look auf dem aktiven Rad: Reifenbreite, Felge/Scheibe, Schutzblech, Gepaecktraeger,
  * Sitzstreben in Rahmenfarbe, Lenkerform und Sitzposition (aufrecht bis Aero); Ruecklicht, Leuchten in Zonenfarbe, Schraeglage in Kurven.
  */
-function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, size: number, crank: number, look: RiderLook, bike: BikeLook, zone: string, moving: boolean, lean: number, night: boolean) {
+function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, size: number, crank: number, look: RiderLook, bike: BikeLook, zone: string, moving: boolean, lean: number, night: boolean, climb = 0) {
   const s = size / 100;
-  const sway = moving ? Math.sin(crank) * 2.2 * s : 0;
+  // im Wiegetritt pendelt das Rad im Takt der Kurbel deutlich (±7°), der Oberkoerper kommt hoch und nach vorn
+  const sway = moving ? Math.sin(crank) * (2.2 + 3 * climb) * s : 0;
+  const rock = moving ? Math.sin(crank) * 0.12 * climb : 0;
   const tw = Math.max(3.2, bike.tyre * 1.55);
   ctx.save();
   ctx.translate(x + sway, ground);
@@ -503,7 +536,7 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   ctx.globalAlpha = 1;
   ctx.fillStyle = "rgba(0,0,0,0.35)";
   ctx.beginPath(); ctx.ellipse(0, -2 * s, 22 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.rotate(lean);
+  ctx.rotate(lean + rock);
   // Hinterrad: Reifenbreite nach Reifenwahl, Hochprofil/Scheibe als Felgenband
   ctx.fillStyle = "#15181f";
   ctx.beginPath(); ctx.ellipse(0, -22 * s, tw * s, 22 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -553,7 +586,7 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   }
   // Sattel/Hose
   ctx.fillStyle = "#1c2230";
-  ctx.beginPath(); ctx.ellipse(0, -66 * s, 12 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, (-66 - 4 * climb) * s, 12 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
   // Lenker (seitlich neben dem Oberkoerper sichtbar)
   const h = HANDS[bike.bar] ?? HANDS.drop;
   const hy = h.y, hx = h.x;
@@ -564,7 +597,7 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
     ctx.moveTo(h.bar * s, (h.y + 2) * s); ctx.quadraticCurveTo((h.bar + 3) * s, (h.y + 8) * s, (h.bar - 1) * s, (h.y + 11) * s); ctx.stroke();
   }
   // Oberkoerper: Hoehe nach Sitzposition (aufrecht hoeher, Aero/Zeitfahren tiefer)
-  const dy = 32 - 32 * bike.torso;
+  const dy = 32 - 32 * bike.torso - 10 * climb;
   const top = -98 + dy;
   const torso = () => { ctx.beginPath(); ctx.moveTo(-12 * s, -68 * s); ctx.lineTo(12 * s, -68 * s); ctx.lineTo(16 * s, top * s); ctx.lineTo(-16 * s, top * s); ctx.closePath(); };
   ctx.fillStyle = look.jersey; torso(); ctx.fill();

@@ -81,7 +81,8 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
 **Start: Reiter „Ich“** – nach dem Anmelden öffnet die Web-Ansicht deinen Bereich (nur für dich):
 - **Diese Woche:** Fahrzeit gegen dein Wochenziel aus dem Profil (Stunden, km oder TSS), darunter ein Balken nach Leistungszonen
   (grau = Zeit ohne Leistungsdaten, z. B. Outdoor ohne Leistungsmesser), km und TSS, und Mo–So als Säulen nach Zonen gestapelt;
-  ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück.
+  ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück. **Tag antippen** öffnet die Fahrt; an Tagen mit mehreren Fahrten
+  erscheint darunter die Liste (Uhrzeit, Dauer, TSS, Zonen) – antippen öffnet die Details.
 - **Fitness & Form:** Fitness (CTL) und Ermüdung (ATL) als Verlauf über 6 Wochen, 3 Monate oder 1 Jahr, dazu die Form (TSB) mit
   Einordnung (Frisch, Erholt, Produktiv, Ermüdet, Stark ermüdet) – dieselbe Rechnung wie in der Auswertung der App
   (`core/statsSeries.ts` `pmcFromDays`, per Test gegen `pmcSeries` geprüft). Tippen zeigt die Werte eines Tages.
@@ -116,6 +117,14 @@ die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahr
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 
+**Zurück:** in Fahrt-Details, im Wissen und in Feed/Woche/Mitglieder **zur Seite wischen** (nach links oder rechts – die Seite folgt
+dem Finger) oder die Zurück-Taste bzw. -Geste des Handys benutzen (Android-Zurück, iOS-Randgeste, Alt+← bzw. Esc am Rechner).
+Die Ansichten liegen im Browser-Verlauf: Zurück führt immer eine Ebene höher (Details → Liste → „Ich“), Reiter-Wechsel stapeln sich
+nicht, und du landest an derselben Stelle der Liste – ohne Neuladen. Erneut auf den aktiven Reiter tippen = nach oben; Neu laden
+behält die geöffnete Seite. Feed-Kacheln mit Details sind ganz antippbar. **Abmelden** steht unten im Reiter „Ich“.
+
+![Tag antippen (mehrere Fahrten) und zur Seite wischen = zurück](images/community-web-navigation.jpg)
+
 ![Meine Statistik am Handy](images/community-web-stats.jpg)
 
 Fehlt „Meine Statistik“, obwohl deine Fahrten am Handy erscheinen: RideApp am Rechner ist älter als v0.6.1 oder hat seitdem noch
@@ -127,7 +136,7 @@ nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft da
 1. RideApp → Profil → Einstellungen → Community → **„📱 Handy verbinden“**. Es erscheinen Adresse und ein Code wie `K7QM-2XHT`
    (10 Minuten gültig, nur einmal verwendbar). „Link kopieren“ liefert `https://…/#code=K7QM-2XHT` zum Selbst-Schicken.
 2. Am Handy die Adresse öffnen, Code eingeben → **Anmelden**. RideApp zeigt danach „Verbunden: Safari auf iPhone“.
-3. Unter „Am Handy ansehen“ stehen alle verbundenen Geräte – einzeln oder alle **abmelden**. Am Handy: oben „Abmelden“.
+3. Unter „Am Handy ansehen“ stehen alle verbundenen Geräte – einzeln oder alle **abmelden**. Am Handy: „Abmelden“ unten im Reiter „Ich“.
 
 **Sicherheit:**
 - Das Handy bekommt **nie** den Zugang der Desktop-App, sondern einen eigenen **Web-Zugang nur zum Lesen** (256 Bit) im Cookie

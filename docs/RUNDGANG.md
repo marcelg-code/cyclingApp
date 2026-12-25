@@ -177,9 +177,13 @@ Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMU
 
 Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** kommt der Reiter **Ich** dazu – er ist dann der Start: ganz oben
 **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone, Mo–So als Säulen) und **Fitness & Form** (Verlauf von Fitness und Ermüdung,
-Form-Einordnung), darunter deine Fahrten mit Zonen-Balken, Suche, Filter und Sortierung.
+Form-Einordnung), darunter deine Fahrten mit Zonen-Balken, Suche, Filter und Sortierung. Einen Tag der Woche antippen öffnet
+die Fahrt (bei mehreren Fahrten erst eine kurze Liste); zurück geht es durch **Wischen zur Seite** oder mit der Zurück-Taste des Handys –
+an dieselbe Stelle, ohne Neuladen.
 
 ![Start am Handy](images/community-web-home.jpg)
+
+![Tag antippen und zurück wischen](images/community-web-navigation.jpg)
 
 Danach folgt **Meine Statistik** (Level, Fahrzeit, km, Hm,
 Brezn und Berg – Gesamt/Indoor/Outdoor für Gesamt, 90 Tage oder 7 Tage), darunter deine Fahrten der letzten 12 Monate, je Fahrt die

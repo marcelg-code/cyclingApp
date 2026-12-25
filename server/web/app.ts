@@ -1,6 +1,7 @@
 import { KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, type KnowledgeBlock, type KnowledgeTopic } from "../../packages/core/src/knowledge";
 import { FORM_LABELS, formState, type FormState } from "../../packages/core/src/pmc";
 import { pmcFromDays, weekSummary } from "../../packages/core/src/statsSeries";
+import { canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
  * Spricht nur mit dem eigenen Server (`/web/api/*`, CSP connect-src 'self'). Der Zugang liegt im HttpOnly-Cookie –
@@ -107,7 +108,6 @@ function avatarEl(a: Author, size = 40): HTMLElement {
 }
 
 // ---------- Zustand ----------
-type View = "feed" | "me" | "week" | "members";
 const state = {
   me: null as Author | null,
   /** „Ich“ ist der Start-Bereich (Woche, Fitness & Form, Statistik, Fahrten) */
@@ -126,6 +126,8 @@ const state = {
   infoQuery: "",
   /** Wochenkarte: 0 = diese Woche, −1 = letzte Woche … */
   weekOffset: 0,
+  /** Wochenkarte: aufgeklappter Tag (mehrere Fahrten) */
+  weekDay: null as string | null,
   /** Fitness-Verlauf in Tagen */
   pmcDays: 42 as 42 | 90 | 365,
   /** Filter und Sortierung der eigenen Fahrten (bleiben beim Oeffnen einer Fahrt erhalten) */
@@ -137,6 +139,59 @@ function render(...nodes: Node[]) { root().replaceChildren(...nodes); }
 /** Lade-Platzhalter – beim stillen Aktualisieren nicht (sonst flackert die Seite) */
 function loading(node: Node) { if (!state.quiet) shell(node); }
 function errorBox(e: unknown) { return h("div", { class: "notice bad", role: "alert" }, (e as Error).message || "Fehler"); }
+
+// ---------- Navigation (Browser-Verlauf: Zurueck-Taste, Wischen, Alt+←) ----------
+const route = (): Route => ({ view: state.view, detail: state.detail, ...(state.info !== undefined ? { info: state.info } : {}) });
+function applyRoute(r: Route) { state.view = r.view; state.detail = r.detail; state.info = r.info; }
+/** Tiefe des aktuellen Eintrags im Verlauf der Web-Ansicht (0 = erster Eintrag) */
+let depth = 0;
+/** nach dem Rendern: Scrollposition (Zurueck) bzw. Ueberschrift fokussieren (neue Seite) */
+let restoreY: number | null = null, focusHeading = false;
+/** Zurueck: Daten aus dem Zwischenspeicher zeigen (kein Neuladen, kein Flackern) */
+let cacheOk = false, pendingCache = false, forceHome = false;
+const nav = (): NavState => ({ r: route(), depth });
+function saveScroll() { const s = readNav(history.state); if (s) history.replaceState({ ...s, y: Math.round(window.scrollY) }, ""); }
+function go(r: Route, mode: "push" | "replace" = "push") {
+  if (sameRoute(r, route()) && mode === "push") return;
+  saveScroll();
+  if (mode === "push") depth++;
+  applyRoute(r);
+  if (mode === "push") history.pushState(nav(), ""); else history.replaceState(nav(), "");
+  restoreY = 0; focusHeading = true;
+  void show();
+}
+/** Eine Ebene zurueck – ueber den Verlauf, damit Browser-Zurueck und Wischen dasselbe tun */
+function goBack() {
+  const parent = parentRoute(route());
+  if (!parent) return;
+  if (depth > 0) history.back();
+  else go(parent, "replace");
+}
+function goHome() {
+  if (depth > 0) { forceHome = true; history.go(-depth); }
+  else go(HOME, "replace");
+}
+addEventListener("popstate", (e) => {
+  if (!state.me) return;
+  const s = readNav(e.state);
+  depth = s?.depth ?? 0;
+  if (forceHome || !s) {
+    forceHome = false;
+    if (!s || !sameRoute(s.r, HOME)) history.replaceState({ r: HOME, depth }, "");
+    applyRoute(HOME); restoreY = s && sameRoute(s.r, HOME) ? s.y ?? 0 : 0;
+  } else { applyRoute(s.r); restoreY = s.y ?? 0; }
+  pendingCache = true;
+  void show();
+});
+/** GET mit Zwischenspeicher: beim Zurueckgehen die zuletzt geladenen Daten zeigen (max. 10 min alt) */
+const cache = new Map<string, { at: number; data: unknown }>();
+async function getCached<T>(path: string): Promise<T> {
+  const c = cache.get(path);
+  if (cacheOk && c && Date.now() - c.at < 600_000) return c.data as T;
+  const data = await api<T>(path);
+  cache.set(path, { at: Date.now(), data });
+  return data;
+}
 
 // ---------- Anmelden ----------
 function loginView(prefill = "", err?: string) {
@@ -152,7 +207,7 @@ function loginView(prefill = "", err?: string) {
     if (!/^[0-9A-Za-z]{4}-?[0-9A-Za-z]{4}$/.test(code)) { msg.replaceChildren(h("div", { class: "notice bad" }, "Der Code hat 8 Zeichen, z. B. K7QM-2XHT.")); return; }
     btn.setAttribute("disabled", ""); btn.textContent = "Melde an …";
     api<{ me: Author }>("/web/api/login", { method: "POST", body: { code } })
-      .then((r) => { state.me = r.me; state.view = "me"; void show(); })
+      .then((r) => { state.me = r.me; applyRoute(HOME); history.replaceState(nav(), ""); void show(); })
       .catch((er: Error) => { msg.replaceChildren(h("div", { class: "notice bad" }, er.message)); btn.removeAttribute("disabled"); btn.textContent = "Anmelden"; });
   });
   render(h("main", { class: "center" },
@@ -174,11 +229,7 @@ function shell(content: Node) {
   const tabs: [View, string, string][] = [["me", "Ich", "🚴"], ["feed", "Feed", "📰"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
   const nav = h("nav", { class: "tabs", "aria-label": "Bereiche" },
     ...tabs.map(([id, label, icon]) => on(h("button", { class: state.view === id ? "tab on" : "tab", "aria-current": state.view === id ? "page" : undefined, type: "button" },
-      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; state.detail = null; state.info = undefined; void show(); })));
-  const logout = on(h("button", { class: "btn ghost sm", type: "button" }, "Abmelden"), "click", () => {
-    if (!confirm("Dieses Gerät abmelden?")) return;
-    api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; loginView(); });
-  });
+      h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => switchTab(id))));
   const refreshBtn = on(h("button", { class: "btn ghost sm", type: "button", "aria-label": "Aktualisieren", title: "Aktualisieren (oder nach unten wischen)" }, "↻"), "click", () => void refresh());
   render(
     h("header", { class: "top" },
@@ -186,10 +237,20 @@ function shell(content: Node) {
       h("span", { class: "spacer" }),
       on(h("button", { class: `btn ghost sm${state.info !== undefined ? " on" : ""}`, type: "button", "aria-label": "Wissen: Kennzahlen erklärt", title: "Wissen: Kennzahlen erklärt" }, "ⓘ"), "click", () => openInfo(null)),
       refreshBtn,
-      state.me ? h("span", { class: "me" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)) : null,
-      logout),
+      state.me ? on(h("button", { class: "me", type: "button", "aria-label": `${state.me.displayName} – zu „Ich“`, title: "Zu „Ich“" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)), "click", () => switchTab("me")) : null),
     h("main", { class: "content" }, content),
     nav);
+}
+
+function switchTab(id: View) {
+  const mode = tabMode(route(), id);
+  if (mode === "top") window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  else if (mode === "root") goHome();
+  else go({ view: id, detail: null }, mode);
+}
+function logout() {
+  if (!confirm("Dieses Gerät abmelden?")) return;
+  api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; cache.clear(); loginView(); });
 }
 
 // ---------- Feed ----------
@@ -211,6 +272,8 @@ function activityCard(i: Extract<FeedItem, { type: "activity" }>) {
     h("dl", { class: "kpis" }, ...kpis.map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
     i.details ? on(h("button", { class: "btn sm details-btn", type: "button" }, "Details ›"), "click", () => openDetail(i.author.publicId, a.clientId)) : null);
   card.style.setProperty("--cat", catColor);
+  // ganze Kachel antippbar (der Knopf bleibt fuer Tastatur/Screenreader)
+  if (i.details) { card.classList.add("tap"); on(card, "click", (e) => { if (!(e.target as Element).closest("button")) openDetail(i.author.publicId, a.clientId); }); }
   return card;
 }
 function achievementCard(i: Extract<FeedItem, { type: "achievement" }>) {
@@ -236,7 +299,8 @@ async function feedView() {
     }
   };
   const load = async (before?: number) => {
-    const r = await api<{ items: FeedItem[] }>(`/web/api/feed?scope=${state.scope}${before ? `&before=${before}` : ""}`);
+    const path = `/web/api/feed?scope=${state.scope}${before ? `&before=${before}` : ""}`;
+    const r = before ? await api<{ items: FeedItem[] }>(path) : await getCached<{ items: FeedItem[] }>(path);
     return r.items;
   };
   const items = await load();
@@ -265,7 +329,7 @@ async function feedView() {
 // ---------- Woche ----------
 async function weekView() {
   loading(h("p", { class: "muted" }, "Lade …"));
-  const d = await api<Dashboard>("/web/api/dashboard");
+  const d = await getCached<Dashboard>("/web/api/dashboard");
   const tile = (label: string, value: string) => h("div", { class: "tile" }, h("span", { class: "muted small" }, label), h("b", {}, value));
   const unit = state.board === "hours" ? " h" : state.board === "km" ? " km" : "";
   const fmt = (v: number) => state.board === "hours" ? num(v, 1) : num(v);
@@ -297,7 +361,7 @@ async function weekView() {
 // ---------- Mitglieder ----------
 async function membersView() {
   loading(h("p", { class: "muted" }, "Lade …"));
-  const { members } = await api<{ members: Member[] }>("/web/api/members");
+  const { members } = await getCached<{ members: Member[] }>("/web/api/members");
   shell(h("section", {},
     h("div", { class: "head" }, h("h2", {}, `Mitglieder (${members.length})`)),
     h("div", { class: "members" }, ...members.map((m) => h("article", { class: "card member" },
@@ -310,7 +374,7 @@ async function membersView() {
 }
 
 // ---------- Ich: eigene Fahrten mit Details ----------
-function openDetail(publicId: string, clientId: string) { state.detail = { publicId, clientId }; void show(); }
+function openDetail(publicId: string, clientId: string) { go({ view: state.view, detail: { publicId, clientId } }); }
 const kindLabel = (k: Activity["kind"], app?: string) => (k === "outdoor" ? "Outdoor" : k === "import" ? (app ?? "Import") : "Indoor");
 
 function myRideCard(me: Author, r: MyRide) {
@@ -406,21 +470,25 @@ function ridesSection(me: Author, rides: MyRide[]): HTMLElement {
 
 async function meView() {
   loading(h("p", { class: "muted" }, "Lade …"));
-  const [first, st] = await Promise.all([api<{ me: Author; rides: MyRide[] }>("/web/api/rides?all=1"), api<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
+  const [first, st] = await Promise.all([getCached<{ me: Author; rides: MyRide[] }>("/web/api/rides?all=1"), getCached<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
   // Fahrt-Details da, Statistik (noch) nicht: z. B. RideApp vor v0.6.1 oder noch nicht abgeglichen
   const statsCard = st.stats ? statsView(st.stats) : first.rides.length
     ? h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
         h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")))
     : null;
-  const home = st.stats ? h("div", { class: "home-grid" }, weekCard(st.stats), fitnessCard(st.stats)) : null;
+  const home = st.stats ? h("div", { class: "home-grid" }, weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats)) : null;
+  const account = h("section", { class: "card account" },
+    avatarEl(first.me, 36),
+    h("div", { class: "grow" }, h("b", {}, first.me.displayName), h("span", { class: "muted small" }, "Auf diesem Gerät angemeldet (nur lesen)")),
+    on(h("button", { class: "btn ghost sm", type: "button" }, "Abmelden"), "click", logout));
   if (!first.rides.length) {
     shell(h("div", {}, home, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
       h("div", { class: "card empty" },
         h("p", {}, "Noch keine Fahrt-Details."),
-        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich.")))));
+        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich."))), account));
     return;
   }
-  shell(h("div", {}, home, statsCard, ridesSection(first.me, first.rides)));
+  shell(h("div", {}, home, statsCard, ridesSection(first.me, first.rides), account));
 }
 
 // ---------- Ich: Woche (Zeit je Zone, Mo–So) ----------
@@ -439,8 +507,12 @@ function daySegments(sec: number, z: number[]): number[] {
 }
 const segClass = (i: number) => (i < 7 ? `z z${i + 1}` : "z z0");
 
-function weekCard(s: Stats): HTMLElement {
+const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const clock = (t: number) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+
+function weekCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
   const box = h("section", { class: "card home-card week-card" });
+  const byDay = ridesByDay(rides);
   const draw = () => {
     const today = dayFrom(0);
     const w = weekSummary(s.days, today, state.weekOffset);
@@ -450,7 +522,8 @@ function weekCard(s: Stats): HTMLElement {
     const val = g ? (g.metric === "hours" ? w.sec / 3600 : g.metric === "km" ? w.km : w.tss) : 0;
     const fmtGoal = (v: number) => (g?.metric === "hours" ? hours(v * 3600) : g?.metric === "km" ? `${num(v)} km` : `${num(v)} TSS`);
     const title = state.weekOffset === 0 ? "Diese Woche" : state.weekOffset === -1 ? "Letzte Woche" : `Woche ab ${new Date(`${w.from}T12:00:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
-    const nav = (dir: -1 | 1, label: string, dis: boolean) => on(h("button", { class: "btn ghost sm", type: "button", "aria-label": label, disabled: dis }, dir < 0 ? "‹" : "›"), "click", () => { state.weekOffset += dir; draw(); });
+    const nav = (dir: -1 | 1, label: string, dis: boolean) => on(h("button", { class: "btn ghost sm", type: "button", "aria-label": label, disabled: dis }, dir < 0 ? "‹" : "›"), "click", () => { state.weekOffset += dir; state.weekDay = null; draw(); });
+    if (state.weekDay && !w.days.some((d) => d.d === state.weekDay)) state.weekDay = null;
     // Ziel-Balken: farbig nach Zonen, Breite = Anteil am Wochenziel (ohne Ziel: volle Breite)
     const fillPct = g ? Math.min(100, (val / g.value) * 100) : w.sec > 0 ? 100 : 0;
     const sumSeg = total.reduce((a, b) => a + b, 0) || 1;
@@ -459,14 +532,27 @@ function weekCard(s: Stats): HTMLElement {
     const goalBar = h("div", { class: "goal-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fillPct)), "aria-label": g ? "Fortschritt zum Wochenziel" : "Zeit je Zone" }, fill);
     // Mo–So: Saeulen nach Zonen gestapelt, Hoehe relativ zum laengsten Tag (mind. 1 h)
     const maxSec = Math.max(3600, ...w.days.map((d) => d.sec));
+    // Tag antippen: eine Fahrt → Details, mehrere → Liste darunter (nur Fahrten mit Details)
     const cols = h("div", { class: "week-cols" }, ...w.days.map((d, i) => {
-      const col = h("div", { class: `wcol${d.d === today ? " today" : ""}`, title: `${WEEKDAYS[i]}: ${d.sec ? hours(d.sec) : "frei"}` });
+      const list = d.sec > 0 ? byDay.get(d.d) ?? [] : [];
+      const cls = `wcol${d.d === today ? " today" : ""}${state.weekDay === d.d ? " sel" : ""}`;
+      const col = list.length
+        ? on(h("button", { class: `${cls} tap`, type: "button", "aria-expanded": list.length > 1 ? String(state.weekDay === d.d) : undefined,
+            "aria-label": `${WEEKDAYS_LONG[i]}: ${dur(d.sec)}, ${list.length === 1 ? `„${list[0]!.name}“ öffnen` : `${list.length} Fahrten anzeigen`}` }),
+          "click", () => { if (list.length === 1) openDetail(me.publicId, list[0]!.clientId); else { state.weekDay = state.weekDay === d.d ? null : d.d; draw(); } })
+        : h("div", { class: cls, title: `${WEEKDAYS[i]}: ${d.sec ? hours(d.sec) : "frei"}` });
       const stack = h("div", { class: "wstack" }, ...segs[i]!.map((v, j) => { if (v <= 0) return null; const seg = h("span", { class: segClass(j) }); seg.style.flexGrow = String(v); return seg; }));
       stack.style.height = `${(d.sec / maxSec) * 100}%`;
       const area = h("div", { class: "warea" }, d.sec > 0 ? stack : d.d < today ? h("span", { class: "rest", title: "Ruhetag", "aria-label": "Ruhetag" }, "☾") : null);
       col.append(area, h("span", { class: "wday" }, WEEKDAYS[i]!), h("span", { class: "wval" }, d.sec > 0 ? dur(d.sec) : ""));
       return col;
     }));
+    const sel = state.weekDay ? byDay.get(state.weekDay) : undefined;
+    const dayList = sel?.length ? h("div", { class: "day-rides" },
+      h("div", { class: "muted small" }, `${WEEKDAYS_LONG[w.days.findIndex((d) => d.d === state.weekDay)]}: ${sel.length} Fahrten`),
+      ...sel.map((r) => on(h("button", { class: "day-ride", type: "button", "aria-label": `${r.name} um ${clock(r.startedAt)} – Details` },
+        h("span", { class: "dr-name" }, h("b", {}, r.name), h("span", { class: "muted small" }, `${clock(r.startedAt)} · ${dur(r.durationSec)}${r.tss ? ` · ${num(r.tss)} TSS` : ""}`)),
+        zoneBar(r.zones, "mini-zones"), h("span", { class: "chev", "aria-hidden": "true" }, "›")), "click", () => openDetail(me.publicId, r.clientId)))) : null;
     const legend = h("ul", { class: "zone-legend" }, ...total.map((v, i) => v >= 30 ? h("li", {}, h("span", { class: `dot ${segClass(i).slice(2)}` }), i < 7 ? `Z${i + 1}` : "ohne Watt", h("span", { class: "muted" }, ` ${dur(v)}`)) : null));
     box.replaceChildren(
       h("div", { class: "head" }, h("h2", {}, title, infoLink("power-zones", "Leistungszonen")), h("span", { class: "spacer" }), nav(-1, "Woche davor", state.weekOffset <= -52), nav(1, "Woche danach", state.weekOffset >= 0)),
@@ -477,7 +563,9 @@ function weekCard(s: Stats): HTMLElement {
       goalBar,
       h("div", { class: "muted small week-sub" }, `${num(w.km)} km · ${num(w.tss)} TSS${g && g.metric !== "hours" ? ` · ${hours(w.sec)}` : ""}`),
       cols,
-      ...(legend.childElementCount ? [legend] : []));
+      ...(dayList ? [dayList] : []),
+      ...(legend.childElementCount ? [legend] : []),
+      ...(byDay.size && w.sec > 0 && !state.weekDay ? [h("p", { class: "muted small hint" }, "Tippe auf einen Tag, um die Fahrt zu öffnen.")] : []));
   };
   draw();
   return box;
@@ -611,39 +699,88 @@ function statsView(s: Stats): HTMLElement {
   return box;
 }
 
-// ---------- Wischen zum Aktualisieren ----------
-let ptrReady = false;
-function setupPullToRefresh() {
-  if (ptrReady) return;
-  ptrReady = true;
+// ---------- Gesten: zur Seite wischen = zurueck, oben nach unten ziehen = aktualisieren ----------
+let gesturesReady = false;
+/** Hier beginnt keine Wischgeste: Eingaben, der Fitness-Verlauf (Tippen/Ziehen fuer Tageswerte), waagrecht scrollbare Bereiche */
+function blocksSwipe(t: EventTarget | null): boolean {
+  for (let el = t instanceof Element ? t : null; el && el !== document.body; el = el.parentElement) {
+    if (el.matches("input, select, textarea, .pmc-chart")) return true;
+    if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
+  }
+  return false;
+}
+function setupGestures() {
+  if (gesturesReady) return;
+  gesturesReady = true;
   const ind = h("div", { class: "ptr", "aria-hidden": "true" }, h("span", {}, "↻"));
-  document.body.append(ind);
+  const hint = h("div", { class: "swipe-hint", "aria-hidden": "true" }, "‹");
+  document.body.append(ind, hint);
   const MAX = 90, GO = 60; // Anzeige in px (halber Fingerweg)
-  let y0: number | null = null, pull = 0, busy = false;
-  const reset = () => { ind.classList.remove("ready", "spin", "show"); ind.style.transform = ""; pull = 0; };
+  const EDGE = 24; // am Bildschirmrand gehoert die Geste dem System (iOS/Android: zurueck)
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let x0 = 0, y0 = 0, t0 = 0, axis: "x" | "y" | null = null, tracking = false, ptrOk = false, swipeOk = false, pull = 0, dxNow = 0, busy = false;
+  const content = () => document.querySelector<HTMLElement>("main.content");
+  const resetPtr = () => { ind.classList.remove("ready", "spin", "show"); ind.style.transform = ""; pull = 0; };
+  const resetSwipe = (animate: boolean) => {
+    const c = content();
+    if (c) { c.style.transition = animate && !reduced() ? "transform .2s ease-out, opacity .2s" : ""; c.style.transform = ""; c.style.opacity = ""; }
+    hint.className = "swipe-hint"; hint.style.opacity = ""; dxNow = 0;
+  };
   const atTop = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0;
   addEventListener("touchstart", (e) => {
-    y0 = !busy && state.me && e.touches.length === 1 && atTop() ? e.touches[0]!.clientY : null;
+    tracking = false;
+    if (busy || !state.me || e.touches.length !== 1) return;
+    const t = e.touches[0]!;
+    x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); axis = null; dxNow = 0;
+    ptrOk = atTop();
+    swipeOk = canGoBack(route()) && x0 > EDGE && x0 < innerWidth - EDGE && !blocksSwipe(e.target);
+    tracking = ptrOk || swipeOk;
   }, { passive: true });
   addEventListener("touchmove", (e) => {
-    if (y0 === null) return;
-    const dy = e.touches[0]!.clientY - y0;
-    if (dy <= 0 || !atTop()) { if (dy < 0) { y0 = null; reset(); } return; }
+    if (!tracking) return;
+    const t = e.touches[0]!;
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if (!axis) { axis = lockAxis(dx, dy); if (!axis) return; if ((axis === "x" && !swipeOk) || (axis === "y" && !ptrOk)) { tracking = false; return; } }
+    if (axis === "x") {
+      const c = content();
+      if (!c) return;
+      dxNow = dx;
+      const off = swipeOffset(dx, innerWidth);
+      c.style.transition = ""; c.style.transform = `translateX(${off}px)`; c.style.opacity = String(1 - Math.min(0.35, Math.abs(off) / innerWidth));
+      hint.className = `swipe-hint show ${dx > 0 ? "left" : "right"}${swipeCommits(dx, 1e9) ? " ready" : ""}`;
+      hint.style.opacity = String(Math.min(1, Math.abs(dx) / 80));
+      return;
+    }
+    if (dy <= 0 || !atTop()) { if (dy < 0) { tracking = false; resetPtr(); } return; }
     pull = Math.min(MAX, dy * 0.5);
     ind.classList.add("show");
     ind.classList.toggle("ready", pull >= GO);
     ind.style.transform = `translate(-50%, ${pull}px) rotate(${Math.round(pull * 4)}deg)`;
   }, { passive: true });
   const end = () => {
-    if (y0 === null) return;
-    y0 = null;
-    if (pull < GO) { reset(); return; }
+    if (!tracking) return;
+    tracking = false;
+    if (axis === "x") {
+      if (!swipeCommits(dxNow, performance.now() - t0)) { resetSwipe(true); return; }
+      const c = content(), dir = Math.sign(dxNow);
+      hint.className = "swipe-hint"; hint.style.opacity = "";
+      if (c && !reduced()) { c.style.transition = "transform .16s ease-in, opacity .16s"; c.style.transform = `translateX(${dir * innerWidth}px)`; c.style.opacity = "0"; }
+      // die alte Seite bleibt weg, bis die neue da ist; nur wenn sie nach 1,5 s noch steht (langsames Netz), wieder einblenden
+      setTimeout(() => { goBack(); setTimeout(() => { if (c?.isConnected) resetSwipe(true); }, 1500); }, reduced() ? 0 : 160);
+      return;
+    }
+    if (pull < GO) { resetPtr(); return; }
     busy = true;
     ind.classList.add("spin"); ind.style.transform = `translate(-50%, ${GO}px)`;
-    void refresh().finally(() => { busy = false; reset(); });
+    void refresh().finally(() => { busy = false; resetPtr(); });
   };
   addEventListener("touchend", end, { passive: true });
-  addEventListener("touchcancel", () => { y0 = null; reset(); }, { passive: true });
+  addEventListener("touchcancel", () => { tracking = false; resetPtr(); resetSwipe(true); }, { passive: true });
+  // Tastatur: Esc schliesst Details und Wissen
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !state.me || isRoot(route()) || blocksSwipe(e.target)) return;
+    e.preventDefault(); goBack();
+  });
 }
 /** Aktuellen Bereich neu laden, ohne die Seite zu leeren */
 async function refresh() {
@@ -656,9 +793,9 @@ const ZONES = ["Z1 Erholung", "Z2 Grundlage", "Z3 Tempo", "Z4 Schwelle", "Z5 VO2
 
 async function detailView() {
   const ref = state.detail!;
-  const back = on(h("button", { class: "btn ghost sm back", type: "button" }, "‹ Zurück"), "click", () => { state.detail = null; void show(); });
+  const back = on(h("button", { class: "btn ghost sm back", type: "button", title: "Zurück (oder zur Seite wischen)" }, "‹ Zurück"), "click", goBack);
   loading(h("section", {}, back, h("p", { class: "muted" }, "Lade …")));
-  const r = await api<{ author: Author; isMe: boolean; detail: RideDetail }>(`/web/api/rides/${encodeURIComponent(ref.publicId)}/${encodeURIComponent(ref.clientId)}`);
+  const r = await getCached<{ author: Author; isMe: boolean; detail: RideDetail }>(`/web/api/rides/${encodeURIComponent(ref.publicId)}/${encodeURIComponent(ref.clientId)}`);
   const d = r.detail;
   const [catLabel, catColor] = CATEGORY[d.category] ?? CATEGORY.mixed!;
   const facts: [string, string][] = [["Dauer", dur(d.durationSec)]];
@@ -720,11 +857,10 @@ async function detailView() {
 // ---------- Wissen: Kennzahlen erklaert (Inhalte aus core/knowledge.ts, wie in der Desktop-App) ----------
 /** Kennzahl in den Fahrt-Details → Thema */
 const FACT_INFO: Record<string, string> = { "Ø Leistung": "wkg", NP: "np", IF: "if", TSS: "tss", Arbeit: "work", Verbrannt: "work", "Ø Trittfrequenz": "cadence", "Ø HF": "hr-zones", "Höhe": "elevation", "Ø Tempo": "physics" };
-let infoReturnY = 0;
 function openInfo(topic: string | null) {
-  if (state.info === undefined) infoReturnY = window.scrollY;
-  state.info = topic; state.infoQuery = "";
-  void show();
+  state.infoQuery = "";
+  // innerhalb von Wissen ersetzen: Zurueck fuehrt immer dorthin, wo Wissen geoeffnet wurde
+  go({ view: state.view, detail: state.detail, info: topic }, state.info === undefined ? "push" : "replace");
 }
 function infoLink(topic: string, label: string): HTMLElement {
   return on(h("button", { class: "info-link", type: "button", "aria-label": `Erklärung: ${label}`, title: `${label}: Erklärung` }, "ⓘ"), "click", (e) => { e.stopPropagation(); openInfo(topic); });
@@ -750,7 +886,7 @@ function knowledgeCard(t: KnowledgeTopic, open: boolean): HTMLElement {
   return d;
 }
 function infoView() {
-  const back = on(h("button", { class: "btn ghost sm back", type: "button" }, "‹ Zurück"), "click", () => { state.info = undefined; void show().then(() => window.scrollTo(0, infoReturnY)); });
+  const back = on(h("button", { class: "btn ghost sm back", type: "button", title: "Zurück (oder zur Seite wischen)" }, "‹ Zurück"), "click", goBack);
   const list = h("div", { class: "kn-list" });
   const draw = () => {
     const q = state.infoQuery.trim();
@@ -773,6 +909,7 @@ function infoView() {
 let showing = 0;
 async function show() {
   const run = ++showing;
+  cacheOk = pendingCache && !state.quiet; pendingCache = false;
   try {
     if (state.info !== undefined) infoView();
     else if (state.detail) await detailView();
@@ -780,23 +917,33 @@ async function show() {
     else if (state.view === "me") await meView();
     else if (state.view === "week") await weekView();
     else await membersView();
+    if (run !== showing) return;
     state.loadedAt = Date.now();
-    if (!state.quiet) window.scrollTo(0, 0);
+    if (!state.quiet) window.scrollTo(0, restoreY ?? 0);
+    if (focusHeading && !isRoot(route())) {
+      const head = document.querySelector<HTMLElement>("main h2");
+      if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+    }
+    restoreY = null; focusHeading = false;
   } catch (e) {
     if (run !== showing) return;
     if (e instanceof ApiError && e.status === 401) { state.me = null; loginView("", "Abgemeldet – bitte neu koppeln."); return; }
-    if (state.detail && e instanceof ApiError && e.status === 404) { state.detail = null; shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Zurück"), "click", () => void show()))); return; }
+    if (state.detail && e instanceof ApiError && e.status === 404) { shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "‹ Zurück"), "click", goBack))); return; }
     shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void show())));
   }
 }
 
 async function start() {
-  setupPullToRefresh();
+  setupGestures();
+  history.scrollRestoration = "manual";
   // Code aus dem Link (#code=XXXX-XXXX): nur vorausfuellen, sofort aus der Adresszeile/Verlauf entfernen
   const m = /^#code=([0-9A-Za-z]{4}-?[0-9A-Za-z]{4})$/.exec(location.hash);
   if (location.hash) history.replaceState(null, "", location.pathname);
   try {
     state.me = (await api<{ me: Author }>("/web/api/me")).me;
+    // Neu laden: der Browser behaelt den Verlaufs-Eintrag – dieselbe Seite wieder zeigen
+    const s = readNav(history.state);
+    if (s) { depth = s.depth; applyRoute(s.r); restoreY = s.y ?? 0; } else history.replaceState(nav(), "");
     await show();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) loginView(m?.[1]?.toUpperCase() ?? "");

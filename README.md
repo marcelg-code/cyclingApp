@@ -1,6 +1,6 @@
 # RideApp
 
-> **Version 1.3.0** – neu: Handy-Ansicht startet in „Ich“ mit Wochenübersicht nach Zonen und Fitness-&-Form-Verlauf, Fahrten mit Zonen-Balken, Filter und Sortierung; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+> **Version 1.4.0** – neu: Handy-Ansicht mit antippbaren Wochen-Tagen (öffnet die Fahrt), Zurück per Wischen und Zurück-Taste, Home am Rechner mit Wochen-Säulen nach Zonen und Trainings-Vorschau; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
@@ -62,10 +62,10 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
 - **Community am Handy** (Web, nur lesen): Start im Reiter **Ich** mit **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone,
-  Mo–So als Zonen-Säulen) und **Fitness & Form** (Verlauf Fitness/Ermüdung, Form-Einordnung); dazu Feed, Woche, Mitglieder und – nach Häkchen –
+  Mo–So als Zonen-Säulen, Tag antippen = Fahrt öffnen) und **Fitness & Form** (Verlauf Fitness/Ermüdung, Form-Einordnung); dazu Feed, Woche, Mitglieder und – nach Häkchen –
   deine **Fahrten** mit Zonen-Balken, Suche, Filter (Art, Trainingsart, Dauer, Belastung) und Sortierung, **Fahrt-Details** (Key Facts,
   Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
-  Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen – koppeln per Einmal-Code aus der Desktop-App
+  Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen, zurück durch Wischen oder die Zurück-Taste – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
   👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
@@ -120,7 +120,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-451 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+459 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -135,6 +135,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v1.3.0 && git push origin v1.3.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.4.0 && git push origin v1.4.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

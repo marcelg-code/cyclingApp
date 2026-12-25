@@ -118,7 +118,9 @@ describe("Community ueber den lokalen Dienst", () => {
     const body = await r.json();
     expect(r.status).toBe(200);
     expect(body).toMatchObject({ code: expect.stringMatching(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/), ttlSec: 600, url: `${base}/` });
-    expect(JSON.stringify(body)).not.toMatch(/token|RA-/i);
+    // nur Code, Ablauf und Adresse – kein Token, keine Community-ID (RA-XXXX-XXXX-XX; der Zufallscode darf „RA-“ enthalten)
+    expect(Object.keys(body).sort()).toEqual(["code", "expiresAt", "ttlSec", "url"]);
+    expect(JSON.stringify(body)).not.toMatch(/token|\bRA-[0-9A-Z]{4}-[0-9A-Z]{4}-/i);
     // Handy loest den Code beim Community-Server ein
     const login = await fetch(`${base}/web/api/login`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base, "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36" }, body: JSON.stringify({ code: body.code }) });
     expect(login.status).toBe(200);

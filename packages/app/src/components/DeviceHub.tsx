@@ -211,8 +211,10 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
 }
 
 /**
- * Ohne den Browser-Schalter kann Chrome/Edge freigegebene Geraete nicht wiederfinden – dann braucht jedes Verbinden einen Klick.
- * Einmalige Anleitung, ausblendbar.
+ * Ohne die Browser-Funktion „WebBluetoothNewPermissionsBackend“ kann Chrome/Edge freigegebene Geraete nicht wiederfinden –
+ * dann braucht jedes Verbinden einen Klick. RideApp startet sein Fenster mit dieser Funktion; das wirkt aber nur, wenn der
+ * Browser nicht schon laeuft. Edge laeuft wegen „Startboost“ meist schon ab der Windows-Anmeldung im Hintergrund, und in
+ * edge://flags gibt es den Schalter (ab Edge ~150) nicht mehr – daher fuer Edge eine eigene Anleitung. Einmalig, ausblendbar.
  */
 const HINT_KEY = "rideapp.btRememberHint.hidden";
 function RememberHint() {
@@ -220,18 +222,31 @@ function RememberHint() {
   const [copied, setCopied] = useState(false);
   if (hidden || !isWebBluetoothAvailable() || canRememberDevices()) return null;
   const edge = typeof navigator !== "undefined" && /Edg\//.test(navigator.userAgent);
-  const flag = `${edge ? "edge" : "chrome"}://flags/#enable-web-bluetooth-new-permissions-backend`;
+  const target = edge ? "edge://settings/system" : "chrome://flags/#enable-web-bluetooth-new-permissions-backend";
   return (
     <div className="notice warn small bt-hint" role="note">
       <b>Bekannte Geräte automatisch verbinden</b>
-      <span>Damit Trainer, Uhr und Controller sich ohne Klick verbinden, einmalig im Browser einschalten:</span>
-      <ol>
-        <li>Neuen Tab öffnen und <code>{flag}</code> eingeben (Adresse kopieren ↓)</li>
-        <li>„Use the new permissions backend for Web Bluetooth“ auf <b>Enabled</b> stellen, Browser neu starten</li>
-        <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
-      </ol>
+      {edge ? (
+        <>
+          <span>Edge lief schon im Hintergrund, als RideApp gestartet ist – dann fehlt die Funktion zum Wiederfinden der Geräte. Einmalig:</span>
+          <ol>
+            <li>In Edge <code>{target}</code> öffnen (Adresse kopieren ↓) und <b>„Startboost“</b> sowie <b>„Erweiterungen und Apps im Hintergrund weiter ausführen …“</b> ausschalten</li>
+            <li>Alle Edge-Fenster schließen (oder den PC neu starten), dann RideApp starten – RideApp muss Edge als Erstes öffnen</li>
+            <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
+          </ol>
+        </>
+      ) : (
+        <>
+          <span>Damit Trainer, Uhr und Controller sich ohne Klick verbinden, einmalig im Browser einschalten:</span>
+          <ol>
+            <li>Neuen Tab öffnen und <code>{target}</code> eingeben (Adresse kopieren ↓)</li>
+            <li>„Use the new permissions backend for Web Bluetooth“ auf <b>Enabled</b> stellen, Browser neu starten</li>
+            <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
+          </ol>
+        </>
+      )}
       <div className="row-btns">
-        <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(flag).then(() => setCopied(true)).catch(() => {}); }}>{copied ? "Kopiert ✓" : "Adresse kopieren"}</button>
+        <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(target).then(() => setCopied(true)).catch(() => {}); }}>{copied ? "Kopiert ✓" : "Adresse kopieren"}</button>
         <button className="btn sm ghost" onClick={() => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* egal */ } setHidden(true); }}>Ausblenden</button>
       </div>
     </div>

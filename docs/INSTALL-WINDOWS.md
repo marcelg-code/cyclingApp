@@ -44,10 +44,17 @@ Bekannte Geräte verbinden sich beim nächsten Start automatisch – ohne Klick,
 alle 20 s auf ihr Signal). Ein Gerät, das du mit *Trennen* abmeldest, bleibt bis zum nächsten *Verbinden* getrennt.
 Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 
-> **Hinweis „Geräte merken“ im Verbindungsmenü:** Das Wiederfinden gekoppelter Geräte braucht in Edge/Chrome die Einstellung
-> *Web Bluetooth new permissions backend*. RideApp startet sein Fenster bereits damit; läuft Edge/Chrome schon, gilt sie erst nach
-> einem Neustart des Browsers. Alternativ einmalig `edge://flags/#enable-web-bluetooth-new-permissions-backend` (bzw. `chrome://…`)
-> öffnen → *Enabled* → *Neu starten*. Danach jedes Gerät **einmal** neu verbinden – ab dann geht es automatisch.
+> **Hinweis „Geräte merken“ im Verbindungsmenü:** Das Wiederfinden gekoppelter Geräte braucht in Edge/Chrome die Funktion
+> *Web Bluetooth new permissions backend*. RideApp startet sein Fenster bereits damit – das wirkt aber nur, wenn der Browser
+> **noch nicht läuft**.
+> - **Edge** (Standard): In `edge://flags` gibt es den Schalter nicht mehr. Edge läuft wegen *Startboost* meist schon ab der
+>   Windows-Anmeldung im Hintergrund. Daher einmalig `edge://settings/system` öffnen → **Startboost** und **Erweiterungen und
+>   Apps im Hintergrund weiter ausführen, wenn Microsoft Edge geschlossen ist** ausschalten → alle Edge-Fenster schließen (oder
+>   PC neu starten) → RideApp starten. RideApp muss Edge als Erstes öffnen; wer Edge vorher zum Surfen öffnet, startet es ohne
+>   die Funktion.
+> - **Chrome:** `chrome://flags/#enable-web-bluetooth-new-permissions-backend` → *Enabled* → *Neu starten* (gilt dann dauerhaft).
+>
+> Danach jedes Gerät **einmal** neu verbinden – ab dann geht es automatisch.
 
 ## 4. Training fahren
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
@@ -106,7 +113,7 @@ Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher 
 | Schalten ändert den Widerstand nicht / roter Hinweis „Trainer übernimmt den Widerstand nicht“ | Der Grund steht im Hinweis. Meist hält eine andere App die Steuerung: Zwift, Wahoo-App (auch auf dem Handy) schließen. RideApp sendet alle 2 s erneut und holt sich die Steuerung zurück; sonst Trainer im Verbindungsmenü trennen und neu verbinden. Im ERG-Modus regelt der KICKR 2–3 s nach. |
 | „Trainer übernimmt …“ bleibt stehen | Der Trainer antwortet nicht: Verbindung prüfen (Abstand, Strom), ggf. neu verbinden. |
 | Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
-| Bekannte Geräte verbinden sich nicht von selbst (Hinweis „Geräte merken“ im Verbindungsmenü) | Edge/Chrome ganz schließen und RideApp neu starten – oder die im Hinweis genannte Einstellung unter `edge://flags` einschalten. Danach jedes Gerät einmal neu verbinden. Mit *Trennen* abgemeldete Geräte bleiben bis zum nächsten *Verbinden* getrennt. |
+| Bekannte Geräte verbinden sich nicht von selbst (Hinweis „Geräte merken“ im Verbindungsmenü) | Edge: unter `edge://settings/system` *Startboost* und *im Hintergrund weiter ausführen* ausschalten, alle Edge-Fenster schließen, RideApp starten (siehe oben). Chrome: Schalter unter `chrome://flags` einschalten. Danach jedes Gerät einmal neu verbinden. Mit *Trennen* abgemeldete Geräte bleiben bis zum nächsten *Verbinden* getrennt. |
 | „Meine Statistik“ fehlt am Handy | Häkchen „Fahrt-Details und Statistik am Handy“ setzen und RideApp (ab v0.6.1) einmal starten – der Abgleich läuft automatisch. |
 | Zweite Zwift Play lässt sich nicht wählen | Im Dialog die noch nicht verbundene „Zwift Play“ wählen und an ihr eine Taste drücken. |
 | Neue Funktionen fehlen nach einem Update | Die alte Version läuft noch (Konsole zeigte „Läuft bereits“). Alle RideApp-Konsolenfenster schließen bzw. im Task-Manager „RideApp“ beenden, dann neu starten. |

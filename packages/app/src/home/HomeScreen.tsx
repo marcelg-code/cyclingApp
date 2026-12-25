@@ -2,9 +2,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   currentFtp,
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  KIND_LABEL, currentWeek, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
-  type RideRecord, type UserProfile, type Workout,
-} from "@rideapp/core";
+  KIND_LABEL, currentWeek, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, workoutInfo,
+  type RideRecord, type UserProfile, type Workout, fmtForm, fmtPmc } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
 import { CATEGORY_COLORS, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTimes, windowLabel } from "../theme";
@@ -13,6 +12,7 @@ import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { useAvatarProgress } from "../profile/AvatarBuilder";
 import { desktopApi, isDesktop, type FeedItem } from "../desktop/api";
+import { PlannedToday } from "./PlannedToday";
 
 export type HomeTarget = "ride" | "trainings" | "diary" | "period" | "community" | "outdoor";
 interface Props {
@@ -25,6 +25,8 @@ interface Props {
   onOpenProfile: (section: "record" | "settings") => void;
   /** aktuelle FTP fuer die Watt in der Trainings-Vorschau (sonst Profil) */
   ftp?: number;
+  /** geplante Einheit (intervals.icu/TrainingPeaks) als eigenes Workout uebernehmen und fahren */
+  onRidePlanned?: (w: Workout) => void;
 }
 
 const WorkoutPreviewDialog = lazyScreen(() => import("../trainings/WorkoutPreviewDialog").then((m) => m.WorkoutPreviewDialog));
@@ -47,6 +49,7 @@ export function dayZoneSeconds(rides: RideRecord[]): number[] {
 const DAY = 86_400_000;
 const greeting = (h: number) => (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 14 ? "Mahlzeit" : h < 18 ? "Hallo" : "Guten Abend");
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
 /** Wie viele Wochen in Folge (bis einschliesslich dieser bzw. letzter Woche) mindestens eine Fahrt? */
 export function weekStreak(rides: RideRecord[], now = Date.now()): number {
@@ -70,8 +73,10 @@ function Ring({ value, label, sub, color = "#3da5ff" }: { value: number; label: 
 }
 
 /** Start: kurze Zusammenfassung mit den wichtigsten Eckdaten und Wegen in die App. */
-export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile, ftp: ftpNow }: Props) {
+export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile, onRidePlanned, ftp: ftpNow }: Props) {
   const [preview, setPreview] = useState<string | null>(null);
+  /** Vorschau einer geplanten Einheit, die noch nicht in der Liste ist */
+  const [planPreview, setPlanPreview] = useState<Workout | null>(null);
   const ftp = ftpNow ?? currentFtp(profile);
   const now = useMemo(() => Date.now(), [rides]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useMemo(() => totals(rides), [rides]);
@@ -107,12 +112,14 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const weekZoneSum = weekZones.reduce((a, b) => a + b, 0);
   const zoneColor = (i: number) => (i < 7 ? ZONE_COLORS[(i + 1) as 1] : NO_POWER);
   const zoneName = (i: number) => (i < 7 ? `Z${i + 1} ${ZONE_NAMES[(i + 1) as 1]}` : "ohne Leistungsdaten");
-  const previewW = preview ? workouts.find((w) => w.id === preview) : undefined;
+  const previewW = preview ? workouts.find((w) => w.id === preview) : planPreview ?? undefined;
   const maxDay = Math.max(60, ...perDay);
   const goal = profile.weeklyGoal;
   const done = goal ? weekRides.reduce((s, r) => s + weeklyGoalValue(r, goal), 0) : weekRides.reduce((s, r) => s + r.summary.durationSec / 3600, 0);
-  const goalText = goal ? (goal.metric === "hours" ? `${Math.round(done * 60)} / ${Math.round(goal.value * 60)} min` : goal.metric === "km" ? `${fmtNum(done)} / ${goal.value} km` : `${fmtNum(done)} / ${goal.value} TSS`) : `${Math.round(done * 60)} min`;
+  const goalText = goal ? (goal.metric === "hours" ? `${Math.round(done * 60)} / ${Math.round(goal.value * 60)} min` : goal.metric === "km" ? `${fmtNum(done, 1)} / ${weeklyGoalLabel(goal)}` : `${fmtNum(done)} / ${weeklyGoalLabel(goal)}`) : `${Math.round(done * 60)} min`;
   const todayIdx = (new Date(now).getDay() + 6) % 7;
+  /** Tag mit mehreren Fahrten aufgeklappt */
+  const [selDay, setSelDay] = useState<number | null>(null);
 
   // Community-Vorschau (nur Desktop + Mitglied)
   const [feed, setFeed] = useState<FeedItem[] | null>(null);
@@ -163,8 +170,9 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
               )}
             </section>
           )}
+          {onRidePlanned && <PlannedToday ftp={ftp} onPreview={(w) => { setPreview(null); setPlanPreview(w); }} onRide={onRidePlanned} onFree={() => onRideWorkout("free")} />}
           <section className="panel home-suggest">
-            <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
+            <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? fmtForm(pmc.tsb) : "–"}</span></div>
             <h3>{suggestion.headline}</h3>
             {sw && <button className="hs-workout hs-preview" onClick={() => setPreview(sw.id)} title="Aufbau des Trainings ansehen"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}<span className="hs-more">Aufbau ›</span></button>}
             <p className="muted small">{suggestion.reason}</p>
@@ -196,9 +204,9 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
               {pmc && rides.length ? (
                 <>
                   <div className="hf-vals">
-                    <div><b>{Math.round(pmc.ctl)}</b><small>Fitness</small></div>
-                    <div><b>{Math.round(pmc.atl)}</b><small>Ermüdung</small></div>
-                    <div><b>{pmc.tsb >= 0 ? "+" : ""}{Math.round(pmc.tsb)}</b><small>Form</small></div>
+                    <div><b>{fmtPmc(pmc.ctl)}</b><small>Fitness</small></div>
+                    <div><b>{fmtPmc(pmc.atl)}</b><small>Ermüdung</small></div>
+                    <div><b>{fmtForm(pmc.tsb)}</b><small>Form</small></div>
                   </div>
                   <p className="muted small">{FORM_LABELS[formState(pmc.tsb)]}</p>
                 </>
@@ -268,15 +276,37 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
                 {weekZones.map((v, i) => (v > 0 ? <i key={i} style={{ flexGrow: v, background: zoneColor(i) }} title={`${zoneName(i)}: ${Math.round(v / 60)} min`} /> : null))}
               </div>
             )}
-            <div className="hw-days" aria-label="Minuten je Tag nach Leistungszonen">
-              {perDay.map((m, i) => (
-                <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min${m > 0 ? `\n${dayZones[i]!.map((v, j) => (v >= 60 ? `${zoneName(j)}: ${Math.round(v / 60)} min` : "")).filter(Boolean).join("\n")}` : ""}`}>
-                  <span className="hw-bar"><span className="hw-stack" style={{ height: `${(m / maxDay) * 100}%` }}>
-                    {dayZones[i]!.map((v, j) => (v > 0 ? <i key={j} style={{ flexGrow: v, background: zoneColor(j) }} /> : null))}
-                  </span></span><small>{WEEKDAYS[i]}</small>
-                </div>
-              ))}
+            <div className="hw-days" aria-label="Minuten je Tag nach Leistungszonen – Tag anklicken öffnet die Fahrt">
+              {perDay.map((m, i) => {
+                const list = dayRides[i]!;
+                const title = `${WEEKDAYS[i]}: ${Math.round(m)} min${m > 0 ? `\n${dayZones[i]!.map((v, j) => (v >= 60 ? `${zoneName(j)}: ${Math.round(v / 60)} min` : "")).filter(Boolean).join("\n")}` : ""}`;
+                const inner = (
+                  <>
+                    <span className="hw-bar"><span className="hw-stack" style={{ height: `${(m / maxDay) * 100}%` }}>
+                      {dayZones[i]!.map((v, j) => (v > 0 ? <i key={j} style={{ flexGrow: v, background: zoneColor(j) }} /> : null))}
+                    </span></span><small>{WEEKDAYS[i]}</small>
+                  </>
+                );
+                const cls = `${i === todayIdx ? "today" : ""}${selDay === i ? " sel" : ""}`;
+                return list.length ? (
+                  <button key={WEEKDAYS[i]} type="button" className={`${cls} hw-tap`} title={`${title}\n${list.length === 1 ? "Klicken: Fahrt öffnen" : "Klicken: Fahrten anzeigen"}`}
+                    aria-label={`${WEEKDAYS_LONG[i]}: ${Math.round(m)} min – ${list.length === 1 ? `„${list[0]!.name}“ öffnen` : `${list.length} Fahrten anzeigen`}`}
+                    aria-expanded={list.length > 1 ? selDay === i : undefined}
+                    onClick={() => { if (list.length === 1) onOpenRide(list[0]!.id); else setSelDay(selDay === i ? null : i); }}>{inner}</button>
+                ) : <div key={WEEKDAYS[i]} className={cls} title={title}>{inner}</div>;
+              })}
             </div>
+            {selDay !== null && dayRides[selDay]!.length > 1 && (
+              <ul className="hw-dayrides" aria-label={`Fahrten am ${WEEKDAYS_LONG[selDay]}`}>
+                {[...dayRides[selDay]!].sort((a, b) => a.startedAt - b.startedAt).map((r) => (
+                  <li key={r.id}><button type="button" onClick={() => onOpenRide(r.id)} style={{ ["--cat" as string]: CATEGORY_COLORS[r.category] }}>
+                    <span className="hr-name">{r.name}</span>
+                    <span className="muted small">{new Date(r.startedAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} · {fmtDur(r.summary.durationSec)} · {Math.round(r.summary.tss)} TSS</span>
+                    <span aria-hidden>›</span>
+                  </button></li>
+                ))}
+              </ul>
+            )}
           </section>
           <section className="panel home-goal">
             <div className="hs-head"><span className="dev-sub">Nächste Ziele</span></div>
@@ -303,7 +333,9 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
       {previewW && (
         <Suspense fallback={null}>
           <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} chillies={<span aria-label={`${workoutInfo(previewW).chillies} Chilis`}>{"🌶️".repeat(workoutInfo(previewW).chillies)}</span>}
-            onClose={() => setPreview(null)} onRide={(id) => { setPreview(null); onRideWorkout(id); }} onEdit={() => { setPreview(null); onTab("trainings"); }} />
+            onClose={() => { setPreview(null); setPlanPreview(null); }}
+            onRide={(id) => { const pw = planPreview; setPreview(null); setPlanPreview(null); if (pw && pw.id === id && onRidePlanned) onRidePlanned(pw); else onRideWorkout(id); }}
+            onEdit={() => { setPreview(null); setPlanPreview(null); onTab("trainings"); }} />
         </Suspense>
       )}
     </div>

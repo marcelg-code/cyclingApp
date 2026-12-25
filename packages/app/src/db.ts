@@ -2,8 +2,7 @@ import Dexie, { type Table } from "dexie";
 import {
   sanitizeWorkouts,
   WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type Achievement, type IndoorRideFile, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout,
-} from "@rideapp/core";
+  type Achievement, type IndoorRideFile, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
 export interface StoredStreams {
@@ -128,20 +127,37 @@ export const renameRoute = (id: string, name: string) => db.routes.update(id, { 
  * Outdoor-Fahrt → eigene Strecke. Mit gespeicherter GPS-Spur exakt; bei aelteren Fahrten ohne Spur aus Strecke und
  * Hoehenprofil (Kurven werden nachgebildet). Existiert sie schon, wird die vorhandene Strecke zurueckgegeben.
  */
+/** Herkunft einer Strecke aus einer Outdoor-Fahrt: Dienst (Wahoo, intervals.icu …), Geraet, Dateiformat */
+export const rideRouteSource = (ride: RideRecord) =>
+  makeRouteSource({ kind: ride.external?.kind, device: ride.outdoor?.device, fileName: ride.external?.kind === "file" ? ride.external.id : undefined });
+
+/** Aeltere Strecken aus Fahrten: Herkunft einmalig nachtragen */
+export async function backfillRouteSources(): Promise<number> {
+  const todo = await db.routes.filter((r) => !!r.rideId && !r.source).toArray();
+  let n = 0;
+  for (const r of todo) {
+    const ride = await db.rides.get(r.rideId!);
+    const source = ride ? rideRouteSource(ride) : undefined;
+    if (source) { await db.routes.update(r.id, { source }); n++; }
+  }
+  return n;
+}
+
 export async function routeFromRide(ride: RideRecord): Promise<UserRoute> {
   const existing = await db.routes.filter((r) => r.rideId === ride.id).first();
   if (existing) return existing;
+  const source = rideRouteSource(ride);
   const t = await db.tracks.get(ride.id);
   let route: UserRoute;
   if (t && t.track.length >= 2) {
-    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, points: t.track.map(([lat, lon, ele]) => ({ lat, lon, ele })) });
+    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, source, points: t.track.map(([lat, lon, ele]) => ({ lat, lon, ele })) });
   } else {
     const s = await getStreams(ride.id);
     if (!s?.ele || !s.speed.length) throw new Error("Für diese Fahrt fehlen Strecken- und Höhendaten");
     const dist: number[] = [];
     let d = 0;
     for (let i = 0; i < s.speed.length; i++) { d += (s.speed[i]! / 3.6); dist.push(d); }
-    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, synthetic: true, points: trackFromElevation(dist, s.ele) });
+    route = makeUserRoute({ id: newId(), name: ride.name, origin: "ride", rideId: ride.id, source, synthetic: true, points: trackFromElevation(dist, s.ele) });
   }
   await db.routes.put(route);
   return route;

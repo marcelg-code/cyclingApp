@@ -38,6 +38,7 @@ export * from "./challenges";
 export * from "./live";
 export * from "./plans";
 export * from "./customWorkout";
+export * from "./workoutFile";
 export * from "./personalStats";
 export * from "./workoutPreview";
 export * from "./knowledge";

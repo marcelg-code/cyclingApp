@@ -1,5 +1,5 @@
 import { KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, type KnowledgeBlock, type KnowledgeTopic } from "../../packages/core/src/knowledge";
-import { FORM_LABELS, formState, type FormState } from "../../packages/core/src/pmc";
+import { FORM_LABELS, fmtForm, fmtPmc, formState, type FormState } from "../../packages/core/src/pmc";
 import { pmcFromDays, weekSummary } from "../../packages/core/src/statsSeries";
 import { canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
@@ -520,7 +520,7 @@ function weekCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
     const total = segs.reduce((acc, x) => acc.map((v, i) => v + x[i]!), [0, 0, 0, 0, 0, 0, 0, 0]);
     const g = s.goal;
     const val = g ? (g.metric === "hours" ? w.sec / 3600 : g.metric === "km" ? w.km : w.tss) : 0;
-    const fmtGoal = (v: number) => (g?.metric === "hours" ? hours(v * 3600) : g?.metric === "km" ? `${num(v)} km` : `${num(v)} TSS`);
+    const fmtGoal = (v: number) => (g?.metric === "hours" ? hours(v * 3600) : g?.metric === "km" ? `${num(v, Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1)} km` : `${num(v)} TSS`);
     const title = state.weekOffset === 0 ? "Diese Woche" : state.weekOffset === -1 ? "Letzte Woche" : `Woche ab ${new Date(`${w.from}T12:00:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
     const nav = (dir: -1 | 1, label: string, dis: boolean) => on(h("button", { class: "btn ghost sm", type: "button", "aria-label": label, disabled: dis }, dir < 0 ? "‹" : "›"), "click", () => { state.weekOffset += dir; state.weekDay = null; draw(); });
     if (state.weekDay && !w.days.some((d) => d.d === state.weekDay)) state.weekDay = null;
@@ -572,9 +572,9 @@ function weekCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
 }
 
 // ---------- Ich: Fitness & Form (CTL/ATL) ----------
-const FORM_SHORT: Record<FormState, string> = { fresh: "Frisch", neutral: "Erholt", optimal: "Produktiv", tired: "Ermüdet", overreached: "Stark ermüdet" };
-/** Vorzeichen mit echtem Minus, ohne „−0“ */
-const signed = (v: number) => { const r = Math.round(v); return r > 0 ? `+${num(r)}` : r < 0 ? `−${num(-r)}` : "0"; };
+const FORM_SHORT: Record<FormState, string> = { transition: "Sehr frisch", fresh: "Frisch", neutral: "Neutral", optimal: "Produktiv", overreached: "Hohes Risiko" };
+/** Form mit einer Nachkommastelle, echtem Minus, ohne „−0“ */
+const signed = fmtForm;
 
 function fitnessCard(s: Stats): HTMLElement {
   const box = h("section", { class: "card home-card fit-card" });
@@ -601,7 +601,7 @@ function fitnessCard(s: Stats): HTMLElement {
     // Form (TSB) als Flaeche um die Nulllinie waere eine zweite Skala – daher nur Fitness/Ermuedung als Linien, Form als Zahl
     const cursor = sv("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "cursor", visibility: "hidden" });
     const dotC = sv("circle", { r: 3.5, class: "dot-ctl", visibility: "hidden" }), dotA = sv("circle", { r: 3.5, class: "dot-atl", visibility: "hidden" });
-    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pmc-chart", role: "img", "aria-label": `Fitness ${num(last.ctl)}, Ermüdung ${num(last.atl)}, Form ${signed(last.tsb)} – Verlauf der letzten ${state.pmcDays} Tage` },
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pmc-chart", role: "img", "aria-label": `Fitness ${fmtPmc(last.ctl)}, Ermüdung ${fmtPmc(last.atl)}, Form ${signed(last.tsb)} – Verlauf der letzten ${state.pmcDays} Tage` },
       ...grid, ...xTicks,
       sv("path", { d: path((p) => p.atl), class: "line-atl" }),
       sv("path", { d: path((p) => p.ctl), class: "line-ctl" }),
@@ -617,7 +617,7 @@ function fitnessCard(s: Stats): HTMLElement {
       dotC.setAttribute("cx", String(x(i))); dotC.setAttribute("cy", String(y(p.ctl)));
       dotA.setAttribute("cx", String(x(i))); dotA.setAttribute("cy", String(y(p.atl)));
       readout.replaceChildren(h("b", {}, i === pts.length - 1 ? "Heute" : new Date(`${p.d}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })),
-        ` · Fitness ${num(p.ctl)} · Ermüdung ${num(p.atl)} · Form ${signed(p.tsb)}${p.tss ? ` · ${num(p.tss)} TSS` : ""}`);
+        ` · Fitness ${fmtPmc(p.ctl)} · Ermüdung ${fmtPmc(p.atl)} · Form ${signed(p.tsb)}${p.tss ? ` · ${num(p.tss)} TSS` : ""}`);
     };
     svg.addEventListener("pointermove", pick);
     svg.addEventListener("pointerdown", pick);
@@ -628,7 +628,7 @@ function fitnessCard(s: Stats): HTMLElement {
     box.replaceChildren(
       h("div", { class: "head" }, h("h2", {}, "Fitness & Form"), seg),
       h("div", { class: "pmc-top" },
-        kpi("Fitness", num(last.ctl), "k-ctl", "ctl"), kpi("Ermüdung", num(last.atl), "k-atl", "atl"),
+        kpi("Fitness", fmtPmc(last.ctl), "k-ctl", "ctl"), kpi("Ermüdung", fmtPmc(last.atl), "k-atl", "atl"),
         h("div", { class: `form-badge f-${form}`, title: FORM_LABELS[form] }, h("span", { class: "small" }, `Form ${signed(last.tsb)}`), h("b", {}, FORM_SHORT[form]))),
       svg, readout,
       h("p", { class: "muted small" }, FORM_LABELS[form]));

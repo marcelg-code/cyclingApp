@@ -14,7 +14,7 @@ import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWa
 import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, MAX_DETAILS_PER_REQUEST, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
-import { IntervalsClient, IntervalsError, isIsoDate, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
+import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
@@ -474,6 +474,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const oldest = url.searchParams.get("oldest") ?? "", newest = url.searchParams.get("newest") ?? "";
       if (!isIsoDate(oldest) || !isIsoDate(newest) || oldest > newest) throw new HttpError(400, "Ungültiger Zeitraum");
       return send(res, 200, { activities: await intervals.listIndoor(key, oldest, newest) });
+    }
+    if (m === "GET" && path === "/api/intervals/planned") {
+      const oldest = url.searchParams.get("oldest") ?? "", newest = url.searchParams.get("newest") ?? "";
+      if (!isIsoDate(oldest) || !isIsoDate(newest) || oldest > newest || daysBetween(oldest, newest) > MAX_PLANNED_DAYS) throw new HttpError(400, "Ungültiger Zeitraum");
+      return send(res, 200, { planned: await intervals.listPlanned(key, oldest, newest) });
     }
     const fit = /^\/api\/intervals\/activities\/([^/]{1,40})\/fit$/.exec(path);
     if (m === "GET" && fit) {

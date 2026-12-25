@@ -19,6 +19,7 @@ import { useAvatarProgress } from "./profile/useAvatarProgress";
 import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { isDesktop } from "./desktop/api";
+import { upsertCustomWorkout } from "./trainings/workoutImport";
 import { refreshAchievements, syncCommunity } from "./community/sync";
 import type { StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
@@ -237,6 +238,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={workouts} ftp={ride.ftp}
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
+          onRidePlanned={(w) => { updateProfile(upsertCustomWorkout(profile, w)); if (ride.elapsed === 0) setWorkoutId(w.id); setTab("ride"); }}
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
         {tab === "info" && <KnowledgeScreen topic={infoTopic} />}
         {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}

@@ -69,6 +69,9 @@ export function freshLive<T extends ReturnType<typeof pickLive>>(l: T, now: numb
 
 /** Hoechstens so viele verpasste Sekunden werden nachgetragen (Fenster im Hintergrund: Browser drosselt Timer auf 1/min). Laengere Luecken (Ruhezustand) zaehlen als Pause. */
 export const MAX_CATCHUP_SEC = 120;
+/** Takt der virtuellen Strecke (Physik + Fahrbild); aufgezeichnet wird je volle Sekunde */
+export const TICK_MS = 500;
+const TICKS_PER_SEC = 1000 / TICK_MS;
 
 /** Zwischenstand einer laufenden Fahrt (gegen Datenverlust beim Schliessen/Absturz) */
 export const DRAFT_KEY = "rideapp.rideDraft.v1";
@@ -137,7 +140,10 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const [intensity, setIntensity] = useState(100);
   /** Sekunden ohne Treten (running) bzw. in Pause/Nachfrage */
   const [idleSec, setIdleSec] = useState(0);
-  const [virtual, setVirtual] = useState<VirtualState>({ distM: 0, speedMs: 0 });
+  const [virtual, setVirtualState] = useState<VirtualState>({ distM: 0, speedMs: 0 });
+  /** Stand der virtuellen Strecke fuer den Takt – unabhaengig vom Rendern (zwei Halbtakte ohne Rendern dazwischen verlieren nichts) */
+  const virtRef = useRef<VirtualState>(virtual);
+  const setVirtual = useCallback((v: VirtualState) => { virtRef.current = v; setVirtualState(v); }, []);
   const [lastFinished, setLastFinished] = useState<RideRecord | null>(null);
   /** Uebersprungene Plan-Sekunden ("naechster Block") */
   const [planOffset, setPlanOffset] = useState(0);
@@ -149,6 +155,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   /** Wurde (auch nur zeitweise) mit dem simulierten Trainer gefahren? */
   const simUsed = useRef(false);
   const lastTick = useRef(0);
+  /** halbe Sekunden seit der letzten Aufzeichnung */
+  const halfTick = useRef(0);
 
   const elapsed = samples.length;
   const planT = elapsed + planOffset;
@@ -160,7 +168,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   /** Effektive Steigung fuer den Trainer: Strecke + virtueller Gang (je Gang 0,6 %) */
   const effGrade = Math.max(-10, Math.min(20, routeGradeNow + (gear - 12) * 0.6));
 
-  // Refs fuer den 1-Hz-Takt (immer aktuelle Werte, ohne den Takt neu zu starten)
+  // Refs fuer den Takt (immer aktuelle Werte, ohne den Takt neu zu starten)
   const r = useRef({ status, target, idleSec, virtual, route, rider, samples, startedAt, planT, simMode, workout });
   r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt, planT, simMode, workout };
   const finishRef = useRef<(auto: boolean) => Promise<RideRecord | null>>(async () => null);
@@ -168,17 +176,20 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const workoutDone = !isFree && planT >= total && elapsed > 0;
   useEffect(() => { if (workoutDone && status === "running") setStatus("finished"); }, [workoutDone, status]);
 
-  // 1-Hz-Takt: Aufzeichnung, Auto-Start/-Pause/-Ende, virtuelle Strecke.
+  // Takt alle 0,5 s: virtuelle Strecke (Physik, Fahrbild) doppelt so oft – das Bild bekommt kleinere Tempo-Spruenge.
+  // Aufzeichnung, Auto-Start/-Pause/-Ende weiter je volle Sekunde (1 Hz, wie in allen Dateien und Kennzahlen).
   // Verpasste Takte (gedrosselte Timer im Hintergrund) werden nachgetragen, damit keine Fahrzeit verloren geht.
   useEffect(() => {
     if (status === "idle" || status === "finished" || status === "paused") return;
     lastTick.current = Date.now();
+    halfTick.current = 0;
+    const dt = TICK_MS / 1000;
     const id = setInterval(() => {
       const now = Date.now();
-      // je Takt mindestens 1 s; laengere Luecken laut Uhr werden aufgefuellt (lastTick nie weit vor der Uhr)
-      let n = Math.max(1, Math.round((now - lastTick.current) / 1000));
-      if (n > MAX_CATCHUP_SEC) { lastTick.current = now; n = 1; } // Ruhezustand o. ae.: nicht auffuellen
-      else lastTick.current = Math.min(lastTick.current + n * 1000, now + 500);
+      // je Takt mindestens ein Schritt; laengere Luecken laut Uhr werden aufgefuellt (lastTick nie weit vor der Uhr)
+      let n = Math.max(1, Math.round((now - lastTick.current) / TICK_MS));
+      if (n > MAX_CATCHUP_SEC * TICKS_PER_SEC) { lastTick.current = now; n = 1; } // Ruhezustand o. ae.: nicht auffuellen
+      else lastTick.current = Math.min(lastTick.current + n * TICK_MS, now + TICK_MS / 2);
       const l = freshLive(liveRef.current, now);
       const c = r.current;
       const pedal = isPedaling(l);
@@ -191,31 +202,39 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       }
       if (c.status === "running") {
         if (l.trainerId?.startsWith("sim-")) simUsed.current = true;
-        let v = c.virtual;
+        let v = virtRef.current;
         const add: Sample[] = [];
         for (let k = 0; k < n; k++) {
-          v = advanceVirtual(v, l.power, 1, c.route, c.rider);
+          v = advanceVirtual(v, l.power, dt, c.route, c.rider);
+          if (++halfTick.current < TICKS_PER_SEC) continue;
+          halfTick.current = 0; // volle Sekunde: aufzeichnen
           const ele = Math.round(routeAt(c.route, c.route.profile.ele, v.distM) * 10) / 10;
           const grade = Math.round(routeAt(c.route, c.route.profile.grade, v.distM) * 1000) / 10;
-          add.push({ power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (c.simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT + k });
+          add.push({ power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (c.simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT + add.length });
         }
         setVirtual(v);
+        if (!add.length) return;
         setSamples((s) => s.concat(add));
+        const secs = add.length;
         if (pedal) { if (c.idleSec) setIdleSec(0); }
-        else if (c.idleSec + n >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
-        else setIdleSec(c.idleSec + n);
+        else if (c.idleSec + secs >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
+        else setIdleSec(c.idleSec + secs);
         return;
       }
       // autoPaused / confirmEnd: ausrollen lassen, bei Tritt sofort weiter
-      let v = c.virtual;
-      for (let k = 0; k < n; k++) v = advanceVirtual(v, 0, 1, c.route, c.rider);
+      let v = virtRef.current, secs = 0;
+      for (let k = 0; k < n; k++) {
+        v = advanceVirtual(v, 0, dt, c.route, c.rider);
+        if (++halfTick.current >= TICKS_PER_SEC) { halfTick.current = 0; secs++; }
+      }
       setVirtual(v);
       if (pedal) { setStatus("running"); setIdleSec(0); return; }
-      const next = c.idleSec + n;
+      if (!secs) return;
+      const next = c.idleSec + secs;
       if (c.status === "autoPaused" && next >= AUTO.askAfterSec) { setStatus("confirmEnd"); setIdleSec(0); return; }
       if (c.status === "confirmEnd" && next >= AUTO.endAfterSec) { void finishRef.current(true); return; }
       setIdleSec(next);
-    }, 1000);
+    }, TICK_MS);
     return () => clearInterval(id);
   }, [status]);
 

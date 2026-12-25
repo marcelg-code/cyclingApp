@@ -80,7 +80,9 @@ describe("Fahrphysik – Pruefung gegen Referenz und Grenzfaelle", () => {
   it("Strecken-Modus: Rollwiderstand und Luftwiderstandsbeiwert fuer den Trainer kommen vom Rad", () => {
     const tt = bikeSetup(newBike("tt", "t"), 75), city = bikeSetup(newBike("city", "c"), 75);
     const a = trainerSimParams(tt), b = trainerSimParams(city);
-    expect(Math.abs(a.cw - 0.5 * 1.2 * tt.cda)).toBeLessThanOrEqual(0.005); // FTMS: Cw in kg/m = ½·ρ·CdA, Aufloesung 0,01
+    expect(Math.abs(a.cw - 1.2 * tt.cda)).toBeLessThanOrEqual(0.005); // FE-C/FTMS: Cw in kg/m = CdA·ρ (Trainer rechnet ½·Cw·v²), Aufloesung 0,01
+    // Standardwert der Spezifikation: 0,40 m² bei 1,275 kg/m³ → 0,51 kg/m
+    expect(trainerSimParams({ ...tt, cda: 0.4, crrV: 0 }, 1.275).cw).toBe(0.51);
     expect(a.cw).toBeLessThan(b.cw);
     expect(a.crr).toBeLessThan(b.crr);
     // im gueltigen FTMS-Wertebereich (uint8: Crr·10⁴ ≤ 255, Cw·100 ≤ 255)

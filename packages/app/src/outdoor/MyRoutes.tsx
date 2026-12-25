@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { SCENERY_LABEL, isLoop, type Scenery, type UserRoute } from "@rideapp/core";
-import { deleteRoute, renameRoute, setRouteScenery } from "../db";
+import { SCENERY_LABEL, isLoop, routeSourceLabel, type Scenery, type UserRoute } from "@rideapp/core";
+import { backfillRouteSources, deleteRoute, renameRoute, setRouteScenery } from "../db";
 import { useUserRoutes } from "../useLive";
 import { desktopApi, isDesktop, type WahooStatus } from "../desktop/api";
 import { exportRouteFit, exportRouteGpx, sendRouteToWahoo } from "./routeActions";
@@ -34,6 +34,7 @@ export function MyRoutes({ onRide, onEdit, onAnalyse }: { onRide: (routeId: stri
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  useEffect(() => { void backfillRouteSources().catch(() => {}); }, []);
   useEffect(() => { if (isDesktop()) void desktopApi.status().then((s) => setWahoo(s.wahoo ?? null)).catch(() => {}); }, []);
   const wahooReady = !!wahoo?.connected && !!wahoo.settings.routes && !!wahoo.routesAllowed;
 
@@ -67,7 +68,9 @@ export function MyRoutes({ onRide, onEdit, onAnalyse }: { onRide: (routeId: stri
                   <button className="btn sm primary" type="submit">OK</button>
                 </form>
               ) : <b>{r.name}</b>}
-              <small>{fmtNum(r.distanceM / 1000, 1)} km · ↑ {r.gainM} Hm · {isLoop(r) ? "Rundkurs" : "A → B (indoor hin & zurück)"} · <span className="chip">{ORIGIN[r.origin]}</span>
+              <small>{fmtNum(r.distanceM / 1000, 1)} km · ↑ {r.gainM} Hm · {isLoop(r) ? "Rundkurs" : "A → B (indoor hin & zurück)"} · {routeSourceLabel(r)
+                  ? <span className="chip src" title="Herkunft der Strecke">{routeSourceLabel(r)}</span>
+                  : <span className="chip">{ORIGIN[r.origin]}</span>}
                 {r.synthetic && <span className="chip" title="Für diese Fahrt lag keine GPS-Spur vor – Höhenprofil echt, Kurven nachgebildet">Kurven nachgebildet</span>}
                 {r.wahoo && <span className="chip ok" title={new Date(r.wahoo.at).toLocaleString("de-DE")}>bei Wahoo</span>}</small>
               <label className="ri-world small">Welt{" "}

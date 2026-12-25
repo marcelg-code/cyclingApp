@@ -24,6 +24,8 @@ export interface DesktopStatus {
 }
 
 // ---------- Import-Quellen ----------
+/** Geplante Einheit aus dem intervals.icu-Kalender (auch von TrainingPeaks synchronisiert) */
+export interface IntervalsPlanned { id: string; name: string; date: string; description: string; durationSec: number; load: number | null; type: string; zwo: string | null }
 export interface IntervalsActivity { id: string; name: string; startedAt: number; type: string; source: string; durationSec: number; distanceKm: number; avgWatts: number | null; downloadable: boolean }
 export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
@@ -162,6 +164,7 @@ export const desktopApi = {
   intervalsConnect: (apiKey: string) => call<DesktopStatus>("/api/intervals/key", { method: "PUT", body: JSON.stringify({ apiKey }) }),
   intervalsDisconnect: () => call<DesktopStatus>("/api/intervals/key", { method: "DELETE" }),
   intervalsActivities: (oldest: string, newest: string) => call<{ activities: IntervalsActivity[] }>(`/api/intervals/activities?oldest=${oldest}&newest=${newest}`),
+  intervalsPlanned: (oldest: string, newest: string) => call<{ planned: IntervalsPlanned[] }>(`/api/intervals/planned?oldest=${oldest}&newest=${newest}`),
   intervalsFit: (id: string) => call<{ fitBase64: string }>(`/api/intervals/activities/${encodeURIComponent(id)}/fit`),
   zwiftSetFolder: (folder: string) => call<DesktopStatus>("/api/zwift/settings", { method: "PUT", body: JSON.stringify({ folder }) }),
   zwiftFiles: () => call<{ folder: string; files: ZwiftFileInfo[] }>("/api/zwift/files"),

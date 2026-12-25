@@ -3,7 +3,8 @@ import { courseFromLegs } from "./virtualRoutes";
 import { decodeFit, encodeFitCourse } from "./fit";
 import { parseGpx, toGpx } from "./gpx";
 import { advanceVirtual, routeAt } from "./virtualRoutes";
-import { isLoop, makeUserRoute, pickScenery, sanitizeUserRoute, routePoints, simplifyTrack, trackFromElevation, virtualFromUserRoute } from "./userRoutes";
+import { gpxCreator, importActivityFile } from "./activityImport";
+import { isLoop, makeRouteSource, makeUserRoute, pickScenery, routeSourceLabel, sanitizeUserRoute, routePoints, simplifyTrack, trackFromElevation, virtualFromUserRoute } from "./userRoutes";
 
 const rider = { massKg: 82, cda: 0.32, crr: 0.004, eta: 0.977 };
 /** 8 km A→B mit 3 km Anstieg 6 % und einer Kurve */
@@ -96,5 +97,38 @@ describe("Eigene Strecken", () => {
     expect("scenery" in sanitizeUserRoute({ ...r, scenery: "mars" })!).toBe(false);
     expect(sanitizeUserRoute({ ...r, surfaces: ["gravel", "asphalt", "lava"] })!.surfaces).toEqual(["asphalt", "gravel"]);
     expect("surfaces" in sanitizeUserRoute({ ...r, surfaces: "asphalt" })!).toBe(false);
+  });
+});
+
+describe("Herkunft eigener Strecken", () => {
+  it("baut die Herkunft aus Dienst, Geraet und Datei", () => {
+    expect(makeRouteSource({ kind: "wahoo", device: "ELEMNT BOLT" })).toEqual({ app: "Wahoo", device: "ELEMNT BOLT" });
+    expect(makeRouteSource({ kind: "file", fileName: "tour.GPX:1700000000000", app: "Komoot" })).toEqual({ app: "Komoot", format: "gpx" });
+    expect(makeRouteSource({ kind: "file", device: "Garmin", format: "fit" })).toEqual({ device: "Garmin", format: "fit" });
+    expect(makeRouteSource({ kind: "wahoo", device: "Wahoo" })).toEqual({ app: "Wahoo" }); // doppelt → einmal
+    expect(makeRouteSource({ kind: "file" })).toBeUndefined();
+  });
+  it("zeigt einen kurzen Hinweis je Herkunft", () => {
+    expect(routeSourceLabel({ origin: "ride", source: { app: "Wahoo", device: "ELEMNT BOLT" } })).toBe("Fahrt mit Wahoo · ELEMNT BOLT");
+    expect(routeSourceLabel({ origin: "ride", source: { app: "intervals.icu" } })).toBe("Fahrt mit intervals.icu");
+    expect(routeSourceLabel({ origin: "ride", source: { format: "fit" } })).toBe("Fahrt aus FIT-Datei");
+    expect(routeSourceLabel({ origin: "file", source: { app: "Komoot", format: "gpx" } })).toBe("GPX von Komoot");
+    expect(routeSourceLabel({ origin: "file", source: { device: "Garmin", format: "fit" } })).toBe("FIT-Datei von Garmin");
+    expect(routeSourceLabel({ origin: "file", source: { format: "gpx" } })).toBe("GPX-Datei");
+    expect(routeSourceLabel({ origin: "planned" })).toBeNull();
+    expect(routeSourceLabel({ origin: "ride" })).toBeNull();
+  });
+  it("bleibt in der Sicherung erhalten, fremde Felder fallen weg", () => {
+    const r = makeUserRoute({ id: "route-src-1", name: "X", origin: "file", points: [{ lat: 48, lon: 8, ele: 1 }, { lat: 48.01, lon: 8, ele: 2 }], source: { app: "Komoot", format: "gpx" } });
+    expect(sanitizeUserRoute(JSON.parse(JSON.stringify({ ...r, source: { ...r.source, evil: "<script>", format: "exe" } })))!.source).toEqual({ app: "Komoot" });
+    expect(sanitizeUserRoute(r)!.source).toEqual({ app: "Komoot", format: "gpx" });
+  });
+  it("liest die App aus dem GPX-creator", () => {
+    expect(gpxCreator(`<?xml version="1.0"?><gpx version="1.1" creator="https://www.komoot.de" xmlns="x">`)).toBe("Komoot");
+    expect(gpxCreator(`<gpx creator='StravaGPX Android'>`)).toBe("Strava");
+    expect(gpxCreator(`<gpx creator="Mein Tool 2.0 <b>">`)).toBe("Mein Tool 2.0");
+    expect(gpxCreator(`<gpx version="1.1">`)).toBeUndefined();
+    const act = importActivityFile("t.gpx", new TextEncoder().encode(`<gpx creator="Garmin Connect"><trk><trkseg><trkpt lat="48" lon="8"><ele>1</ele></trkpt><trkpt lat="48.01" lon="8"><ele>2</ele></trkpt></trkseg></trk></gpx>`));
+    expect(act.source).toMatchObject({ app: "Garmin", format: "gpx" });
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FOLLOW_SNAP_M, MAX_LEAN, elevationAhead, followDistance, leanAngle, roadAhead, visualRise } from "./worldView";
-import { buildVirtualRoute, courseFromLegs, despikeProfile, trimEdgeArtifacts, virtualRoute } from "./virtualRoutes";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FOLLOW_SNAP_M, MAX_LEAN, MAX_VISUAL_SLOPE, elevationAhead, followDistance, leanAngle, roadAhead, visualHeight, visualSlope } from "./worldView";
+import { buildVirtualRoute, courseFromLegs, despikeProfile, routeAt, trimEdgeArtifacts, virtualRoute, VIRTUAL_ROUTES, type VirtualRoute } from "./virtualRoutes";
+import { importActivityFile } from "./activityImport";
+import { makeUserRoute, virtualFromUserRoute } from "./userRoutes";
 
 /** Fahrt mit unregelmaessigen 1-Hz-Messwerten (0,85–1,2 s) und wechselndem Tempo, 60 Bilder/s. */
 function simulate(speeds: (t: number) => number, seconds: number) {
@@ -96,16 +100,85 @@ describe("roadAhead", () => {
     const r = buildVirtualRoute("t", "t", "", "alpine", courseFromLegs(legs));
     const up = roadAhead(r, 600, opts).find((p) => p.fwd >= 100)!;
     expect(up.h / up.fwd).toBeGreaterThan(0.1); // sichtbar steiler als echt (6 %)
-    expect(up.h / up.fwd).toBeLessThanOrEqual(0.22 + 1e-9);
+    expect(up.h / up.fwd).toBeLessThanOrEqual(MAX_VISUAL_SLOPE + 1e-9);
     const down = roadAhead(r, 2100, opts).find((p) => p.fwd >= 100)!;
     expect(down.h).toBeLessThan(0);
   });
 
-  it("visualRise: monoton, begrenzt, flach bleibt flach", () => {
-    expect(visualRise(0, 100)).toBe(0);
-    expect(visualRise(1, 100)).toBeGreaterThan(visualRise(0.5, 100));
-    expect(visualRise(1000, 100)).toBeLessThanOrEqual(22 + 1e-9);
-    expect(visualRise(-1000, 100)).toBeGreaterThanOrEqual(-22 - 1e-9);
+  it("visualSlope: ungerade, streng monoton, flach bleibt flach, steil bleibt unterscheidbar", () => {
+    expect(visualSlope(0)).toBe(0);
+    expect(visualSlope(-0.06)).toBeCloseTo(-visualSlope(0.06), 12);
+    for (let g = -0.3; g < 0.3; g += 0.005) expect(visualSlope(g + 0.005)).toBeGreaterThan(visualSlope(g));
+    expect(visualSlope(0.02) / 0.02).toBeCloseTo(2.5, 1); // sanft: 2,5-fach
+    expect(visualSlope(0.18) / visualSlope(0.12)).toBeGreaterThan(1.15); // 18 % sichtbar steiler als 12 %
+    expect(visualSlope(1)).toBeLessThanOrEqual(MAX_VISUAL_SLOPE);
+  });
+});
+
+/** Gezeichnete Neigung eines Abschnitts [d, d+ds], gesehen vom Fahrer an D */
+function drawnSlope(r: VirtualRoute, D: number, d: number, ds = 10) {
+  const pts = roadAhead(r, D, { seg: 5, count: Math.ceil((d + ds - D) / 5) + 2, maxTurn: 1.15, behind: 0 });
+  const h = (x: number) => { const i = pts.findIndex((p) => p.d >= x); if (pts[i]!.d === x) return pts[i]!.h; const a = pts[i - 1]!, b = pts[i]!; return a.h + ((b.h - a.h) * (x - a.d)) / (b.d - a.d); };
+  return (h(d + ds) - h(d)) / ds;
+}
+/** Steigung, mit der Widerstand und Anzeige rechnen (gemittelt ueber denselben Abschnitt) */
+function shownGrade(r: VirtualRoute, d: number, ds = 10) {
+  let s = 0;
+  for (let k = 0; k <= 10; k++) s += routeAt(r, r.profile.grade, d + (ds * k) / 10);
+  return s / 11;
+}
+
+describe("Steigung im Fahrbild = Steigung der Strecke", () => {
+  const legs = [{ len: 400, grade: 0, turn: 0 }, { len: 800, grade: 0.03, turn: 0 }, { len: 600, grade: 0.12, turn: 20 }, { len: 500, grade: 0.18, turn: 0 },
+    { len: 900, grade: -0.08, turn: -30 }, { len: 700, grade: 0.06, turn: 0 }, { len: 1500, grade: -0.04, turn: 0 }];
+  const r = buildVirtualRoute("t", "t", "", "alpine", courseFromLegs(legs));
+
+  it("jeder Abschnitt hat die scheinbare Steigung seiner echten Steigung – egal wo der Fahrer steht", () => {
+    for (const d of [600, 1000, 1500, 2000, 2400, 2800, 3500, 4500]) {
+      const want = visualSlope(shownGrade(r, d));
+      for (const back of [0, 120, 400, 800]) {
+        const D = d - back;
+        if (D < 0) continue;
+        expect(drawnSlope(r, D, d)).toBeCloseTo(want, 2);
+      }
+    }
+  });
+
+  it("Reihenfolge bleibt: flach < 3 % < 6 % < 12 % < 18 %, Abfahrten zeigen nach unten", () => {
+    const at = (d: number) => drawnSlope(r, d - 50, d);
+    const flat = at(200), g3 = at(800), g12 = at(1500), g18 = at(2050), down8 = at(2600), g6 = at(3300), down4 = at(4200);
+    expect(Math.abs(flat)).toBeLessThan(0.005);
+    expect(g3).toBeGreaterThan(0.06);
+    expect(g6).toBeGreaterThan(g3);
+    expect(g12).toBeGreaterThan(g6);
+    expect(g18).toBeGreaterThan(g12 * 1.1);
+    expect(down8).toBeLessThan(down4);
+    expect(down4).toBeLessThan(-0.07);
+  });
+
+  it("eingebaute Strecken: ueberall Neigung = visualSlope(Steigung), auch ueber die Rundengrenze stetig", () => {
+    for (const id of VIRTUAL_ROUTES.map((x) => x.id).slice(0, 8)) {
+      const vr = virtualRoute(id);
+      for (let d = 50; d < vr.lengthM - 50; d += vr.lengthM / 37) expect(drawnSlope(vr, d - 30, d)).toBeCloseTo(visualSlope(shownGrade(vr, d)), 2);
+      const L = vr.lengthM;
+      expect(Math.abs(visualHeight(vr, L + 0.01) - visualHeight(vr, L - 0.01))).toBeLessThan(0.05);
+      expect(Math.abs(visualHeight(vr, 2 * L + 3) - visualHeight(vr, L + 3) - (visualHeight(vr, L + 3) - visualHeight(vr, 3)))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("importierte Strecken (GPX/FIT): Neigung folgt der beruhigten GPS-Steigung, Vorzeichen stimmt", () => {
+    const dir = join(__dirname, "..", "test-data");
+    for (const f of ["testfahrt.gpx", "testrunde-route.gpx", "testfahrt-wahoo.fit"]) {
+      const act = importActivityFile(f, new Uint8Array(readFileSync(join(dir, f))));
+      const vr = virtualFromUserRoute(makeUserRoute({ id: "testroute-1", name: f, origin: "file", points: act.points }));
+      let n = 0;
+      for (let d = 60; d < vr.lengthM - 60; d += 47) {
+        const g = shownGrade(vr, d), s = drawnSlope(vr, d - 80, d);
+        expect(s).toBeCloseTo(visualSlope(g), 2);
+        if (Math.abs(g) > 0.01) { expect(Math.sign(s)).toBe(Math.sign(g)); n++; }
+      }
+      expect(n).toBeGreaterThan(5);
+    }
   });
 });
 

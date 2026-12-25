@@ -52,7 +52,10 @@ export function isoWeek(at: number): string {
 
 export const weeklyGoalValue = (r: RideRecord, g: WeeklyGoal) =>
   g.metric === "hours" ? r.summary.durationSec / 3600 : g.metric === "km" ? r.summary.distanceKm : r.summary.tss;
-export const weeklyGoalLabel = (g: WeeklyGoal) => (g.metric === "hours" ? `${fmtInt(g.value)} h` : g.metric === "km" ? `${fmtInt(g.value)} km` : `${fmtInt(g.value)} TSS`);
+/** Wochenziel auf eine Nachkommastelle (7,5 h); ganze Zahlen ohne „,0“ */
+export const roundGoal = (v: number) => Math.round(v * 10) / 10;
+const fmtGoal = (v: number) => { const r = roundGoal(v); return r.toLocaleString("de-DE", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 }); };
+export const weeklyGoalLabel = (g: WeeklyGoal) => (g.metric === "hours" ? `${fmtGoal(g.value)} h` : g.metric === "km" ? `${fmtGoal(g.value)} km` : `${fmtGoal(g.value)} TSS`);
 
 /** Fahrten, die fuer Erfolge zaehlen: alles ausser Demo-Daten. */
 export const countsForAchievements = (r: RideRecord) => isRealRide(r);

@@ -88,6 +88,48 @@ Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt i
 - Grenzen: höchstens 60 Bausteine, 6 h und 200 eigene Workouts. Beim Laden und Einspielen wird jedes Workout geprüft
   (`core/customWorkout.ts`): nur bekannte Felder, Werte begrenzt, keine tiefe Verschachtelung.
 
+## Trainings aus TrainingPeaks, intervals.icu, Zwift & Co.
+
+Trainings aus anderen Apps kannst du auf zwei Wegen fahren.
+
+### 1. Datei importieren (ZWO, MRC, ERG)
+
+![Importiertes Training in der Vorschau](images/workout-import.jpg)
+
+Trainings → Workouts → **📄 Datei importieren**. Mehrere Dateien auf einmal gehen auch. Die Dateien bleiben auf dem Rechner, nichts wird gesendet.
+
+| Format | Woher | Umrechnung |
+|---|---|---|
+| **ZWO** | TrainingPeaks (Download im Workout), intervals.icu, Zwift, What's on Zwift | Leistung ist schon ein Anteil der FTP (0,9 = 90 %). Einfahren, Ausfahren, Rampen, Intervalle (Wiederholungen) und Kadenz werden übernommen. „Frei fahren“ wird mit 60 % FTP gefahren, „Maximal“ mit 150 %. |
+| **MRC** | TrainingPeaks, TrainerRoad, Golden Cheetah | Minuten und % FTP: Punkte werden zu Rampen und gleichmäßigen Abschnitten, wiederkehrende Blöcke zu Wiederholungen. |
+| **ERG** | wie MRC, aber in Watt | Watt geteilt durch die FTP aus der Datei, ohne Angabe durch deine FTP. Das Ergebnis ist wieder in % FTP. |
+
+Das importierte Training landet unter **⭐ Meine** und öffnet sich in der Vorschau. Dieselbe Datei zweimal ergibt kein Duplikat.
+Es gelten dieselben Grenzen wie im Baukasten (60 Abschnitte, 6 h, bis 300 % FTP). Code: `core/workoutFile.ts`.
+
+### 2. Geplante Einheit des Tages (intervals.icu, auch aus TrainingPeaks)
+
+| ![Geplant auf Home](images/home-planned.jpg) | ![Aufbau der geplanten Einheit](images/planned-preview.jpg) |
+|---|---|
+
+Ist **intervals.icu** verbunden (Profil → Einstellungen → Verbindungen), zeigt Home über der Empfehlung die Karte
+**„📅 Geplant · intervals.icu / TrainingPeaks“**. Sie enthält die Einheit von heute, sonst die nächste in den kommenden 7 Tagen, mit Dauer,
+TSS und der Notiz des Trainers. **Aufbau ›** zeigt den Ablauf in Watt für deine FTP.
+**▶ Geplante Einheit fahren** übernimmt sie als eigenes Workout und startet den Fahrmodus. Hat eine Einheit keine Intervall-Schritte, bietet die
+Karte freies Fahren an.
+
+**Warum über intervals.icu?** TrainingPeaks hat eine offizielle Schnittstelle nur für Partnerfirmen, nicht für den persönlichen
+Gebrauch. Ein Zugriff über Anmelde-Cookies wäre gegen die Nutzungsbedingungen und gegen unsere Sicherheitsregeln. Der Weg:
+
+1. In intervals.icu unter Settings → Connections **TrainingPeaks** verbinden. Dann landen deine geplanten TrainingPeaks-Einheiten im
+   intervals.icu-Kalender. Für den Abgleich geplanter Einheiten verlangt TrainingPeaks je nach Konto Premium.
+2. In RideApp intervals.icu mit dem API-Schlüssel verbinden. Diese Verbindung nutzt auch der Fahrten-Import.
+
+Sicherheit: Der lokale Dienst fragt nur `GET /api/v1/athlete/0/events` (Kategorie WORKOUT, höchstens 14 Tage) bei intervals.icu ab, nur
+über HTTPS und ohne Umleitungen. Der Schlüssel bleibt verschlüsselt im Dienst. Weitergegeben werden nur Name, Datum, Notiz, Dauer, Last und die
+Trainingsdatei (geprüft, höchstens 256 KB). Übernommene Einheiten heißen intern `my-plan-<Nummer>`. Es werden höchstens 30 behalten, die
+ältesten fallen zuerst weg.
+
 ## Strecken: 6 Welten, 17 Kurse
 
 | Stadt bei Nacht | Küste | Canyon |

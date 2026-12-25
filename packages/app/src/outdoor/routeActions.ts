@@ -1,4 +1,4 @@
-import { encodeFitCourse, makeUserRoute, routePoints, toGpx, type RouteOrigin, type SurfaceClass, type TrackPoint, type UserRoute } from "@rideapp/core";
+import { encodeFitCourse, makeUserRoute, routePoints, toGpx, type RouteOrigin, type RouteSource, type SurfaceClass, type TrackPoint, type UserRoute } from "@rideapp/core";
 import { db, newId, saveRoute } from "../db";
 import { downloadFile } from "../backup";
 import { bytesToB64 } from "../fileBytes";
@@ -7,9 +7,9 @@ import { desktopApi } from "../desktop/api";
 const fileName = (r: UserRoute, ext: string) => `${r.name.replace(/[^A-Za-z0-9ÄÖÜäöüß _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Strecke"}.${ext}`;
 
 /** Punkte (Datei, Planung) als eigene Strecke speichern – danach indoor fahrbar. */
-export async function saveAsRoute(o: { name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; id?: string }): Promise<UserRoute> {
+export async function saveAsRoute(o: { name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; id?: string; source?: RouteSource }): Promise<UserRoute> {
   const prev = o.id ? await db.routes.get(o.id) : undefined;
-  const r = makeUserRoute({ id: o.id ?? newId(), name: o.name, origin: o.origin, points: o.points, waypoints: o.waypoints, roundTrip: o.roundTrip, surfaces: o.surfaces });
+  const r = makeUserRoute({ id: o.id ?? newId(), name: o.name, origin: o.origin, points: o.points, waypoints: o.waypoints, roundTrip: o.roundTrip, surfaces: o.surfaces, source: o.source });
   const merged: UserRoute = prev ? { ...r, createdAt: prev.createdAt } : r; // beim Bearbeiten: Wahoo-Verknuepfung verfaellt (Strecke geaendert)
   await saveRoute(merged);
   return merged;

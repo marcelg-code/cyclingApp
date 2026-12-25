@@ -18,6 +18,21 @@ export interface IntervalsActivity {
   downloadable: boolean;
 }
 
+/** Geplante Einheit aus dem intervals.icu-Kalender (z. B. von TrainingPeaks synchronisiert) */
+export interface IntervalsPlanned {
+  id: string; name: string; date: string; description: string; durationSec: number; load: number | null; type: string;
+  /** Trainingsdatei im ZWO-Format (von intervals.icu erzeugt) – fehlt, wenn die Einheit keine Schritte hat */
+  zwo: string | null;
+}
+/** Hoechstens so viele Tage je Abfrage geplanter Einheiten */
+export const MAX_PLANNED_DAYS = 14;
+/** Groesste ZWO-Datei je Einheit (Zeichen) */
+export const MAX_PLANNED_ZWO_CHARS = 256 * 1024;
+const PLANNED_TYPES = new Set(["Ride", "VirtualRide", ""]);
+
+/** Tage zwischen zwei YYYY-MM-DD (inklusive) */
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1;
+
 export class IntervalsError extends Error { constructor(m: string, readonly status?: number) { super(m); } }
 
 /** API-Schluessel: Buchstaben/Ziffern, typische Laenge 20–40 */
@@ -96,5 +111,40 @@ export class IntervalsClient {
     }
     if (buf.length < 14 || String.fromCharCode(buf[8]!, buf[9]!, buf[10]!, buf[11]!) !== ".FIT") throw new IntervalsError("Download ist keine FIT-Datei");
     return buf;
+  }
+
+  /**
+   * Geplante Rad-Einheiten im Zeitraum (hoechstens 14 Tage) mit Trainingsdatei als ZWO.
+   * Nur Lesen; nur Name, Datum, Beschreibung, Dauer, Belastung und Schritte werden weitergegeben.
+   */
+  async listPlanned(key: string, oldest: string, newest: string): Promise<IntervalsPlanned[]> {
+    if (!isIsoDate(oldest) || !isIsoDate(newest) || oldest > newest || daysBetween(oldest, newest) > MAX_PLANNED_DAYS) throw new IntervalsError("Ungültiger Zeitraum");
+    const u = `${this.api}/athlete/0/events?oldest=${oldest}&newest=${newest}&category=WORKOUT&ext=zwo`;
+    const r = await this.call(u, key);
+    const list = (await r.json().catch(() => null)) as Record<string, unknown>[] | null;
+    if (!Array.isArray(list)) throw new IntervalsError("Unerwartete Antwort von intervals.icu");
+    const out: IntervalsPlanned[] = [];
+    for (const e of list.slice(0, 100)) {
+      if (!e || typeof e !== "object") continue;
+      const id = String(e.id ?? "");
+      const type = typeof e.type === "string" ? e.type : "";
+      if (!/^\d{1,15}$/.test(id) || !PLANNED_TYPES.has(type)) continue;
+      const date = String(e.start_date_local ?? "").slice(0, 10);
+      if (!isIsoDate(date)) continue;
+      let zwo: string | null = null;
+      if (typeof e.workout_file_base64 === "string" && e.workout_file_base64.length <= MAX_PLANNED_ZWO_CHARS * 1.4) {
+        const t = Buffer.from(e.workout_file_base64, "base64").toString("utf8");
+        if (t.length <= MAX_PLANNED_ZWO_CHARS && /<workout_file[\s>]/i.test(t)) zwo = t;
+      }
+      const text = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, n) : "");
+      const dur = Number(e.moving_time ?? 0);
+      const load = Number(e.icu_training_load);
+      out.push({
+        id, name: text(e.name, 80) || "Geplantes Training", date, description: text(e.description, 500), type,
+        durationSec: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0,
+        load: Number.isFinite(load) && load > 0 ? Math.round(load) : null, zwo,
+      });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   }
 }

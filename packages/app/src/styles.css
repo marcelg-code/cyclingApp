@@ -840,7 +840,15 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .hw-main > div { display: grid; }
 .hw-big { font-family: var(--num); font-size: 1.3rem; }
 .hw-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; height: 70px; }
-.hw-days div { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 2px; }
+.hw-days > div, .hw-days > button { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 2px; min-height: 0; }
+.hw-days > button.hw-tap { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 6px; }
+.hw-days > button.hw-tap:hover .hw-bar, .hw-days > button.hw-tap.sel .hw-bar { box-shadow: 0 0 0 2px var(--accent, #3da5ff); }
+.hw-days > button.hw-tap:focus-visible { outline: 2px solid #3da5ff; outline-offset: 2px; }
+.hw-dayrides { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line, #26324d); display: grid; gap: 6px; }
+.hw-dayrides button { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; text-align: left; padding: 6px 10px;
+  border-radius: 8px; border: 1px solid var(--line, #26324d); border-left: 3px solid var(--cat, #3da5ff); background: var(--panel-2, #1a2438); color: inherit; font: inherit; cursor: pointer; }
+.hw-dayrides button .muted { grid-column: 1; }
+.hw-dayrides button > span:last-child { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); }
 .hw-days small { font-size: .68rem; color: var(--muted); }
 .hw-days .today small { color: var(--text); font-weight: 700; }
 .hw-bar { width: 70%; height: 100%; display: flex; align-items: flex-end; background: #ffffff0a; border-radius: 4px; overflow: hidden; }
@@ -852,7 +860,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
   border-radius: 8px; padding: 4px 6px; margin-left: -6px; color: inherit; font: inherit; cursor: pointer; }
 .hs-preview:hover, .hs-preview:focus-visible { border-color: var(--line, #26324d); background: #ffffff08; }
 .hs-more { margin-left: auto; font-size: .8rem; color: var(--accent, #3da5ff); }
-.hw-days .today .hw-bar { box-shadow: 0 0 0 1px #3da5ff88; }
+.hw-days .today .hw-bar { outline: 1px dashed #8d99b399; outline-offset: 1px; }
 .hf-vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
 .hf-vals div { display: grid; padding: 8px 4px; border-radius: 10px; background: var(--panel-2); }
 .hf-vals b { font-family: var(--num); font-size: 1.4rem; }
@@ -1093,6 +1101,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .chip.focus-recovery { color: #b6bfcf; }
 .chip.focus-test { color: #ff4fa3; }
 .home-plan { border-color: #2f5f9a; }
+.home-planned { border-color: #6b4fa0; display: grid; gap: 8px; }
+.home-planned .hp-item { display: grid; gap: 6px; }
+.home-planned .hp-item + .hp-item { border-top: 1px solid var(--border, #2a3340); padding-top: 8px; }
+.home-planned .hp-desc { margin: 0; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Welten & Strecken */
 .route-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

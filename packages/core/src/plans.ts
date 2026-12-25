@@ -1,6 +1,6 @@
 import { isRealRide, type RideRecord } from "./aggregate";
 import { workoutInfo } from "./catalog";
-import { pmcSeries } from "./pmc";
+import { fmtForm, pmcSeries } from "./pmc";
 import type { Workout } from "./workout";
 
 /**
@@ -290,7 +290,7 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
     let delta = 0, note = "";
     if (tsb < -30 && wk + 1 < plan.weeks.length && focus !== "recovery") {
       plan.forcedRecovery.push(wk + 1);
-      note = `Woche ${wk + 1}: stark ermüdet (Form ${Math.round(tsb)}) – Woche ${wk + 2} wird zur Entlastungswoche.`;
+      note = `Woche ${wk + 1}: stark ermüdet (Form ${fmtForm(tsb)}) – Woche ${wk + 2} wird zur Entlastungswoche.`;
     } else if (compliance < 0.5) {
       delta = -1;
       note = `Woche ${wk + 1}: ${done.length} von ${ws.length} Einheiten – die nächsten Wochen werden etwas leichter.`;

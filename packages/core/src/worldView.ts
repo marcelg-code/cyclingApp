@@ -1,8 +1,8 @@
 import { G } from "./physics";
 import { routeAt, type VirtualRoute } from "./virtualRoutes";
-import { MAX_LEAN, visualRise } from "./worldScale";
+import { MAX_LEAN, visualSlope } from "./worldScale";
 
-export { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE, visualRise } from "./worldScale";
+export { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE, visualSlope } from "./worldScale";
 
 /**
  * Geometrie fuer das Fahrbild (rein, ohne Zeichnen): weiche Anzeige-Distanz, Strasse vor dem Fahrer und Schraeglage.
@@ -31,6 +31,29 @@ export function followDistance(prev: number | null, base: number, speedMs: numbe
   const step = Math.max(0, v + err * FOLLOW_GAIN) * Math.max(0, dt);
   // Ohne Tempo nur bis zum Ziel aufschliessen, nie darueber hinaus
   return v === 0 ? prev + Math.min(step, Math.max(0, err)) : prev + step;
+}
+
+/**
+ * Sichtbares Hoehenprofil: aufsummierte scheinbare Steigung (visualSlope) der Steigung, mit der auch Widerstand und
+ * Anzeige rechnen. Damit ist die gezeichnete Neigung jedes Abschnitts eine feste Eigenschaft der Strecke – gleich,
+ * ob der Fahrer davor oder schon darauf steht – und entspricht ueberall der angezeigten Steigung.
+ */
+const visualCache = new WeakMap<VirtualRoute, Float64Array>();
+export function visualProfile(r: VirtualRoute): Float64Array {
+  let v = visualCache.get(r);
+  if (v) return v;
+  const g = r.profile.grade, step = r.profile.step;
+  v = new Float64Array(g.length);
+  for (let i = 1; i < g.length; i++) v[i] = v[i - 1]! + step * visualSlope((g[i - 1]! + g[i]!) / 2);
+  visualCache.set(r, v);
+  return v;
+}
+/** Sichtbare Hoehe an Weltdistanz d (m), stetig auch ueber Rundengrenzen hinweg. Nur Differenzen sind sinnvoll. */
+export function visualHeight(r: VirtualRoute, d: number): number {
+  const v = visualProfile(r), L = r.lengthM, step = r.profile.step;
+  const at = (x: number) => { const i = Math.min(v.length - 1, Math.floor(x)), j = Math.min(v.length - 1, i + 1); return v[i]! + (v[j]! - v[i]!) * (x - i); };
+  const lap = Math.floor(d / L);
+  return at((d - lap * L) / step) + lap * at(L / step);
 }
 
 export interface RoadPoint {
@@ -62,10 +85,10 @@ export const curvatureAt = (r: VirtualRoute, d: number) => (routeAt(r, r.curve, 
  * aber vom Fahrer aus aufsummiert – dadurch aendert sich das Bild stetig mit der Distanz.
  */
 export function roadAhead(r: VirtualRoute, D: number, o: RoadOptions): RoadPoint[] {
-  const ele0 = routeAt(r, r.profile.ele, D);
+  const v0 = visualHeight(r, D);
   const pts: RoadPoint[] = [];
   // kurz hinter dem Fahrer: gerade nach hinten verlaengert (liegt unter dem Fahrer am Bildrand)
-  if (o.behind > 0) pts.push({ d: D - o.behind, fwd: -o.behind, lat: 0, h: visualRise(routeAt(r, r.profile.ele, D - o.behind) - ele0, o.behind) });
+  if (o.behind > 0) pts.push({ d: D - o.behind, fwd: -o.behind, lat: 0, h: visualHeight(r, D - o.behind) - v0 });
   pts.push({ d: D, fwd: 0, lat: 0, h: 0 });
   let theta = 0, fwd = 0, lat = 0, at = D;
   const first = (Math.floor(D / o.seg) + 1) * o.seg;
@@ -79,7 +102,7 @@ export function roadAhead(r: VirtualRoute, D: number, o: RoadOptions): RoadPoint
     lat += len * Math.sin(mid);
     theta = Math.max(-o.maxTurn, Math.min(o.maxTurn, theta + k * len));
     at = d;
-    pts.push({ d, fwd, lat, h: visualRise(routeAt(r, r.profile.ele, d) - ele0, d - D) });
+    pts.push({ d, fwd, lat, h: visualHeight(r, d) - v0 });
   }
   return pts;
 }

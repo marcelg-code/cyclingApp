@@ -1,6 +1,6 @@
 # RideApp
 
-> **Version 1.4.0** – neu: Handy-Ansicht mit antippbaren Wochen-Tagen (öffnet die Fahrt), Zurück per Wischen und Zurück-Taste, Home am Rechner mit Wochen-Säulen nach Zonen und Trainings-Vorschau; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+> **Version 1.5.0** – neu: geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
@@ -18,10 +18,10 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Fitness/Ermüdung/Form, HF, Physik, Chilis, Kategorien, Tropfen, Verpflegung – mit Formel, „So rechnet RideApp“ und Quellen; auch am Handy.
   Dazu **Trainingslehre & Studien** (Zone 2, Schwellen/Critical Power, VO2max-Intervalle, Durability, Tapering, Kraft, Erholung/HRV,
   Hitze/Indoor, Kohlenhydrat-Periodisierung) mit Studien bis 2025; ⓘ an Trainings-Kollektionen und Plänen
-- **Home**: Tageszusammenfassung mit Empfehlung für heute (Klick zeigt den Aufbau des Trainings), Wochenziel mit Zeit je Leistungszone pro Tag, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
+- **Home**: Tageszusammenfassung mit Empfehlung für heute (Klick zeigt den Aufbau des Trainings), **geplanter Einheit aus intervals.icu/TrainingPeaks**, Wochenziel (auf Zehntel, z. B. 6,5 h) mit Zeit je Leistungszone pro Tag – Klick auf einen Tag öffnet die Fahrt –, Level, Form (mit einer Nachkommastelle), letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
   (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe;
-  **Anstiege sind sichtbar** (Straße steigt als Rampe, Wiegetritt, Höhenvorschau 2 km in Steigungsfarben), ruhiges Bild ohne Springen,
+  **Anstiege sind sichtbar** (Straße steigt als Rampe, jeder Abschnitt so steil wie seine echte Steigung, Wiegetritt, Höhenvorschau 2 km in Steigungsfarben), ruhiges Bild ohne Springen (Physik und Bild 2× pro Sekunde),
   Schräglage physikalisch (tan φ = v²/(g·r)) – auch auf importierten GPS-Strecken (Höhenfehler am Start werden geglättet)
   des nächsten Blocks; Zielbox mit Zeitbalken und Vorschau „Danach“,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage (neuer Bestwert wird sofort gemeldet), kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
@@ -34,6 +34,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   3:1-Rhythmus, FTP-Test am Ende; der Plan **passt sich wöchentlich an** (verpasst → leichter, alles geschafft → anspruchsvoller,
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
 - **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
+- **Trainings aus TrainingPeaks & Co.**: Dateien als ZWO, MRC oder ERG importieren (Watt werden in % FTP umgerechnet); mit intervals.icu
+  erscheint die **geplante Einheit des Tages** auf Home – auch aus TrainingPeaks, wenn dessen Kalender mit intervals.icu verbunden ist
+  (die offizielle TrainingPeaks-API gibt es nur für Partnerfirmen) – mit einem Klick zum Fahren ([docs/TRAINING.md](docs/TRAINING.md))
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Modus (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
@@ -47,7 +50,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
   (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
-- Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB, Einordnung der Tagesform), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend – nur aus Indoor-Fahrten, gemessen am Trainer)
+- Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB wie bei TrainingPeaks, Einordnung der Tagesform nach Friel), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend – nur aus Indoor-Fahrten, gemessen am Trainer)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideApp\backups`, je Nutzer-ID;
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln
 - **Datensicherung**: alle Fahrten inkl. Rohdaten (optional Profil & Garage) als JSON sichern und einspielen; einzelne Fahrten als **TCX** exportieren (Garmin Connect, TrainingPeaks, Intervals)
@@ -75,7 +78,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter; Punkte umordnen und dazwischen einfügen; erlaubte Untergründe wählen, z. B. nur Asphalt),
   Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren**
-  (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren ([docs/OUTDOOR.md](docs/OUTDOOR.md))
+  (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren; **Herkunft je Strecke** (z. B. „Fahrt mit Wahoo · ELEMNT BOLT“, „GPX von Komoot“) ([docs/OUTDOOR.md](docs/OUTDOOR.md))
 
 ## Für Nutzer: Installation unter Windows
 
@@ -120,7 +123,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-459 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+485 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
@@ -135,6 +138,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v1.4.0 && git push origin v1.4.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.5.0 && git push origin v1.5.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

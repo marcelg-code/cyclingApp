@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { FORM_LABELS, formState, pmcSeries, type RideRecord } from "@rideapp/core";
+import { FORM_LABELS, formState, pmcSeries, type RideRecord, fmtForm, fmtPmc } from "@rideapp/core";
 import { Kpi, Segmented } from "../components/ui";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum } from "../theme";
@@ -26,9 +26,9 @@ export function FitnessChart({ rides }: { rides: RideRecord[] }) {
         <Segmented label="Zeitraum Fitness" value={span} options={SPANS} onChange={setSpan} />
       </div>
       <div className="kpis">
-        <Kpi label="Fitness (CTL)" value={fmtNum(today.ctl)} sub="TSS/Tag, 42-Tage-Mittel" info="ctl" />
-        <Kpi label="Ermüdung (ATL)" value={fmtNum(today.atl)} sub="TSS/Tag, 7-Tage-Mittel" info="atl" />
-        <Kpi label="Form (TSB)" value={`${today.tsb > 0 ? "+" : ""}${fmtNum(today.tsb)}`} sub={FORM_LABELS[st]} info="tsb" />
+        <Kpi label="Fitness (CTL)" value={fmtPmc(today.ctl)} sub="TSS/Tag, 42-Tage-Mittel" info="ctl" />
+        <Kpi label="Ermüdung (ATL)" value={fmtPmc(today.atl)} sub="TSS/Tag, 7-Tage-Mittel" info="atl" />
+        <Kpi label="Form (TSB)" value={fmtForm(today.tsb)} sub={FORM_LABELS[st]} info="tsb" />
       </div>
       <div className="chart-box" style={{ height: 260 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -46,7 +46,7 @@ export function FitnessChart({ rides }: { rides: RideRecord[] }) {
         </ResponsiveContainer>
       </div>
       <p className="muted small">Fitness steigt langsam mit regelmäßigem Training, Ermüdung reagiert schnell. Form = Fitness − Ermüdung (Vortag):
-        zwischen −10 und +5 trainierst du produktiv, unter −30 droht Übertraining, über +15 bist du frisch für Tests.</p>
+        zwischen −10 und −30 trainierst du produktiv, darunter droht Übertraining; +5 bis +25 bist du frisch für Tests und Wettkämpfe (Bereiche nach Joe Friel, wie bei TrainingPeaks und intervals.icu).</p>
     </section>
   );
 }

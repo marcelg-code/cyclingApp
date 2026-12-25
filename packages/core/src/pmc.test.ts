@@ -24,9 +24,30 @@ describe("Fitness & Form (PMC)", () => {
     expect(s[s.length - 1]!.tsb).toBeGreaterThan(Math.min(...s.map((p) => p.tsb))); // erholt sich
   });
   it("Einordnung der Form", () => {
+    expect(formState(30)).toBe("transition");
     expect(formState(20)).toBe("fresh");
-    expect(formState(0)).toBe("optimal");
-    expect(formState(-20)).toBe("tired");
+    expect(formState(0)).toBe("neutral");
+    expect(formState(-20)).toBe("optimal");
     expect(formState(-40)).toBe("overreached");
+  });
+});
+
+describe("Anzeige mit einer Nachkommastelle", () => {
+  it("Fitness/Ermuedung und Form: Zehntel, echtes Minus, kein −0", async () => {
+    const { fmtPmc, fmtForm, roundPmc } = await import("./pmc");
+    expect(fmtPmc(45.26)).toBe("45,3");
+    expect(fmtPmc(7)).toBe("7,0");
+    expect(fmtForm(3.44)).toBe("+3,4");
+    expect(fmtForm(-12)).toBe("−12,0");
+    expect(fmtForm(-0.04)).toBe("0,0");
+    expect(Object.is(roundPmc(-0.04), -0)).toBe(false);
+  });
+  it("Wochenziel: eine Nachkommastelle, ganze Zahlen ohne ,0", async () => {
+    const { weeklyGoalLabel, roundGoal } = await import("./achievements");
+    expect(roundGoal(7.46)).toBe(7.5);
+    expect(weeklyGoalLabel({ metric: "hours", value: 7.5 })).toBe("7,5 h");
+    expect(weeklyGoalLabel({ metric: "hours", value: 8 })).toBe("8 h");
+    expect(weeklyGoalLabel({ metric: "km", value: 152.25 })).toBe("152,3 km");
+    expect(weeklyGoalLabel({ metric: "tss", value: 1200 })).toBe("1.200 TSS");
   });
 });

@@ -13,6 +13,7 @@ import type { StaticSource } from "../src/static";
 const staticSource: StaticSource = { async get() { return null; } };
 const FIT = (() => { const b = new Uint8Array(40); b[0] = 14; b.set([0x2e, 0x46, 0x49, 0x54], 8); return b; })();
 const KEY = "abcdefghijklmnop1234567890";
+const ZWO_PLAN = `<workout_file><name>SST</name><sportType>bike</sportType><workout><SteadyState Duration="600" Power="0.9"/></workout></workout_file>`;
 
 async function startMockIntervals() {
   const calls: { path: string; auth?: string }[] = [];
@@ -30,6 +31,14 @@ async function startMockIntervals() {
       { id: "i104", name: "Laufen", start_date: "2026-12-17T08:00:00Z", type: "Run", source: "GARMIN_CONNECT" },
       { id: "i105", name: "Von Strava", start_date: "2026-12-16T08:00:00Z", type: "VirtualRide", source: "STRAVA", moving_time: 1200 },
       { id: "../x", name: "Boese ID", start_date: "2026-12-15T08:00:00Z", type: "VirtualRide" },
+    ]);
+    if (url.pathname === "/api/v1/athlete/0/events") return json(200, [
+      { id: 501, name: "Sweet Spot 3x10", start_date_local: "2026-12-25T00:00:00", category: "WORKOUT", type: "Ride", moving_time: 3600, icu_training_load: 72,
+        description: "Vom Coach\u0007", workout_filename: "x.zwo", workout_file_base64: Buffer.from(ZWO_PLAN).toString("base64") },
+      { id: 502, name: "Lauf", start_date_local: "2026-12-25T00:00:00", category: "WORKOUT", type: "Run" },
+      { id: 503, name: "Ohne Datei", start_date_local: "2026-12-26T00:00:00", category: "WORKOUT", type: "VirtualRide", moving_time: 1800 },
+      { id: 504, name: "Kaputte Datei", start_date_local: "2026-12-26T00:00:00", type: "Ride", workout_file_base64: Buffer.from("<html>").toString("base64") },
+      { id: "../x", name: "Boese ID", start_date_local: "2026-12-26T00:00:00", type: "Ride" },
     ]);
     if (url.pathname === "/api/v1/activity/i101/fit-file") { res.writeHead(200, { "Content-Type": "application/octet-stream" }); return res.end(Buffer.from(fitBody)); }
     json(404, {});
@@ -114,6 +123,21 @@ describe("Import-Quellen im Dienst", () => {
     mock.setFit(new TextEncoder().encode("<html>nope</html>"));
     expect((await (await api("/api/intervals/activities/i101/fit")).json()).error).toMatch(/keine FIT-Datei/);
     expect((await api("/api/intervals/activities/..%2F..%2Fx/fit")).status).toBe(400);
+  });
+
+  it("intervals.icu: geplante Einheiten (nur Rad, gueltige IDs, ZWO geprueft, Zeitraum begrenzt)", async () => {
+    expect((await api("/api/intervals/planned?oldest=2026-12-01&newest=2026-12-31")).status).toBe(400); // > 14 Tage
+    expect((await api("/api/intervals/planned?oldest=2026-12-26&newest=2026-12-25")).status).toBe(400);
+    expect((await api("/api/intervals/planned?oldest=heute&newest=2026-12-25")).status).toBe(400);
+    const r = await api("/api/intervals/planned?oldest=2026-12-25&newest=2026-12-31");
+    expect(r.status).toBe(200);
+    const { planned } = await r.json();
+    expect(planned.map((p: { id: string }) => p.id)).toEqual(["501", "503", "504"]);
+    expect(planned[0]).toEqual({ id: "501", name: "Sweet Spot 3x10", date: "2026-12-25", description: "Vom Coach", durationSec: 3600, load: 72, type: "Ride", zwo: ZWO_PLAN });
+    expect(planned[1].zwo).toBeNull();
+    expect(planned[2].zwo).toBeNull();
+    const call = mock.calls.find((c) => c.path.startsWith("/api/v1/athlete/0/events"))!;
+    expect(call.path).toBe("/api/v1/athlete/0/events?oldest=2026-12-25&newest=2026-12-31&category=WORKOUT&ext=zwo");
   });
 
   it("intervals.icu: trennen loescht den Schluessel", async () => {

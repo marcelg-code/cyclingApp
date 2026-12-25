@@ -85,10 +85,11 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(hud()).toMatch(/Gang · Strecke/);
     expect(hud()).toMatch(/12\/24/);
     expect(trainer.mode).toBe("sim");
-    // Rad aus der Garage (Standard-Rennrad, Oberlenker): Crr und Cw = ½·ρ·CdA gehen an den Trainer, nicht die festen 0,004/0,51
+    // Rad aus der Garage (Standard-Rennrad, Oberlenker): Crr und Cw = CdA·ρ (FE-C/FTMS) gehen an den Trainer, nicht die festen 0,004/0,51
     const road = trainerSimParams(bikeSetup(newBike("road", "x"), defaultProfile().weightKg));
     expect(trainer.simParams).toEqual(road);
-    expect(trainer.simParams.cw).toBeLessThan(0.3);
+    expect(trainer.simParams.cw).toBeGreaterThan(0.33);
+    expect(trainer.simParams.cw).toBeLessThan(0.45);
     const g0 = trainer.simGrade;
     await press("plus"); await press("plus"); await press("plus");
     await tick(1);

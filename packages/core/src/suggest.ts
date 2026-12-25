@@ -1,6 +1,6 @@
 import type { RideRecord } from "./aggregate";
 import type { Workout } from "./workout";
-import { pmcSeries } from "./pmc";
+import { fmtForm, pmcSeries } from "./pmc";
 
 /**
  * Empfehlung fuer heute: aus Form (TSB), Belastung der letzten Tage und dem, was zuletzt fehlte.
@@ -31,9 +31,9 @@ export function suggestWorkout(rides: RideRecord[], library: Workout[], now = Da
 
   let kind: SuggestionKind, reason: string;
   if (!lastRide || now - lastRide > 10 * DAY) { kind = "endurance"; reason = lastRide ? "Längere Pause – locker wieder einsteigen und den Rhythmus finden." : "Der beste Start: locker und gleichmäßig, damit du dein Gefühl für die Watt bekommst."; }
-  else if (tss24 > 100 || tsb < -25) { kind = "recovery"; reason = tss24 > 100 ? `Gestern war hart (${Math.round(tss24)} TSS) – heute locker, damit die Form wächst.` : `Du bist stark ermüdet (Form ${Math.round(tsb)}) – heute nur locker kurbeln.`; }
-  else if (tsb < -10 || hard48) { kind = "endurance"; reason = hard48 ? "Nach einer harten Einheit: ruhige Grundlage festigt den Effekt." : `Etwas müde (Form ${Math.round(tsb)}) – Grundlage statt Intervalle.`; }
-  else if (tsb > 10) { kind = "vo2max"; reason = `Du bist frisch (Form +${Math.round(tsb)}) – ideal für harte Intervalle.`; }
+  else if (tss24 > 100 || tsb < -30) { kind = "recovery"; reason = tss24 > 100 ? `Gestern war hart (${Math.round(tss24)} TSS) – heute locker, damit die Form wächst.` : `Du bist stark ermüdet (Form ${fmtForm(tsb)}) – heute nur locker kurbeln.`; }
+  else if (tsb < -20 || hard48) { kind = "endurance"; reason = hard48 ? "Nach einer harten Einheit: ruhige Grundlage festigt den Effekt." : `Etwas müde (Form ${fmtForm(tsb)}) – Grundlage statt Intervalle.`; }
+  else if (tsb > 10) { kind = "vo2max"; reason = `Du bist frisch (Form ${fmtForm(tsb)}) – ideal für harte Intervalle.`; }
   else {
     const two = recent(14 * DAY);
     const count = (cats: string[]) => two.filter((r) => cats.includes(r.category)).length;

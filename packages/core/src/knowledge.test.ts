@@ -35,8 +35,8 @@ describe("Wissen: Kennzahlen erklärt", () => {
     expect([1.9, 2, 3.9, 4, 5.9, 6, 7.9, 8].map(chilliesFromStrain)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
     expect(topicText(knowledgeTopic("chillies")!)).toMatch(/unter 2 → 1 .* unter 4 → 2 .* unter 6 → 3 .* unter 8 → 4/);
     // Form-Grenzen +15/+5/−10/−30
-    expect([16, 15, 6, 5, -9, -10, -29, -30].map(formState)).toEqual(["fresh", "neutral", "neutral", "optimal", "optimal", "tired", "tired", "overreached"]);
-    expect(topicText(knowledgeTopic("tsb")!)).toMatch(/über \+15.*\+5 bis \+15.*−10 bis \+5.*−30 bis −10.*unter −30/s);
+    expect([26, 25, 6, 5, -10, -11, -30, -31].map(formState)).toEqual(["transition", "fresh", "fresh", "neutral", "neutral", "optimal", "optimal", "overreached"]);
+    expect(topicText(knowledgeTopic("tsb")!)).toMatch(/über \+25.*\+5 bis \+25.*−10 bis \+5.*−30 bis −10.*unter −30/s);
     // Tropfen: 1 h, 600 kJ, 60 TSS, 10 min Z4+ → 3000 + 2000 + 3000 + 1000
     expect(sweatDrops({ workKj: 600, durationSec: 3600, tss: 60, powerZoneSec: [0, 0, 0, 600, 0, 0, 0] })).toBe(9000);
     expect(topicText(knowledgeTopic("drops")!)).toMatch(/9\.000/);
@@ -68,13 +68,24 @@ describe("Wissen: Fahrbild und Berg", () => {
     const { steadySpeed } = await import("./physics");
     const t = topicText(knowledgeTopic("elevation")!);
     expect(t).toContain("2,5-fach");
-    expect(t).toContain("höchstens 22 %");
+    expect(t).toContain("höchstens 32 %");
     expect(t).toContain("29°");
     const flat = Math.round(steadySpeed(250, 0, CLIMB_EXAMPLE.rider, 1.2) * 3.6), steep = Math.round(steadySpeed(250, 0.07, CLIMB_EXAMPLE.rider, 1.2) * 3.6);
     expect(t).toContain(`etwa ${flat} km/h`);
     expect(t).toContain(`rund ${steep} km/h`);
     expect(flat).toBeGreaterThan(33); expect(flat).toBeLessThan(42); // plausibel
     expect(steep).toBeGreaterThan(11); expect(steep).toBeLessThan(17);
+  });
+});
+
+describe("Wissen: Trainingsdateien", () => {
+  it("nennt die Ersatzwerte aus dem Import-Code", async () => {
+    const { knowledgeTopic, topicText } = await import("./knowledge");
+    const { FREE_RIDE_PERCENT, MAX_EFFORT_PERCENT } = await import("./workoutFile");
+    const t = topicText(knowledgeTopic("workout-files")!);
+    expect(t).toContain(`„Frei fahren“ ${FREE_RIDE_PERCENT} % FTP`);
+    expect(t).toContain(`„Maximal“ ${MAX_EFFORT_PERCENT} % FTP`);
+    expect(t).toMatch(/nur Partnerfirmen/);
   });
 });
 
@@ -87,11 +98,11 @@ describe("Wissen: Trainingslehre", () => {
     for (const t of lehre) expect(t.sources?.length ?? 0).toBeGreaterThan(0); // jede Aussage belegt
     expect(topicText(knowledgeTopic("zone2")!)).toContain("Z2 = 56–75 % FTP");
     expect(topicText(knowledgeTopic("vo2-intervals")!)).toContain("Z5 = 106–120 % FTP");
-    expect(ctlAfterBreak(14)).toBe(72);
-    expect(topicText(knowledgeTopic("detraining")!)).toContain("etwa 72 %");
-    // Taper: +5 … +15 heisst in der App „Erholt“, darueber „Frisch“
-    expect(formState(6)).toBe("neutral");
-    expect(formState(16)).toBe("fresh");
+    expect(ctlAfterBreak(14)).toBe(71);
+    expect(topicText(knowledgeTopic("detraining")!)).toContain("etwa 71 %");
+    // Taper: +5 … +25 heisst „Frisch“, darueber „Uebergang“ (Friel)
+    expect(formState(6)).toBe("fresh");
+    expect(formState(26)).toBe("transition");
     // aktuelle Studien sind verlinkt
     const all = KNOWLEDGE.flatMap((t) => t.sources ?? []).join(" ");
     for (const y of ["2024", "2025"]) expect(all).toContain(`(${y})`);

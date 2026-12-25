@@ -52,7 +52,8 @@ export function airDensity(tempC: number, elevationM: number, seaLevelHpa = 1013
 
 /**
  * Gegenwindkomponente (m/s, positiv = Gegenwind) fuer Fahrtrichtung `heading` bei Wind AUS Richtung `windFromDeg`.
- * `heightFactor`: Wetterdaten gelten fuer 10 m Hoehe, auf Fahrerhoehe ~1 m ist der Wind schwaecher (log. Profil ≈ 0,7).
+ * `heightFactor`: Wetterdaten gelten fuer 10 m Hoehe, auf Fahrerhoehe ~1 m ist der Wind schwaecher. Logarithmisches
+ * Windprofil u(z) = u₁₀ · ln(z/z₀) / ln(10/z₀): mit z₀ ≈ 0,01 m (offenes, flaches Gelaende) ergibt sich ln(100)/ln(1000) ≈ 0,67 → 0,7.
  */
 export function headwind(windSpeedMs: number, windFromDeg: number, heading: number, heightFactor = 0.7): number {
   return windSpeedMs * heightFactor * Math.cos(toRad(angleDiff(windFromDeg, heading)));
@@ -157,12 +158,14 @@ export function stepSpeed(v: number, powerW: number, grade: number, rider: Rider
 export const wheelPowerSetup = (rider: RiderSetup): RiderSetup => ({ ...rider, eta: 1 });
 
 /**
- * Parameter fuer den FTMS-Simulationsmodus (Strecken-Modus): Rollwiderstand bei ~30 km/h und Luftwiderstandsbeiwert
- * Cw = ½·ρ·CdA in kg/m – passend zum Rad in der Garage statt fester Werte. Auf den FTMS-Wertebereich begrenzt.
+ * Parameter fuer den FTMS-Simulationsmodus (Strecken-Modus): Rollwiderstand bei ~30 km/h und
+ * Wind-Widerstandskoeffizient Cw = CdA · ρ in kg/m – passend zum Rad in der Garage statt fester Werte.
+ * Definition wie ANT+ FE-C (Cw = Stirnflaeche × cW-Wert × Luftdichte; Standard 0,51 = 0,40 m² × 1,275 kg/m³),
+ * der Trainer rechnet selbst F_Luft = ½ · Cw · v². Auf den FTMS-Wertebereich begrenzt (Aufloesung 0,0001 bzw. 0,01).
  */
 export function trainerSimParams(rider: RiderSetup, rho = 1.2): { crr: number; cw: number } {
   const crr = rider.crr + (rider.crrV ?? 0) * 8.3;
-  const cw = 0.5 * rho * rider.cda;
+  const cw = rho * rider.cda;
   return {
     crr: Math.min(0.0255, Math.max(0.0001, Math.round(crr * 10000) / 10000)),
     cw: Math.min(2.55, Math.max(0.01, Math.round(cw * 100) / 100)),

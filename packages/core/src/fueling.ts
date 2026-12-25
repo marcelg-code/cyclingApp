@@ -123,7 +123,7 @@ export function fuelPlan(i: FuelInput): FuelPlan {
 
   let rate = baseCarbRate(i.durationSec, IF);
   const st = i.state;
-  const tired = !!st && st.tsb < -15;
+  const tired = !!st && st.tsb < -20;
   const recentHard = !!st && st.hoursSinceHard !== null && st.hoursSinceHard < 24;
   if (rate > 0 && (tired || recentHard)) rate += 10; // Speicher womoeglich nicht voll
   if (rate === 0 && h >= 0.6 && (tired || recentHard)) rate = 20;

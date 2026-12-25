@@ -32,6 +32,8 @@ API-Schlüssel erzeugen und in RideApp einfügen – unter **Profil → Einstell
 Wahoo) oder direkt hier im Import-Dialog. „Fahrten holen“ in den Verbindungen öffnet diesen Dialog. RideApp holt dann nur **Indoor-Fahrten** (VirtualRide bzw. Rollentrainer) ab dem gewählten
 Datum als FIT-Datei – die Vorschau und Duplikat-Erkennung sind dieselben wie oben. Fahrten, die intervals.icu von Strava hat,
 gibt intervals.icu nicht als Datei heraus; sie werden mit Hinweis übersprungen.
+Dieselbe Verbindung liefert auch die **geplanten Einheiten** aus dem intervals.icu-Kalender – auch aus TrainingPeaks – auf Home
+(siehe [TRAINING.md](TRAINING.md#trainings-aus-trainingpeaks-intervalsicu-zwift--co)).
 
 Sicherheit: Der Schlüssel wird beim Verbinden geprüft und nur im lokalen Dienst verschlüsselt gespeichert (DPAPI), nie an die Seite
 zurückgegeben. Abfragen nur per HTTPS an `intervals.icu`, keine Umleitungen, 30 s Zeitlimit, max. 30 MB je Datei, Dateiformat geprüft.

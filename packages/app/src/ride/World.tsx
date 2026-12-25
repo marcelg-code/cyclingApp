@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, bikeLook, curvatureAt, followDistance, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualRise, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, bikeLook, curvatureAt, followDistance, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
 
 /**
  * Pseudo-3D-Welt: Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke (Geometrie aus core/worldView).
  * - Anzeige-Distanz weich nachgefuehrt (followDistance): kein Vor-/Zurueckspringen bei den 1-Hz-Messwerten
  * - Strasse vom Fahrer aus aufsummiert (roadAhead): Fahrer steht immer auf der Strassenmitte, Bild aendert sich stetig
- * - Hoehen ueberhoeht (visualRise): Anstiege und Abfahrten sind sofort zu sehen; am Berg geht der Fahrer aus dem Sattel
+ * - Hoehen ueberhoeht (visualHeight/visualSlope): jeder Abschnitt hat die scheinbare Steigung seiner echten Steigung; am Berg Wiegetritt
  * - Schraeglage physikalisch (leanAngle, tan φ = v²κ/g)
  * Gezeichnet wird von hinten nach vorne (Maleralgorithmus), Nebel blendet die Ferne aus.
  */
@@ -137,7 +137,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       s.crank = (s.crank + (s.moving ? (s.cadence / 60) * Math.PI * 2 * dt : 0)) % (Math.PI * 2);
 
       // Blick hebt sich am Berg (Horizont sinkt), bergab senkt er sich: der kommende Anstieg bleibt unter der Zielbox sichtbar
-      const lookAhead = visualRise(routeAt(r, r.profile.ele, D + 150) - routeAt(r, r.profile.ele, D), 150) / 150;
+      const lookAhead = (visualHeight(r, D + 150) - visualHeight(r, D)) / 150;
       const pitchTarget = reduced ? 0 : Math.max(-0.06, Math.min(0.13, lookAhead * 0.7));
       s.pitch += (pitchTarget - s.pitch) * Math.min(1, dt * 0.8);
       const horizon = H * (0.48 + s.pitch), f = H * 0.95, cx = W / 2; // Horizont unter der Zielbox, damit Strasse und Tore sichtbar bleiben

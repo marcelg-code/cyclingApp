@@ -30,7 +30,7 @@ describe("Home", () => {
     expect(screen.getByText(/bis Level \d+/)).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll(".hr-list li")).toHaveLength(2));
     // Wochenziel in Minuten: beide Fahrten (je ~50 min) zaehlen, wenn sie in dieser Woche liegen
-    expect(screen.getByLabelText("Minuten je Tag nach Leistungszonen")).toBeTruthy();
+    expect(screen.getByLabelText(/^Minuten je Tag nach Leistungszonen/)).toBeTruthy();
     // Tagesbalken nach Zonen gestapelt (Sweet Spot: mehrere Zonen), dazu der Wochen-Zonenbalken
     expect(document.querySelectorAll(".hw-stack i").length).toBeGreaterThan(2);
     expect(screen.getByRole("img", { name: /^Zeit je Zone: .*Z4/ })).toBeTruthy();
@@ -52,6 +52,32 @@ describe("Home", () => {
     fireEvent.click(screen.getByRole("button", { name: "▶ Los geht's" }));
     const sel = (await screen.findByLabelText("Workout wählen")) as HTMLSelectElement;
     expect(sel.selectedOptions[0]!.textContent).toBe(wName);
+  });
+});
+
+describe("Home: Wochen-Tage anklicken", () => {
+  it("eine Fahrt am Tag → Klick öffnet sie; mehrere → Liste, Klick öffnet die gewählte", async () => {
+    const at = (h: number) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime(); };
+    await saveRide({ streams: simulateWorkout(w, { ftp: 250, maxHr: 190, rand: seededRandom(3) }), startedAt: at(6), profile, workout: w });
+    await saveRide({ streams: simulateWorkout(w, { ftp: 250, maxHr: 190, rand: seededRandom(4) }), startedAt: at(0) + 60_000, profile, workout: w });
+    render(<App manager={new DeviceManager()} />);
+    const day = await screen.findByRole("button", { name: /2 Fahrten anzeigen$/ });
+    expect(day.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(day);
+    const list = await screen.findByRole("list", { name: /^Fahrten am / });
+    const items = within(list).getAllByRole("button");
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toMatch(/00:01/); // nach Uhrzeit sortiert
+    fireEvent.click(items[1]!);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+    expect(nav().getByText("Tagebuch").className).toMatch(/active/);
+  });
+
+  it("Tag mit einer Fahrt öffnet sie direkt", async () => {
+    await addRide(0, 5);
+    render(<App manager={new DeviceManager()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /„.+“ öffnen$/ }));
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
   });
 });
 

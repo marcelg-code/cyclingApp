@@ -30,7 +30,7 @@ export function pmcSeries(rides: RideRecord[], days: number, end = Date.now()): 
     const d = startOfDay(r.startedAt);
     tssByDay.set(d, (tssByDay.get(d) ?? 0) + r.summary.tss);
   }
-  const kC = 1 - Math.exp(-1 / CTL_DAYS), kA = 1 - Math.exp(-1 / ATL_DAYS);
+  const kC = pmcWeight(CTL_DAYS), kA = pmcWeight(ATL_DAYS);
   let ctl = 0, atl = 0;
   const out: PmcPoint[] = [];
   for (let i = 0; i < days + warmup; i++) {
@@ -44,22 +44,41 @@ export function pmcSeries(rides: RideRecord[], days: number, end = Date.now()): 
   return out;
 }
 
-export type FormState = "fresh" | "neutral" | "optimal" | "tired" | "overreached";
-/** Einordnung der Form (TSB). */
+export type FormState = "transition" | "fresh" | "neutral" | "optimal" | "overreached";
+/**
+ * Einordnung der Form (TSB) nach Friel (TrainingPeaks, „Applying the Numbers, Part 3: TSB“), wie auch intervals.icu:
+ * > +25 Uebergang (zu wenig Reiz), +5…+25 frisch, −10…+5 neutral (Graubereich), −30…−10 produktiv, < −30 hohes Risiko.
+ */
 export function formState(tsb: number): FormState {
-  if (tsb > 15) return "fresh";
-  if (tsb > 5) return "neutral";
-  if (tsb > -10) return "optimal";
-  if (tsb > -30) return "tired";
+  if (tsb > 25) return "transition";
+  if (tsb > 5) return "fresh";
+  if (tsb >= -10) return "neutral";
+  if (tsb >= -30) return "optimal";
   return "overreached";
 }
 /** Zeitkonstanten (Tage) von Fitness und Ermuedung */
 export const CTL_DAYS = 42, ATL_DAYS = 7;
+/**
+ * Gewicht des heutigen TSS: 1/τ – so dokumentiert TrainingPeaks die Rechnung
+ * (CTL heute = CTL gestern + (TSS heute − CTL gestern) · 1/τ). Damit stimmen die Werte mit TrainingPeaks/WKO ueberein.
+ */
+export const pmcWeight = (tauDays: number) => 1 / tauDays;
 
 export const FORM_LABELS: Record<FormState, string> = {
+  transition: "Sehr frisch – zu wenig Reiz, Fitness sinkt",
   fresh: "Frisch – gut für Tests und Wettkämpfe",
-  neutral: "Erholt",
+  neutral: "Neutral – Fitness wird gehalten",
   optimal: "Produktives Training",
-  tired: "Ermüdet – Erholung einplanen",
-  overreached: "Stark ermüdet – Pause empfohlen",
+  overreached: "Hohes Risiko – Erholung einplanen",
 };
+
+/** Fitness, Ermuedung und Form auf eine Nachkommastelle (die Zehntel sind bei der Form durchaus relevant) */
+export const roundPmc = (v: number) => Math.round(v * 10) / 10 + 0; // + 0: kein −0
+const nf1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Fitness/Ermuedung als Text, z. B. „45,3“ */
+export const fmtPmc = (v: number) => nf1.format(roundPmc(v));
+/** Form mit Vorzeichen (echtes Minus), z. B. „+3,4“, „−12,0“, „0,0“ */
+export function fmtForm(v: number): string {
+  const r = roundPmc(v);
+  return r > 0 ? `+${nf1.format(r)}` : r < 0 ? `−${nf1.format(-r)}` : nf1.format(0);
+}

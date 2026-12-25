@@ -1,8 +1,9 @@
 import { powerZoneRanges } from "./zones";
-import { CTL_DAYS, FORM_LABELS, formState, type FormState } from "./pmc";
+import { CTL_DAYS, FORM_LABELS, formState, pmcWeight, type FormState } from "./pmc";
 import { POSITIONS, TYRES } from "./bike";
 import { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE } from "./worldScale";
 import { steadySpeed, type RiderSetup } from "./physics";
+import { FREE_RIDE_PERCENT, MAX_EFFORT_PERCENT } from "./workoutFile";
 
 /**
  * Wissen: Theorie und Hintergründe zu allen Kennzahlen der App – eine Quelle für Desktop-App und Web-Ansicht.
@@ -45,6 +46,8 @@ export const KNOWLEDGE_GROUPS: { id: KnowledgeGroupId; title: string; icon: stri
 ];
 
 const ALLEN_COGGAN = "Allen, H. & Coggan, A. (2019): Training and Racing with a Power Meter, 3. Aufl. VeloPress";
+const TP_CTL = "TrainingPeaks Help Center: Fitness (CTL) – CTL heute = CTL gestern + (TSS heute − CTL gestern) × 1/Zeitkonstante (help.trainingpeaks.com, Artikel 204071884)";
+const FRIEL_TSB = "Friel, J.: Applying the Numbers, Part 3: Training Stress Balance. TrainingPeaks (trainingpeaks.com/learn/articles)";
 const BANISTER = "Banister, E. W. et al. (1975): A systems model of training for athletic performance. Aust. J. Sports Med. 7, 57–61";
 const SEILER = "Seiler, S. (2010): What is best practice for training intensity and duration distribution in endurance athletes? IJSPP 5, 276–291";
 const COYLE = "Coyle, E. F. et al. (1992): Cycling efficiency is related to the percentage of type I muscle fibers. Med. Sci. Sports Exerc. 24, 782–788";
@@ -102,7 +105,7 @@ export const COLLECTION_TOPIC: Record<string, string> = {
   anaerobic: "power-zones", "ftp-tests": "ftp", climb: "strength", durability: "durability", race: "taper", cadence: "cadence",
 };
 /** Rest der Fitness nach d Tagen Pause (%) */
-export const ctlAfterBreak = (days: number) => Math.round(Math.exp(-days / CTL_DAYS) * 100);
+export const ctlAfterBreak = (days: number) => Math.round((1 - pmcWeight(CTL_DAYS)) ** days * 100);
 const zoneRows = (): string[][] => powerZoneRanges(100).map((r, i) => [
   `Z${r.zone} ${ZONE_NAMES[i]}`,
   r.zone === 1 ? `bis ${pct(r.to!)}` : r.to === null ? `über ${r.from - 1} %` : `${r.from}–${r.to} %`,
@@ -110,10 +113,10 @@ const zoneRows = (): string[][] => powerZoneRanges(100).map((r, i) => [
 ]);
 
 const FORM_ORDER: { range: string; state: FormState; at: number }[] = [
-  { range: "über +15", state: "fresh", at: 16 },
-  { range: "+5 bis +15", state: "neutral", at: 10 },
-  { range: "−10 bis +5", state: "optimal", at: 0 },
-  { range: "−30 bis −10", state: "tired", at: -20 },
+  { range: "über +25", state: "transition", at: 30 },
+  { range: "+5 bis +25", state: "fresh", at: 15 },
+  { range: "−10 bis +5", state: "neutral", at: 0 },
+  { range: "−30 bis −10", state: "optimal", at: -20 },
   { range: "unter −30", state: "overreached", at: -40 },
 ];
 const de = (v: number, d: number) => v.toFixed(d).replace(".", ",");
@@ -226,21 +229,22 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     short: "Chronische Trainingsbelastung: gleitender Durchschnitt deiner täglichen TSS über etwa sechs Wochen.",
     body: [
       { p: "Das Modell geht auf das Fitness-Ermüdungs-Modell von Banister zurück: Jede Einheit baut Fitness auf, die langsam abklingt, und Ermüdung, die schnell abklingt. Die CTL ist der Fitness-Teil – ein exponentiell gewichteter Mittelwert der Tages-TSS mit 42 Tagen Zeitkonstante." },
-      { formula: "CTL heute = CTL gestern + (TSS heute − CTL gestern) × (1 − e^(−1/42))" },
+      { formula: "CTL heute = CTL gestern + (TSS heute − CTL gestern) × 1/42" },
+      { p: "Das ist die Rechnung von TrainingPeaks; dadurch sind die Werte mit TrainingPeaks und WKO vergleichbar. Manche Programme nehmen statt 1/42 den Faktor 1 − e^(−1/42) – der Unterschied liegt bei gut 1 %." },
       { p: "Faustregel: eine Steigerung um etwa 5–8 Punkte pro Woche ist für die meisten gut verkraftbar; deutlich mehr erhöht das Risiko für Übermüdung. Eine CTL von 50 entspricht im Mittel 50 TSS pro Tag, also rund 350 TSS pro Woche – etwa 8 Stunden lockeres Training." },
     ],
     inApp: "Auswertung → Fitness & Form, Home („Form“) und am Handy im Reiter „Ich“ (Verlauf über 6 Wochen bis 1 Jahr). Tage ohne Fahrt zählen als 0 TSS. Die Rechnung startet 120 Tage vor dem angezeigten Zeitraum, damit die Werte eingeschwungen sind.",
-    sources: [BANISTER, ALLEN_COGGAN], related: ["atl", "tsb", "tss"],
+    sources: [BANISTER, ALLEN_COGGAN, TP_CTL], related: ["atl", "tsb", "tss"],
   },
   {
     id: "atl", title: "Ermüdung", abbr: "ATL", group: "fitness",
     short: "Akute Trainingsbelastung: dieselbe Rechnung wie die Fitness, aber mit 7 Tagen Zeitkonstante.",
     body: [
-      { formula: "ATL heute = ATL gestern + (TSS heute − ATL gestern) × (1 − e^(−1/7))" },
+      { formula: "ATL heute = ATL gestern + (TSS heute − ATL gestern) × 1/7" },
       { p: "Die ATL reagiert schnell: Nach einer harten Woche steigt sie deutlich über die Fitness, nach ein paar ruhigen Tagen fällt sie wieder. Genau dieser Unterschied ist die Form." },
     ],
     inApp: "Auswertung → Fitness & Form. Auch die Verpflegung nutzt sie: liegt die Belastung der letzten 7 Tage deutlich über der der letzten 6 Wochen, empfiehlt RideApp mehr Kohlenhydrate.",
-    sources: [BANISTER, ALLEN_COGGAN], related: ["ctl", "tsb"],
+    sources: [BANISTER, ALLEN_COGGAN, TP_CTL], related: ["ctl", "tsb"],
   },
   {
     id: "tsb", title: "Form", abbr: "TSB", group: "fitness",
@@ -248,10 +252,10 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     body: [
       { formula: "TSB = CTL − ATL (jeweils vom Vortag)" },
       { table: { head: ["TSB", "Einordnung in RideApp"], rows: formRows() } },
-      { p: "Vor einem Wettkampf oder Test reduziert man die Umfänge (Tapering), damit die Form positiv wird, ohne viel Fitness zu verlieren. Im Aufbau ist eine leicht negative Form normal und gewollt." },
+      { p: "Die Bereiche stammen von Joe Friel (TrainingPeaks) und werden auch von intervals.icu verwendet. Im Aufbau ist eine Form zwischen −10 und −30 gewollt: So entsteht der Trainingsreiz. Unter −30 sollte man nur wenige Tage bleiben. Vor einem Wettkampf oder Test reduziert man die Umfänge (Tapering), damit die Form positiv wird, ohne viel Fitness zu verlieren. Über +25 ist der Reiz zu klein, und die Fitness geht zurück." },
     ],
     inApp: "Auswertung → Fitness & Form und Home. Die Empfehlung für heute und die Anpassung der Trainingspläne berücksichtigen die Form.",
-    sources: [ALLEN_COGGAN], related: ["ctl", "atl", "plans"],
+    sources: [ALLEN_COGGAN, FRIEL_TSB], related: ["ctl", "atl", "plans"],
   },
   // ---------------- Herzfrequenz ----------------
   {
@@ -312,7 +316,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     body: [
       { formula: "Steigung (%) = Höhenunterschied ÷ waagrechte Strecke × 100" },
       { p: "8 % heißt: 8 m Höhe auf 100 m Strecke. Höhenmeter zählen nur bergauf (Summe aller Anstiege). Schwankungen unter 0,5 m werden ignoriert, damit sich Messrauschen nicht zu Höhenmetern aufaddiert." },
-      { p: `Warum man am Berg so viel langsamer wird: Mit 250 W (83 kg mit Rad) rollt man in der Ebene etwa ${kmh(0)} km/h, bei 4 % noch ${kmh(0.04)} km/h und bei 7 % nur rund ${kmh(0.07)} km/h – der Hangabtrieb m·g·sin θ frisst den größten Teil der Leistung. Im Fahrbild sind Höhenunterschiede deshalb ${de(ELEVATION_EXAGGERATION, 1)}-fach überhöht (scheinbar höchstens ${de(MAX_VISUAL_SLOPE * 100, 0)} %): Die Straße steigt als Rampe über das Gelände, ab etwa 5 % geht der Fahrer in den Wiegetritt, und die Höhenvorschau zeigt die nächsten 2 km in Steigungsfarben.` },
+      { p: `Warum man am Berg so viel langsamer wird: Mit 250 W (83 kg mit Rad) rollt man in der Ebene etwa ${kmh(0)} km/h, bei 4 % noch ${kmh(0.04)} km/h und bei 7 % nur rund ${kmh(0.07)} km/h – der Hangabtrieb m·g·sin θ frisst den größten Teil der Leistung. Im Fahrbild sind Steigungen deshalb überhöht – sanfte ${de(ELEVATION_EXAGGERATION, 1)}-fach, steile weich begrenzt (scheinbar höchstens ${de(MAX_VISUAL_SLOPE * 100, 0)} %, steiler bleibt sichtbar steiler). Jeder Abschnitt hat dabei die Neigung seiner echten Steigung – dieselbe, mit der Widerstand und Anzeige rechnen, auch bei importierten Strecken: Die Straße steigt als Rampe über das Gelände, ab etwa 5 % geht der Fahrer in den Wiegetritt, und die Höhenvorschau zeigt die nächsten 2 km in Steigungsfarben.` },
       { p: `Die Schräglage in Kurven folgt dem Gleichgewicht aus Fliehkraft und Gewicht: tan φ = v² / (g · r). Eine 90°-Ecke mit 25 m Radius bei 36 km/h ergibt etwa 22°, ein weiter Bogen kaum etwas; gezeichnet werden höchstens ${de((MAX_LEAN * 180) / Math.PI, 0)}°.` },
     ],
     inApp: "Indoor aus der virtuellen Strecke, outdoor aus GPS/Barometer der Datei. Höhenmeter lassen sich als Berg ausdrücken (z. B. „3× Zugspitze“).",
@@ -338,6 +342,22 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     ],
     inApp: "Im Fahrbild in der Blockleiste; im ERG-Modus sind goldene Sterne die Regel, im Strecken-Modus oder nach Pausen sind sie ein Zeichen guter Pacing-Kontrolle.",
     related: ["intensity"],
+  },
+  {
+    id: "workout-files", title: "Trainings aus TrainingPeaks & Co.", abbr: "ZWO/MRC/ERG", group: "training",
+    short: "Trainingsdateien anderer Apps werden in % FTP umgerechnet – geplante Einheiten kommen über intervals.icu.",
+    body: [
+      { p: "Workouts speichert RideApp immer in % FTP. Darum werden fremde Dateien beim Import umgerechnet:" },
+      { table: { head: ["Format", "Inhalt", "Umrechnung"], rows: [
+        ["ZWO", "Anteil der FTP (0,9)", "× 100 → 90 %; Einfahren steigt, Ausfahren fällt, Intervalle werden Wiederholungen"],
+        ["MRC", "Minuten · % FTP", "Punkte → Rampen und gleichmäßige Abschnitte, gleiche Blöcke → Wiederholungen"],
+        ["ERG", "Minuten · Watt", "% FTP = Watt ÷ FTP der Datei (ohne Angabe: deine FTP) × 100"],
+      ] } },
+      { p: `Abschnitte ohne festes Ziel bekommen eines, weil der Trainer im ERG-Modus eine Leistung braucht: „Frei fahren“ ${FREE_RIDE_PERCENT} % FTP, „Maximal“ ${MAX_EFFORT_PERCENT} % FTP.` },
+      { p: "TrainingPeaks bietet seine Programmierschnittstelle nur Partnerfirmen an, nicht für den persönlichen Gebrauch. Geplante Einheiten kommen deshalb über intervals.icu: Dort den TrainingPeaks-Kalender verbinden, in RideApp den intervals.icu-Schlüssel hinterlegen." },
+    ],
+    inApp: "Trainings → „Datei importieren“ (landet unter ⭐ Meine). Home → „Geplant · intervals.icu / TrainingPeaks“: Einheit von heute mit Aufbau und „Geplante Einheit fahren“. Der Schlüssel bleibt verschlüsselt im lokalen Dienst.",
+    related: ["intensity", "plans", "ftp"],
   },
   {
     id: "chillies", title: "Anstrengung in Chilis", abbr: "🌶 1–5", group: "training",
@@ -473,7 +493,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "Zu lang ist auch schlecht: Nach 3–4 Wochen beginnt der Abbau (Mujika & Padilla 2003).",
       ] },
     ],
-    inApp: "Die Form (TSB) steigt im Taper über +5 („Erholt“), am Wettkampftag gern über +15 („Frisch“). Trainings „Vorbelastung 40 min“ (Kollektion Rennsimulation) für den Tag davor.",
+    inApp: "Die Form (TSB) steigt im Taper über +5 („Frisch“), am Wettkampftag gern auf +10 bis +25; darüber verliert man schon Fitness. Trainings „Vorbelastung 40 min“ (Kollektion Rennsimulation) für den Tag davor.",
     sources: [BOSQUET, MUJIKA_TAPER], related: ["tsb", "ctl", "detraining", "plans"],
   },
   {
@@ -507,7 +527,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "Warnzeichen: Ruhepuls dauerhaft erhöht, HRV im 7-Tage-Mittel deutlich unter normal, schlechter Schlaf, Watt bei gewohnter HF sinken.",
       ] },
     ],
-    inApp: "Form (TSB) unter −30 = „Stark ermüdet“. Kollektion „Erholung“ (20–60 min unter 55 % FTP). Die Tages-Empfehlung auf Home schlägt nach mehr als 100 TSS am Vortag oder bei Form unter −25 Erholung vor, nach einer harten Einheit in den letzten 48 h Grundlage.",
+    inApp: "Form (TSB) unter −30 = „Hohes Risiko“. Kollektion „Erholung“ (20–60 min unter 55 % FTP). Die Tages-Empfehlung auf Home schlägt nach mehr als 100 TSS am Vortag oder bei Form unter −30 Erholung vor, bei Form unter −20 oder nach einer harten Einheit in den letzten 48 h Grundlage.",
     sources: [WALSH_SLEEP, PLEWS, MANRESA], related: ["tsb", "atl", "adaptation", "hr-zones"],
   },
   {

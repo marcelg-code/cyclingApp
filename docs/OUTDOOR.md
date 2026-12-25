@@ -8,6 +8,24 @@ Der Bereich **Outdoor** hat drei Teile:
 | **Tour planen** | Pins auf der Karte setzen, umordnen, dazwischen einfügen → Rennrad-Route wird berechnet → Untergrund-Anteile → speichern, indoor fahren, exportieren, an Wahoo senden. |
 | **Meine Strecken** | Alle eigenen Strecken: indoor fahren, Analyse, bearbeiten, GPX/FIT, an Wahoo senden, umbenennen, löschen. |
 
+### Herkunft jeder Strecke
+
+![Meine Strecken mit Herkunft](images/my-routes.jpg)
+
+Jede Strecke trägt ein Etikett, woher sie kommt (`core/userRoutes.ts` `routeSourceLabel`):
+
+| Etikett | bedeutet |
+|---|---|
+| „Fahrt mit Wahoo · ELEMNT BOLT“ | aus einer Fahrt, die über die Wahoo-Cloud kam (Dienst + Gerät) |
+| „Fahrt mit intervals.icu“, „Fahrt mit Strava“ … | aus einer Fahrt dieses Dienstes |
+| „Fahrt aus FIT-Datei“ | aus einer Fahrt, die als Datei importiert wurde, ohne bekannten Hersteller |
+| „GPX von Komoot“, „GPX von Strava“ … | GPX-Datei; die erstellende App steht im `creator` der Datei |
+| „FIT-Datei von Wahoo“, „FIT-Datei von Garmin“ | FIT-Datei; der Hersteller steht in der Datei |
+| „Geplant“ | im Planer erstellt |
+
+Daneben zeigt **„bei Wahoo“**, dass die Strecke schon an den Radcomputer geschickt wurde. Strecken aus älteren Fahrten bekommen das Etikett
+beim ersten Öffnen nachträglich (`db.ts` `backfillRouteSources`).
+
 ## Indoor nachfahren
 - **Aus dem Tagebuch:** Outdoor-Fahrt öffnen → **„Indoor nachfahren“**. Aus der GPS-Spur entsteht sofort eine virtuelle Welt mit den echten
   Kurven und dem echten Höhenprofil, Anstiegen mit Bergwertung und einer Landschaft passend zum Gelände (flach → See, wellig → Wald,

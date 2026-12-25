@@ -10,6 +10,41 @@ import { surfaceChoice, type SurfaceClass } from "./surface";
  */
 export type RouteOrigin = "ride" | "file" | "planned";
 
+/** Woher die Strecke stammt (fuer den Hinweis in „Meine Strecken“): App/Dienst, Geraet, Dateiformat */
+export interface RouteSource { app?: string; device?: string; format?: "gpx" | "fit" }
+
+/** Dienst bzw. Quelle einer Fahrt (RideRecord.external.kind / OutdoorActivity.source.kind) → Name */
+const SOURCE_APP: Record<string, string> = { wahoo: "Wahoo", strava: "Strava", garmin: "Garmin", karoo: "Hammerhead Karoo", intervals: "intervals.icu", zwift: "Zwift" };
+export const sourceApp = (kind: string | undefined) => (kind ? SOURCE_APP[kind] : undefined);
+
+const clip = (v: unknown) => (typeof v === "string" && v.trim() ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) : undefined);
+/** Herkunft aus Quelle (kind), Geraet, Dateiname/-format und App bilden; leere Felder fallen weg */
+export function makeRouteSource(o: { kind?: string; device?: string; fileName?: string; format?: string; app?: string }): RouteSource | undefined {
+  const ext = o.format ?? /\.(gpx|fit)(?::|$)/i.exec(o.fileName ?? "")?.[1]?.toLowerCase();
+  const app = clip(o.app) ?? sourceApp(o.kind);
+  const device = clip(o.device);
+  const out: RouteSource = { ...(app ? { app } : {}), ...(device && device !== app ? { device } : {}), ...(ext === "gpx" || ext === "fit" ? { format: ext } : {}) };
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Kurzer Hinweis, woher die Strecke kommt, z. B. „Fahrt mit Wahoo · ELEMNT BOLT“, „GPX von Komoot“, „FIT · Garmin“.
+ * null = nichts bekannt (geplante Strecken tragen schon „Geplant“).
+ */
+export function routeSourceLabel(r: { origin: RouteOrigin; source?: RouteSource }): string | null {
+  const s = r.source;
+  if (r.origin === "planned") return null;
+  if (r.origin === "ride") {
+    const who = s?.app ?? s?.device;
+    if (!who) return s?.format ? `Fahrt aus ${s.format.toUpperCase()}-Datei` : null;
+    return `Fahrt mit ${who}${s?.app && s.device ? ` · ${s.device}` : ""}`;
+  }
+  if (!s) return null;
+  const fmt = s.format ? s.format.toUpperCase() : "Datei";
+  if (s.app) return `${fmt} von ${s.app}${s.device ? ` · ${s.device}` : ""}`;
+  return s.device ? `${fmt}-Datei von ${s.device}` : s.format ? `${fmt}-Datei` : null;
+}
+
 export interface UserRoute {
   id: string;
   name: string;
@@ -29,6 +64,8 @@ export interface UserRoute {
   rideId?: string;
   /** an Wahoo gesendet */
   wahoo?: { id: string; at: number };
+  /** Herkunft (Dienst/App, Geraet, Format) */
+  source?: RouteSource;
   /** true, wenn keine GPS-Spur vorlag und Kurven nachgebildet wurden */
   synthetic?: boolean;
   /** Gewaehlte Welt (sonst automatisch passend zum Gelaende) */
@@ -52,14 +89,14 @@ export function simplifyTrack(points: TrackPoint[], step = ROUTE_STEP_M): { trac
   };
 }
 
-export function makeUserRoute(o: { id: string; name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; rideId?: string; synthetic?: boolean; now?: number }): UserRoute {
+export function makeUserRoute(o: { id: string; name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; rideId?: string; synthetic?: boolean; source?: RouteSource; now?: number }): UserRoute {
   const surfaces = surfaceChoice(o.surfaces);
   const s = simplifyTrack(o.points);
   const now = o.now ?? Date.now();
   return {
     id: o.id, name: o.name.trim().slice(0, 80) || "Meine Strecke", createdAt: now, updatedAt: now, origin: o.origin, ...s,
     ...(o.waypoints ? { waypoints: o.waypoints } : {}), ...(o.roundTrip ? { roundTrip: true } : {}), ...(surfaces ? { surfaces } : {}),
-    ...(o.rideId ? { rideId: o.rideId } : {}), ...(o.synthetic ? { synthetic: true } : {}),
+    ...(o.rideId ? { rideId: o.rideId } : {}), ...(o.synthetic ? { synthetic: true } : {}), ...(o.source ? { source: o.source } : {}),
   };
 }
 
@@ -141,5 +178,6 @@ export function sanitizeUserRoute(r: unknown): UserRoute | null {
     ...(Array.isArray(o.surfaces) && surfaceChoice(o.surfaces) ? { surfaces: surfaceChoice(o.surfaces) } : {}),
     ...(typeof o.rideId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(o.rideId) ? { rideId: o.rideId } : {}),
     ...(typeof o.scenery === "string" && o.scenery in SCENERY_LABEL ? { scenery: o.scenery as Scenery } : {}),
+    ...(o.source && typeof o.source === "object" ? (() => { const x = o.source as Record<string, unknown>; const src = makeRouteSource({ app: x.app as string, device: x.device as string, format: x.format === "gpx" || x.format === "fit" ? x.format : undefined }); return src ? { source: src } : {}; })() : {}),
   };
 }

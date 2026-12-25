@@ -1,10 +1,11 @@
 import { Suspense, useMemo, useState } from "react";
-import { COLLECTIONS, COLLECTION_TOPIC, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { COLLECTIONS, COLLECTION_TOPIC, MAX_WORKOUT_FILE_CHARS, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 import { InfoLink } from "../knowledge/InfoLink";
+import { upsertCustomWorkout } from "./workoutImport";
 
 interface Props {
   workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void;
@@ -79,6 +80,25 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const previewW = preview ? all.find((w) => w.id === preview) : undefined;
+  const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Trainingsdateien (ZWO/MRC/ERG) als eigene Workouts uebernehmen – alles lokal, nichts wird gesendet */
+  const importFiles = async (files: File[]) => {
+    let p = profile;
+    const done: Workout[] = [], failed: string[] = [], notes = new Set<string>();
+    for (const f of files.slice(0, 20)) {
+      if (f.size > MAX_WORKOUT_FILE_CHARS) { failed.push(`${f.name}: zu groß`); continue; }
+      const r = parseWorkoutFile(await f.text(), f.name, { ftp, source: "Datei" });
+      if (r.ok) { p = upsertCustomWorkout(p, r.workout); done.push(r.workout); r.warnings.forEach((w) => notes.add(w)); }
+      else failed.push(`${f.name}: ${r.error}`);
+    }
+    if (done.length) onChange(p);
+    const parts = [
+      done.length ? `${done.length === 1 ? `„${done[0]!.name}“` : `${done.length} Trainings`} übernommen (unter ⭐ Meine).` : "",
+      ...notes, ...failed,
+    ].filter(Boolean);
+    setImportNote({ ok: failed.length === 0, text: parts.join(" ") });
+    if (done.length === 1) setPreview(done[0]!.id);
+  };
 
   return (
     <>
@@ -89,7 +109,16 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         <input className="search" type="search" placeholder="Suchen…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Trainings durchsuchen" />
         {free && <button className="btn" onClick={() => onRide(free.id)}>Freies Fahren</button>}
         <button className="btn" onClick={() => onEdit(null)}>＋ Eigenes Workout</button>
+        <label className="btn" title="Trainingsdatei aus TrainingPeaks, intervals.icu, Zwift oder TrainerRoad (ZWO, MRC, ERG)">
+          📄 Datei importieren
+          <input type="file" accept=".zwo,.mrc,.erg,.xml,.txt" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void importFiles(f); }} aria-label="Trainingsdatei importieren (ZWO, MRC, ERG)" />
+        </label>
       </div>
+      {importNote && (
+        <p className={`notice ${importNote.ok ? "ok" : "warn"}`} role="status">
+          {importNote.text} <button className="btn sm" onClick={() => setImportNote(null)}>OK</button>
+        </p>
+      )}
 
       <div className="col-groups">
         <div className="filters" role="group" aria-label="Dauer">

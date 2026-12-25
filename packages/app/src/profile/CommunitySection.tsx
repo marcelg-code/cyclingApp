@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { UserProfile } from "@rideapp/core";
+import { roundGoal, type UserProfile } from "@rideapp/core";
 import { desktopApi, isDesktop, type CommunityPrefs, type CommunityStatus } from "../desktop/api";
 import { forgetStatsUpload, syncCommunity } from "../community/sync";
 import { WebAccess } from "./WebAccess";
@@ -95,8 +95,8 @@ export function WeeklyGoalSection({ profile, onChange }: { profile: UserProfile;
             <option value="off">Kein Wochenziel</option><option value="hours">Stunden</option><option value="km">Kilometer</option><option value="tss">TSS</option>
           </select>
         </label>
-        {g && <label>Ziel pro Woche<input type="number" min={1} max={g.metric === "hours" ? 40 : 2000} value={g.value} aria-label="Wochenziel Wert"
-          onChange={(e) => { const v = Number(e.target.value); if (v > 0) onChange({ ...profile, weeklyGoal: { ...g, value: v } }); }} /></label>}
+        {g && <label>Ziel pro Woche ({g.metric === "hours" ? "Stunden" : g.metric === "km" ? "km" : "TSS"})<input type="number" min={0.1} step={0.1} max={g.metric === "hours" ? 40 : 2000} value={g.value} aria-label="Wochenziel Wert"
+          onChange={(e) => { const v = roundGoal(Number(e.target.value.replace(",", "."))); if (v > 0) onChange({ ...profile, weeklyGoal: { ...g, value: v } }); }} /></label>}
       </div>
       <p className="muted small">Woche = Montag bis Sonntag. Erreichst du das Ziel, gibt es den Erfolg „Wochenziel erreicht“ (optional in der Community).</p>
     </section>

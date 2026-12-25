@@ -1,4 +1,4 @@
-import { ATL_DAYS, CTL_DAYS } from "./pmc";
+import { ATL_DAYS, CTL_DAYS, pmcWeight } from "./pmc";
 import type { StatsDay } from "./personalStats";
 
 /**
@@ -24,7 +24,7 @@ export function pmcFromDays(days: StatsDay[], n: number, end: string): DayPmc[] 
   const first = addDays(end, -(n + warmup - 1));
   const tssBy = new Map<string, number>();
   for (const s of days) if (s.d >= first && s.d <= end && s.tss) tssBy.set(s.d, (tssBy.get(s.d) ?? 0) + s.tss);
-  const kC = 1 - Math.exp(-1 / CTL_DAYS), kA = 1 - Math.exp(-1 / ATL_DAYS);
+  const kC = pmcWeight(CTL_DAYS), kA = pmcWeight(ATL_DAYS);
   let ctl = 0, atl = 0;
   const out: DayPmc[] = [];
   let t = toUtc(first);

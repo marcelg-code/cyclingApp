@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   buildProfile, currentFtp, defaultStrategy, detectClimbs, estimateRidePower, funUnit, importActivityFile, inFunUnit,
   activeBike, bikeSetup, crrAlong, localDateTime, parseLocalStart, powerZoneRanges, routePoints, simulateRoute, testCourse, testRide,
-  type CourseResult, type OutdoorActivity, type UserProfile, type UserRoute, type Weather,
-} from "@rideapp/core";
+  type CourseResult, type OutdoorActivity, type UserProfile, type UserRoute, type Weather, makeRouteSource } from "@rideapp/core";
 import { SURFACE_STEP, useSurface, useWeather, type SurfaceData, type WeatherData } from "./useOutdoorData";
 import { SurfaceBar } from "./SurfaceBar";
 import { Kpi, Segmented } from "../components/ui";
@@ -241,7 +240,7 @@ export function OutdoorScreen({ profile, onOpenRide, onRideRoute }: Props) {
               <span className="spacer" />
               <button className="btn" title="Als eigene Strecke speichern – indoor fahrbar, exportierbar, an Wahoo sendbar" onClick={async () => {
                 try {
-                  const r = await saveAsRoute({ name: act.name, origin: "file", points: act.points });
+                  const r = await saveAsRoute({ name: act.name, origin: "file", points: act.points, source: makeRouteSource(act.source) });
                   setRouteMsg({ ok: true, text: `„${r.name}“ als Strecke gespeichert (${fmtNum(r.distanceM / 1000, 1)} km, ↑ ${r.gainM} Hm).`, id: r.id });
                 } catch (e) { setRouteMsg({ ok: false, text: (e as Error).message }); }
               }}>Als Strecke speichern</button>

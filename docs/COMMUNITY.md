@@ -84,7 +84,7 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
   ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück. **Tag antippen** öffnet die Fahrt; an Tagen mit mehreren Fahrten
   erscheint darunter die Liste (Uhrzeit, Dauer, TSS, Zonen) – antippen öffnet die Details.
 - **Fitness & Form:** Fitness (CTL) und Ermüdung (ATL) als Verlauf über 6 Wochen, 3 Monate oder 1 Jahr, dazu die Form (TSB) mit
-  Einordnung (Frisch, Erholt, Produktiv, Ermüdet, Stark ermüdet) – dieselbe Rechnung wie in der Auswertung der App
+  Einordnung nach Friel (Sehr frisch, Frisch, Neutral, Produktiv, Hohes Risiko) – dieselbe Rechnung wie in der Auswertung der App
   (`core/statsSeries.ts` `pmcFromDays`, per Test gegen `pmcSeries` geprüft). Tippen zeigt die Werte eines Tages.
 - **Meine Fahrten:** jede Kachel mit einem Zonen-Balken (Zeit in Z1–Z7), dazu Suche nach Name, Filter nach Indoor/Outdoor,
   Trainingsart, Dauer und Belastung (TSS) sowie Sortierung nach Datum, Dauer, TSS, IF, Strecke oder Ø Leistung. Filter bleiben
@@ -113,7 +113,7 @@ Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht 
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 
-**Wissen** (37 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
+**Wissen** (38 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 

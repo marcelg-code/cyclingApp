@@ -3,7 +3,7 @@
 Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispieldaten und zwei Test-Mitgliedern in der Community.
 
 ## Wissen
-Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 37 Themen in acht Gruppen –
+Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 38 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
 („TSS“, „Form“, „Brezn“) und Querverweisen. Dieselben Inhalte gibt es am Handy (ⓘ oben in der Web-Ansicht). Code: `core/knowledge.ts`.
 
@@ -20,16 +20,24 @@ den letzten Tagen – „Los geht's“ startet sie direkt, ein Klick aufs Traini
 Wochenziel in Minuten mit Zonen-Balken für die Woche und Säulen je Tag, nach Leistungszonen gestapelt (grau = ohne Leistungsdaten), **Wochen-Challenges**
 (drei Aufgaben, jede Woche neu und an deine letzten vier Wochen angepasst – alle drei geschafft gibt einen Erfolg), Form (Fitness/Ermüdung/Form),
 nächste Ziele (Meilenstein, nächstes Trikot, Level), letzte Fahrten, neueste Erfolge, Bestwerte der letzten 90 Tage und
-die Community. Jede Kachel führt per Klick an die passende Stelle.
+die Community. Jede Kachel führt per Klick an die passende Stelle. Ist intervals.icu verbunden, steht ganz oben die **geplante Einheit
+des Tages** – auch aus TrainingPeaks, wenn dort der Kalender mit intervals.icu verbunden ist (siehe [TRAINING.md](TRAINING.md)).
+Fitness, Ermüdung und Form stehen mit einer Nachkommastelle da, das Wochenziel lässt sich auf Zehntel genau einstellen (z. B. 6,5 h).
 
 ![Home](images/home.jpg)
+
+**Woche**: Jede Säule ist ein Knopf – ein Klick öffnet die Fahrt des Tages, bei mehreren Fahrten klappt eine Liste auf. Heute ist
+gestrichelt umrandet.
+
+![Wochen-Säulen nach Zonen](images/home-week.jpg)
 
 ## Fahren
 Virtuelle Strecke mit Physik und echten Kurven (hier der Anstieg am Gipfelsturm) – dein Avatar fährt mit Trikot, Helm und Brille aus dem Profil.
 **Steigungen sieht man**: Die Straße steigt als Rampe über das Gelände (Höhen 2,5-fach überhöht), ab etwa 5 % geht der Fahrer in den
 Wiegetritt, und oben links zeigt die **Höhenvorschau** die nächsten 2 km in Steigungsfarben mit Höhenmetern und steilster Stelle – so
-ist klar, warum es gleich langsamer wird. Das Bild läuft ruhig weiter, auch wenn die Messwerte nur einmal pro Sekunde kommen; in Kurven
-legt sich der Fahrer so weit, wie es Tempo und Radius verlangen.
+ist klar, warum es gleich langsamer wird. Jeder Abschnitt ist so steil gezeichnet, wie es seiner echten Steigung entspricht (12 % steiler als
+8 %, 18 % steiler als 12 %) – auch bei importierten GPS-Strecken. Physik und Bild werden zweimal pro Sekunde fortgeschrieben, dazwischen
+gleitet die Anzeige weich nach; in Kurven legt sich der Fahrer so weit, wie es Tempo und Radius verlangen.
 Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der sich von links nach rechts füllt, und was **danach** kommt.
 Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
 Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
@@ -88,6 +96,11 @@ Zeitrahmen von 15 min bis 2 h.
 
 ![Trainings](images/trainings.jpg)
 
+**Datei importieren**: Trainings aus TrainingPeaks, intervals.icu, Zwift oder TrainerRoad als ZWO, MRC oder ERG – sie landen unter
+⭐ Meine und öffnen sich in der Vorschau.
+
+![Importiertes Training](images/workout-import.jpg)
+
 **Pläne**: Ziel wählen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg). Das Level wird aus W/kg und Fitness erkannt;
 der Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfüllung, Form und FTP an.
 
@@ -142,6 +155,11 @@ Route klicken. Unter „Untergrund erlauben“ wählst du, worauf du fahren will
 Unten zeigt der Balken, wie viel Asphalt, Pflaster, Schotter oder Naturweg die Tour hat (aus OpenStreetMap).
 
 ![Tour planen](images/outdoor-plan.jpg)
+
+**Meine Strecken**: gespeicherte Touren und Strecken aus Fahrten. Ein Etikett zeigt die Herkunft – etwa „Fahrt mit Wahoo · ELEMNT BOLT“,
+„GPX von Komoot“ oder „FIT-Datei von Wahoo“ – daneben „bei Wahoo“, wenn die Strecke schon an den Radcomputer geschickt wurde.
+
+![Meine Strecken mit Herkunft](images/my-routes.jpg)
 
 ## Outdoor: Analyse mit Wetter und Untergrund
 Datum und Startzeit wählen – Temperatur, Luftdruck und Wind kommen von Open-Meteo (Vorhersage oder Archiv) und bleiben anpassbar.

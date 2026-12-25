@@ -44,7 +44,13 @@ Die Steigung θ wird an der aktuellen Position s der virtuellen Strecke abgelese
 
 Eigene Messwerte (Windkanal, Rolltest) können C<sub>d</sub>A und C<sub>rr</sub> überschreiben.
 Luftdichte in der virtuellen Welt aus der Höhe der Strecke (Standardatmosphäre, 20 °C): Meereshöhe 1,20 · 400 m 1,14 ·
-1000 m 1,06 · 2000 m 0,94 kg/m³. Draußen (Outdoor-Analyse) aus Temperatur, Höhe und Luftdruck: ρ = p / (R · T).
+1000 m 1,06 · 2000 m 0,94 kg/m³. Draußen (Outdoor-Analyse) aus Temperatur, Höhe, Luftdruck auf Meereshöhe und Luftfeuchte:
+
+- Luftdruck (Standardatmosphäre, ISO 2533): p = p₀ · (1 − 2,25577 · 10⁻⁵ · h)^5,25588
+- feuchte Luft: ρ = (p − p<sub>v</sub>) / (R<sub>d</sub> · T) + p<sub>v</sub> / (R<sub>v</sub> · T) mit R<sub>d</sub> = 287,05 und R<sub>v</sub> = 461,5 J/(kg·K),
+  Dampfdruck p<sub>v</sub> = φ · 610,78 Pa · 10^(7,5·t / (t + 237,3)) (Tetens-Formel)
+- Wind auf Fahrerhöhe: Wetterdaten gelten für 10 m Höhe. Logarithmisches Windprofil u(z) = u₁₀ · ln(z/z₀) / ln(10/z₀) mit
+  z₀ ≈ 0,01 m (offenes Gelände) → auf ~1 m etwa 0,7 × u₁₀. Gegenwindanteil = u · cos(Windrichtung − Fahrtrichtung).
 
 Das **Rad-Bild** (`packages/core/src/bikeArt.ts`, `bikeLook`) leitet sich aus denselben Einstellungen ab: Laufräder → Felgenhöhe/
 Scheibe, Reifen → Reifenbreite, Sitzposition → Oberkörper und Aufleger. Die Rahmenfarbe ist rein optisch und ändert nichts an der Physik.
@@ -62,11 +68,16 @@ Fahrer 75 kg, Meereshöhe, windstill:
 ## Strecken-Modus: was der Trainer bekommt
 
 FTMS „Indoor Bike Simulation“ mit Steigung (Strecke + Gang-Versatz 0,6 %/Gang), Wind 0, Rollwiderstand C<sub>rr</sub> des
-Reifens (bei ~30 km/h) und C<sub>w</sub> = ½ · ρ · C<sub>d</sub>A in kg/m – passend zum aktiven Rad (`trainerSimParams`). Früher
-gingen feste Werte raus (C<sub>rr</sub> 0,004, C<sub>w</sub> 0,51 kg/m, wie bei vielen Apps üblich). Nach der FTMS-Einheit kg/m
-entspricht 0,51 einer C<sub>d</sub>A von ≈ 0,85 m², das ist doppelt so viel wie bei aufrechter Haltung. In der Ebene war der
-Widerstand also zu hoch. Mit dem echten KICKR gegenprüfen: Fühlt sich die Ebene im Strecken-Modus zu leicht an, sind 1–2 Gänge
-schwerer der Ausgleich. Die Masse des Fahrers kennt der Trainer über FTMS nicht, er rechnet mit seiner eigenen Annahme (Wahoo-App). Die Geschwindigkeit
+Reifens (bei ~30 km/h) und Wind-Widerstandskoeffizient **C<sub>w</sub> = C<sub>d</sub>A · ρ** in kg/m – passend zum aktiven Rad
+(`trainerSimParams`). Die Definition stammt aus ANT+ FE-C („Frontal Surface Area × Drag Coefficient × Air Density“), FTMS übernimmt
+sie mit derselben Einheit; der Trainer rechnet daraus selbst F<sub>L</sub> = ½ · C<sub>w</sub> · v². Der übliche Standardwert 0,51 kg/m
+ist genau 0,40 m² × 1,275 kg/m³.
+
+**Korrektur (Dezember 2026, v1.5.0):** Bis v1.4 ging ½ · ρ · C<sub>d</sub>A raus, also nur die Hälfte. Der KICKR hat im
+Strecken-Modus deshalb nur den halben Luftwiderstand simuliert, und die Ebene fühlte sich zu leicht an. Jetzt stimmt der Wert:
+Oberlenker (0,32 m²) auf Meereshöhe ergibt 0,38 kg/m.
+
+Die Masse des Fahrers kennt der Trainer über FTMS nicht. Er rechnet mit seiner eigenen Annahme (Wahoo-App). Die Geschwindigkeit
 in der Welt rechnet RideApp selbst, aus der gemessenen Leistung.
 
 ## Prüfung Dezember 2026 (`packages/core/src/physicsModel.test.ts`)
@@ -83,6 +94,11 @@ in der Welt rechnet RideApp selbst, aus der gemessenen Leistung.
 | Grenzfälle: Stillstand am Berg, −0,2 % ohne Treten, NaN-/negative Leistung, Tempo > 108 km/h | stabil | Tests |
 | Ausrollen bei −6 % ohne Treten | 50–65 km/h (Oberlenker) | Test |
 | Virtuelle Gänge als Steigungs-Versatz | bewusst vereinfacht: ±0,6 %/Gang ≈ ±40 W bei 30 km/h | dokumentiert |
+| **FTMS-Windkoeffizient** (zweite Prüfung, v1.5.0) | Fehler: ½ · ρ · C<sub>d</sub>A gesendet, laut FE-C/FTMS gilt C<sub>d</sub>A · ρ → Trainer simulierte halben Luftwiderstand | C<sub>w</sub> = C<sub>d</sub>A · ρ, Test: 0,40 m² × 1,275 = 0,51 kg/m |
+| Takt der Fahrt-Simulation 1 s | Anzeige etwas ruckig | Physik und Anzeige 2× pro Sekunde (0,5 s, je 2 Teilschritte à 0,25 s), Aufzeichnung bleibt 1 Hz; Bahn identisch |
+| Luftdruck, Luftfeuchte, Windprofil | korrekt (ISO 2533, Tetens, log. Profil) | Formeln und Annahmen dokumentiert |
+| Schräglage tan φ = v² / (g · r) | korrekt (Kräftegleichgewicht, ohne Reifenbreite) | – |
+| Kurven-Grenztempo v = √(μ · g · r) | korrekt, μ<sub>eff</sub> 0,45 (Reserve statt Haftgrenze ≈ 0,8) | – |
 
 ## Fahrbild (`packages/core/src/worldView.ts`)
 
@@ -90,9 +106,10 @@ Das Fahrbild rechnet nicht selbst, es zeigt das Fahrmodell an. Damit es ruhig bl
 
 | Thema | Umsetzung |
 |---|---|
-| Messwerte kommen nur 1× pro Sekunde | `followDistance`: Die Anzeige fährt mit leicht angepasstem Tempo auf die gemessene Distanz zu (Abweichung baut sich mit 1,5/s ab), nie rückwärts; bei > 40 m Abweichung (Streckenwechsel) wird gesetzt. Vorher: lineare Hochrechnung, beim nächsten Wert Sprung vor oder zurück. |
+| Takt | Leistung und virtuelle Position werden 2× pro Sekunde fortgeschrieben (`TICK_MS` = 500 in `useRide`). Gemessen über 4 min Kehrenberg bei 60 Bildern/s: mittlere Tempo-Abweichung der Anzeige 0,014 statt 0,033 m/s, höchstens 0,07 statt 0,18 m/s, nie rückwärts. |
+| Zwischen den Werten | `followDistance`: Die Anzeige fährt mit leicht angepasstem Tempo auf die gemessene Distanz zu (Abweichung baut sich mit 1,5/s ab), nie rückwärts; bei > 40 m Abweichung (Streckenwechsel) wird gesetzt. Vorher: lineare Hochrechnung, beim nächsten Wert Sprung vor oder zurück. |
 | Straße unter dem Fahrer | `roadAhead`: Lage der Straße wird **vom Fahrer aus** aufsummiert (Start: Mitte, Höhe 0). Die Kamera steht so weit hinter dem Fahrer, dass die Straße genau an seinen Rädern liegt. Vorher begann die Summe an der nächsten 5-m-Grenze und die Kamerahöhe kam von einem Punkt hinter dem Fahrer – in Kurven ruckte die Straße seitlich, an Kuppen lag sie über oder unter dem Fahrer und wirkte je nach Strecke unterschiedlich breit. |
-| Steigung sichtbar | `visualRise`: Höhenunterschiede 2,5-fach überhöht, weich begrenzt auf scheinbar 22 %. Das Gelände neben der Straße bleibt bergauf auf Höhe des Fahrers (bis 12 m Böschung), die Straße steigt als Rampe; bergab folgt es ins Tal. Ab 5 % Wiegetritt (voll ab 9 %), Höhenvorschau 2 km (`elevationAhead`). |
+| Steigung sichtbar | `visualSlope(g) = 0,32 · tanh(2,5 · g / 0,32)`: sanfte Steigungen 2,5-fach überhöht, steile weich begrenzt (scheinbar höchstens 32 %). Die Kurve steigt streng monoton – 12 % sieht steiler aus als 8 %, 18 % steiler als 12 %. Die gezeichnete Höhe `visualHeight` ist die Summe dieser Neigungen entlang der **Strecke** (je 5-m-Abschnitt seine echte mittlere Steigung), nicht relativ zum Fahrer. So hat jeder Abschnitt immer dieselbe Neigung, egal wo der Fahrer steht – auch bei importierten GPS-Strecken (Test mit GPX/FIT aus `test-data`). Vorher (`visualRise`) hing die gezeichnete Neigung vom Abstand zum Fahrer ab, 12 % und 18 % sahen fast gleich aus. Das Gelände neben der Straße bleibt bergauf auf Höhe des Fahrers (bis 12 m Böschung), die Straße steigt als Rampe; bergab folgt es ins Tal. Ab 5 % Wiegetritt (voll ab 9 %), Höhenvorschau 2 km (`elevationAhead`). |
 | Schräglage | `leanAngle`: tan φ = v² · κ / g mit κ (1/m) über ±10 m gemittelt, höchstens 29°. Vorher fehlte das g – fast jede Kurve lag sofort am Anschlag (25°) und blieb dort, solange die über 50 m geglätteten Kurvenwerte reichten. |
 | Echte GPS-Spuren | `despikeProfile`: Median über 50 m gegen Höhensprünge, `trimEdgeArtifacts`: steiler als 20 % in den ersten/letzten 500 m = Barometer schwingt ein (Beispiel: +89 m auf 105 m am Start) → erste plausible Höhe. Kurven: nur Ausreißer > 40° je 10 m begrenzt, Rest auf die Nachbarn verteilt (Kehren behalten ihren Winkel). |
 
@@ -105,3 +122,13 @@ Jede Sekunde werden Höhe (m) und Steigung (%) der virtuellen Position gespeiche
 Höhenmeter (mit 0,5-m-Hysterese gegen Rauschen), steilste Stelle (10-s-Mittel), Kletterzeit (≥ 2 %) und Ø-Steigung beim Klettern –
 sichtbar im Fahr-HUD, im Tagebuch, in der Detailansicht, im Vergleich, in der Auswertung und im Profil. Beim Strava-Upload
 wird die Höhe als `AltitudeMeters` mitgeschickt.
+
+## Quellen
+
+- Martin, J. C. et al. (1998): Validation of a mathematical model for road cycling power. J. Appl. Biomech. 14, 276–291 – Kräfte, η = 0,977, Lagerreibung (nach Dahn et al.)
+- ISO 2533:1975 Standardatmosphäre – Luftdruck über der Höhe
+- Tetens, O. (1930), in der Form von Murray, F. W. (1967): On the computation of saturation vapor pressure. J. Appl. Meteor. 6, 203–204 – Dampfdruck
+- Wieringa, J. (1993): Representative roughness parameters for homogeneous terrain. Boundary-Layer Meteorol. 63, 323–363 – Rauigkeitslänge z₀
+- ANT+ Device Profile Fitness Equipment (FE-C), Track Resistance / Wind Resistance (Garmin/Dynastream) – Definition C<sub>w</sub> = C<sub>d</sub>A · ρ, Standard 0,51 kg/m; Bluetooth SIG Fitness Machine Service 1.0, „Set Indoor Bike Simulation Parameters“ (Auflösung C<sub>rr</sub> 0,0001, C<sub>w</sub> 0,01 kg/m)
+- Allen, H. & Coggan, A. (2019): Training and Racing with a Power Meter, 3. Aufl. – NP, IF, TSS, Leistungszonen
+- TrainingPeaks Help Center: Fitness (CTL), Artikel 204071884 – CTL heute = CTL gestern + (TSS − CTL gestern) / 42; Friel, J.: Applying the Numbers, Part 3: Training Stress Balance (TrainingPeaks) – Form-Bereiche

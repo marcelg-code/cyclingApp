@@ -8,7 +8,7 @@ import type { UserProfile } from "./profile";
  * Die Zeitraeume (Gesamt / 90 / 7 Tage) rechnet die Web-Ansicht zum jeweiligen Tag – so bleiben sie aktuell,
  * auch wenn die App ein paar Tage nicht laeuft. Keine Einzelfahrten, kein Gewicht, keine HF, kein GPS.
  */
-export const STATS_VERSION = 1;
+export const STATS_VERSION = 2;
 /** Hoechstens so viele Tage (≈ 15 Jahre mit Fahrten) */
 export const STATS_MAX_DAYS = 5500;
 
@@ -26,6 +26,10 @@ export interface StatsDay {
   hm: number;
   /** mechanische Arbeit kJ (≈ kcal) */
   kj: number;
+  /** Trainingsbelastung (TSS, ab v2) – fuer Fitness/Ermuedung */
+  tss?: number;
+  /** Sekunden je Leistungszone Z1–Z7 (ab v2, nur wenn Leistungsdaten vorliegen) */
+  z?: number[];
 }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 export interface StatsMountain { name: string; heightM: number; icon: string }
@@ -35,7 +39,10 @@ export interface PersonalStats {
   fun: StatsUnit[];
   mountain: StatsMountain;
   days: StatsDay[];
+  /** Wochenziel aus dem Profil (ab v2) */
+  goal?: StatsGoal;
 }
+export interface StatsGoal { metric: "hours" | "km" | "tss"; value: number }
 
 const dayKey = (t: number) => {
   const d = new Date(t);
@@ -45,18 +52,24 @@ const unit = (u: FunUnit): StatsUnit => ({ singular: u.singular, plural: u.plura
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Level wie in der App (alle Fahrten); Tagessummen nur aus echten Fahrten (keine Demo-/Simulator-Fahrten). */
-export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain">): PersonalStats {
+export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain" | "weeklyGoal">): PersonalStats {
   const lvl = levelFor(totals(rides).drops);
   const map = new Map<string, StatsDay>();
   for (const r of rides) {
     if (!isRealRide(r)) continue;
     const k: StatsDay["k"] = r.source === "outdoor" ? "o" : "i";
     const key = `${dayKey(r.startedAt)}|${k}`;
-    const d = map.get(key) ?? { d: dayKey(r.startedAt), k, n: 0, sec: 0, km: 0, hm: 0, kj: 0 };
+    const d = map.get(key) ?? { d: dayKey(r.startedAt), k, n: 0, sec: 0, km: 0, hm: 0, kj: 0, tss: 0 };
     d.n++; d.sec += r.summary.durationSec; d.km += r.summary.distanceKm; d.hm += r.summary.elevation?.gainM ?? 0; d.kj += r.summary.workKj ?? 0;
+    d.tss! += r.summary.tss ?? 0;
+    const zs = r.summary.powerZoneSec;
+    if (zs?.some((v) => v > 0)) { d.z ??= [0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i < 7; i++) d.z[i]! += zs[i] ?? 0; }
     map.set(key, d);
   }
-  const days = [...map.values()].map((d) => ({ ...d, sec: Math.round(d.sec), km: r1(d.km), hm: Math.round(d.hm), kj: Math.round(d.kj) }))
+  const days = [...map.values()].map((d) => ({
+    ...d, sec: Math.round(d.sec), km: r1(d.km), hm: Math.round(d.hm), kj: Math.round(d.kj), tss: Math.round(d.tss ?? 0),
+    ...(d.z ? { z: d.z.map((v) => Math.round(v)) } : {}),
+  }))
     .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.k < b.k ? -1 : 1)).slice(0, STATS_MAX_DAYS);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const m = mountain(profile.mountain);
@@ -65,6 +78,7 @@ export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "f
     fun: u1.id === u2.id ? [unit(u1)] : [unit(u1), unit(u2)],
     mountain: { name: m.name, heightM: m.heightM, icon: m.icon },
     days,
+    ...(profile.weeklyGoal && profile.weeklyGoal.value > 0 ? { goal: { metric: profile.weeklyGoal.metric, value: profile.weeklyGoal.value } } : {}),
   };
 }
 

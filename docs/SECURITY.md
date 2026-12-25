@@ -43,7 +43,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
 | **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings/der Strecke; Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben | HF, Gewicht, W/kg, GPS; Simulator-Fahrten; wird nicht gespeichert |
 | **Community: Fahrt-Details** | nur mit Häkchen „Fahrt-Details und Statistik am Handy“ (Standard: aus) | je echter Fahrt der letzten 12 Monate: Key Facts (Dauer, km, Hm, Tempo, Ø/NP/Max W, IF, TSS, kJ, Trittfrequenz), Zeit je Leistungszone, beste Leistung 5 s–60 min und Bestwert der 90 Tage davor; HF nur mit HF-Häkchen | nur du; **verbundene** Mitglieder nur bei Fahrten, die du auch teilst | Gewicht, W/kg, FTP, GPS, Rohdaten; Simulator-/Demo-Fahrten. Ausschalten löscht alles auf dem Server |
-| **Community: Statistik** | mit demselben Häkchen | Level, Titel, Tropfen; Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ) der echten Fahrten; gewählte Spaß-Einheiten und Berg | nur du | einzelne Fahrten, HF, Gewicht, W/kg, FTP, GPS. Ausschalten löscht sie auf dem Server |
+| **Community: Statistik** | mit demselben Häkchen | Level, Titel, Tropfen; Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS, Sekunden je Leistungszone) der echten Fahrten; gewählte Spaß-Einheiten, Berg und Wochenziel | nur du | einzelne Fahrten, HF, Gewicht, W/kg, FTP, GPS. Ausschalten löscht sie auf dem Server |
 | **Handy-Ansicht** | nach „Handy verbinden“ | nichts Neues – das Handy liest dieselben Community-Daten (nur lesen) | nur du auf deinem Handy | Desktop-Zugang, Rohdaten |
 
 ## Maßnahmen
@@ -166,7 +166,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
   Zugang und Wiederherstellungscode **nur als Hash**
 - geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen
 - Fahrt-Details nur bei eingeschaltetem Häkchen (max. 600 je Mitglied, älter als 400 Tage wird gelöscht; Ausschalten/Austreten löscht sofort)
-- „Meine Statistik“ mit demselben Häkchen: Level/Titel/Tropfen und Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ; max. 5.500 Tage) – nur für das Mitglied selbst lesbar, Ausschalten/Austreten löscht sofort
+- „Meine Statistik“ mit demselben Häkchen: Level/Titel/Tropfen und Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS, 7 Zonen-Sekunden; max. 5.500 Tage, Anfrage max. 1 MiB) und Wochenziel – nur für das Mitglied selbst lesbar, Ausschalten/Austreten löscht sofort
 - Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
 - **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Anfragen-Zähler je IP/Mitglied
 - **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte

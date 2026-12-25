@@ -23,12 +23,12 @@ describe("Persoenliche Statistik (Web-Ansicht)", () => {
   it("Tagessummen je Indoor/Outdoor, ohne Demo/Simulator, neueste zuerst; Importe zaehlen als Indoor", () => {
     const s = personalStats(rides, { funUnit: "brezn", mountain: "zugspitze" });
     expect(s.days).toEqual([
-      { d: "2026-12-21", k: "o", n: 1, sec: 10800, km: 80, hm: 1200, kj: 2000 },
-      { d: "2026-12-20", k: "i", n: 2, sec: 5400, km: 40, hm: 250, kj: 1000 },
-      { d: "2026-09-01", k: "i", n: 1, sec: 3600, km: 30, hm: 200, kj: 700 },
+      { d: "2026-12-21", k: "o", n: 1, sec: 10800, km: 80, hm: 1200, kj: 2000, tss: 0 },
+      { d: "2026-12-20", k: "i", n: 2, sec: 5400, km: 40, hm: 250, kj: 1000, tss: 0 },
+      { d: "2026-09-01", k: "i", n: 1, sec: 3600, km: 30, hm: 200, kj: 700, tss: 0 },
     ]);
     expect(JSON.stringify(s)).not.toMatch(/weight|ftp|"avgHr"|"hr"|"lat"|"lon"|"id"|startedAt/i);
-    expect(Object.keys(s.days[0]!).sort()).toEqual(["d", "hm", "k", "kj", "km", "n", "sec"]);
+    expect(Object.keys(s.days[0]!).sort()).toEqual(["d", "hm", "k", "kj", "km", "n", "sec", "tss"]);
   });
   it("Level wie in der App, Einheiten und Berg aus dem Profil", () => {
     const s = personalStats(rides, { funUnit: "pizza", funUnit2: "kettle", mountain: "everest" });

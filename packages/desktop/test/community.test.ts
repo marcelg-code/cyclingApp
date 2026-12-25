@@ -100,14 +100,15 @@ describe("Community ueber den lokalen Dienst", () => {
   it("Persönliche Statistik: nur nach Freigabe, Dienst verwirft Fremdfelder, Ausschalten löscht auf dem Server", async () => {
     const stats = { v: 1, level: 5, title: "T", drops: 100, progress: 0.5, toNext: 50, weightKg: 75, ftp: 250,
       fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220, secret: "x" }], mountain: { name: "Zugspitze", heightM: 2962, icon: "⛰️", lat: 47 },
-      days: [{ d: "2026-12-20", k: "i", n: 1, sec: 3600, km: 30, hm: 100, kj: 700, avgHr: 140, name: "Fahrt" }] };
+      days: [{ d: "2026-12-20", k: "i", n: 1, sec: 3600, km: 30, hm: 100, kj: 700, tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0, 99], avgHr: 140, name: "Fahrt" }],
+      goal: { metric: "hours", value: 5, note: "privat" } };
     const put = () => api("/api/community/stats", { method: "PUT", body: JSON.stringify(stats) });
     expect((await put()).status).toBe(409);
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: true }) });
     expect((await put()).status).toBe(200);
     const raw = JSON.stringify(store.data.stats);
-    for (const leak of ["weightKg", "ftp", "secret", "lat", "avgHr", "Fahrt"]) expect(raw).not.toContain(leak);
-    expect(Object.values(store.data.stats!)[0]).toMatchObject({ level: 5, days: [{ d: "2026-12-20", k: "i", km: 30 }] });
+    for (const leak of ["weightKg", "ftp", "secret", "lat", "avgHr", "Fahrt", "privat", "99"]) expect(raw).not.toContain(leak);
+    expect(Object.values(store.data.stats!)[0]).toMatchObject({ level: 5, days: [{ d: "2026-12-20", k: "i", km: 30, tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0] }], goal: { metric: "hours", value: 5 } });
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false }) });
     expect(Object.keys(store.data.stats ?? {})).toEqual([]);
   });

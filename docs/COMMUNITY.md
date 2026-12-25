@@ -78,6 +78,19 @@ Servers). Feed (Alle/Gefolgt), **Woche** (km, Stunden, Fahrten, Höhenmeter, Pod
 Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch als Symbol auf dem Startbildschirm
 (*Zum Home-Bildschirm*). Nur lesen: Teilen, Folgen, Einstellungen und „Gemeinsam fahren“ bleiben in der Desktop-App.
 
+**Start: Reiter „Ich“** – nach dem Anmelden öffnet die Web-Ansicht deinen Bereich (nur für dich):
+- **Diese Woche:** Fahrzeit gegen dein Wochenziel aus dem Profil (Stunden, km oder TSS), darunter ein Balken nach Leistungszonen
+  (grau = Zeit ohne Leistungsdaten, z. B. Outdoor ohne Leistungsmesser), km und TSS, und Mo–So als Säulen nach Zonen gestapelt;
+  ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück.
+- **Fitness & Form:** Fitness (CTL) und Ermüdung (ATL) als Verlauf über 6 Wochen, 3 Monate oder 1 Jahr, dazu die Form (TSB) mit
+  Einordnung (Frisch, Erholt, Produktiv, Ermüdet, Stark ermüdet) – dieselbe Rechnung wie in der Auswertung der App
+  (`core/statsSeries.ts` `pmcFromDays`, per Test gegen `pmcSeries` geprüft). Tippen zeigt die Werte eines Tages.
+- **Meine Fahrten:** jede Kachel mit einem Zonen-Balken (Zeit in Z1–Z7), dazu Suche nach Name, Filter nach Indoor/Outdoor,
+  Trainingsart, Dauer und Belastung (TSS) sowie Sortierung nach Datum, Dauer, TSS, IF, Strecke oder Ø Leistung. Filter bleiben
+  beim Öffnen einer Fahrt erhalten.
+
+![Start am Handy: Woche, Fitness & Form, Fahrten mit Filter](images/community-web-home.jpg)
+
 **Fahrt-Details und Statistik (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details und Statistik am Handy“**
 einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
 - **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit dem HF-Häkchen
@@ -93,8 +106,9 @@ alle Details auf dem Server**, Austreten ebenso; Details älter als 400 Tage lö
 **Meine Statistik** (oben im Reiter „Ich“, nur für dich): Level mit Fortschritt zum nächsten, und für **Gesamt / 90 Tage / 7 Tage**
 je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine Spaß-Einheiten (z. B. 🥨 Brezn) und wie oft du
 deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
-Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ – keine einzelnen Fahrten, keine HF, kein Gewicht); importierte Indoor-Fahrten zählen als
-Indoor. Ausschalten löscht auch die Statistik auf dem Server.
+Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS und Sekunden je Leistungszone – keine einzelnen Fahrten, keine HF, kein Gewicht)
+sowie dein Wochenziel; importierte Indoor-Fahrten zählen als Indoor. TSS und Zonen pro Tag (ab RideApp 1.3.0) braucht die Wochen- und
+Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht auch die Statistik auf dem Server.
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 

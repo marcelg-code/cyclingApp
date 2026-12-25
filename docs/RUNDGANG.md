@@ -174,7 +174,13 @@ Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMU
 
 ![Community am Handy](images/community-web.jpg)
 
-Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** kommt der Reiter **Ich** dazu: oben **Meine Statistik** (Level, Fahrzeit, km, Hm,
+Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** kommt der Reiter **Ich** dazu – er ist dann der Start: ganz oben
+**Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone, Mo–So als Säulen) und **Fitness & Form** (Verlauf von Fitness und Ermüdung,
+Form-Einordnung), darunter deine Fahrten mit Zonen-Balken, Suche, Filter und Sortierung.
+
+![Start am Handy](images/community-web-home.jpg)
+
+Danach folgt **Meine Statistik** (Level, Fahrzeit, km, Hm,
 Brezn und Berg – Gesamt/Indoor/Outdoor für Gesamt, 90 Tage oder 7 Tage), darunter deine Fahrten der letzten 12 Monate, je Fahrt die
 Key Facts, die beste Leistung von 5 s bis 60 min im Vergleich zum Bestwert der 90 Tage davor (⭐ = neuer Bestwert) und die Zeit
 in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst. Aktualisieren: nach unten ziehen.

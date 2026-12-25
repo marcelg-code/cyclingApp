@@ -61,7 +61,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
-- **Community am Handy** (Web, nur lesen): Feed, Woche, Mitglieder und – nach Häkchen – deine **Fahrt-Details** (Key Facts,
+- **Community am Handy** (Web, nur lesen): Start im Reiter **Ich** mit **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone,
+  Mo–So als Zonen-Säulen) und **Fitness & Form** (Verlauf Fitness/Ermüdung, Form-Einordnung); dazu Feed, Woche, Mitglieder und – nach Häkchen –
+  deine **Fahrten** mit Zonen-Balken, Suche, Filter (Art, Trainingsart, Dauer, Belastung) und Sortierung, **Fahrt-Details** (Key Facts,
   Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
   Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
@@ -118,7 +120,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-443 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+449 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI

@@ -159,7 +159,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { table: { head: ["Zone", "% FTP", "Wirkung"], rows: zoneRows() } },
       { p: "Sweet Spot (etwa 88–94 % FTP) ist kein eigener Bereich, sondern der obere Teil von Z3 bis untere Z4: viel Reiz bei noch moderater Ermüdung." },
     ],
-    inApp: "Die Farbe der Zielleistung, der Tore auf der Strecke und der Balken in Tagebuch und Auswertung folgt diesen Zonen. „Zeit in Zonen“ zählt jede Sekunde der Fahrt in ihre Zone.",
+    inApp: "Die Farbe der Zielleistung, der Tore auf der Strecke und der Balken in Tagebuch, Auswertung und am Handy (Wochenübersicht, Zonen-Balken je Fahrt) folgt diesen Zonen. „Zeit in Zonen“ zählt jede Sekunde der Fahrt in ihre Zone.",
     sources: [ALLEN_COGGAN], related: ["ftp", "hr-zones", "polarized"],
   },
   {
@@ -229,7 +229,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { formula: "CTL heute = CTL gestern + (TSS heute − CTL gestern) × (1 − e^(−1/42))" },
       { p: "Faustregel: eine Steigerung um etwa 5–8 Punkte pro Woche ist für die meisten gut verkraftbar; deutlich mehr erhöht das Risiko für Übermüdung. Eine CTL von 50 entspricht im Mittel 50 TSS pro Tag, also rund 350 TSS pro Woche – etwa 8 Stunden lockeres Training." },
     ],
-    inApp: "Auswertung → Fitness & Form, Home („Form“). Tage ohne Fahrt zählen als 0 TSS. Die Rechnung startet 120 Tage vor dem angezeigten Zeitraum, damit die Werte eingeschwungen sind.",
+    inApp: "Auswertung → Fitness & Form, Home („Form“) und am Handy im Reiter „Ich“ (Verlauf über 6 Wochen bis 1 Jahr). Tage ohne Fahrt zählen als 0 TSS. Die Rechnung startet 120 Tage vor dem angezeigten Zeitraum, damit die Werte eingeschwungen sind.",
     sources: [BANISTER, ALLEN_COGGAN], related: ["atl", "tsb", "tss"],
   },
   {

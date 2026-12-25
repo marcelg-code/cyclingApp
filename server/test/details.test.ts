@@ -63,6 +63,8 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     const list = await call("/web/api/rides", { cookie: ca });
     expect(list.body.rides.map((r: { clientId: string; shared: boolean; prs: number }) => [r.clientId, r.shared, r.prs])).toEqual([["ride-priv-0001", false, 1], ["ride-shrd-0002", true, 1]]);
     expect(JSON.stringify(list.body)).not.toMatch(/RA-|token|weight|ftp/i);
+    expect(list.body.rides[0]).toMatchObject({ if: 0.88, zones: [600, 1200, 900, 700, 150, 40, 10] }); // Zonen-Balken in der Kachel
+    expect((await call("/web/api/rides?all=1", { cookie: ca })).body.rides).toHaveLength(2);
     const own = await call(`/web/api/rides/${a.publicId}/ride-priv-0001`, { cookie: ca });
     expect(own.status).toBe(200);
     expect(own.body).toMatchObject({ isMe: true, detail: { clientId: "ride-priv-0001", zones: [600, 1200, 900, 700, 150, 40, 10] } });
@@ -154,8 +156,17 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     expect((await putS(a.token, stats([{ d: "2026-12-20", k: "x", n: 1, sec: 1, km: 1, hm: 1, kj: 1 }]))).status).toBe(400);
     expect((await putS(a.token, stats([{ d: "2026-12-20", k: "i", n: 1, sec: -5, km: 1, hm: 1, kj: 1 }]))).status).toBe(400);
     expect((await putS(a.token, { ...stats(), fun: [] })).status).toBe(400);
+    // v2: TSS, Zonen je Tag, Wochenziel
+    const v2 = { ...stats([{ d: "2026-12-20", k: "i", n: 1, sec: 3600, km: 30, hm: 100, kj: 700, tss: 55.4, z: [600, 1200, 1800, 0, 0, 0, 0] }]), v: 2, goal: { metric: "hours", value: 5 } };
+    expect((await putS(a.token, v2)).status).toBe(200);
+    expect((await call("/web/api/stats", { cookie: ca })).body.stats).toMatchObject({ goal: { metric: "hours", value: 5 }, days: [{ tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0] }] });
+    const day = (o: object) => stats([{ d: "2026-12-20", k: "i", n: 1, sec: 1, km: 1, hm: 1, kj: 1, ...o }]);
+    expect((await putS(a.token, day({ z: [1, 2, 3] }))).status).toBe(400);
+    expect((await putS(a.token, day({ z: [1, 2, 3, 4, 5, 6, -7] }))).status).toBe(400);
+    expect((await putS(a.token, day({ tss: 99_999 }))).status).toBe(400);
+    expect((await putS(a.token, { ...stats(), goal: { metric: "watt", value: 5 } })).status).toBe(400);
     // grosse Historie (≈ 15 Jahre) passt, mehr nicht
-    const many = Array.from({ length: 5500 }, (_, i) => ({ d: `20${String(10 + Math.floor(i / 366)).padStart(2, "0")}-01-01`, k: i % 2 ? "i" : "o", n: 1, sec: 3600, km: 30.5, hm: 300, kj: 700 }));
+    const many = Array.from({ length: 5500 }, (_, i) => ({ d: `20${String(10 + Math.floor(i / 366)).padStart(2, "0")}-01-01`, k: i % 2 ? "i" : "o", n: 1, sec: 3600, km: 30.5, hm: 300, kj: 700, tss: 65, z: [1200, 1200, 600, 300, 180, 60, 60] }));
     expect((await putS(a.token, stats(many))).status).toBe(200);
     expect((await putS(a.token, stats([...many, many[0]]))).status).toBe(400);
     // Web darf nicht schreiben, Loeschen wirkt

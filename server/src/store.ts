@@ -58,11 +58,11 @@ export interface Data {
 }
 
 /** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
-export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number }
+export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 export interface PersonalStats {
   level: number; title: string; drops: number; progress: number; toNext: number;
-  fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; updatedAt: number;
+  fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number;
 }
 
 export const MAX_ITEMS_PER_MEMBER = 2000;

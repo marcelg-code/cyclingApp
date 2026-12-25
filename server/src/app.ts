@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { AchievementPost, Activity, Avatar, Member, PersonalStats, RideDetail, StatsDay, Store } from "./store";
+import { MAX_DETAILS_PER_MEMBER, type AchievementPost, type Activity, type Avatar, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -145,7 +145,7 @@ function parseDetail(v: unknown, now: number): RideDetail {
   };
 }
 /** Persoenliche Statistik: Groesse der Anfrage und Zahl der Tage begrenzt, nur bekannte Felder. */
-export const MAX_STATS_BODY = 512 * 1024;
+export const MAX_STATS_BODY = 1024 * 1024;
 export const MAX_STATS_DAYS = 5500;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
@@ -153,8 +153,16 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
   const days = b.days.map((x, i): StatsDay => {
     if (!isObj(x) || typeof x.d !== "string" || !DAY_RE.test(x.d) || (x.k !== "i" && x.k !== "o")) throw new HttpError(400, `days[${i}] ungueltig`);
     return { d: x.d, k: x.k, n: Math.round(num(x.n, 0, 500, `days[${i}].n`)!), sec: Math.round(num(x.sec, 0, 86_400 * 3, `days[${i}].sec`)!),
-      km: num(x.km, 0, 5000, `days[${i}].km`)!, hm: Math.round(num(x.hm, 0, 50_000, `days[${i}].hm`)!), kj: Math.round(num(x.kj, 0, 200_000, `days[${i}].kj`)!) };
+      km: num(x.km, 0, 5000, `days[${i}].km`)!, hm: Math.round(num(x.hm, 0, 50_000, `days[${i}].hm`)!), kj: Math.round(num(x.kj, 0, 200_000, `days[${i}].kj`)!),
+      ...(x.tss !== undefined ? { tss: Math.round(num(x.tss, 0, 5000, `days[${i}].tss`)!) } : {}),
+      ...(x.z !== undefined ? { z: zoneList(x.z, `days[${i}].z`) } : {}) };
   });
+  let goal: PersonalStats["goal"];
+  if (b.goal !== undefined) {
+    const g = b.goal;
+    if (!isObj(g) || (g.metric !== "hours" && g.metric !== "km" && g.metric !== "tss")) throw new HttpError(400, "goal ungueltig");
+    goal = { metric: g.metric, value: num(g.value, 0.1, 100_000, "goal.value")! };
+  }
   if (!Array.isArray(b.fun) || b.fun.length < 1 || b.fun.length > 2) throw new HttpError(400, "fun ungueltig");
   const fun = b.fun.map((u, i) => {
     if (!isObj(u) || (u.basis !== "kcal" && u.basis !== "kwh")) throw new HttpError(400, `fun[${i}] ungueltig`);
@@ -166,8 +174,13 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
     level: Math.round(num(b.level, 1, 1000, "level")!), title: text(b.title, 60, "title")!, drops: Math.round(num(b.drops, 0, 1e9, "drops")!),
     progress: num(b.progress, 0, 1, "progress")!, toNext: Math.round(num(b.toNext, 0, 1e9, "toNext")!),
     fun, mountain: { name: text(mt.name, 40, "mountain.name")!, heightM: num(mt.heightM, 100, 9000, "mountain.heightM")!, icon: text(mt.icon, 8, "mountain.icon")! },
-    days, updatedAt: t,
+    days, ...(goal ? { goal } : {}), updatedAt: t,
   };
+}
+/** Sekunden je Leistungszone: genau 7 Werte, je hoechstens 3 Tage */
+function zoneList(v: unknown, label: string): number[] {
+  if (!Array.isArray(v) || v.length !== 7) throw new HttpError(400, `${label}: 7 Zonen erwartet`);
+  return v.map((x, j) => Math.round(num(x, 0, 86_400 * 3, `${label}[${j}]`)!));
 }
 function parseAchievement(b: Record<string, unknown>, key: string, now: number): AchievementPost {
   return {
@@ -332,9 +345,11 @@ export function createCommunityApp(o: AppOptions) {
       const before = Number(url.searchParams.get("before") ?? Number.MAX_SAFE_INTEGER);
       const b = Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
       const shared = new Set((store.data.activities[me.communityId] ?? []).map((a) => a.clientId));
-      const rides = store.detailsOf(me).filter((d) => d.startedAt < b).slice(0, 30).map((d) => ({
+      // all=1: alle eigenen (hoechstens MAX_DETAILS_PER_MEMBER) – fuer Filter und Sortierung in der Web-Ansicht
+      const limit = url.searchParams.get("all") === "1" ? MAX_DETAILS_PER_MEMBER : 30;
+      const rides = store.detailsOf(me).filter((d) => d.startedAt < b).slice(0, limit).map((d) => ({
         clientId: d.clientId, startedAt: d.startedAt, name: d.name, category: d.category, kind: d.kind, app: d.app, durationSec: d.durationSec,
-        distanceKm: d.distanceKm, gainM: d.gainM, avgPower: d.avgPower, np: d.np, tss: d.tss, shared: shared.has(d.clientId),
+        distanceKm: d.distanceKm, gainM: d.gainM, avgPower: d.avgPower, np: d.np, tss: d.tss, if: d.if, zones: d.zones, shared: shared.has(d.clientId),
         prs: d.efforts.filter((e) => e.watts != null && e.best90 != null && e.watts > e.best90).length,
       }));
       return send(res, 200, { me: author(me), rides });

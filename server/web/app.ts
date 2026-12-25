@@ -1,4 +1,6 @@
 import { KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, type KnowledgeBlock, type KnowledgeTopic } from "../../packages/core/src/knowledge";
+import { FORM_LABELS, formState, type FormState } from "../../packages/core/src/pmc";
+import { pmcFromDays, weekSummary } from "../../packages/core/src/statsSeries";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
  * Spricht nur mit dem eigenen Server (`/web/api/*`, CSP connect-src 'self'). Der Zugang liegt im HttpOnly-Cookie –
@@ -26,7 +28,7 @@ interface RideDetail extends Omit<Activity, "drops" | "wkg"> {
   workKj: number; maxPower: number; if: number; avgSpeed: number; avgCadence?: number; maxHr?: number; powerEstimated?: boolean; zones: number[]; efforts: Effort[];
 }
 interface MyRide { clientId: string; startedAt: number; name: string; category: string; kind: Activity["kind"]; app?: string; durationSec: number; distanceKm: number;
-  gainM: number; avgPower: number; np: number; tss: number; shared: boolean; prs: number }
+  gainM: number; avgPower: number; np: number; tss: number; if?: number; zones?: number[]; shared: boolean; prs: number }
 interface Member extends Author { joinedAt: number; isMe: boolean; following: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
 
 class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
@@ -108,7 +110,8 @@ function avatarEl(a: Author, size = 40): HTMLElement {
 type View = "feed" | "me" | "week" | "members";
 const state = {
   me: null as Author | null,
-  view: "feed" as View,
+  /** „Ich“ ist der Start-Bereich (Woche, Fitness & Form, Statistik, Fahrten) */
+  view: "me" as View,
   scope: "all" as "all" | "following",
   board: "hours" as "hours" | "km" | "tss",
   loadedAt: 0,
@@ -121,6 +124,12 @@ const state = {
   /** Wissen-Seite: undefined = zu, null = offen ohne Thema, sonst Thema-ID */
   info: undefined as string | null | undefined,
   infoQuery: "",
+  /** Wochenkarte: 0 = diese Woche, −1 = letzte Woche … */
+  weekOffset: 0,
+  /** Fitness-Verlauf in Tagen */
+  pmcDays: 42 as 42 | 90 | 365,
+  /** Filter und Sortierung der eigenen Fahrten (bleiben beim Oeffnen einer Fahrt erhalten) */
+  rides: { q: "", kind: "all" as "all" | "indoor" | "outdoor", cat: "", dur: "", load: "", sort: "new" as RideSort, shown: 40 },
 };
 const root = () => document.getElementById("app")!;
 
@@ -143,7 +152,7 @@ function loginView(prefill = "", err?: string) {
     if (!/^[0-9A-Za-z]{4}-?[0-9A-Za-z]{4}$/.test(code)) { msg.replaceChildren(h("div", { class: "notice bad" }, "Der Code hat 8 Zeichen, z. B. K7QM-2XHT.")); return; }
     btn.setAttribute("disabled", ""); btn.textContent = "Melde an …";
     api<{ me: Author }>("/web/api/login", { method: "POST", body: { code } })
-      .then((r) => { state.me = r.me; state.view = "feed"; void show(); })
+      .then((r) => { state.me = r.me; state.view = "me"; void show(); })
       .catch((er: Error) => { msg.replaceChildren(h("div", { class: "notice bad" }, er.message)); btn.removeAttribute("disabled"); btn.textContent = "Anmelden"; });
   });
   render(h("main", { class: "center" },
@@ -162,7 +171,7 @@ function loginView(prefill = "", err?: string) {
 
 // ---------- Rahmen ----------
 function shell(content: Node) {
-  const tabs: [View, string, string][] = [["feed", "Feed", "📰"], ["me", "Ich", "🚴"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
+  const tabs: [View, string, string][] = [["me", "Ich", "🚴"], ["feed", "Feed", "📰"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
   const nav = h("nav", { class: "tabs", "aria-label": "Bereiche" },
     ...tabs.map(([id, label, icon]) => on(h("button", { class: state.view === id ? "tab on" : "tab", "aria-current": state.view === id ? "page" : undefined, type: "button" },
       h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => { state.view = id; state.detail = null; state.info = undefined; void show(); })));
@@ -309,56 +318,241 @@ function myRideCard(me: Author, r: MyRide) {
   const card = on(h("button", { class: "card ride my-ride", type: "button", "aria-label": `${r.name} – Details` },
     h("div", { class: "row" }, h("b", {}, r.name), h("span", { class: "spacer" }), r.prs > 0 ? h("span", { class: "chip pr", title: "Neue 90-Tage-Bestwerte", "aria-label": `${r.prs} neue 90-Tage-Bestwerte` }, `⭐ ${r.prs} neu`) : null),
     h("div", { class: "muted small" }, `${new Date(r.startedAt).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })} · ${kindLabel(r.kind, r.app)} · ${catLabel}${r.shared ? " · geteilt" : ""}`),
-    h("div", { class: "mini" }, dur(r.durationSec), r.distanceKm > 0 ? ` · ${num(r.distanceKm, 1)} km` : "", r.avgPower ? ` · Ø ${num(r.avgPower)} W` : "", r.tss ? ` · ${num(r.tss)} TSS` : "")),
+    h("div", { class: "mini" }, dur(r.durationSec), r.distanceKm > 0 ? ` · ${num(r.distanceKm, 1)} km` : "", r.avgPower ? ` · Ø ${num(r.avgPower)} W` : "", r.tss ? ` · ${num(r.tss)} TSS` : "", r.if ? ` · IF ${num(r.if, 2)}` : ""),
+    zoneBar(r.zones, "mini-zones")),
     "click", () => openDetail(me.publicId, r.clientId));
   card.style.setProperty("--cat", catColor);
   return card;
 }
 
+/** Gestapelter Balken der Zeit je Leistungszone (Z1–Z7); nichts, wenn keine Leistungsdaten */
+function zoneBar(zones: number[] | undefined, cls = ""): HTMLElement | null {
+  const total = zones?.reduce((a, b) => a + b, 0) ?? 0;
+  if (!zones || total <= 0) return null;
+  const top = zones.map((z, i) => [z, i] as const).filter(([z]) => z / total >= 0.05).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  const bar = h("div", { class: `zone-stack ${cls}`, role: "img", "aria-label": `Zonen: ${top.map(([z, i]) => `Z${i + 1} ${num((z / total) * 100)} %`).join(", ")}` },
+    ...zones.map((z, i) => { if (z <= 0) return null; const seg = h("span", { class: `z z${i + 1}` }); seg.style.flexGrow = String(z / total); return seg; }));
+  return bar;
+}
+
+// ---------- Ich: Filter und Sortierung der eigenen Fahrten ----------
+type RideSort = "new" | "old" | "long" | "tss" | "if" | "km" | "watt";
+const SORTS: [RideSort, string][] = [["new", "Neueste zuerst"], ["old", "Älteste zuerst"], ["long", "Längste Dauer"], ["tss", "Höchster TSS"],
+  ["if", "Höchste IF"], ["km", "Weiteste Strecke"], ["watt", "Höchste Ø Leistung"]];
+const DURS: [string, string, number, number][] = [["", "Jede Dauer", 0, Infinity], ["s", "bis 45 min", 0, 2700], ["m", "45–90 min", 2700, 5400], ["l", "90 min – 3 h", 5400, 10800], ["xl", "über 3 h", 10800, Infinity]];
+const LOADS: [string, string, number, number][] = [["", "Jede Belastung", -1, Infinity], ["1", "leicht (< 50 TSS)", -1, 50], ["2", "mittel (50–100)", 50, 100], ["3", "hart (100–150)", 100, 150], ["4", "sehr hart (> 150)", 150, Infinity]];
+const SORT_KEY: Record<RideSort, (r: MyRide) => number> = {
+  new: (r) => -r.startedAt, old: (r) => r.startedAt, long: (r) => -r.durationSec, tss: (r) => -(r.tss || 0), if: (r) => -(r.if ?? 0), km: (r) => -r.distanceKm, watt: (r) => -(r.avgPower || 0),
+};
+/** Filter anwenden und sortieren (rein, fuer die Liste) */
+function filterRides(rides: MyRide[], f: typeof state.rides): MyRide[] {
+  const q = f.q.trim().toLowerCase();
+  const d = DURS.find(([id]) => id === f.dur) ?? DURS[0]!, l = LOADS.find(([id]) => id === f.load) ?? LOADS[0]!;
+  const out = rides.filter((r) =>
+    (!q || r.name.toLowerCase().includes(q) || (CATEGORY[r.category]?.[0] ?? "").toLowerCase().includes(q)) &&
+    (f.kind === "all" || (f.kind === "outdoor" ? r.kind === "outdoor" : r.kind !== "outdoor")) &&
+    (!f.cat || r.category === f.cat) &&
+    r.durationSec >= d[2] && r.durationSec < d[3] &&
+    (r.tss || 0) > l[2] && (r.tss || 0) <= l[3]);
+  const key = SORT_KEY[f.sort];
+  return out.sort((a, b) => key(a) - key(b) || b.startedAt - a.startedAt);
+}
+const filterActive = (f: typeof state.rides) => !!(f.q.trim() || f.kind !== "all" || f.cat || f.dur || f.load);
+
+function ridesSection(me: Author, rides: MyRide[]): HTMLElement {
+  const f = state.rides;
+  const list = h("div", { class: "feed" });
+  const count = h("span", { class: "muted small", role: "status" });
+  const select = (label: string, value: string, opts: [string, string][], set: (v: string) => void) =>
+    on(h("select", { "aria-label": label, class: value ? "on" : "" }, ...opts.map(([v, t]) => { const o = h("option", { value: v }, t); if (v === value) o.selected = true; return o; })) as HTMLSelectElement,
+      "change", (e) => { set((e.target as HTMLSelectElement).value); f.shown = 40; draw(); });
+  const cats = [...new Set(rides.map((r) => r.category))].sort((a, b) => (CATEGORY[a]?.[0] ?? a).localeCompare(CATEGORY[b]?.[0] ?? b, "de"));
+  const controls = h("div", { class: "ride-filter" });
+  const drawControls = () => {
+    const search = on(h("input", { type: "search", placeholder: "Fahrt suchen …", "aria-label": "Fahrten nach Name suchen", value: f.q }) as HTMLInputElement,
+      "input", (e) => { f.q = (e.target as HTMLInputElement).value; f.shown = 40; draw(); });
+    const kind = h("div", { class: "seg", role: "radiogroup", "aria-label": "Art" },
+      ...([["all", "Alle"], ["indoor", "Indoor"], ["outdoor", "Outdoor"]] as const).map(([id, label]) => on(h("button", { type: "button", role: "radio", "aria-checked": String(f.kind === id), class: f.kind === id ? "on" : "" }, label),
+        "click", () => { f.kind = id; f.shown = 40; drawControls(); draw(); })));
+    controls.replaceChildren(
+      h("div", { class: "filter-row" }, search, kind),
+      h("div", { class: "filter-row selects" },
+        select("Trainingsart", f.cat, [["", "Alle Trainingsarten"], ...cats.map((c): [string, string] => [c, CATEGORY[c]?.[0] ?? c])], (v) => (f.cat = v)),
+        select("Dauer", f.dur, DURS.map(([id, t]) => [id, t]), (v) => (f.dur = v)),
+        select("Belastung", f.load, LOADS.map(([id, t]) => [id, t]), (v) => (f.load = v)),
+        select("Sortierung", f.sort, SORTS, (v) => (f.sort = v as RideSort))));
+  };
+  const draw = () => {
+    const hits = filterRides(rides, f);
+    count.replaceChildren(filterActive(f) ? `${hits.length} von ${rides.length} Fahrten` : `${rides.length} ${rides.length === 1 ? "Fahrt" : "Fahrten"}`,
+      filterActive(f) ? on(h("button", { class: "link-btn", type: "button" }, "Filter zurücksetzen"), "click", () => { Object.assign(f, { q: "", kind: "all", cat: "", dur: "", load: "", shown: 40 }); drawControls(); draw(); }) : "");
+    list.replaceChildren();
+    if (!hits.length) { list.append(h("div", { class: "card empty" }, h("p", { class: "muted" }, "Keine Fahrt passt zu diesen Filtern."))); return; }
+    const byDate = f.sort === "new" || f.sort === "old";
+    let lastMonth = "";
+    for (const r of hits.slice(0, f.shown)) {
+      if (byDate) {
+        const m = new Date(r.startedAt).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+        if (m !== lastMonth) { list.append(h("h4", { class: "day" }, m)); lastMonth = m; }
+      }
+      list.append(myRideCard(me, r));
+    }
+    if (hits.length > f.shown) list.append(on(h("button", { class: "btn more", type: "button" }, `Weitere ${Math.min(40, hits.length - f.shown)} anzeigen`), "click", () => { f.shown += 40; draw(); }));
+  };
+  drawControls();
+  draw();
+  return h("section", { class: "my-rides" }, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), controls, h("div", { class: "filter-count" }, count), list);
+}
+
 async function meView() {
   loading(h("p", { class: "muted" }, "Lade …"));
-  const load = (before?: number) => api<{ me: Author; rides: MyRide[] }>(`/web/api/rides${before ? `?before=${before}` : ""}`);
-  const [first, st] = await Promise.all([load(), api<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
+  const [first, st] = await Promise.all([api<{ me: Author; rides: MyRide[] }>("/web/api/rides?all=1"), api<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
   // Fahrt-Details da, Statistik (noch) nicht: z. B. RideApp vor v0.6.1 oder noch nicht abgeglichen
   const statsCard = st.stats ? statsView(st.stats) : first.rides.length
     ? h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
         h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")))
     : null;
+  const home = st.stats ? h("div", { class: "home-grid" }, weekCard(st.stats), fitnessCard(st.stats)) : null;
   if (!first.rides.length) {
-    shell(h("div", {}, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
+    shell(h("div", {}, home, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
       h("div", { class: "card empty" },
         h("p", {}, "Noch keine Fahrt-Details."),
         h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich.")))));
     return;
   }
-  const list = h("div", { class: "feed" });
-  let lastMonth = "";
-  const append = (rides: MyRide[]) => {
-    for (const r of rides) {
-      const m = new Date(r.startedAt).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
-      if (m !== lastMonth) { list.append(h("h4", { class: "day" }, m)); lastMonth = m; }
-      list.append(myRideCard(first.me, r));
-    }
+  shell(h("div", {}, home, statsCard, ridesSection(first.me, first.rides)));
+}
+
+// ---------- Ich: Woche (Zeit je Zone, Mo–So) ----------
+const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const svgNs = "http://www.w3.org/2000/svg";
+function sv<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, ...children: (Node | string)[]): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(svgNs, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  el.append(...children);
+  return el;
+}
+/** Sekunden eines Tages je Zone; Zeit ohne Leistungsdaten (z. B. Outdoor ohne Leistungsmesser) als 8. Wert */
+function daySegments(sec: number, z: number[]): number[] {
+  const zs = z.reduce((a, b) => a + b, 0);
+  return zs > 0 ? [...z.map((v) => (v / zs) * sec), 0] : [0, 0, 0, 0, 0, 0, 0, sec];
+}
+const segClass = (i: number) => (i < 7 ? `z z${i + 1}` : "z z0");
+
+function weekCard(s: Stats): HTMLElement {
+  const box = h("section", { class: "card home-card week-card" });
+  const draw = () => {
+    const today = dayFrom(0);
+    const w = weekSummary(s.days, today, state.weekOffset);
+    const segs = w.days.map((d) => daySegments(d.sec, d.z));
+    const total = segs.reduce((acc, x) => acc.map((v, i) => v + x[i]!), [0, 0, 0, 0, 0, 0, 0, 0]);
+    const g = s.goal;
+    const val = g ? (g.metric === "hours" ? w.sec / 3600 : g.metric === "km" ? w.km : w.tss) : 0;
+    const fmtGoal = (v: number) => (g?.metric === "hours" ? hours(v * 3600) : g?.metric === "km" ? `${num(v)} km` : `${num(v)} TSS`);
+    const title = state.weekOffset === 0 ? "Diese Woche" : state.weekOffset === -1 ? "Letzte Woche" : `Woche ab ${new Date(`${w.from}T12:00:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
+    const nav = (dir: -1 | 1, label: string, dis: boolean) => on(h("button", { class: "btn ghost sm", type: "button", "aria-label": label, disabled: dis }, dir < 0 ? "‹" : "›"), "click", () => { state.weekOffset += dir; draw(); });
+    // Ziel-Balken: farbig nach Zonen, Breite = Anteil am Wochenziel (ohne Ziel: volle Breite)
+    const fillPct = g ? Math.min(100, (val / g.value) * 100) : w.sec > 0 ? 100 : 0;
+    const sumSeg = total.reduce((a, b) => a + b, 0) || 1;
+    const fill = h("div", { class: "goal-fill" }, ...total.map((v, i) => { if (v <= 0) return null; const seg = h("span", { class: segClass(i) }); seg.style.flexGrow = String(v / sumSeg); return seg; }));
+    fill.style.width = `${fillPct}%`;
+    const goalBar = h("div", { class: "goal-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fillPct)), "aria-label": g ? "Fortschritt zum Wochenziel" : "Zeit je Zone" }, fill);
+    // Mo–So: Saeulen nach Zonen gestapelt, Hoehe relativ zum laengsten Tag (mind. 1 h)
+    const maxSec = Math.max(3600, ...w.days.map((d) => d.sec));
+    const cols = h("div", { class: "week-cols" }, ...w.days.map((d, i) => {
+      const col = h("div", { class: `wcol${d.d === today ? " today" : ""}`, title: `${WEEKDAYS[i]}: ${d.sec ? hours(d.sec) : "frei"}` });
+      const stack = h("div", { class: "wstack" }, ...segs[i]!.map((v, j) => { if (v <= 0) return null; const seg = h("span", { class: segClass(j) }); seg.style.flexGrow = String(v); return seg; }));
+      stack.style.height = `${(d.sec / maxSec) * 100}%`;
+      const area = h("div", { class: "warea" }, d.sec > 0 ? stack : d.d < today ? h("span", { class: "rest", title: "Ruhetag", "aria-label": "Ruhetag" }, "☾") : null);
+      col.append(area, h("span", { class: "wday" }, WEEKDAYS[i]!), h("span", { class: "wval" }, d.sec > 0 ? dur(d.sec) : ""));
+      return col;
+    }));
+    const legend = h("ul", { class: "zone-legend" }, ...total.map((v, i) => v >= 30 ? h("li", {}, h("span", { class: `dot ${segClass(i).slice(2)}` }), i < 7 ? `Z${i + 1}` : "ohne Watt", h("span", { class: "muted" }, ` ${dur(v)}`)) : null));
+    box.replaceChildren(
+      h("div", { class: "head" }, h("h2", {}, title, infoLink("power-zones", "Leistungszonen")), h("span", { class: "spacer" }), nav(-1, "Woche davor", state.weekOffset <= -52), nav(1, "Woche danach", state.weekOffset >= 0)),
+      h("div", { class: "week-big" },
+        h("b", {}, g ? fmtGoal(val) : hours(w.sec)),
+        g ? h("span", { class: "muted" }, ` von ${fmtGoal(g.value)} Ziel`) : h("span", { class: "muted" }, " gefahren"),
+        val >= (g?.value ?? Infinity) ? h("span", { class: "chip goal-ok" }, "🎯 geschafft") : null),
+      goalBar,
+      h("div", { class: "muted small week-sub" }, `${num(w.km)} km · ${num(w.tss)} TSS${g && g.metric !== "hours" ? ` · ${hours(w.sec)}` : ""}`),
+      cols,
+      ...(legend.childElementCount ? [legend] : []));
   };
-  append(first.rides);
-  const addMore = (rides: MyRide[]) => {
-    if (rides.length < 30) return;
-    let oldest = rides[rides.length - 1]!.startedAt;
-    const more = on(h("button", { class: "btn more", type: "button" }, "Ältere laden"), "click", () => {
-      more.setAttribute("disabled", "");
-      load(oldest).then((r) => { more.remove(); append(r.rides); if (r.rides.length >= 30) { oldest = r.rides[r.rides.length - 1]!.startedAt; more.removeAttribute("disabled"); list.append(more); } })
-        .catch((e) => { more.removeAttribute("disabled"); list.append(errorBox(e)); });
-    });
-    list.append(more);
+  draw();
+  return box;
+}
+
+// ---------- Ich: Fitness & Form (CTL/ATL) ----------
+const FORM_SHORT: Record<FormState, string> = { fresh: "Frisch", neutral: "Erholt", optimal: "Produktiv", tired: "Ermüdet", overreached: "Stark ermüdet" };
+/** Vorzeichen mit echtem Minus, ohne „−0“ */
+const signed = (v: number) => { const r = Math.round(v); return r > 0 ? `+${num(r)}` : r < 0 ? `−${num(-r)}` : "0"; };
+
+function fitnessCard(s: Stats): HTMLElement {
+  const box = h("section", { class: "card home-card fit-card" });
+  if (!s.days.some((d) => d.tss !== undefined)) {
+    box.append(h("div", { class: "head" }, h("h2", {}, "Fitness & Form", infoLink("ctl", "Fitness"))),
+      h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 1.3.0: RideApp am Rechner starten – der Verlauf wird dann automatisch abgeglichen."));
+    return box;
+  }
+  const draw = () => {
+    const today = dayFrom(0);
+    const pts = pmcFromDays(s.days, state.pmcDays, today);
+    const last = pts[pts.length - 1]!;
+    const form = formState(last.tsb);
+    const W = 320, H = 130, L = 26, R = 6, T = 8, B = 18;
+    const top = Math.max(10, ...pts.map((p) => Math.max(p.ctl, p.atl))) * 1.1;
+    const step = top > 120 ? 50 : top > 60 ? 25 : top > 25 ? 10 : 5;
+    const x = (i: number) => L + (i / (pts.length - 1)) * (W - L - R);
+    const y = (v: number) => T + (1 - v / top) * (H - T - B);
+    const path = (f: (p: (typeof pts)[number]) => number) => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(f(p)).toFixed(1)}`).join("");
+    const grid: SVGElement[] = [];
+    for (let v = 0; v <= top; v += step) grid.push(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "grid" }), sv("text", { x: L - 4, y: y(v) + 3, class: "axis", "text-anchor": "end" }, String(v)));
+    const dLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+    const xTicks = [0, Math.floor((pts.length - 1) / 2), pts.length - 1].map((i) => sv("text", { x: x(i), y: H - 4, class: "axis", "text-anchor": i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle" }, i === pts.length - 1 ? "heute" : dLabel(pts[i]!.d)));
+    // Form (TSB) als Flaeche um die Nulllinie waere eine zweite Skala – daher nur Fitness/Ermuedung als Linien, Form als Zahl
+    const cursor = sv("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "cursor", visibility: "hidden" });
+    const dotC = sv("circle", { r: 3.5, class: "dot-ctl", visibility: "hidden" }), dotA = sv("circle", { r: 3.5, class: "dot-atl", visibility: "hidden" });
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pmc-chart", role: "img", "aria-label": `Fitness ${num(last.ctl)}, Ermüdung ${num(last.atl)}, Form ${signed(last.tsb)} – Verlauf der letzten ${state.pmcDays} Tage` },
+      ...grid, ...xTicks,
+      sv("path", { d: path((p) => p.atl), class: "line-atl" }),
+      sv("path", { d: path((p) => p.ctl), class: "line-ctl" }),
+      cursor, dotA, dotC);
+    const readout = h("div", { class: "pmc-readout muted small", "aria-live": "polite" }, "Tippen oder darüberfahren für Tageswerte");
+    const pick = (e: PointerEvent) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round(((px - L) / (W - L - R)) * (pts.length - 1))));
+      const p = pts[i]!;
+      for (const el of [cursor, dotC, dotA]) el.setAttribute("visibility", "visible");
+      cursor.setAttribute("x1", String(x(i))); cursor.setAttribute("x2", String(x(i)));
+      dotC.setAttribute("cx", String(x(i))); dotC.setAttribute("cy", String(y(p.ctl)));
+      dotA.setAttribute("cx", String(x(i))); dotA.setAttribute("cy", String(y(p.atl)));
+      readout.replaceChildren(h("b", {}, i === pts.length - 1 ? "Heute" : new Date(`${p.d}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })),
+        ` · Fitness ${num(p.ctl)} · Ermüdung ${num(p.atl)} · Form ${signed(p.tsb)}${p.tss ? ` · ${num(p.tss)} TSS` : ""}`);
+    };
+    svg.addEventListener("pointermove", pick);
+    svg.addEventListener("pointerdown", pick);
+    const seg = h("div", { class: "seg", role: "radiogroup", "aria-label": "Zeitraum" },
+      ...([[42, "6 Wo."], [90, "3 Mon."], [365, "1 Jahr"]] as const).map(([id, label]) => on(h("button", { type: "button", role: "radio", "aria-checked": String(state.pmcDays === id), class: state.pmcDays === id ? "on" : "" }, label),
+        "click", () => { state.pmcDays = id; draw(); })));
+    const kpi = (label: string, value: string, cls: string, topic: string) => h("div", { class: `pmc-kpi ${cls}` }, h("span", { class: "muted small nowrap" }, h("span", { class: "key" }), label, infoLink(topic, label)), h("b", {}, value));
+    box.replaceChildren(
+      h("div", { class: "head" }, h("h2", {}, "Fitness & Form"), seg),
+      h("div", { class: "pmc-top" },
+        kpi("Fitness", num(last.ctl), "k-ctl", "ctl"), kpi("Ermüdung", num(last.atl), "k-atl", "atl"),
+        h("div", { class: `form-badge f-${form}`, title: FORM_LABELS[form] }, h("span", { class: "small" }, `Form ${signed(last.tsb)}`), h("b", {}, FORM_SHORT[form]))),
+      svg, readout,
+      h("p", { class: "muted small" }, FORM_LABELS[form]));
   };
-  addMore(first.rides);
-  shell(h("div", {}, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), list)));
+  draw();
+  return box;
 }
 
 // ---------- Persoenliche Statistik ----------
-interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number }
+interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
 interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
-interface Stats { level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; updatedAt: number }
+interface Stats { level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
 type Sum = { n: number; sec: number; km: number; hm: number; kj: number };
 
 /** lokales Datum JJJJ-MM-TT vor `back` Tagen (0 = heute) */

@@ -24,8 +24,37 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - **Anpassen** öffnet ein eingebautes Training als Vorlage im Baukasten.
 - **Filter kombinierbar**: eine Zeile für die **Dauer** (unter 30 min … über 90 min, ⭐ Meine) und eine für die **Art** (Grundlage, VO2max, Schwelle …), dazu Anstrengung (Chilis) und Suche. Die Zahl an jedem Knopf zeigt, wie viele Trainings mit der jeweils anderen Auswahl übrig bleiben; „Filter zurücksetzen“ hebt alles auf.
 
+### Welches Training passt heute?
+
+Jede Karte trägt ein Etikett, ob das Training zu deiner **heutigen Form** passt: ★ *Ideal heute* (die heutige Empfehlung),
+✓ *Passt heute*, ! *Mit Vorsicht*, ✕ *Heute eher nicht* – mit dem Grund als Tooltip. Oben steht deine Form mit Einordnung und
+die empfohlene Trainingsart; **„Passend zu meiner Form“** blendet alles aus, was heute nicht passt, und sortiert die besten nach vorn.
+In der Vorschau erklärt **„Für dich heute“**:
+
+- **Wirkung**: was das Training im Körper bewirkt (z. B. Grundlage: Mitochondrien, Kapillaren, Fettstoffwechsel; VO2max: Herz und Sauerstoffaufnahme)
+- **Hilfreich für**: wozu es dir nützt (lange Ausdauer, FTP, kurze Anstiege, Sprints …)
+- **Auswirkung auf deine Form**: Form morgen mit und ohne Training, Zuwachs an Fitness und Ermüdung, und wie viele Ruhetage es dauert,
+  bis die Form wieder auf dem heutigen Stand ist (höchstens bis „frisch“, +5)
+
+![Für dich heute](images/training-advice.jpg)
+
+Die Regeln sind nachvollziehbar und dieselben wie bei der Empfehlung auf Home (`core/trainingAdvice.ts`):
+
+| Lage | Passt | Mit Vorsicht | Heute eher nicht |
+|---|---|---|---|
+| Gestern > 100 TSS oder Form < −30 (hohes Risiko) | Erholung | Grundlage (kurz, sehr locker) | alles ab Sweet Spot |
+| Form < −20 oder harte Einheit in den letzten 48 h | Erholung, Grundlage | Sweet Spot | Schwelle, VO2max, anaerob, Test |
+| Pause > 10 Tage oder noch keine Fahrt | Erholung, Grundlage, Sweet Spot | Schwelle, VO2max, anaerob, Test | – |
+| Sehr frisch (> +25) | alles außer Erholung | Erholung (zu wenig Reiz) | – |
+| Frisch (+5 … +25) | alles, FTP-Test ideal | Erholung (kaum nötig) | – |
+| Neutral/produktiv (−20 … +5) | alles | FTP-Test bei Form < −10 | – |
+
+Zusätzlich: Drückt ein Training die Form morgen unter −30, steht es auf *Mit Vorsicht* („morgen locker einplanen“).
+Die Rechnung für morgen ist dieselbe wie bei Fitness & Form: Fitness + TSS/42, Ermüdung + TSS/7, Form morgen = Fitness − Ermüdung.
+Der Schwerpunkt eines Trainings kommt aus seiner Kategorie, bei eigenen und importierten Trainings aus dem Zonenprofil.
+
 **Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±1 % (Shift bzw. großer Schritt:
-±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Y (Zwift Controller) bzw. N 5 s halten.
+±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Y (Zwift Controller) bzw. N 5 s halten – ein Ring mit Countdown in der Mitte zeigt die verbleibenden Sekunden.
 
 ## Pläne: mehrwöchig und lernend
 

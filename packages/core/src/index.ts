@@ -34,6 +34,7 @@ export * from "./community";
 export * from "./avatar";
 export * from "./unlocks";
 export * from "./suggest";
+export * from "./trainingAdvice";
 export * from "./challenges";
 export * from "./live";
 export * from "./plans";

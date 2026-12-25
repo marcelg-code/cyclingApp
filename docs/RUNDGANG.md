@@ -2,6 +2,10 @@
 
 Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispieldaten und zwei Test-Mitgliedern in der Community.
 
+## Zurück
+Ganz links oben in der Kopfleiste führt **‹** zur vorherigen Ansicht – z. B. nach einem Blick ins Wissen zurück zur Fahrt im
+Tagebuch oder zur Trainingsliste. Auch **Alt + ←** und die Zurück-Taste der Maus funktionieren; die Scrollposition bleibt erhalten.
+
 ## Wissen
 Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 38 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
@@ -90,11 +94,15 @@ Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINI
 
 **Workouts**: 149 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
 Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
-Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max). Ein Klick auf eine Karte öffnet die **Vorschau**: Ablauf Block
+Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max). Jede Karte zeigt, ob das Training **zu deiner heutigen Form
+passt** (★ ideal, ✓ passt, ! mit Vorsicht, ✕ heute eher nicht); „Passend zu meiner Form“ filtert danach. Ein Klick auf eine Karte öffnet die **Vorschau**: Ablauf Block
 für Block mit Watt zu deiner FTP, Zeit je Zone, Kennzahlen und Verpflegung – direkt fahren oder anpassen. Erholung gibt es in jedem
-Zeitrahmen von 15 min bis 2 h.
+Zeitrahmen von 15 min bis 2 h. In der Vorschau erklärt **„Für dich heute“** Wirkung, Nutzen und die Auswirkung auf deine Form
+(Form morgen, Fitness, Ermüdung, Erholungstage).
 
 ![Trainings](images/trainings.jpg)
+
+![Für dich heute](images/training-advice.jpg)
 
 **Datei importieren**: Trainings aus TrainingPeaks, intervals.icu, Zwift oder TrainerRoad als ZWO, MRC oder ERG – sie landen unter
 ⭐ Meine und öffnen sich in der Vorschau.

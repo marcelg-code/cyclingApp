@@ -56,26 +56,40 @@ const userDisconnect = (d: Device | undefined) => { const id = d?.info.bluetooth
 const userConnect = (id?: string | null) => { if (id) manualOff.delete(id); };
 const isIdle = (s: string) => s === "disconnected" || s === "error";
 /** Takt, in dem nicht verbundene bekannte Geraete wieder beobachtet werden (z. B. nach Ausschalten des Trainers). */
-export const AUTO_CONNECT_INTERVAL_MS = 20_000;
+export const AUTO_CONNECT_INTERVAL_MS = 5_000;
+/** Kam beim Start so lange kein Werbepaket, einmal direkt verbinden (Rueckfall, falls das Beobachten nichts liefert). */
+export const START_FALLBACK_MS = 6_000;
+/** Nach einem fehlgeschlagenen Versuch so lange warten, bevor wieder beobachtet wird (kein Dauerfeuer). */
+export const RETRY_COOLDOWN_MS = 4_000;
+
+/** Ein bekanntes Geraet, auf das gerade gewartet wird (es ist noch aus oder sendet noch nicht). */
+export interface WaitingDevice { role: DeviceRole; name: string }
 
 /**
- * Bekannte, im Browser freigegebene Geraete ohne Klick verbinden – beim Start und laufend:
- * Kann der Browser Werbepakete beobachten (watchAdvertisements), wird verbunden, sobald das Geraet eingeschaltet ist
- * (Trainer antreten, Uhr „HF übertragen“, Controller drücken). Vom Nutzer getrennte Geraete bleiben getrennt.
+ * Bekannte, im Browser freigegebene Geraete ohne Klick verbinden – sofort beim Start und laufend:
+ * Kann der Browser Werbepakete beobachten (watchAdvertisements), wird verbunden, sobald das Geraet sendet
+ * (Trainer antreten, Uhr „HF übertragen“, Controller drücken) – ist es schon an, nach etwa einer Sekunde.
+ * Ohne Beobachten einmal direkt verbinden. Vom Nutzer getrennte Geraete bleiben getrennt.
+ * Rueckgabe: Geraete, nach denen gerade gesucht wird (fuer „sucht …“ im Verbindungsmenue).
  */
-export function useAutoReconnect(manager: DeviceManager) {
+export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
+  const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   useEffect(() => {
     let cancelled = false;
-    const watches = new Map<string, AbortController>();
-    const stopWatch = (id: string) => { watches.get(id)?.abort(); watches.delete(id); };
+    const watches = new Map<string, { ac: AbortController; role: DeviceRole; name: string }>();
+    const cooldown = new Map<string, number>();
+    const advertised = new Set<string>();
+    const publish = () => { if (!cancelled) setWaiting([...watches.values()].map(({ role, name }) => ({ role, name }))); };
+    const stopWatch = (id: string) => { const w = watches.get(id); if (!w) return; watches.delete(id); w.ac.abort(); publish(); };
 
+    type Candidate = { device: BluetoothDevice; role: DeviceRole; name: string; free: () => boolean; go: () => Promise<unknown> };
     /** Kandidaten: je Geraet „ist sein Platz frei?“ und „jetzt verbinden“ */
     const candidates = async () => {
-      const out: { device: BluetoothDevice; free: () => boolean; go: () => void }[] = [];
+      const out: Candidate[] = [];
       for (const role of ["trainer", "heartRate"] as const) {
         const found = (await permittedDevices(role)).filter((f) => !manualOff.has(f.device.id));
         const dev = getOrCreate(manager, role);
-        for (const f of found) out.push({ device: f.device, free: () => isIdle(dev.info.state), go: () => void dev.connect(f.device) });
+        for (const f of found) out.push({ device: f.device, role, name: f.known.name, free: () => isIdle(dev.info.state), go: () => dev.connect(f.device) });
       }
       const ctrls = (await permittedDevices("controller")).filter((f) => !manualOff.has(f.device.id));
       for (const { device, known } of ctrls) {
@@ -83,39 +97,62 @@ export function useAutoReconnect(manager: DeviceManager) {
         const inUse = () => CONTROLLER_SLOTS.some((s) => { const i = slotState(s.id); return i && !isIdle(i.state) && i.bluetoothId === device.id; });
         const freeSlot = () => (CONTROLLER_SLOTS.find((s) => s.id === known.slot && isIdle(slotState(s.id)?.state ?? "disconnected"))
           ?? CONTROLLER_SLOTS.find((s) => isIdle(slotState(s.id)?.state ?? "disconnected")))?.id;
-        out.push({ device, free: () => !inUse() && !!freeSlot(), go: () => { const s = freeSlot(); if (s) void connectController(manager, s, device); } });
+        out.push({ device, role: "controller", name: known.name, free: () => !inUse() && !!freeSlot(),
+          go: () => { const s = freeSlot(); return s ? connectController(manager, s, device) : Promise.resolve(); } });
       }
       return out;
+    };
+
+    /** Verbinden; klappt es nicht, kurz Pause und dann gleich wieder beobachten (nicht erst beim naechsten Takt) */
+    const attempt = (c: Candidate) => {
+      stopWatch(c.device.id);
+      void c.go().catch(() => {}).finally(() => {
+        if (cancelled || !c.free()) return;
+        cooldown.set(c.device.id, Date.now() + RETRY_COOLDOWN_MS);
+        setTimeout(() => void tick(false), RETRY_COOLDOWN_MS + 50);
+      });
     };
 
     const tick = async (first: boolean) => {
       const list = await candidates();
       if (cancelled) return;
       for (const c of list) {
-        if (!c.free()) { stopWatch(c.device.id); continue; }
-        if (first) { c.go(); continue; } // beim Start einmal direkt versuchen (Geraet ist oft schon an)
-        // danach: auf Werbepakete warten statt blind zu verbinden (kein Flackern, keine Last)
-        if (watches.has(c.device.id) || typeof c.device.watchAdvertisements !== "function") continue;
+        const id = c.device.id;
+        if (!c.free() || manualOff.has(id)) { stopWatch(id); continue; }
+        if (watches.has(id) || (cooldown.get(id) ?? 0) > Date.now()) continue;
+        if (typeof c.device.watchAdvertisements !== "function") { if (first) attempt(c); continue; } // ohne Beobachten: einmal direkt
+        // auf Werbepakete warten: ist das Geraet an, kommt das erste nach ~1 s → sofort verbinden (kein Blindversuch, kein Flackern)
         const ac = new AbortController();
-        watches.set(c.device.id, ac);
+        watches.set(id, { ac, role: c.role, name: c.name });
+        publish();
         const onAdv = () => {
           if (ac.signal.aborted) return;
-          stopWatch(c.device.id);
-          if (c.free() && !manualOff.has(c.device.id)) c.go();
+          advertised.add(id);
+          if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
         };
         c.device.addEventListener("advertisementreceived", onAdv);
         ac.signal.addEventListener("abort", () => c.device.removeEventListener("advertisementreceived", onAdv));
-        c.device.watchAdvertisements({ signal: ac.signal }).catch(() => stopWatch(c.device.id));
+        c.device.watchAdvertisements({ signal: ac.signal }).catch(() => {
+          // Beobachten geht nicht (z. B. Bluetooth aus) → direkt versuchen
+          if (ac.signal.aborted) return;
+          if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
+        });
+        if (first) {
+          // Rueckfall: kam beim Start nichts an, einmal direkt verbinden
+          setTimeout(() => { if (!cancelled && watches.get(id)?.ac === ac && !advertised.has(id) && c.free() && !manualOff.has(id)) attempt(c); }, START_FALLBACK_MS);
+        }
       }
     };
     void tick(true);
     const iv = setInterval(() => void tick(false), AUTO_CONNECT_INTERVAL_MS);
     return () => { cancelled = true; clearInterval(iv); for (const id of [...watches.keys()]) stopWatch(id); };
   }, [manager]);
+  return waiting;
 }
 
 type Section = "trainer" | "controller" | "heartRate";
-type Status = "on" | "busy" | "off";
+/** search = bekanntes Geraet ist noch aus, die App wartet auf sein Signal */
+type Status = "on" | "busy" | "search" | "off";
 const BUSY = ["connecting", "scanning", "reconnecting"];
 
 /**
@@ -127,7 +164,8 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
   const [open, setOpen] = useState<Section | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState(loadControllerMap);
-  useAutoReconnect(manager);
+  const waiting = useAutoReconnect(manager);
+  const waitingFor = (role: DeviceRole) => waiting.find((w) => w.role === role);
 
   // Tasten aller Zwift-Controller (beide Seiten + Simulator) als Befehle auf den Bus legen
   const controllerIds = devices.filter((d) => d.roles.includes("controller")).map((d) => d.id).join(",");
@@ -166,30 +204,37 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
     const stale = checkStale && d?.state === "connected" && isStale(d.lastSeen, now);
     return { stale, st: stale ? "busy" : d?.state === "connected" ? "on" : d && BUSY.includes(d.state) ? "busy" : "off" };
   };
-  const tr = status(trainer, true), hs = status(hr, true);
-  const cs: Status = ctrlOn.length ? "on" : ctrls.some((d) => BUSY.includes(d.state)) ? "busy" : "off";
+  // Wartet die App auf ein bekanntes Geraet, steht statt „nicht verbunden“ „sucht …“ da
+  const searching = (s: { st: Status; stale: boolean }, role: DeviceRole) => (s.st === "off" && waitingFor(role) ? { ...s, st: "search" as Status } : s);
+  const tr = searching(status(trainer, true), "trainer"), hs = searching(status(hr, true), "heartRate");
+  const cs: Status = ctrlOn.length ? "on" : ctrls.some((d) => BUSY.includes(d.state)) ? "busy" : waitingFor("controller") ? "search" : "off";
   const realCtrlOn = ctrlOn.filter((d) => !d.id.startsWith("sim-"));
   const ctrlText = realCtrlOn.length === 2 ? "links + rechts verbunden"
-    : realCtrlOn.length === 1 ? `${realCtrlOn[0]!.name}` : ctrlOn.length ? ctrlOn[0]!.name : cs === "busy" ? "verbindet…" : "Tastatur";
+    : realCtrlOn.length === 1 ? `${realCtrlOn[0]!.name}` : ctrlOn.length ? ctrlOn[0]!.name : cs === "busy" ? "verbindet…"
+    : cs === "search" ? `sucht ${waitingFor("controller")!.name} – Taste drücken` : "Tastatur";
 
   const row = (sec: Section, icon: ReactNode, label: string, st: Status, sub: string, value: string | null) => (
     <button className={`dev-pill ${st} ${open === sec ? "open" : ""}`} onClick={() => setOpen(open === sec ? null : sec)}
-      aria-expanded={open === sec} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : "nicht verbunden"}`}>
+      aria-expanded={open === sec} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : st === "search" ? "sucht" : "nicht verbunden"}`}>
       <span className="dp-icon">{icon}</span>
       <span className="dp-text"><b>{label}</b><small>{sub}</small></span>
       {value && st === "on" && <span className="dp-val">{value}</span>}
       <span className="dp-chev" aria-hidden>{open === sec ? "▾" : "▸"}</span>
     </button>
   );
-  const sub = (d: DeviceInfo | null, s: { st: Status; stale: boolean }, fallback: string) =>
-    s.stale ? "keine Daten > 3 s" : s.st === "on" ? d!.name : s.st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…") : fallback;
+  const sub = (d: DeviceInfo | null, s: { st: Status; stale: boolean }, fallback: string, role: DeviceRole, wake: string) =>
+    s.stale ? "keine Daten > 3 s" : s.st === "on" ? d!.name : s.st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…")
+      : s.st === "search" ? `sucht ${waitingFor(role)!.name} – ${wake}` : fallback;
+  const searchNames = [...new Set(waiting.map((w) => w.name))];
 
   const missing = [tr.st !== "on" && "Trainer", hs.st !== "on" && "Herzfrequenz"].filter(Boolean).join(", ");
   return (
     <div className="dev-hub" ref={ref}>
       <button className={`conn-btn ${menu ? "active" : ""}`} onClick={() => setMenu(!menu)} aria-expanded={menu}
-        aria-label={`Verbindungen öffnen${missing ? ` – nicht verbunden: ${missing}` : ""}`} title="Verbindungen (Trainer, Steuerung, Herzfrequenz)">
+        aria-label={`Verbindungen öffnen${missing ? ` – nicht verbunden: ${missing}` : ""}`}
+        title={searchNames.length ? `Sucht bekannte Geräte: ${searchNames.join(", ")} – einschalten, dann verbindet RideApp von selbst` : "Verbindungen (Trainer, Steuerung, Herzfrequenz)"}>
         <IconLink />
+        {searchNames.length > 0 && !menu && <span className="conn-search" aria-hidden>sucht…</span>}
         <span className="conn-dots" aria-hidden><i className={tr.st} /><i className={cs} /><i className={hs.st} /></span>
       </button>
       {menu && (
@@ -197,11 +242,11 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
           <h4>Verbindungen</h4>
           <RememberHint />
           <div className="conn-list">
-            {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}
+            {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand", "trainer", "antreten"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}
             {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} hint="Wahoo KICKR (FTMS) – Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
             {row("controller", <IconGamepad />, "Steuerung", cs, ctrlText, realCtrlOn.length ? `${realCtrlOn.length}/2` : null)}
             {open === "controller" && <ControllerPanel manager={manager} devices={devices} map={map} onMap={(m) => { setMap(m); saveControllerMap(m); }} />}
-            {row("heartRate", <IconHeart />, "Herzfrequenz", hs.st, sub(hr, hs, "nicht verbunden"), hr?.values.heartRate ? `${hr.values.heartRate}` : null)}
+            {row("heartRate", <IconHeart />, "Herzfrequenz", hs.st, sub(hr, hs, "nicht verbunden", "heartRate", "an der Uhr „HF übertragen“"), hr?.values.heartRate ? `${hr.values.heartRate}` : null)}
             {open === "heartRate" && <RolePanel manager={manager} role="heartRate" devices={devices} hint="Garmin-Uhr: auf der Uhr „Herzfrequenz übertragen“ starten. Auch Brustgurte (Bluetooth) gehen." />}
           </div>
         </div>

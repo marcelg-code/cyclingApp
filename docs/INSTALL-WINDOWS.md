@@ -40,8 +40,10 @@ Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. k
 4. **Steuerung** (optional): Zwift Play – *Links verbinden* und *Rechts verbinden*, je eine Seite pro Browser-Dialog;
    Zwift Click/Ride nur ein Platz. Details: [CONTROLLER.md](CONTROLLER.md).
 
-Bekannte Geräte verbinden sich beim nächsten Start automatisch – ohne Klick, sobald sie eingeschaltet sind (RideApp lauscht
-alle 20 s auf ihr Signal). Ein Gerät, das du mit *Trennen* abmeldest, bleibt bis zum nächsten *Verbinden* getrennt.
+Bekannte Geräte verbinden sich beim nächsten Start automatisch – ohne Klick, sobald sie eingeschaltet sind: RideApp lauscht
+sofort auf ihr Signal, ein eingeschaltetes Gerät verbindet meist nach etwa einer Sekunde. Solange RideApp wartet, steht am
+Verbindungs-Symbol „sucht…“ und im Menü z. B. „sucht KICKR CORE – antreten“ – dann einfach antreten bzw. an der Uhr „HF übertragen“
+starten, kein Klick nötig. Schlägt ein Versuch fehl, lauscht RideApp nach wenigen Sekunden erneut. Ein Gerät, das du mit *Trennen* abmeldest, bleibt bis zum nächsten *Verbinden* getrennt.
 Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 
 > **Hinweis „Geräte merken“ im Verbindungsmenü:** Das Wiederfinden gekoppelter Geräte braucht in Edge/Chrome die Funktion

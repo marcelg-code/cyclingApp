@@ -1,11 +1,12 @@
 import { Suspense, useMemo, useState } from "react";
-import { COLLECTIONS, COLLECTION_TOPIC, MAX_WORKOUT_FILE_CHARS, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { COLLECTIONS, COLLECTION_TOPIC, TRAINING_FOCUS_LABEL, MAX_WORKOUT_FILE_CHARS, formContext, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutAdvice, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 import { InfoLink } from "../knowledge/InfoLink";
 import { upsertCustomWorkout } from "./workoutImport";
+import { FitBadge, FormLine } from "./Advice";
 
 interface Props {
   workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void;
@@ -55,7 +56,7 @@ export function TrainingsScreen(props: Props) {
   );
 }
 
-function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, onEdit, profile, onChange }: Props & { onEdit: (id: string | null) => void }) {
+function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, onEdit, profile, onChange, rides }: Props & { onEdit: (id: string | null) => void }) {
   // Zwei unabhaengige Filter: Dauer UND Trainingsart (kombinierbar), dazu Anstrengung und Suche
   const [dur, setDur] = useState<string>("all");
   const [type, setType] = useState<string>("all");
@@ -63,7 +64,18 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const [q, setQ] = useState("");
   const all = useMemo(() => workouts.filter((w) => w.steps.length > 0), [workouts]);
 
-  const list = useMemo(() => filterWorkouts(all, { duration: dur, type, chillies: chili, query: q }), [all, dur, type, chili, q]);
+  // Beratung: passt das Training zur heutigen Form, was bewirkt es? (alles lokal aus den eigenen Fahrten)
+  const form = useMemo(() => formContext(rides, all), [rides, all]);
+  const advice = useMemo(() => new Map(all.map((w) => [w.id, workoutAdvice(w, form)])), [all, form]);
+  const [fitting, setFitting] = useState(false);
+  const isFitting = (w: Workout) => { const f = advice.get(w.id)?.fit; return f === "ideal" || f === "good"; };
+  const list = useMemo(() => {
+    const l = filterWorkouts(all, { duration: dur, type, chillies: chili, query: q });
+    if (!fitting) return l;
+    const order = { ideal: 0, good: 1, caution: 2, avoid: 3 };
+    return l.filter(isFitting).sort((a, b) => order[advice.get(a.id)!.fit] - order[advice.get(b.id)!.fit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, dur, type, chili, q, fitting, advice]);
 
   const typeCols = COLLECTIONS.filter((c) => !c.auto);
   const durCols = COLLECTIONS.filter((c) => c.auto);
@@ -73,8 +85,8 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const toggleChili = (n: number) => setChili((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
   const free = workouts.find((w) => w.steps.length === 0);
   const mineCount = all.filter((w) => w.custom).length;
-  const filtered = dur !== "all" || type !== "all" || chili.size > 0 || q.trim() !== "";
-  const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); };
+  const filtered = dur !== "all" || type !== "all" || chili.size > 0 || q.trim() !== "" || fitting;
+  const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); setFitting(false); };
   const label = (id: string) => { const c = COLLECTIONS.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : id === "mine" ? "⭐ Meine" : id; };
   const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
@@ -120,6 +132,14 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         </p>
       )}
 
+      <div className="form-advice" role="group" aria-label="Passend zur Form">
+        <FormLine form={form} />
+        <span className="muted small">· empfohlen: <b>{TRAINING_FOCUS_LABEL[form.suggested]}</b></span>
+        <span className="spacer" />
+        <button className={`filter ${fitting ? "on" : ""}`} aria-pressed={fitting} onClick={() => setFitting(!fitting)}
+          title="Nur Trainings, die heute zu deiner Form passen – die besten zuerst">✓ Passend zu meiner Form <span className="muted">{all.filter(isFitting).length}</span></button>
+      </div>
+
       <div className="col-groups">
         <div className="filters" role="group" aria-label="Dauer">
           <span className="muted small filter-label">Dauer:</span>
@@ -147,6 +167,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
           {type !== "all" && <> · {label(type)} <span className="muted">– {COLLECTIONS.find((c) => c.id === type)?.description}</span>{COLLECTION_TOPIC[type] && <> <InfoLink topic={COLLECTION_TOPIC[type]!} label={`Theorie zu ${label(type)}`} /></>}</>}
           {chili.size > 0 && <> · Anstrengung {[...chili].sort().join(", ")}</>}
           {q.trim() && <> · „{q.trim()}“</>}
+          {fitting && <> · passend zur Form</>}
           <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button>
         </p>
       )}
@@ -164,6 +185,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
                 </header>
                 <WorkoutProfile workout={w} elapsed={0} ftp={ftp} height={52} />
               </button>
+              {advice.get(w.id) && <FitBadge advice={advice.get(w.id)!} />}
               <div className="wo-meta">
                 <span><b>{fmtHours(i.durationSec)}</b></span>
                 <span>TSS <b>{Math.round(i.tss)}</b></span>
@@ -189,7 +211,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         })}
         {previewW && (
           <Suspense fallback={null}>
-            <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={weightKg} fuelPrefs={fuelPrefs} chillies={<Chillies n={workoutInfo(previewW).chillies} />}
+            <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={weightKg} fuelPrefs={fuelPrefs} form={form} chillies={<Chillies n={workoutInfo(previewW).chillies} />}
               onClose={() => setPreview(null)} onRide={(id) => { setPreview(null); onRide(id); }} onEdit={(id) => { setPreview(null); onEdit(id); }} />
           </Suspense>
         )}

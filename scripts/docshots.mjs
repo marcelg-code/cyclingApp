@@ -66,6 +66,12 @@ try {
     await page.locator("table.rides tbody tr").nth(1).click(); await page.waitForTimeout(1500); await shot("ride-detail");
     await nav("Auswertung"); await shot("period");
     await nav("Trainings"); await page.locator(".wo-card").first().waitFor(); await shot("trainings");
+    // Beratung: Karte mit „passt heute?“ und „Für dich heute“ in der Vorschau
+    await page.locator(".wo-card").filter({ hasText: "Sweet Spot 2 × 15 min" }).first().screenshot({ path: join(out, "workout-card.jpg"), type: "jpeg", quality: 84 }); done.push("workout-card");
+    await page.getByRole("button", { name: "Vorschau: Sweet Spot 2 × 15 min" }).click();
+    { const adv = page.getByRole("region", { name: "Für dich heute" }); await adv.waitFor(); await page.waitForTimeout(300);
+      await adv.screenshot({ path: join(out, "training-advice.jpg"), type: "jpeg", quality: 84 }); done.push("training-advice"); }
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
     await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
     // Wissen: Trainingslehre, ein Thema aufgeklappt

@@ -71,6 +71,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "period", label: "Auswertung" }, { id: "outdoor", label: "Outdoor" }, { id: "community", label: "Community" },
 ];
 
+/** Was „Zurück“ wiederherstellt */
+type View = { tab: Tab; infoTopic: string | null; openRide: string | null; profileSection: "record" | "settings" };
+const sameView = (a: View, b: View) =>
+  a.tab === b.tab && a.infoTopic === b.infoTopic && a.openRide === b.openRide && a.profileSection === b.profileSection;
+/** So viele Schritte merkt sich „Zurück“ */
+const MAX_BACK = 50;
+
 export function App({ manager: injected, initialTab }: { manager?: DeviceManager; /** Start-Tab (Standard: Home) */ initialTab?: Tab } = {}) {
   const manager = useMemo(() => {
     if (injected) return injected;
@@ -125,6 +132,46 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   /** Tagebuch mit geoeffnetem Import-Dialog starten (aus den Verbindungen) */
   const [diaryImport, setDiaryImport] = useState(false);
   const [profileSection, setProfileSection] = useState<"record" | "settings">("record");
+
+  // Zurück: jede Ansicht (Reiter, Wissen-Thema, geöffnete Fahrt, Profil-Bereich) landet im Verlauf.
+  // Über den Browser-Verlauf, damit auch Alt+← und die Zurück-Taste der Maus funktionieren.
+  const view: View = { tab, infoTopic, openRide, profileSection };
+  const backStack = useRef<(View & { scrollY: number })[]>([]);
+  const shownView = useRef(view);
+  const restoring = useRef<number | null>(null);
+  const lastScroll = useRef(0);
+  const [canGoBack, setCanGoBack] = useState(false);
+  useEffect(() => {
+    const prev = shownView.current;
+    shownView.current = view;
+    if (sameView(prev, view)) return;
+    if (restoring.current !== null) {
+      const y = restoring.current;
+      restoring.current = null;
+      requestAnimationFrame(() => window.scrollTo?.(0, y));
+      return;
+    }
+    backStack.current.push({ ...prev, scrollY: lastScroll.current });
+    if (backStack.current.length > MAX_BACK) backStack.current.shift();
+    setCanGoBack(true);
+    window.history.pushState({ rideapp: backStack.current.length }, "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, infoTopic, openRide, profileSection]);
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+    const onScroll = () => { lastScroll.current = window.scrollY; };
+    const onPop = () => {
+      const v = backStack.current.pop();
+      if (!v) return;
+      restoring.current = v.scrollY;
+      setTab(v.tab); setInfoTopic(v.infoTopic); setOpenRide(v.openRide); setProfileSection(v.profileSection);
+      setCanGoBack(backStack.current.length > 0);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("popstate", onPop);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("popstate", onPop); };
+  }, []);
+  const goBack = () => { if (backStack.current.length > 0) window.history.back(); };
 
   // Erfolge lokal nachfuehren (bei neuen Fahrten oder geaendertem Wochenziel); frische anzeigen; dann mit der Community abgleichen
   const [newAch, setNewAch] = useState<StoredAchievement[]>([]);
@@ -205,6 +252,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   return (
     <div className="app">
       <nav className="topbar">
+        <button className="back-btn" onClick={goBack} disabled={!canGoBack} title="Zurück zur vorherigen Ansicht (Alt+←)" aria-label="Zurück">‹</button>
         <span className="brand">RideApp</span>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? "tab active" : "tab"} onClick={() => setTab(t.id)}>{t.label}</button>

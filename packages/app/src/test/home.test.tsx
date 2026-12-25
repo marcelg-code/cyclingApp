@@ -24,7 +24,7 @@ describe("Home", () => {
     const a = await addRide(0, 1), b = await addRide(2, 2);
     render(<App manager={new DeviceManager()} />);
     expect(nav().getByText("Home").className).toMatch(/active/);
-    expect(nav().getAllByRole("button").map((x) => x.textContent)[0]).toBe("Home"); // links neben "Fahren"
+    expect(nav().getAllByRole("button").filter((x) => x.classList.contains("tab")).map((x) => x.textContent)[0]).toBe("Home"); // links neben "Fahren"
     expect(await screen.findByText(/, Marcel!/)).toBeTruthy();
     expect(screen.getByRole("img", { name: /Level$/ })).toBeTruthy();
     expect(screen.getByText(/bis Level \d+/)).toBeTruthy();

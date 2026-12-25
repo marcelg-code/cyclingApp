@@ -439,7 +439,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .star.silver { color: #b9c2d3; }
 .star.todo { color: #3a4560; }
 .star.current { color: var(--zone); animation: blink 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .star.current, .dev-pill.busy, .overlay.pulse { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .star.current, .dev-pill.busy, .overlay.pulse, .conn-dots i.search { animation: none !important; } }
 .intensity { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; background: var(--panel-2); font-size: .85rem; }
 .intensity span:first-child { color: var(--muted); flex: 1; }
 .intensity b { font-family: var(--num); font-size: 1.25rem; font-weight: 400; min-width: 3.2em; text-align: center; }
@@ -510,6 +510,28 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .trainings { display: grid; gap: 12px; }
 .search { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; color: var(--text); min-width: 200px; }
 .col-groups { display: grid; gap: 8px; }
+/* Trainingsberatung: passt das Training zur heutigen Form? */
+.form-advice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.form-line b { font-family: var(--num); }
+.fit-badge { --f: #33d17a; justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 99px; font-size: .78rem; font-weight: 600;
+  color: color-mix(in srgb, var(--f) 80%, #fff); background: color-mix(in srgb, var(--f) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--f) 55%, var(--line)); white-space: nowrap; }
+.fit-badge i { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--f); color: #07101f; font-style: normal; font-size: .68rem; font-weight: 800; }
+.fit-badge.ideal { --f: #33d17a; background: color-mix(in srgb, var(--f) 26%, var(--panel)); }
+.fit-badge.good { --f: #7fc8a0; }
+.fit-badge.caution { --f: #f5a524; }
+.fit-badge.avoid { --f: #e5484d; }
+.advice { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); }
+.advice h3 { display: flex; align-items: center; gap: 10px; margin: 0; }
+.advice h4 { margin: 4px 0 2px; font-size: .9rem; }
+.advice p { margin: 0; }
+.advice-why { font-weight: 500; }
+.advice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.advice-grid p { color: #c8d0e0; font-size: .9rem; }
+.advice-impact { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0; }
+.advice-impact > div { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--panel); }
+.advice-impact dt { font-size: .78rem; color: var(--muted); }
+.advice-impact dd { margin: 0; font-family: var(--num); font-size: 1.2rem; font-weight: 700; }
+.advice-impact small { font-size: .74rem; }
 .filter.on:not([style]) { border-color: #3da5ff; background: color-mix(in srgb, #3da5ff 16%, var(--panel)); }
 .chillies { display: inline-flex; gap: 0; white-space: nowrap; font-size: 1.15em; }
 .wo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
@@ -635,6 +657,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .conn-dots i { width: 6px; height: 6px; border-radius: 50%; background: #ff8519; }
 .conn-dots i.on { background: #3da5ff; }
 .conn-dots i.busy { animation: blink 1.4s ease-in-out infinite; }
+.conn-dots i.search { background: #8fb8e8; animation: blink 2.4s ease-in-out infinite; }
+.conn-search { position: absolute; top: -7px; right: -10px; font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 8px; background: #16243b; border: 1px solid #3da5ff66; color: #9cc8f5; white-space: nowrap; pointer-events: none; }
+.dev-pill.search { --c: #8fb8e8; }
+.conn-list .dev-pill.search .dp-text small { color: #9cc8f5; }
 .conn-btn svg { margin-top: -5px; }
 .conn-menu { gap: 10px; }
 .conn-list { display: grid; gap: 8px; }
@@ -667,7 +693,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .hold-ring .bg { stroke: #ffffff22; }
 .hold-ring .fg { stroke: #ff8519; stroke-linecap: round; stroke-dasharray: 97.4; stroke-dashoffset: 97.4; animation: hold-fill linear forwards; }
 @keyframes hold-fill { to { stroke-dashoffset: 0; } }
-.hold-sec { position: relative; margin-left: -46px; width: 46px; text-align: center; font-family: var(--num); font-size: 1.2rem; font-weight: 700; }
+/* Ring und Zahl in derselben Zelle: Zahl exakt in der Kreismitte */
+.hold-dial { display: grid; place-items: center; width: 46px; height: 46px; flex: none; }
+.hold-dial > * { grid-area: 1 / 1; }
+.hold-sec { font-family: var(--num); font-size: 1.2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .hold-ring .fg { animation: none; stroke-dashoffset: 0; } }
 
 /* Zwift-Import */
@@ -1283,6 +1312,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 @media (max-width: 560px) { .wo-step { grid-template-columns: 62px 1fr 78px 38px; } .wo-step .note { display: none; } }
 
 /* ---- Wissen: Kennzahlen erklaert ---- */
+.back-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 24px; line-height: 1; padding: 0 0 3px; margin-right: 8px; color: #c8d0e0; flex: none; }
+.back-btn:hover:not(:disabled) { border-color: #3da5ff; color: #3da5ff; }
+.back-btn:disabled { opacity: .35; cursor: default; }
 .info-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 20px; margin-right: 6px; color: #c8d0e0; }
 .info-btn:hover, .info-btn.active { border-color: #3da5ff; color: #3da5ff; }
 .info-link { background: none; border: 0; padding: 0 3px; margin-left: 2px; color: var(--muted); cursor: pointer; font-size: .9em; line-height: 1; vertical-align: baseline; }

@@ -524,11 +524,13 @@ function HoldIndicator({ hold }: { hold: HoldState }) {
   const left = Math.max(0, Math.min(sec, Math.ceil((hold.ms - (now - hold.since)) / 1000)));
   return (
     <div className="hold-skip" role="status" aria-label="Block überspringen">
-      <svg viewBox="0 0 36 36" className="hold-ring" aria-hidden>
-        <circle cx="18" cy="18" r="15.5" className="bg" />
-        <circle cx="18" cy="18" r="15.5" className="fg" style={{ animationDuration: `${hold.ms}ms` }} />
-      </svg>
-      <span className="hold-sec">{left}</span>
+      <span className="hold-dial">
+        <svg viewBox="0 0 36 36" className="hold-ring" aria-hidden>
+          <circle cx="18" cy="18" r="15.5" className="bg" />
+          <circle cx="18" cy="18" r="15.5" className="fg" style={{ animationDuration: `${hold.ms}ms` }} />
+        </svg>
+        <span className="hold-sec">{left}</span>
+      </span>
       <div><b>{hold.label} halten …</b><small>Block wird in {left} s übersprungen – loslassen bricht ab</small></div>
     </div>
   );

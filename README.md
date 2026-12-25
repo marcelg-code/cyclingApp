@@ -29,7 +29,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   jederzeit „Ohne Speichern beenden“ (mit Rückfrage, die Fahrt ist dabei angehalten)
 - Trainingskollektion mit **149 Workouts**, davon 100 auf Basis der Trainingswissenschaft (30/15 nach Rønnestad, 4 × 8 nach Seiler,
   Hard-Start-Intervalle, Ermüdungsresistenz, Rennsimulation …), Erholung in jedem Zeitrahmen (15 min – 2 h), in Kategorien und mit
-  Anstrengung in 1–5 Chilis; **Vorschau** per Klick (Ablauf, Watt zur FTP, Zonen, Verpflegung)
+  Anstrengung in 1–5 Chilis; **Vorschau** per Klick (Ablauf, Watt zur FTP, Zonen, Verpflegung); **Beratung zur Form**: jede Karte zeigt, ob das
+  Training heute passt, die Vorschau erklärt Wirkung, Nutzen und Auswirkung auf die Form (Form morgen, Erholungstage)
 - **Trainingspläne** über mehrere Wochen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg): Level aus W/kg und Fitness,
   3:1-Rhythmus, FTP-Test am Ende; der Plan **passt sich wöchentlich an** (verpasst → leichter, alles geschafft → anspruchsvoller,
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
@@ -37,7 +38,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Trainings aus TrainingPeaks & Co.**: Dateien als ZWO, MRC oder ERG importieren (Watt werden in % FTP umgerechnet); mit intervals.icu
   erscheint die **geplante Einheit des Tages** auf Home – auch aus TrainingPeaks, wenn dessen Kalender mit intervals.icu verbunden ist
   (die offizielle TrainingPeaks-API gibt es nur für Partnerfirmen) – mit einem Klick zum Fahren ([docs/TRAINING.md](docs/TRAINING.md))
-- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind
+- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind (meist nach etwa einer Sekunde; bis dahin „sucht …“); **‹ Zurück** oben links (auch Alt+← und Maus-Zurück)
 - **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Modus (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen im Fahrbild (quittieren mit A) ([docs/FUELING.md](docs/FUELING.md))
@@ -123,7 +124,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-485 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+498 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI

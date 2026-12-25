@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
-import { COLLECTIONS, fuelPlanForWorkout, workoutInfo, workoutPreview, type FuelPrefs, type PowerZone, type PreviewPart, type Workout } from "@rideapp/core";
+import { COLLECTIONS, fuelPlanForWorkout, workoutAdvice, workoutInfo, workoutPreview, type FormContext, type FuelPrefs, type PowerZone, type PreviewPart, type Workout } from "@rideapp/core";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { ZONE_COLORS, ZONE_NAMES, ZONES, fmtDur, fmtHours, fmtNum } from "../theme";
 import { InfoLink } from "../knowledge/InfoLink";
+import { AdvicePanel } from "./Advice";
 
 interface Props {
   workout: Workout;
@@ -13,6 +14,8 @@ interface Props {
   onRide: (id: string) => void;
   onEdit: (id: string) => void;
   chillies: React.ReactNode;
+  /** Form heute: zeigt „Für dich heute“ (passt es, Wirkung, Auswirkung) */
+  form?: FormContext;
 }
 
 const pctText = (p: PreviewPart) => (p.fromPct === p.toPct ? `${Math.round(p.fromPct)} %` : `${Math.round(p.fromPct)} → ${Math.round(p.toPct)} %`);
@@ -22,7 +25,8 @@ const wattText = (p: PreviewPart, ftp: number) => {
 };
 
 /** Vorschau eines Trainings: Profil, Kennzahlen, Zonen, Bloecke (in % FTP und Watt fuer die aktuelle FTP), Verpflegung. */
-export function WorkoutPreviewDialog({ workout: w, ftp, weightKg, fuelPrefs, onClose, onRide, onEdit, chillies }: Props) {
+export function WorkoutPreviewDialog({ workout: w, ftp, weightKg, fuelPrefs, onClose, onRide, onEdit, chillies, form }: Props) {
+  const advice = useMemo(() => (form ? workoutAdvice(w, form) : null), [w, form]);
   const info = workoutInfo(w);
   const pv = useMemo(() => workoutPreview(w, ftp), [w, ftp]);
   const fuel = useMemo(() => fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }), [w, ftp, weightKg, fuelPrefs]);
@@ -61,6 +65,8 @@ export function WorkoutPreviewDialog({ workout: w, ftp, weightKg, fuelPrefs, onC
 
         {w.description && <p className="wo-preview-desc">{w.description}</p>}
         {w.science && <p className="small wo-science">📚 {w.science}</p>}
+
+        {advice && form && <AdvicePanel advice={advice} form={form} />}
 
         <section aria-label="Zeit in Leistungszonen">
           <h3>Zeit in Leistungszonen</h3>

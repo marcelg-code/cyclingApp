@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   currentFtp,
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  KIND_LABEL, currentWeek, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, workoutInfo,
+  KIND_LABEL, currentWeek, formContext, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, workoutInfo,
   type RideRecord, type UserProfile, type Workout, fmtForm, fmtPmc } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
@@ -86,6 +86,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const progress = useAvatarProgress(rides);
   const ach = useLiveQuery<StoredAchievement[]>(() => db.achievements.orderBy("at").reverse().limit(5).toArray(), [], []);
   const suggestion = useMemo(() => suggestWorkout(rides, workouts, now), [rides, workouts, now]);
+  const form = useMemo(() => formContext(rides, workouts, now), [rides, workouts, now]);
   const sw = workouts.find((w) => w.id === suggestion.workoutId);
   const swInfo = sw ? workoutInfo(sw) : null;
   // Aktiver Trainingsplan: heutige Einheit hat Vorrang vor der allgemeinen Empfehlung
@@ -332,7 +333,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
       </div>
       {previewW && (
         <Suspense fallback={null}>
-          <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} chillies={<span aria-label={`${workoutInfo(previewW).chillies} Chilis`}>{"🌶️".repeat(workoutInfo(previewW).chillies)}</span>}
+          <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} form={form} chillies={<span aria-label={`${workoutInfo(previewW).chillies} Chilis`}>{"🌶️".repeat(workoutInfo(previewW).chillies)}</span>}
             onClose={() => { setPreview(null); setPlanPreview(null); }}
             onRide={(id) => { const pw = planPreview; setPreview(null); setPlanPreview(null); if (pw && pw.id === id && onRidePlanned) onRidePlanned(pw); else onRideWorkout(id); }}
             onEdit={() => { setPreview(null); setPlanPreview(null); onTab("trainings"); }} />

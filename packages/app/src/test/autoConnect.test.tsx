@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { DeviceManager, FtmsTrainer, HeartRateSensor, ZwiftController, rememberDevice, type DeviceInfo } from "@rideapp/devices";
-import { AUTO_CONNECT_INTERVAL_MS, useAutoReconnect } from "../components/DeviceHub";
+import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, useAutoReconnect } from "../components/DeviceHub";
 
 /** Nachgebautes Bluetooth-Geraet mit Werbepaketen (watchAdvertisements) */
 class FakeBtDevice extends EventTarget {
@@ -11,7 +11,10 @@ class FakeBtDevice extends EventTarget {
   advertise() { this.dispatchEvent(new Event("advertisementreceived")); }
 }
 
-function Probe({ manager }: { manager: DeviceManager }) { useAutoReconnect(manager); return null; }
+function Probe({ manager }: { manager: DeviceManager }) {
+  const waiting = useAutoReconnect(manager);
+  return <i data-testid="waiting">{waiting.map((w) => `${w.role}:${w.name}`).join(",")}</i>;
+}
 
 describe("Bekannte Geräte ohne Klick verbinden", () => {
   let connects: { kind: string; id?: string }[];
@@ -35,27 +38,42 @@ describe("Bekannte Geräte ohne Klick verbinden", () => {
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); delete (navigator as { bluetooth?: unknown }).bluetooth; });
 
-  it("beim Start direkt verbinden; ausgeschaltete Geräte werden beobachtet und verbinden sich, sobald sie senden", async () => {
+  it("beim Start sofort beobachten: eingeschaltetes Gerät verbindet beim ersten Signal; sonst „sucht …“, Rückfall direkt, nach Fehler gleich wieder beobachten", async () => {
     const manager = new DeviceManager();
     render(<Probe manager={manager} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-    expect(connects).toEqual([{ kind: "trainer", id: "bt-kickr" }, { kind: "hr", id: "bt-hr" }]); // ohne Klick
-    // beide waren aus (Fehler) -> nach dem Takt nur beobachten, nicht blind verbinden
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_CONNECT_INTERVAL_MS); });
-    expect(connects).toHaveLength(2);
-    expect(kickr.watchAdvertisements).toHaveBeenCalledTimes(1);
-    expect(watch.watchAdvertisements).toHaveBeenCalledTimes(1);
-    // Trainer wird eingeschaltet -> sendet -> verbindet automatisch, Beobachtung endet
+    expect(connects).toEqual([]); // kein Blindversuch
+    expect(kickr.watching).toBe(1);
+    expect(watch.watching).toBe(1);
+    expect(screen.getByTestId("waiting").textContent).toBe("trainer:KICKR CORE,heartRate:Forerunner");
+    // Trainer ist an -> erstes Werbepaket -> verbindet sofort (nur einmal trotz zwei Paketen)
     result = "connected";
     await act(async () => { kickr.advertise(); kickr.advertise(); await vi.advanceTimersByTimeAsync(1); });
-    expect(connects.filter((c) => c.kind === "trainer")).toHaveLength(2); // nur einmal trotz zwei Paketen
+    expect(connects).toEqual([{ kind: "trainer", id: "bt-kickr" }]);
     expect(kickr.watching).toBe(0);
-    // weitere Takte: verbundener Trainer wird nicht erneut beobachtet, die Uhr weiter (nur einmal)
-    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_CONNECT_INTERVAL_MS * 2); });
-    expect(kickr.watchAdvertisements).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("waiting").textContent).toBe("heartRate:Forerunner");
+    // Uhr sendet nichts -> nach START_FALLBACK_MS einmal direkt versuchen (schlägt fehl)
+    result = "error";
+    await act(async () => { await vi.advanceTimersByTimeAsync(START_FALLBACK_MS); });
+    expect(connects.filter((c) => c.kind === "hr")).toHaveLength(1);
+    // nach kurzer Pause wieder beobachten – ohne weiteren Blindversuch
+    await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_COOLDOWN_MS + AUTO_CONNECT_INTERVAL_MS); });
     expect(watch.watching).toBe(1);
+    expect(connects.filter((c) => c.kind === "hr")).toHaveLength(1);
+    expect(kickr.watchAdvertisements).toHaveBeenCalledTimes(1); // verbundener Trainer wird nicht mehr beobachtet
+    // HF übertragen gestartet -> verbindet
+    result = "connected";
     await act(async () => { watch.advertise(); await vi.advanceTimersByTimeAsync(1); });
     expect(connects.filter((c) => c.kind === "hr")).toHaveLength(2);
+    expect(screen.getByTestId("waiting").textContent).toBe("");
+  });
+
+  it("ohne watchAdvertisements beim Start einmal direkt verbinden", async () => {
+    const plain = { id: "bt-kickr", name: "KICKR CORE", addEventListener() {}, removeEventListener() {} };
+    Object.defineProperty(navigator, "bluetooth", { configurable: true, value: { getDevices: async () => [plain] } });
+    render(<Probe manager={new DeviceManager()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_CONNECT_INTERVAL_MS * 2); });
+    expect(connects).toEqual([{ kind: "trainer", id: "bt-kickr" }]);
   });
 
   it("ohne Browser-Freigabe (kein getDevices) passiert nichts", async () => {

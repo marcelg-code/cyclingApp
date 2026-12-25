@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
+  currentFtp,
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
   KIND_LABEL, currentWeek, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalValue, workoutInfo,
   type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
-import { CATEGORY_COLORS, fmtDur, fmtNum, fmtTimes, windowLabel } from "../theme";
+import { CATEGORY_COLORS, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTimes, windowLabel } from "../theme";
+import { lazyScreen } from "../lazyScreen";
 import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { useAvatarProgress } from "../profile/AvatarBuilder";
@@ -21,6 +23,25 @@ interface Props {
   onOpenRide: (id: string) => void;
   onRideWorkout: (workoutId: string) => void;
   onOpenProfile: (section: "record" | "settings") => void;
+  /** aktuelle FTP fuer die Watt in der Trainings-Vorschau (sonst Profil) */
+  ftp?: number;
+}
+
+const WorkoutPreviewDialog = lazyScreen(() => import("../trainings/WorkoutPreviewDialog").then((m) => m.WorkoutPreviewDialog));
+/** Grau fuer Fahrzeit ohne Leistungsdaten (z. B. Outdoor ohne Leistungsmesser) */
+const NO_POWER = "#5b667e";
+
+/** Sekunden je Leistungszone Z1–Z7 eines Tages, skaliert auf die Fahrzeit; 8. Wert = Zeit ohne Leistungsdaten */
+export function dayZoneSeconds(rides: RideRecord[]): number[] {
+  const out = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const r of rides) {
+    const z = r.summary.powerZoneSec ?? [];
+    const zs = z.reduce((a, b) => a + b, 0);
+    const sec = r.summary.durationSec;
+    if (zs > 0) for (let i = 0; i < 7; i++) out[i]! += ((z[i] ?? 0) / zs) * sec;
+    else out[7]! += sec;
+  }
+  return out;
 }
 
 const DAY = 86_400_000;
@@ -49,7 +70,9 @@ function Ring({ value, label, sub, color = "#3da5ff" }: { value: number; label: 
 }
 
 /** Start: kurze Zusammenfassung mit den wichtigsten Eckdaten und Wegen in die App. */
-export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile }: Props) {
+export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRideWorkout, onOpenProfile, ftp: ftpNow }: Props) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const ftp = ftpNow ?? currentFtp(profile);
   const now = useMemo(() => Date.now(), [rides]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useMemo(() => totals(rides), [rides]);
   const mtn = mountain(profile.mountain);
@@ -77,7 +100,14 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   // Woche (Mo–So): Minuten je Tag, Ziel
   const wk = isoWeek(now);
   const weekRides = rides.filter((r) => isoWeek(r.startedAt) === wk);
-  const perDay = WEEKDAYS.map((_, i) => weekRides.filter((r) => (new Date(r.startedAt).getDay() + 6) % 7 === i).reduce((s, r) => s + r.summary.durationSec / 60, 0));
+  const dayRides = WEEKDAYS.map((_, i) => weekRides.filter((r) => (new Date(r.startedAt).getDay() + 6) % 7 === i));
+  const perDay = dayRides.map((list) => list.reduce((s, r) => s + r.summary.durationSec / 60, 0));
+  const dayZones = dayRides.map(dayZoneSeconds);
+  const weekZones = dayZones.reduce((acc, z) => acc.map((v, i) => v + z[i]!), [0, 0, 0, 0, 0, 0, 0, 0]);
+  const weekZoneSum = weekZones.reduce((a, b) => a + b, 0);
+  const zoneColor = (i: number) => (i < 7 ? ZONE_COLORS[(i + 1) as 1] : NO_POWER);
+  const zoneName = (i: number) => (i < 7 ? `Z${i + 1} ${ZONE_NAMES[(i + 1) as 1]}` : "ohne Leistungsdaten");
+  const previewW = preview ? workouts.find((w) => w.id === preview) : undefined;
   const maxDay = Math.max(60, ...perDay);
   const goal = profile.weeklyGoal;
   const done = goal ? weekRides.reduce((s, r) => s + weeklyGoalValue(r, goal), 0) : weekRides.reduce((s, r) => s + r.summary.durationSec / 3600, 0);
@@ -122,7 +152,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
               {pw && planned ? (
                 <>
                   <h3>Heute laut Plan: {KIND_LABEL[planned.session.kind]}</h3>
-                  <p className="hs-workout"><b>{pw.name}</b>{pwInfo && <span className="muted"> · {fmtDur(pwInfo.durationSec)} · {Math.round(pwInfo.tss)} TSS</span>}</p>
+                  <button className="hs-workout hs-preview" onClick={() => setPreview(pw.id)} title="Aufbau des Trainings ansehen"><b>{pw.name}</b>{pwInfo && <span className="muted"> · {fmtDur(pwInfo.durationSec)} · {Math.round(pwInfo.tss)} TSS</span>}<span className="hs-more">Aufbau ›</span></button>
                   <div className="row-btns">
                     <button className="btn primary" onClick={() => onRideWorkout(pw.id)}>▶ Plan-Einheit fahren</button>
                     <button className="btn" onClick={() => onTab("trainings")}>Zum Plan</button>
@@ -136,7 +166,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
           <section className="panel home-suggest">
             <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? `${pmc.tsb >= 0 ? "+" : ""}${Math.round(pmc.tsb)}` : "–"}</span></div>
             <h3>{suggestion.headline}</h3>
-            {sw && <p className="hs-workout"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}</p>}
+            {sw && <button className="hs-workout hs-preview" onClick={() => setPreview(sw.id)} title="Aufbau des Trainings ansehen"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}<span className="hs-more">Aufbau ›</span></button>}
             <p className="muted small">{suggestion.reason}</p>
             <div className="row-btns">
               <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
@@ -233,10 +263,17 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
                 <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("settings")}>Wochenziel festlegen</button>}</small>
               </div>
             </div>
-            <div className="hw-days" aria-label="Minuten je Tag">
+            {weekZoneSum > 0 && (
+              <div className="hw-zones" role="img" aria-label={`Zeit je Zone: ${weekZones.map((v, i) => (v >= 60 ? `${zoneName(i)} ${Math.round(v / 60)} min` : "")).filter(Boolean).join(", ")}`}>
+                {weekZones.map((v, i) => (v > 0 ? <i key={i} style={{ flexGrow: v, background: zoneColor(i) }} title={`${zoneName(i)}: ${Math.round(v / 60)} min`} /> : null))}
+              </div>
+            )}
+            <div className="hw-days" aria-label="Minuten je Tag nach Leistungszonen">
               {perDay.map((m, i) => (
-                <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min`}>
-                  <span className="hw-bar"><i style={{ height: `${(m / maxDay) * 100}%` }} /></span><small>{WEEKDAYS[i]}</small>
+                <div key={WEEKDAYS[i]} className={i === todayIdx ? "today" : ""} title={`${WEEKDAYS[i]}: ${Math.round(m)} min${m > 0 ? `\n${dayZones[i]!.map((v, j) => (v >= 60 ? `${zoneName(j)}: ${Math.round(v / 60)} min` : "")).filter(Boolean).join("\n")}` : ""}`}>
+                  <span className="hw-bar"><span className="hw-stack" style={{ height: `${(m / maxDay) * 100}%` }}>
+                    {dayZones[i]!.map((v, j) => (v > 0 ? <i key={j} style={{ flexGrow: v, background: zoneColor(j) }} /> : null))}
+                  </span></span><small>{WEEKDAYS[i]}</small>
                 </div>
               ))}
             </div>
@@ -263,6 +300,12 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
           </section>
         </div>
       </div>
+      {previewW && (
+        <Suspense fallback={null}>
+          <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} chillies={<span aria-label={`${workoutInfo(previewW).chillies} Chilis`}>{"🌶️".repeat(workoutInfo(previewW).chillies)}</span>}
+            onClose={() => setPreview(null)} onRide={(id) => { setPreview(null); onRideWorkout(id); }} onEdit={() => { setPreview(null); onTab("trainings"); }} />
+        </Suspense>
+      )}
     </div>
   );
 }

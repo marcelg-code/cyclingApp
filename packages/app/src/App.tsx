@@ -234,7 +234,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
         {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} />}
-        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={workouts}
+        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={workouts} ftp={ride.ftp}
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}

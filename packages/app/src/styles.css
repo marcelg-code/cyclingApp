@@ -844,7 +844,14 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .hw-days small { font-size: .68rem; color: var(--muted); }
 .hw-days .today small { color: var(--text); font-weight: 700; }
 .hw-bar { width: 70%; height: 100%; display: flex; align-items: flex-end; background: #ffffff0a; border-radius: 4px; overflow: hidden; }
-.hw-bar i { display: block; width: 100%; background: #3da5ff; border-radius: 4px 4px 0 0; min-height: 0; }
+.hw-stack { display: flex; flex-direction: column-reverse; gap: 1px; width: 100%; border-radius: 4px 4px 0 0; overflow: hidden; }
+.hw-stack i { display: block; width: 100%; flex-basis: 0; min-height: 0; }
+.hw-zones { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 2px 0 8px; }
+.hw-zones i { display: block; flex-basis: 0; min-width: 0; }
+.hs-preview { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; width: 100%; text-align: left; background: none; border: 1px solid transparent;
+  border-radius: 8px; padding: 4px 6px; margin-left: -6px; color: inherit; font: inherit; cursor: pointer; }
+.hs-preview:hover, .hs-preview:focus-visible { border-color: var(--line, #26324d); background: #ffffff08; }
+.hs-more { margin-left: auto; font-size: .8rem; color: var(--accent, #3da5ff); }
 .hw-days .today .hw-bar { box-shadow: 0 0 0 1px #3da5ff88; }
 .hf-vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
 .hf-vals div { display: grid; padding: 8px 4px; border-radius: 10px; background: var(--panel-2); }

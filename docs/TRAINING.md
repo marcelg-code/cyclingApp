@@ -69,7 +69,7 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - Eine Einheit gilt als **erledigt**, wenn am Tag (oder am Folgetag) das geplante Training gefahren wurde.
 - Sie gilt als **ersetzt**, wenn stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
 - Vergangene Wochen bleiben unverändert. Jede Anpassung steht mit Begründung unter „Anpassungen“.
-- Auf **Home** steht die heutige Plan-Einheit über der Tagesempfehlung.
+- Auf **Home** steht die heutige Plan-Einheit über der Tagesempfehlung; ein Klick auf das Training (bzw. „Aufbau ›“) öffnet die Vorschau mit Profil, Blöcken in % FTP und Watt sowie Verpflegung.
 
 Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt im Profil und ist damit Teil der Sicherung.
 

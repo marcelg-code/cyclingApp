@@ -16,7 +16,8 @@ gewählten Kollektion direkt zur passenden Theorie, bei den **Plänen** zu Belas
 
 ## Home
 Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und
-den letzten Tagen – „Los geht's“ startet sie direkt), Wochenziel in Minuten mit Balken je Tag, **Wochen-Challenges**
+den letzten Tagen – „Los geht's“ startet sie direkt, ein Klick aufs Training bzw. „Aufbau ›“ zeigt Profil, Blöcke und Verpflegung),
+Wochenziel in Minuten mit Zonen-Balken für die Woche und Säulen je Tag, nach Leistungszonen gestapelt (grau = ohne Leistungsdaten), **Wochen-Challenges**
 (drei Aufgaben, jede Woche neu und an deine letzten vier Wochen angepasst – alle drei geschafft gibt einen Erfolg), Form (Fitness/Ermüdung/Form),
 nächste Ziele (Meilenstein, nächstes Trikot, Level), letzte Fahrten, neueste Erfolge, Bestwerte der letzten 90 Tage und
 die Community. Jede Kachel führt per Klick an die passende Stelle.

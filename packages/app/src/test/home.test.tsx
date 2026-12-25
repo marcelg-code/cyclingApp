@@ -30,7 +30,10 @@ describe("Home", () => {
     expect(screen.getByText(/bis Level \d+/)).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll(".hr-list li")).toHaveLength(2));
     // Wochenziel in Minuten: beide Fahrten (je ~50 min) zaehlen, wenn sie in dieser Woche liegen
-    expect(screen.getByLabelText("Minuten je Tag")).toBeTruthy();
+    expect(screen.getByLabelText("Minuten je Tag nach Leistungszonen")).toBeTruthy();
+    // Tagesbalken nach Zonen gestapelt (Sweet Spot: mehrere Zonen), dazu der Wochen-Zonenbalken
+    expect(document.querySelectorAll(".hw-stack i").length).toBeGreaterThan(2);
+    expect(screen.getByRole("img", { name: /^Zeit je Zone: .*Z4/ })).toBeTruthy();
     expect(document.querySelector(".hw-big")!.textContent).toMatch(/ \/ 120 min/);
     // Empfehlung: begruendet, mit konkretem Workout
     expect(document.querySelector(".home-suggest h3")!.textContent).toMatch(/^Heute: (Erholung|Grundlage|Sweet Spot|Schwelle|VO2max)$/);
@@ -49,6 +52,30 @@ describe("Home", () => {
     fireEvent.click(screen.getByRole("button", { name: "▶ Los geht's" }));
     const sel = (await screen.findByLabelText("Workout wählen")) as HTMLSelectElement;
     expect(sel.selectedOptions[0]!.textContent).toBe(wName);
+  });
+});
+
+describe("Home: Trainings-Vorschau aus der Empfehlung", () => {
+  it("Klick aufs empfohlene Training zeigt den Aufbau; „Fahren“ waehlt es aus", async () => {
+    render(<App manager={new DeviceManager()} />);
+    const btn = await screen.findByRole("button", { name: /Aufbau ›/ });
+    const wName = btn.querySelector("b")!.textContent!;
+    fireEvent.click(btn);
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByText(wName)).toBeTruthy();
+    expect(within(dlg).getAllByText(/%/).length).toBeGreaterThan(0); // Bloecke in % FTP
+    fireEvent.click(within(dlg).getByRole("button", { name: "Fahren" }));
+    const sel = (await screen.findByLabelText("Workout wählen")) as HTMLSelectElement;
+    expect(sel.selectedOptions[0]!.textContent).toBe(wName);
+  });
+});
+
+describe("dayZoneSeconds", () => {
+  it("skaliert Zonen auf die Fahrzeit, Fahrten ohne Leistung zaehlen grau", async () => {
+    const { dayZoneSeconds } = await import("../home/HomeScreen");
+    const r = (durationSec: number, powerZoneSec?: number[]) => ({ summary: { durationSec, powerZoneSec } }) as never;
+    expect(dayZoneSeconds([r(3600, [600, 1200, 0, 0, 0, 0, 0]), r(1800)])).toEqual([1200, 2400, 0, 0, 0, 0, 0, 1800]);
+    expect(dayZoneSeconds([])).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   });
 });
 

@@ -3,9 +3,16 @@
 Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispieldaten und zwei Test-Mitgliedern in der Community.
 
 ## Wissen
-Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 26 Themen in sieben Gruppen –
+Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 37 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
 („TSS“, „Form“, „Brezn“) und Querverweisen. Dieselben Inhalte gibt es am Handy (ⓘ oben in der Web-Ansicht). Code: `core/knowledge.ts`.
+
+**Trainingslehre & Studien**: Belastung und Anpassung, Grundlage/„Zone 2“ (mit der Debatte von 2025), Schwellen und Critical Power,
+VO2max-Intervalle (30/15, 4 × 4, Blockperiodisierung), Ermüdungsresistenz, Tapering, Trainingspause, Krafttraining, Erholung/Schlaf/HRV,
+Indoor und Hitze, Kohlenhydrate periodisieren – jeweils mit Studien als Quellen (bis 2025). In **Trainings** führt das ⓘ neben einer
+gewählten Kollektion direkt zur passenden Theorie, bei den **Plänen** zu Belastung/Anpassung.
+
+![Wissen: Trainingslehre](images/wissen.jpg)
 
 ## Home
 Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und

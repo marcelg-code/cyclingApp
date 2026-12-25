@@ -41,6 +41,17 @@ describe("Wissen: Kennzahlen erklärt", () => {
     expect(within(card).getByText(/TSS ÷ 20/)).toBeTruthy();
   });
 
+  it("Trainingslehre: Kollektion VO2max → ⓘ öffnet die Theorie mit Studien als Quellen", async () => {
+    start("trainings");
+    fireEvent.click(await screen.findByRole("button", { name: /VO2max/, pressed: false }));
+    fireEvent.click(await screen.findByRole("button", { name: /Erklärung: Theorie zu .*VO2max/ }));
+    const card = (await screen.findByText("VO2max-Intervalle", { selector: "b" })).closest("article")!;
+    expect(card.id).toBe("wissen-vo2-intervals");
+    expect(within(card).getByText(/Rønnestad et al\. 2020/)).toBeTruthy();
+    expect(within(card).getByText(/Quellen/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /Trainingslehre/ })).toBeTruthy();
+  }, 30000);
+
   it("Leistungszonen: Tabelle mit sieben Zonen in % FTP", async () => {
     start();
     fireEvent.click(screen.getByRole("button", { name: "Wissen öffnen" }));

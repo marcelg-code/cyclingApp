@@ -15,7 +15,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 **Funktionen**
 - **Wissen** (ⓘ oben rechts und neben vielen Kennzahlen): Theorie und Hintergründe zu allen Kennzahlen – FTP, Zonen, NP, IF, TSS,
-  Fitness/Ermüdung/Form, HF, Physik, Chilis, Kategorien, Tropfen, Verpflegung – mit Formel, „So rechnet RideApp“ und Quellen; auch am Handy
+  Fitness/Ermüdung/Form, HF, Physik, Chilis, Kategorien, Tropfen, Verpflegung – mit Formel, „So rechnet RideApp“ und Quellen; auch am Handy.
+  Dazu **Trainingslehre & Studien** (Zone 2, Schwellen/Critical Power, VO2max-Intervalle, Durability, Tapering, Kraft, Erholung/HRV,
+  Hitze/Indoor, Kohlenhydrat-Periodisierung) mit Studien bis 2025; ⓘ an Trainings-Kollektionen und Plänen
 - **Home**: Tageszusammenfassung mit Empfehlung für heute, Wochenziel, Level, Form, letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
   (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe;
@@ -116,7 +118,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-440 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+443 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI

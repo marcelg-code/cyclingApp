@@ -5,6 +5,7 @@ import {
   type FitnessLevel, type PlanWeek, type RideRecord, type SessionKind, type SessionState, type TrainingPlan, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { fmtDate, fmtDur } from "../theme";
+import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props {
   profile: UserProfile; rides: RideRecord[]; workouts: Workout[]; ftp: number;
@@ -49,7 +50,7 @@ function PlanSetup({ profile, rides, workouts, ftp, hasPlan, onStart, onCancel }
   return (
     <section className="plans" aria-label="Trainingsplan wählen">
       <div className="toolbar">
-        <h2>Trainingsplan</h2>
+        <h2>Trainingsplan <InfoLink topic="adaptation" label="Belastung, Erholung, Anpassung" /></h2>
         <span className="muted">Mehrwöchig, passend zu deinem Level – passt sich deiner Entwicklung an</span>
         <span className="spacer" />
         {hasPlan && <button className="btn" onClick={onCancel}>Zurück zum aktiven Plan</button>}
@@ -133,7 +134,7 @@ function ActivePlan({ plan, rides, workouts, onRide, onNew, onEnd }: {
       </div>
       {plan.adjustments.length > 0 && (
         <div className="plan-adjust panel" aria-label="Anpassungen">
-          <h3>Anpassungen</h3>
+          <h3>Anpassungen <InfoLink topic="plans" label="Wie sich der Plan anpasst" /></h3>
           <ul>{[...plan.adjustments].reverse().slice(0, 5).map((a, i) => <li key={i} className="small">{a.delta > 0 ? "⬆" : a.delta < 0 ? "⬇" : "ℹ"} {a.note}</li>)}</ul>
         </div>
       )}

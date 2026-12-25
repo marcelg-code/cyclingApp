@@ -1,5 +1,5 @@
 import { powerZoneRanges } from "./zones";
-import { FORM_LABELS, formState, type FormState } from "./pmc";
+import { CTL_DAYS, FORM_LABELS, formState, type FormState } from "./pmc";
 import { POSITIONS, TYRES } from "./bike";
 import { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE } from "./worldScale";
 import { steadySpeed, type RiderSetup } from "./physics";
@@ -15,7 +15,7 @@ export type KnowledgeBlock =
   | { formula: string; note?: string }
   | { table: { head: string[]; rows: string[][] } };
 
-export type KnowledgeGroupId = "leistung" | "fitness" | "hf" | "fahren" | "training" | "motivation" | "energie";
+export type KnowledgeGroupId = "leistung" | "fitness" | "hf" | "fahren" | "training" | "lehre" | "motivation" | "energie";
 
 export interface KnowledgeTopic {
   id: string;
@@ -39,6 +39,7 @@ export const KNOWLEDGE_GROUPS: { id: KnowledgeGroupId; title: string; icon: stri
   { id: "hf", title: "Herzfrequenz", icon: "❤️" },
   { id: "fahren", title: "Fahren & Physik", icon: "🚴" },
   { id: "training", title: "Training & Workouts", icon: "🏋️" },
+  { id: "lehre", title: "Trainingslehre & Studien", icon: "🧠" },
   { id: "energie", title: "Energie & Verpflegung", icon: "🍌" },
   { id: "motivation", title: "Level & Motivation", icon: "💧" },
 ];
@@ -50,6 +51,37 @@ const COYLE = "Coyle, E. F. et al. (1992): Cycling efficiency is related to the 
 const MARTIN = "Martin, J. C. et al. (1998): Validation of a mathematical model for road cycling power. J. Appl. Biomech. 14, 276–291";
 const JEUKENDRUP = "Jeukendrup, A. (2014): A step towards personalized sports nutrition: carbohydrate intake during exercise. Sports Med. 44 (Suppl 1), 25–33";
 const TANAKA = "Tanaka, H. et al. (2001): Age-predicted maximal heart rate revisited. J. Am. Coll. Cardiol. 37, 153–156";
+// Trainingslehre (Stand Dezember 2026; neuere Arbeiten per Recherche geprueft)
+const OLIVEIRA = "Oliveira, P. S., Boppre, G. & Fonseca, H. (2024): Comparison of polarized versus other types of endurance training intensity distribution on athletes’ endurance performance: a systematic review with meta-analysis. Sports Med. 54, 2071–2095";
+const ROSENBLAT = "Rosenblat, M. A. et al. (2025): Netzwerk-Metaanalyse individueller Teilnehmerdaten zur Intensitätsverteilung (polarisiert vs. pyramidal). Sports Med. 55";
+const STOEGGL = "Stöggl, T. & Sperlich, B. (2014): Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training. Front. Physiol. 5, 33";
+const BOUCHARD = "Bouchard, C. & Rankinen, T. (2001): Individual differences in response to regular physical activity. Med. Sci. Sports Exerc. 33 (6 Suppl), S446–S451";
+const IMPELLIZZERI = "Impellizzeri, F. M., Marcora, S. M. & Coutts, A. J. (2019): Internal and external training load: 15 years on. IJSPP 14, 270–273";
+const HOLLOSZY = "Holloszy, J. O. & Coyle, E. F. (1984): Adaptations of skeletal muscle to endurance exercise and their metabolic consequences. J. Appl. Physiol. 56, 831–838";
+const MACINNIS = "MacInnis, M. J. & Gibala, M. J. (2017): Physiological adaptations to interval training and the role of exercise intensity. J. Physiol. 595, 2915–2930";
+const SITKO = "Sitko, S. et al. (2025): What is “Zone 2 training”? Experts’ viewpoint on definition, training methods, and expected adaptations. IJSPP";
+const STOROSCHUK = "Storoschuk, K. L. et al. (2025): Much ado about zone 2: a narrative review assessing the efficacy of zone 2 training for improving mitochondrial capacity and cardiorespiratory fitness in the general population. Sports Med. 55, 1611–1624";
+const JONES_MMSS = "Jones, A. M. et al. (2019): The maximal metabolic steady state: redefining the ‘gold standard’. Physiol. Rep. 7, e14098";
+const POOLE_CP = "Poole, D. C. et al. (2016): Critical power: an important fatigue threshold in exercise physiology. Med. Sci. Sports Exerc. 48, 2320–2334";
+const BORSZCZ = "Borszcz, F. K. et al. (2018): Functional threshold power in cyclists: validity of the concept and physiological responses. Int. J. Sports Med. 39, 737–742";
+const RONN_3015 = "Rønnestad, B. R. et al. (2020): Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training. Scand. J. Med. Sci. Sports 30, 849–857";
+const RONN_BLOCK = "Rønnestad, B. R., Hansen, J. & Ellefsen, S. (2014): Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists. Scand. J. Med. Sci. Sports 24, 34–42";
+const BUCHHEIT = "Buchheit, M. & Laursen, P. B. (2013): High-intensity interval training, solutions to the programming puzzle. Part I. Sports Med. 43, 313–338";
+const HELGERUD_4X4 = "Helgerud, J. et al. (2007): Aerobic high-intensity intervals improve VO2max more than moderate training. Med. Sci. Sports Exerc. 39, 665–671";
+const MAUNDER = "Maunder, E. et al. (2021): The importance of ‘durability’ in the physiological profiling of endurance athletes. Sports Med. 51, 1619–1628";
+const SPRAGG = "Spragg, J., Leo, P. & Swart, J. (2023): The relationship between physiological characteristics and durability in male professional cyclists. Med. Sci. Sports Exerc. 55, 133–140";
+const BOSQUET = "Bosquet, L. et al. (2007): Effects of tapering on performance: a meta-analysis. Med. Sci. Sports Exerc. 39, 1358–1365";
+const MUJIKA_TAPER = "Mujika, I. & Padilla, S. (2003): Scientific bases for precompetition tapering strategies. Med. Sci. Sports Exerc. 35, 1182–1187";
+const MUJIKA_DETRAIN = "Mujika, I. & Padilla, S. (2000): Detraining: loss of training-induced physiological and performance adaptations. Part I. Sports Med. 30, 79–87";
+const RONN_STRENGTH = "Rønnestad, B. R. & Mujika, I. (2014): Optimizing strength training for running and cycling endurance performance: a review. Scand. J. Med. Sci. Sports 24, 603–612";
+const HANSEN_CAD = "Hansen, E. A. & Rønnestad, B. R. (2017): Effects of cycling training at imposed low cadences: a systematic review. IJSPP 12, 1127–1136";
+const WALSH_SLEEP = "Walsh, N. P. et al. (2021): Sleep and the athlete: narrative review and 2021 expert consensus recommendations. Br. J. Sports Med. 55, 356–368";
+const PLEWS = "Plews, D. J. et al. (2013): Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. Sports Med. 43, 773–781";
+const MANRESA = "Manresa-Rocamora, A. et al. (2021): Heart rate variability-guided training for enhancing cardiac-vagal modulation, aerobic fitness, and endurance performance: a methodological systematic review with meta-analysis. IJERPH 18, 10299";
+const PERIARD = "Périard, J. D., Eijsvogels, T. M. H. & Daanen, H. A. M. (2021): Exercise under heat stress: thermoregulation, hydration, performance implications, and mitigation strategies. Physiol. Rev. 101, 1873–1979";
+const RONN_HEAT = "Rønnestad, B. R. et al. (2021): Five weeks of heat training increases haemoglobin mass in elite cyclists. Exp. Physiol. 106, 316–327";
+const PODLOGAR = "Podlogar, T. et al. (2022): Increased exogenous but unaltered endogenous carbohydrate oxidation with combined fructose-maltodextrin ingested at 120 g/h versus 90 g/h at different ratios. Eur. J. Appl. Physiol. 122";
+const IMPEY = "Impey, S. G. et al. (2018): Fuel for the work required: a theoretical framework for carbohydrate periodization and the glycogen threshold hypothesis. Sports Med. 48, 1031–1048";
 
 const ZONE_NAMES = ["Aktive Erholung", "Grundlagenausdauer", "Tempo", "Schwelle", "VO2max", "Anaerobe Kapazität", "Neuromuskulär / Sprint"];
 const ZONE_EFFECT = [
@@ -62,6 +94,15 @@ const ZONE_EFFECT = [
   "Maximalkraft, Sprint (Sekunden)",
 ];
 const pct = (w: number) => `${w} %`;
+/** Bereich einer Leistungszone als Text, z. B. „56–75 % FTP“ */
+const zoneRange = (z: number) => { const r = powerZoneRanges(100)[z - 1]!; return `${r.from}–${r.to} % FTP`; };
+/** Passendes Wissens-Thema je Trainings-Kollektion (ⓘ in Trainings) */
+export const COLLECTION_TOPIC: Record<string, string> = {
+  recovery: "recovery", endurance: "zone2", "tempo-sweetspot": "thresholds", threshold: "thresholds", vo2max: "vo2-intervals",
+  anaerobic: "power-zones", "ftp-tests": "ftp", climb: "strength", durability: "durability", race: "taper", cadence: "cadence",
+};
+/** Rest der Fitness nach d Tagen Pause (%) */
+export const ctlAfterBreak = (days: number) => Math.round(Math.exp(-days / CTL_DAYS) * 100);
 const zoneRows = (): string[][] => powerZoneRanges(100).map((r, i) => [
   `Z${r.zone} ${ZONE_NAMES[i]}`,
   r.zone === 1 ? `bis ${pct(r.to!)}` : r.to === null ? `über ${r.from - 1} %` : `${r.from}–${r.to} %`,
@@ -333,9 +374,10 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     short: "Erfolgreiche Ausdauersportler trainieren den Großteil locker und nur einen kleinen Teil wirklich hart.",
     body: [
       { p: "Studien an Spitzenathleten zeigen eine typische Verteilung: etwa 80 % der Einheiten locker (unter der ersten Laktatschwelle, Z1–Z2), etwa 20 % hart (Schwelle und darüber), wenig im mittleren Bereich. „Pyramidal“ heißt: viel locker, etwas Tempo/Sweet Spot, wenig sehr hart. Beide Modelle funktionieren besser als dauerhaft „mittelhart“." },
+      { p: "Stand der Forschung: Eine Metaanalyse (Oliveira et al. 2024, 17 Studien) fand für polarisiertes Training einen Vorteil bei der VO2peak – vor allem in Blöcken unter 12 Wochen und bei gut Trainierten; bei Leistungstests war kein Modell klar überlegen. Eine Netzwerk-Metaanalyse mit Einzeldaten (Rosenblat et al. 2025) deutet an: Wettkampfsportler profitieren eher von polarisiert, Freizeitsportler eher von pyramidal. Wichtiger als das Modell sind Umfang, Regelmäßigkeit und dass die lockeren Tage wirklich locker sind." },
     ],
     inApp: "Auswertung → Zeit in Zonen zeigt deine Verteilung. Der Plan „Polarisiert 80/20“ folgt diesem Prinzip: locker oder richtig hart, kaum Mittelbereich.",
-    sources: [SEILER], related: ["power-zones", "plans"],
+    sources: [SEILER, STOEGGL, OLIVEIRA, ROSENBLAT], related: ["power-zones", "plans", "zone2", "vo2-intervals"],
   },
   {
     id: "plans", title: "Trainingspläne: 3:1 und Anpassung", group: "training",
@@ -350,6 +392,154 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     inApp: "Trainings → Pläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.",
     related: ["tsb", "polarized"],
   },
+  // ---------------- Trainingslehre & Studien ----------------
+  {
+    id: "adaptation", title: "Belastung, Erholung, Anpassung", group: "lehre",
+    short: "Fit wird man nicht im Training, sondern in der Erholung danach – wenn Reiz und Pause zusammenpassen.",
+    body: [
+      { p: "Jede Einheit ermüdet zuerst. In der Erholung baut der Körper mehr auf als vorher (Mitochondrien, Kapillaren, Blutvolumen, Enzyme). Das Fitness-Ermüdungs-Modell (Banister) beschreibt das als zwei Kurven: Fitness steigt langsam und bleibt lange, Ermüdung steigt schnell und klingt schnell ab – Leistung ≈ Fitness − Ermüdung." },
+      { list: [
+        "Progression: Der Reiz muss langsam wachsen (Umfang, dann Intensität), sonst stagniert die Anpassung.",
+        "Spezifität: Man wird besser in dem, was man trainiert – Berg, lange Dauer, Sprints.",
+        "Individualität: Auf dasselbe Programm reagieren Menschen sehr unterschiedlich (Bouchard & Rankinen 2001). Es gibt kaum „Non-Responder“, aber große Unterschiede im Tempo der Anpassung.",
+        "Reversibilität: Was nicht genutzt wird, geht zurück (siehe Trainingspause).",
+        "Äußere und innere Last: Watt und Dauer (außen) sind nicht dasselbe wie die Beanspruchung (innen: HF, Gefühl). Beides zusammen zeigt, wie eine Einheit wirkt (Impellizzeri et al. 2019).",
+      ] },
+    ],
+    inApp: "Fitness (CTL) und Ermüdung (ATL) sind genau diese beiden Kurven, die Form (TSB) ist ihre Differenz. Pläne steigern die Last schrittweise mit Entlastungswochen; Sterne und Gefühl nach der Fahrt zeigen die innere Seite.",
+    sources: [BANISTER, BOUCHARD, IMPELLIZZERI], related: ["ctl", "atl", "tsb", "plans", "detraining"],
+  },
+  {
+    id: "zone2", title: "Grundlagenausdauer und „Zone 2“", abbr: "Z2", group: "lehre",
+    short: "Viel lockeres Fahren knapp unter der ersten Schwelle – das Fundament, aber kein Wundermittel.",
+    body: [
+      { p: "Lange lockere Einheiten erhöhen Mitochondriendichte, Kapillarisierung und Fettverbrennung (Holloszy & Coyle 1984) – bei geringer Ermüdung, also in großer Menge möglich. Darum fahren Profis den Großteil ihrer Stunden so." },
+      { p: "Was „Zone 2“ genau ist, ist nicht einheitlich definiert. Ein Expertengremium (Sitko et al. 2025) legt sie knapp unter die erste Laktat- bzw. Ventilationsschwelle (LT1/VT1) und empfiehlt für Profis Einheiten über 2 Stunden – kontinuierlich oder mit kurzen Wechseln." },
+      { p: "Die Gegenposition (Storoschuk et al. 2025): Für Menschen mit wenig Zeit ist Zone 2 nicht die beste Intensität für Mitochondrien und Fettstoffwechsel – höhere Intensitäten wirken pro Minute stärker (MacInnis & Gibala 2017). Fazit: Wer 3–5 Stunden pro Woche hat, kombiniert Grundlage mit Intervallen; wer viel fährt, braucht viel Grundlage, damit die harten Einheiten gelingen." },
+    ],
+    inApp: `Z2 = ${zoneRange(2)}. Kollektion „Grundlage“ (30 min bis 4 h, auch mit Sprints, Kraftblöcken, hoher Kadenz). Die erste Schwelle liegt individuell meist bei etwa 70–80 % FTP, also am oberen Rand von Z2 – wer es genau will, misst sie im Labor.`,
+    sources: [HOLLOSZY, SITKO, STOROSCHUK, MACINNIS], related: ["power-zones", "polarized", "thresholds", "durability"],
+  },
+  {
+    id: "thresholds", title: "Schwellen: LT1, LT2, Critical Power und FTP", abbr: "LT / CP", group: "lehre",
+    short: "Zwei Übergänge teilen die Belastung in drei Bereiche – FTP ist eine praktische Näherung an den oberen.",
+    body: [
+      { list: [
+        "Moderat (unter LT1/VT1): Laktat bleibt nahe Ruhewert, stundenlang durchhaltbar.",
+        "Schwer (zwischen LT1 und LT2/CP): Laktat und Sauerstoffaufnahme stabilisieren sich auf höherem Niveau – lange, aber nicht endlos.",
+        "Sehr schwer (über CP): kein Gleichgewicht mehr, die Sauerstoffaufnahme steigt bis zur VO2max, Abbruch nach Minuten. Der Vorrat darüber heißt W′ (einige kJ).",
+      ] },
+      { p: "Die Grenze zwischen „schwer“ und „sehr schwer“ ist der maximale metabolische Gleichgewichtszustand – am besten beschrieben durch die Critical Power (Jones et al. 2019; Poole et al. 2016)." },
+      { p: "FTP („eine Stunde maximal“, praktisch 95 % des 20-min-Tests) liegt meist in der Nähe, ist aber nicht identisch: Je nach Person liegt sie einige Prozent über oder unter Laktatschwelle und CP (Borszcz et al. 2018). Für Zonen reicht das – für sehr lange Intervalle an der Schwelle lohnt sich etwas Vorsicht." },
+    ],
+    inApp: "RideApp rechnet mit FTP (Zonen, IF, TSS). Bestwerte über 3–20 min im Profil zeigen deine Leistungskurve; die FTP bestimmst du mit den Tests der Kollektion „FTP-Tests“ (20 min, Rampe).",
+    sources: [JONES_MMSS, POOLE_CP, BORSZCZ, ALLEN_COGGAN], related: ["ftp", "bests", "zone2", "vo2-intervals"],
+  },
+  {
+    id: "vo2-intervals", title: "VO2max-Intervalle", abbr: "VO2", group: "lehre",
+    short: "Möglichst viele Minuten nahe der maximalen Sauerstoffaufnahme – kurz-lang oder lang, ein- bis zweimal pro Woche.",
+    body: [
+      { p: "Der Reiz entsteht durch Zeit nahe der VO2max (≥ 90 %). Intervalle machen diese Zeit möglich, weil die Pausen den Abbruch hinauszögern (Buchheit & Laursen 2013)." },
+      { list: [
+        "Lange Intervalle: 4 × 4 min bei ~90–95 % HFmax mit 3 min Pause – klassisch und gut belegt (Helgerud et al. 2007).",
+        "Kurze Intervalle: 30 s hart / 15 s locker in 3 Serien à 13 Wiederholungen – bei Elite-Radfahrern bessere Ergebnisse als gleich harte 5-min-Intervalle (Rønnestad et al. 2020).",
+        "Blockperiodisierung: eine Woche mit 5 harten Einheiten, danach überwiegend locker – bei Trainierten wirksamer als dieselben Einheiten über Wochen verteilt (Rønnestad et al. 2014).",
+      ] },
+      { p: "Mehr ist nicht besser: Nach 2–3 Wochen mit vielen VO2-Einheiten braucht es Entlastung, sonst sinkt die Qualität. Der erste Block bringt meist am meisten." },
+    ],
+    inApp: `Kollektion „VO2max“ (30/15 nach Rønnestad, 30/30 nach Billat, 4 × 4, harter Start 5 × 5), Plan „VO2max-Block“ mit harter erster Woche. Zone Z5 = ${zoneRange(5)}.`,
+    sources: [BUCHHEIT, HELGERUD_4X4, RONN_3015, RONN_BLOCK], related: ["power-zones", "polarized", "thresholds", "plans"],
+  },
+  {
+    id: "durability", title: "Ermüdungsresistenz (Durability)", group: "lehre",
+    short: "Wie viel Leistung nach Stunden im Sattel noch übrig ist – entscheidet lange Rennen und Gran Fondos.",
+    body: [
+      { p: "Klassische Werte (FTP, VO2max) werden ausgeruht gemessen. In langen Rennen zählt aber, was nach 2–4 Stunden noch geht. Diese Ermüdungsresistenz unterscheidet Fahrer mit ähnlicher FTP deutlich (Maunder et al. 2021); bei Profis war sie mit der Fettverbrennung und einer hohen ersten Schwelle verbunden (Spragg et al. 2023)." },
+      { p: "Neuere Studien (2024/25) zeigen: Nicht nur die Menge, sondern die Intensität der Vorbelastung zählt – Arbeit oberhalb der Critical Power senkt die spätere Leistung schon nach deutlich weniger Kilojoule als lockeres Fahren. Typisch sind 10–20 % Leistungsverlust nach einigen kJ pro kg Körpergewicht harter Vorbelastung." },
+      { formula: "Leistungsverlust (%) = (frischer Bestwert − Bestwert nach x kJ/kg) ÷ frischer Bestwert × 100" },
+    ],
+    inApp: "Kollektion „Ermüdungsresistenz“: harte Blöcke am Ende langer Einheiten. Lange Grundlage (2,5–4 h) und gute Verpflegung sind die Basis. Prüfen: Bestwert 5 oder 20 min am Ende einer langen Fahrt mit dem frischen vergleichen.",
+    sources: [MAUNDER, SPRAGG], related: ["zone2", "work", "fueling", "thresholds"],
+  },
+  {
+    id: "taper", title: "Tapering vor dem Wettkampf", group: "lehre",
+    short: "Vor dem Ziel: Umfang deutlich runter, Intensität halten – dann ist die Form am höchsten.",
+    body: [
+      { p: "Eine Metaanalyse (Bosquet et al. 2007) fand den größten Effekt bei einem Taper von etwa 2 Wochen, in dem der Umfang um 41–60 % sinkt, die Intensität und die Häufigkeit der Einheiten aber gleich bleiben. Typischer Gewinn: einige Prozent Leistung – genug für eine neue Bestzeit." },
+      { list: [
+        "Umfang schrittweise reduzieren (z. B. −20 %, −40 %, −60 %), nicht abrupt aufhören.",
+        "Kurze harte Reize behalten (z. B. 3 × 1 min Z5), sonst geht die Spritzigkeit verloren.",
+        "Am Tag vorher: locker mit kurzen Öffnern.",
+        "Zu lang ist auch schlecht: Nach 3–4 Wochen beginnt der Abbau (Mujika & Padilla 2003).",
+      ] },
+    ],
+    inApp: "Die Form (TSB) steigt im Taper über +5 („Erholt“), am Wettkampftag gern über +15 („Frisch“). Trainings „Vorbelastung 40 min“ (Kollektion Rennsimulation) für den Tag davor.",
+    sources: [BOSQUET, MUJIKA_TAPER], related: ["tsb", "ctl", "detraining", "plans"],
+  },
+  {
+    id: "detraining", title: "Trainingspause und Formverlust", group: "lehre",
+    short: "Nach 2–4 Wochen ohne Training sinkt die Ausdauer spürbar – mit wenig, aber intensivem Training lässt sie sich halten.",
+    body: [
+      { p: "Ohne Training sinken zuerst Blutvolumen und Schlagvolumen, später die Enzyme in den Muskeln. Nach 2–4 Wochen Pause gehen Trainierten typischerweise 4–14 % VO2max verloren (Mujika & Padilla 2000). Kurze Pausen von wenigen Tagen schaden nicht – oft im Gegenteil." },
+      { p: "Erhalten statt aufbauen: Mit deutlich weniger Umfang (etwa ein Drittel) bleibt die Form erstaunlich lange stabil, solange die Intensität bleibt – zwei kurze Einheiten mit harten Abschnitten pro Woche reichen dafür." },
+    ],
+    inApp: `Die Fitness (CTL) fällt mit einer Zeitkonstante von ${CTL_DAYS} Tagen: nach 2 Wochen Pause auf etwa ${ctlAfterBreak(14)} %, nach 4 Wochen auf ${ctlAfterBreak(28)} %. Plan „Wiedereinstieg“ startet zwei Stufen leichter.`,
+    sources: [MUJIKA_DETRAIN], related: ["ctl", "adaptation", "taper"],
+  },
+  {
+    id: "strength", title: "Krafttraining und niedrige Kadenz", group: "lehre",
+    short: "Schweres Krafttraining verbessert Tretökonomie und Sprint – niedrige Kadenz auf dem Rad ist kein vollwertiger Ersatz.",
+    body: [
+      { p: "Zwei Einheiten pro Woche mit schweren Gewichten (4–10 Wiederholungen, Kniebeuge, Beinpresse, einbeinige Übungen) über 10–12 Wochen verbessern bei Radfahrern Ökonomie, Leistung am Ende langer Fahrten und Sprint – ohne nennenswerte Gewichtszunahme, wenn Ausdauertraining parallel läuft (Rønnestad & Mujika 2014). In der Saison hält eine Einheit pro Woche den Effekt." },
+      { p: "Training mit erzwungen niedriger Kadenz (50–70 U/min) gilt oft als „Kraft auf dem Rad“. Eine systematische Übersicht fand aber keinen klaren Vorteil gegenüber freier Kadenz (Hansen & Rønnestad 2017). Es schadet nicht und bereitet auf steile Anstiege vor – ersetzt aber kein Krafttraining." },
+    ],
+    inApp: "Kollektion „Climb Academy“ (Kraftausdauer, niedrige Kadenz, Bergsimulationen) und „Kadenz & Technik“. Krafttraining selbst zeichnet RideApp nicht auf.",
+    sources: [RONN_STRENGTH, HANSEN_CAD], related: ["cadence", "durability", "bests"],
+  },
+  {
+    id: "recovery", title: "Erholung, Schlaf und HRV", group: "lehre",
+    short: "Schlaf ist das wirksamste Erholungsmittel; die Herzfrequenzvariabilität zeigt, wie gut der Körper mitkommt.",
+    body: [
+      { p: "Sportler brauchen eher 8–10 Stunden Schlaf als 7. Schlafmangel senkt Ausdauerleistung, Motivation und Immunabwehr und erhöht die gefühlte Anstrengung (Expertenkonsens, Walsh et al. 2021)." },
+      { p: "Die Herzfrequenzvariabilität (HRV, z. B. morgens im Liegen) spiegelt den Zustand des vegetativen Nervensystems. Im Trend über 7 Tage betrachtet zeigt sie, ob die Belastung passt (Plews et al. 2013). HRV-gesteuertes Training (hart nur bei normaler HRV) war in einer Metaanalyse etwas wirksamer als ein fester Plan – der Vorteil ist aber klein (Manresa-Rocamora et al. 2021)." },
+      { list: [
+        "Lockere Tage wirklich locker (Z1–Z2), harte Tage nicht direkt hintereinander.",
+        "Warnzeichen: Ruhepuls dauerhaft erhöht, HRV im 7-Tage-Mittel deutlich unter normal, schlechter Schlaf, Watt bei gewohnter HF sinken.",
+      ] },
+    ],
+    inApp: "Form (TSB) unter −30 = „Stark ermüdet“. Kollektion „Erholung“ (20–60 min unter 55 % FTP). Die Tages-Empfehlung auf Home schlägt nach mehr als 100 TSS am Vortag oder bei Form unter −25 Erholung vor, nach einer harten Einheit in den letzten 48 h Grundlage.",
+    sources: [WALSH_SLEEP, PLEWS, MANRESA], related: ["tsb", "atl", "adaptation", "hr-zones"],
+  },
+  {
+    id: "heat", title: "Indoor-Training und Hitze", group: "lehre",
+    short: "Drinnen fehlt der Fahrtwind – der Körper wird wärmer, das Herz schlägt schneller, die Watt fühlen sich härter an.",
+    body: [
+      { p: "Bei 30 km/h kühlt draußen der Fahrtwind. Indoor muss der Körper mehr Blut in die Haut schicken, die Herzfrequenz steigt bei gleicher Leistung (kardiovaskulärer Drift), die gefühlte Anstrengung ebenso (Périard et al. 2021)." },
+      { list: [
+        "Großer Ventilator von vorn, Raum möglichst kühl (16–18 °C).",
+        "Schweißverlust indoor 0,5–1,5 l pro Stunde – trinken nach Plan, bei viel Schweiß mit Natrium.",
+        "HF-Zonen indoor können höher liegen als draußen: Leistung ist der verlässlichere Maßstab.",
+      ] },
+      { p: "Gezielt eingesetzt ist Hitze ein Trainingsreiz: Fünf Wochen Hitzetraining (5 × 1 h pro Woche bei 38 °C) erhöhten bei Elite-Radfahrern die Hämoglobinmasse um rund 5 % (Rønnestad et al. 2021) – ähnlich wie ein Höhentrainingslager. Nur gesund, gut hydriert und schrittweise." },
+    ],
+    inApp: "Verpflegungsplan mit Trinkmenge nach Schweißrate (Profil). Im Tagebuch HF und Watt nebeneinander – steigt die HF bei gleichen Watt über die Fahrt, ist das oft Wärme.",
+    sources: [PERIARD, RONN_HEAT], related: ["fueling", "hr-zones", "recovery"],
+  },
+  {
+    id: "carb-periodization", title: "Kohlenhydrate periodisieren", group: "lehre",
+    short: "Viel Energie für harte und lange Einheiten, weniger an lockeren Tagen – „Fuel for the work required“.",
+    body: [
+      { p: "Mit wenig Glykogen trainiert verstärken sich einige Anpassungen im Muskel („train low“). Gleichzeitig leiden harte Einheiten darunter. Das Konzept „Fuel for the work required“ (Impey et al. 2018) verbindet beides: Kohlenhydrate dorthin, wo die Qualität zählt." },
+      { list: [
+        "Intervalle, Rennen, lange Ausfahrten: vorher gut essen, während der Fahrt nach Plan (60–120 g/h je nach Dauer und Darm).",
+        "Lockere, kurze Einheiten: ohne Kohlenhydrate unterwegs möglich.",
+        "„Train low“ nur gezielt und selten – nie vor wichtigen harten Einheiten, nicht bei Gewichtsverlust-Druck oder Essstörungs-Risiko.",
+        "Nach der Fahrt: Kohlenhydrate und 20–40 g Eiweiß beschleunigen die Erholung, besonders bei zwei Einheiten am Tag.",
+      ] },
+    ],
+    inApp: "Der Verpflegungsplan richtet sich nach Dauer und Intensität (IF): lockere Einheiten bekommen wenig oder nichts, lange harte viel – Obergrenze nach deiner Darmverträglichkeit im Profil.",
+    sources: [IMPEY, JEUKENDRUP, PODLOGAR], related: ["fueling", "work", "durability"],
+  },
   // ---------------- Energie & Verpflegung ----------------
   {
     id: "fueling", title: "Kohlenhydrate pro Stunde", abbr: "g KH/h", group: "energie",
@@ -363,9 +553,10 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         ["über 3 h", "90 g/h (Glukose + Fruktose)"],
       ] } },
       { p: "Je intensiver, desto mehr Energie kommt aus Kohlenhydraten (locker ≈ 40 %, an der Schwelle ≈ 95 %). Mehr als etwa 60 g/h kann der Darm nur mit einer Mischung aus Glukose und Fruktose aufnehmen – und das lässt sich trainieren." },
+      { p: "Neuere Studien gehen höher: Mit Maltodextrin + Fruktose wurden bei trainierten Radfahrern 120 g/h gut vertragen und mehr davon verbrannt als bei 90 g/h (Podlogar et al. 2022) – die körpereigenen Speicher wurden dabei aber nicht stärker geschont. 120 g/h ist deshalb etwas für lange, harte Rennen und einen trainierten Darm, nicht für jede Ausfahrt." },
     ],
     inApp: "Plan auf jeder Karte, im Fahrbild rechts, Erinnerung zur Einnahmezeit (quittieren mit A bzw. Leertaste). Obergrenze nach deiner Darmverträglichkeit im Profil. Richtwerte, keine medizinische Beratung.",
-    sources: [JEUKENDRUP], related: ["work", "atl"],
+    sources: [JEUKENDRUP, PODLOGAR], related: ["work", "atl", "carb-periodization"],
   },
   {
     id: "fun-units", title: "Spaß-Einheiten und Berge", group: "energie",

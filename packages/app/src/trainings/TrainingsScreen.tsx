@@ -1,5 +1,5 @@
 import { Suspense, useMemo, useState } from "react";
-import { COLLECTIONS, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { COLLECTIONS, COLLECTION_TOPIC, filterWorkouts, fuelPlanForWorkout, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
@@ -115,7 +115,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         <p className="filter-summary" role="status">
           <b>{list.length}</b> {list.length === 1 ? "Training" : "Trainings"}
           {dur !== "all" && <> · {label(dur)}</>}
-          {type !== "all" && <> · {label(type)} <span className="muted">– {COLLECTIONS.find((c) => c.id === type)?.description}</span></>}
+          {type !== "all" && <> · {label(type)} <span className="muted">– {COLLECTIONS.find((c) => c.id === type)?.description}</span>{COLLECTION_TOPIC[type] && <> <InfoLink topic={COLLECTION_TOPIC[type]!} label={`Theorie zu ${label(type)}`} /></>}</>}
           {chili.size > 0 && <> · Anstrengung {[...chili].sort().join(", ")}</>}
           {q.trim() && <> · „{q.trim()}“</>}
           <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button>

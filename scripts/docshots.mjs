@@ -66,6 +66,17 @@ try {
     await nav("Trainings"); await page.locator(".wo-card").first().waitFor(); await shot("trainings");
     await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
     await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
+    // Wissen: Trainingslehre, ein Thema aufgeklappt
+    await page.getByRole("button", { name: "Wissen öffnen" }).click();
+    const vo2 = page.locator("#wissen-vo2-intervals");
+    await vo2.waitFor();
+    await vo2.locator("button.kn-title").click();
+    await page.locator("#wissen-zone2").scrollIntoViewIfNeeded();
+    await page.locator("#wissen-zone2 button.kn-title").click();
+    await page.waitForTimeout(400);
+    await page.locator("#wissen-zone2").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(out, "wissen.jpg"), type: "jpeg", quality: 84 }); done.push("wissen");
   }
 
   // ---- Fahren mit Simulator ----

@@ -77,3 +77,34 @@ describe("Wissen: Fahrbild und Berg", () => {
     expect(steep).toBeGreaterThan(11); expect(steep).toBeLessThan(17);
   });
 });
+
+describe("Wissen: Trainingslehre", () => {
+  it("eigene Gruppe mit Quellen; App-Angaben passen zum Code", async () => {
+    const { KNOWLEDGE, knowledgeTopic, topicText, ctlAfterBreak } = await import("./knowledge");
+    const { formState } = await import("./pmc");
+    const lehre = KNOWLEDGE.filter((t) => t.group === "lehre");
+    expect(lehre.length).toBeGreaterThanOrEqual(10);
+    for (const t of lehre) expect(t.sources?.length ?? 0).toBeGreaterThan(0); // jede Aussage belegt
+    expect(topicText(knowledgeTopic("zone2")!)).toContain("Z2 = 56–75 % FTP");
+    expect(topicText(knowledgeTopic("vo2-intervals")!)).toContain("Z5 = 106–120 % FTP");
+    expect(ctlAfterBreak(14)).toBe(72);
+    expect(topicText(knowledgeTopic("detraining")!)).toContain("etwa 72 %");
+    // Taper: +5 … +15 heisst in der App „Erholt“, darueber „Frisch“
+    expect(formState(6)).toBe("neutral");
+    expect(formState(16)).toBe("fresh");
+    // aktuelle Studien sind verlinkt
+    const all = KNOWLEDGE.flatMap((t) => t.sources ?? []).join(" ");
+    for (const y of ["2024", "2025"]) expect(all).toContain(`(${y})`);
+  });
+});
+
+describe("Wissen: Kollektionen", () => {
+  it("jede Trainings-Kollektion mit Thema zeigt auf ein vorhandenes Thema", async () => {
+    const { COLLECTION_TOPIC, knowledgeTopic } = await import("./knowledge");
+    const { COLLECTIONS } = await import("./library");
+    for (const c of COLLECTIONS.filter((x) => !x.auto)) {
+      expect(COLLECTION_TOPIC[c.id], c.id).toBeTruthy();
+      expect(knowledgeTopic(COLLECTION_TOPIC[c.id]!), c.id).toBeTruthy();
+    }
+  });
+});

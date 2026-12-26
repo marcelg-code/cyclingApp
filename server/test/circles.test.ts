@@ -341,7 +341,9 @@ describe("Verwalter-Schlüssel durchprobieren wird gebremst", () => {
   it("falsche Schlüssel zählen auf das Anmelde-Limit der IP → 429", async () => {
     const dir = await mkdtemp(join(tmpdir(), "rideapp-circles-rl-"));
     const store = new Store(join(dir, "c.json"));
-    const s = await startCommunityServer({ store, adminToken: ADMIN, port: 0, rateLimitPerMin: 1000, authLimitPerMin: 5 });
+    // feste Uhr: das Limit zaehlt in Minutenfenstern – ohne feste Uhr kann ein langsamer Lauf ueber eine Fenstergrenze rutschen
+    const t = Date.UTC(2026, 11, 22, 12);
+    const s = await startCommunityServer({ store, adminToken: ADMIN, port: 0, rateLimitPerMin: 1000, authLimitPerMin: 5, now: () => t });
     const base = `http://127.0.0.1:${s.port}`;
     const h = { "Content-Type": "application/json" };
     const code = (await (await fetch(`${base}/v1/admin/invites`, { method: "POST", headers: { ...h, "X-Admin-Token": ADMIN }, body: "{}" })).json() as { code: string }).code;

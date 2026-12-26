@@ -222,5 +222,14 @@ in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, d
 
 ![Meine Statistik am Handy](images/community-web-stats.jpg)
 
+**Community verwalten (nur der Verwalter):** Wer den Server betreibt, übernimmt einmal mit einem Einmal-Code vom Server die
+Verwaltung (Profil → Einstellungen → Community → „Verwaltung übernehmen“). Danach erzeugst du Einladungscodes direkt in der App –
+je **Kreis** (z. B. „Engster Kreis“, „Freunde“, „Bekannte“), für 1–20 Personen und 1–30 Tage, mit fertiger Nachricht zum Kopieren.
+Je Kreis schaltest du Community, Gemeinsam fahren, Fahrt-Details und Handy-Ansicht frei, legst fest, ob der Kreis alle sieht oder
+nur sich selbst, **pausierst** ihn mit einem Klick oder löst ihn auf. Mitglieder verschiebst du zwischen Kreisen oder entfernst sie.
+Mitglieder sehen keine Kreis-Namen, nur was für sie freigeschaltet ist. Details: [COMMUNITY.md](COMMUNITY.md#kreise-und-verwaltung-nur-der-verwalter).
+
+![Community verwalten](images/community-owner.jpg)
+
 > Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

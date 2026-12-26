@@ -53,7 +53,11 @@ export function useLiveRide({ active, simulated, input }: Opts): LiveRide {
     let alive = true;
     const send = async () => {
       try { await desktopApi.communityLivePut(liveSnapshot(inputRef.current(), { watts })); sent.current = true; if (alive) setOffline(false); }
-      catch { if (alive) setOffline(true); }
+      catch (e) {
+        // Für den eigenen Kreis nicht (mehr) freigeschaltet: still aufhören statt alle 15 s „offline“
+        if ((e as { status?: number }).status === 403) { if (alive) setPrefs((p) => (p ? { ...p, share: false } : p)); return; }
+        if (alive) setOffline(true);
+      }
     };
     const read = async () => {
       try {

@@ -1,5 +1,5 @@
-import { Suspense, useMemo, useState } from "react";
-import { COLLECTIONS, COLLECTION_TOPIC, TRAINING_FOCUS_LABEL, MAX_WORKOUT_FILE_CHARS, formContext, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutAdvice, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout } from "@rideapp/core";
+import { Suspense, memo, useCallback, useMemo, useRef, useState } from "react";
+import { COLLECTIONS, COLLECTION_TOPIC, TRAINING_FOCUS_LABEL, MAX_WORKOUT_FILE_CHARS, formContext, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutAdvice, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout, type WorkoutAdvice } from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
@@ -92,6 +92,19 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const previewW = preview ? all.find((w) => w.id === preview) : undefined;
+  // Karten sind memoisiert: Aktionen ueber einen stabilen Rueckruf, der immer die aktuellen Handler nutzt
+  const handlers = useRef({ onRide, onEdit, removeCustom });
+  handlers.current = { onRide, onEdit, removeCustom };
+  const act = useCallback((kind: CardAction, id: string) => {
+    const h = handlers.current;
+    if (kind === "preview") setPreview(id);
+    else if (kind === "ride") h.onRide(id);
+    else if (kind === "edit") h.onEdit(id);
+    else if (kind === "copy") h.onEdit(`copy:${id}`);
+    else if (kind === "askDel") setConfirmDel(id);
+    else if (kind === "cancelDel") setConfirmDel(null);
+    else { h.removeCustom(id); setConfirmDel(null); }
+  }, []);
   const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null);
   /** Trainingsdateien (ZWO/MRC/ERG) als eigene Workouts uebernehmen – alles lokal, nichts wird gesendet */
   const importFiles = async (files: File[]) => {
@@ -174,41 +187,10 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
       {dur === "mine" && mineCount === 0 && <p className="muted">Noch keine eigenen Workouts – im Baukasten per Drag &amp; Drop zusammenstellen.</p>}
 
       <div className="wo-grid">
-        {list.map((w) => {
-          const i = workoutInfo(w);
-          return (
-            <article key={w.id} className={`wo-card ${w.id === selectedId ? "selected" : ""}`}>
-              <button className="wo-open" onClick={() => setPreview(w.id)} aria-label={`Vorschau: ${w.name}`} title="Vorschau öffnen">
-                <header>
-                  <strong>{w.name}</strong>
-                  <Chillies n={i.chillies} />
-                </header>
-                <WorkoutProfile workout={w} elapsed={0} ftp={ftp} height={52} />
-              </button>
-              {advice.get(w.id) && <FitBadge advice={advice.get(w.id)!} />}
-              <div className="wo-meta">
-                <span><b>{fmtHours(i.durationSec)}</b></span>
-                <span>TSS <b>{Math.round(i.tss)}</b></span>
-                <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
-              </div>
-              {w.description && <p className="small muted">{w.description}</p>}
-              {w.science && <p className="small wo-science" title="Wissenschaftliche Einordnung">📚 {w.science}</p>}
-              <p className="small wo-fuel" title="Verpflegung während des Trainings">🍌 {fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }).headline}</p>
-              <div className="wo-tags">
-                {i.collections.map((c) => { const cc = COLLECTIONS.find((x) => x.id === c); return cc ? <span key={c} className="chip">{cc.icon} {cc.name}</span> : null; })}
-              </div>
-              <div className="row-btns">
-                <button className="btn primary" onClick={() => onRide(w.id)}>{w.id === selectedId ? "Ausgewählt – fahren" : "Fahren"}</button>
-                {w.custom && <button className="btn" onClick={() => onEdit(w.id)}>Bearbeiten</button>}
-                {w.custom && (confirmDel === w.id
-                  ? <span className="confirm">Löschen? <button className="btn sm danger" onClick={() => { removeCustom(w.id); setConfirmDel(null); }}>Ja</button><button className="btn sm" onClick={() => setConfirmDel(null)}>Nein</button></span>
-                  : <button className="btn danger" onClick={() => setConfirmDel(w.id)} aria-label={`${w.name} löschen`}>Löschen</button>)}
-                {!w.custom && <button className="btn" onClick={() => onEdit(`copy:${w.id}`)} title="Als Vorlage im Baukasten öffnen">Anpassen</button>}
-                <button className="btn ghost" onClick={() => setPreview(w.id)}>Vorschau</button>
-              </div>
-            </article>
-          );
-        })}
+        {list.map((w) => (
+          <WorkoutCard key={w.id} w={w} selected={w.id === selectedId} ftp={ftp} weightKg={weightKg} fuelPrefs={fuelPrefs}
+            advice={advice.get(w.id)} confirming={confirmDel === w.id} act={act} />
+        ))}
         {previewW && (
           <Suspense fallback={null}>
             <WorkoutPreviewDialog workout={previewW} ftp={ftp} weightKg={weightKg} fuelPrefs={fuelPrefs} form={form} chillies={<Chillies n={workoutInfo(previewW).chillies} />}
@@ -222,3 +204,44 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
     </>
   );
 }
+
+type CardAction = "preview" | "ride" | "edit" | "copy" | "askDel" | "del" | "cancelDel";
+interface CardProps { w: Workout; selected: boolean; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; advice?: WorkoutAdvice; confirming: boolean; act: (kind: CardAction, id: string) => void }
+
+/** Eine Trainings-Karte – memoisiert, damit Vorschau, Hinweise und Filter-Eingaben nicht alle ~150 Karten neu zeichnen */
+const WorkoutCard = memo(function WorkoutCard({ w, selected, ftp, weightKg, fuelPrefs, advice, confirming, act }: CardProps) {
+  const i = workoutInfo(w);
+  return (
+    <article className={`wo-card ${selected ? "selected" : ""}`}>
+      <button className="wo-open" onClick={() => act("preview", w.id)} aria-label={`Vorschau: ${w.name}`} title="Vorschau öffnen">
+        <header>
+          <strong>{w.name}</strong>
+          <Chillies n={i.chillies} />
+        </header>
+        <WorkoutProfile workout={w} elapsed={0} ftp={ftp} height={52} />
+      </button>
+      {advice && <FitBadge advice={advice} />}
+      <div className="wo-meta">
+        <span><b>{fmtHours(i.durationSec)}</b></span>
+        <span>TSS <b>{Math.round(i.tss)}</b></span>
+        <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
+      </div>
+      {w.description && <p className="small muted">{w.description}</p>}
+      {w.science && <p className="small wo-science" title="Wissenschaftliche Einordnung">📚 {w.science}</p>}
+      <p className="small wo-fuel" title="Verpflegung während des Trainings">🍌 {fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }).headline}</p>
+      <div className="wo-tags">
+        {i.collections.map((c) => { const cc = COLLECTIONS.find((x) => x.id === c); return cc ? <span key={c} className="chip">{cc.icon} {cc.name}</span> : null; })}
+      </div>
+      <div className="row-btns">
+        <button className="btn primary" onClick={() => act("ride", w.id)}>{selected ? "Ausgewählt – fahren" : "Fahren"}</button>
+        {w.custom && <button className="btn" onClick={() => act("edit", w.id)}>Bearbeiten</button>}
+        {w.custom && (confirming
+          ? <span className="confirm">Löschen? <button className="btn sm danger" onClick={() => act("del", w.id)}>Ja</button><button className="btn sm" onClick={() => act("cancelDel", w.id)}>Nein</button></span>
+          : <button className="btn danger" onClick={() => act("askDel", w.id)} aria-label={`${w.name} löschen`}>Löschen</button>)}
+        {!w.custom && <button className="btn" onClick={() => act("copy", w.id)} title="Als Vorlage im Baukasten öffnen">Anpassen</button>}
+        <button className="btn ghost" onClick={() => act("preview", w.id)}>Vorschau</button>
+      </div>
+    </article>
+  );
+}, (a, b) => a.w === b.w && a.selected === b.selected && a.ftp === b.ftp && a.weightKg === b.weightKg && a.fuelPrefs === b.fuelPrefs
+  && a.confirming === b.confirming && a.act === b.act && a.advice?.fit === b.advice?.fit && a.advice?.fitText === b.advice?.fitText);

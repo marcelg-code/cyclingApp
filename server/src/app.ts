@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { MAX_DETAILS_PER_MEMBER, type AchievementPost, type Activity, type Avatar, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -75,6 +75,17 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const PATTERNS = new Set(["plain", "stripes", "dots", "chevron", "band", "rainbow"]);
 const SPECIALS = new Set(["white", "green", "polka", "yellow", "pink", "champion", "rainbow", "retro", "gold"]);
 /** Avatar: Farbe, Emoji oder Initialen oder gezeichneter Fahrer – nie ein Bild (keine URLs, kein Freitext ausser Emoji). */
+/** Freischaltungen eines Kreises: alle vier als true/false */
+function features(v: unknown): Record<CircleFeature, boolean> {
+  if (!isObj(v)) throw new HttpError(400, "features: Objekt erwartet");
+  const out = {} as Record<CircleFeature, boolean>;
+  for (const k of CIRCLE_FEATURES) { if (typeof v[k] !== "boolean") throw new HttpError(400, `features.${k}: true/false erwartet`); out[k] = v[k] as boolean; }
+  return out;
+}
+function visibility(v: unknown): "all" | "circle" {
+  if (v !== "all" && v !== "circle") throw new HttpError(400, "visibility: all oder circle");
+  return v;
+}
 function avatar(v: unknown): Avatar {
   if (!isObj(v)) return { color: "#3da5ff" };
   const color = typeof v.color === "string" && HEX.test(v.color) ? v.color : "#3da5ff";
@@ -297,6 +308,8 @@ export function createCommunityApp(o: AppOptions) {
     const r = t ? store.webSession(t, now()) : null;
     if (!r) { rateLimit(`ip:${clientIp(req)}`); throw new HttpError(401, "Nicht angemeldet"); }
     rateLimit(`m:${r.member.communityId}`);
+    // Handy-Ansicht fuer den Kreis gesperrt oder Kreis pausiert: kein Zugang (der Web-Zugang bleibt, gilt aber nicht)
+    if (!store.policy(r.member).web) throw new HttpError(403, "Die Handy-Ansicht ist für dich gerade nicht freigeschaltet");
     // „Zuletzt genutzt“ nur stuendlich speichern (keine Schreiblast je Anfrage)
     if (now() - r.session.lastUsed > 3600_000) { r.session.lastUsed = now(); void store.save(); }
     return r.member;
@@ -311,6 +324,7 @@ export function createCommunityApp(o: AppOptions) {
       if (!/^[0-9A-Z]{8}$/.test(raw)) throw new HttpError(400, "Code ungueltig");
       const r = store.redeemPairing(`${raw.slice(0, 4)}-${raw.slice(4)}`, deviceLabel(String(req.headers["user-agent"] ?? "")), now());
       if (!r) throw new HttpError(403, "Code ungueltig oder abgelaufen – in RideApp einen neuen erzeugen");
+      if (!store.policy(store.data.members[r.session.communityId]!).web) { store.revokeWebToken(r.token); throw new HttpError(403, "Die Handy-Ansicht ist für dich gerade nicht freigeschaltet"); }
       await store.save();
       log("Web-Zugang eingerichtet.");
       res.setHeader("Set-Cookie", `${COOKIE}=${r.token}; Max-Age=${Math.floor((r.session.expiresAt - now()) / 1000)}; ${cookieAttrs}`);
@@ -366,7 +380,7 @@ export function createCommunityApp(o: AppOptions) {
     if (p === "/web/api/members") {
       const following = store.following(me);
       // ohne „verbunden“ (Gemeinsam fahren gibt es nur in der Desktop-App)
-      return send(res, 200, { members: Object.values(store.data.members).map((x) => ({ ...memberView(x, me, following, new Set()), connected: undefined }))
+      return send(res, 200, { members: store.visibleMembers(me).map((x) => ({ ...memberView(x, me, following, new Set()), connected: undefined }))
         .sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
     }
     throw new HttpError(404, "Unbekannter Endpunkt");
@@ -394,13 +408,14 @@ export function createCommunityApp(o: AppOptions) {
 
   function feed(me: Member, scope: "all" | "following", before: number, max: number) {
     const following = store.following(me);
-    const ids = Object.keys(store.data.members).filter((id) => scope === "all" || id === me.communityId || following.has(id));
+    const ids = store.visibleMembers(me).map((x) => x.communityId).filter((id) => scope === "all" || id === me.communityId || following.has(id));
     const connected = store.connected(me);
     const items: Record<string, unknown>[] = [];
     for (const id of ids) {
       const m = store.data.members[id]!;
       const withDetails = new Set(store.detailsOf(m).map((d) => d.clientId));
-      const mayOpen = id === me.communityId || connected.has(id);
+      // gleiche Regel wie beim Oeffnen (canSeeDetail): verbunden UND beide Kreise mit Fahrt-Details
+      const mayOpen = id === me.communityId || (connected.has(id) && store.policy(me).details && store.policy(m).details);
       for (const a of store.data.activities[id] ?? []) {
         if (a.startedAt < before) items.push({ type: "activity", at: a.startedAt, author: author(m), activity: a, ...(mayOpen && withDetails.has(a.clientId) ? { details: true } : {}) });
       }
@@ -412,14 +427,15 @@ export function createCommunityApp(o: AppOptions) {
 
   function dashboard(me: Member) {
     const ws = weekStart(now());
-    const rows = Object.values(store.data.members).map((m) => {
+    const visible = store.visibleMembers(me);
+    const rows = visible.map((m) => {
       const w = (store.data.activities[m.communityId] ?? []).filter((a) => a.startedAt >= ws);
       return { author: author(m), rides: w.length, hours: w.reduce((s, a) => s + a.durationSec, 0) / 3600, km: w.reduce((s, a) => s + a.distanceKm, 0),
         tss: w.reduce((s, a) => s + a.tss, 0), gainM: w.reduce((s, a) => s + a.gainM, 0) };
     });
     const active = rows.filter((r) => r.rides > 0);
     const top = (k: "hours" | "km" | "tss") => active.slice().sort((a, b) => b[k] - a[k]).slice(0, 10).map((r) => ({ author: r.author, value: Math.round(r[k] * 10) / 10 }));
-    const recent = Object.values(store.data.members).flatMap((m) => (store.data.achievements[m.communityId] ?? []).filter((a) => a.at >= now() - 14 * DAY).map((a) => ({ author: author(m), achievement: a })))
+    const recent = visible.flatMap((m) => (store.data.achievements[m.communityId] ?? []).filter((a) => a.at >= now() - 14 * DAY).map((a) => ({ author: author(m), achievement: a })))
       .sort((a, b) => b.achievement.at - a.achievement.at).slice(0, 20);
     return {
       weekStart: ws, members: rows.length, activeMembers: active.length, me: author(me),
@@ -428,13 +444,108 @@ export function createCommunityApp(o: AppOptions) {
     };
   }
 
+  /** Kreis fuer den Verwalter (mit Mitgliederzahl) */
+  const circleView = (c: Circle) => ({ ...c, members: Object.values(store.data.members).filter((x) => (x.circleId ?? STANDARD_CIRCLE) === c.id).length });
+
+  async function handleOwner(req: IncomingMessage, res: ServerResponse, p: string, m: string, me: Member) {
+    const key = String(req.headers["x-owner-key"] ?? "");
+    rateLimit(`owner:${me.communityId}`, 60);
+    // Kein Hinweis, ob es am Schluessel oder an der Rolle liegt
+    if (!store.verifyOwner(me, key)) { rateLimit(`auth:${clientIp(req)}`, authLimit); throw new HttpError(403, "Nicht erlaubt"); }
+    const t = now();
+
+    if (m === "GET" && p === "/v1/owner/overview") {
+      const circles = Object.values(store.data.circles ?? {}).sort((a, b) => (a.id === STANDARD_CIRCLE ? -1 : b.id === STANDARD_CIRCLE ? 1 : a.createdAt - b.createdAt)).map(circleView);
+      const invites = Object.values(store.data.invites).filter((i) => i.uses < i.maxUses && (i.expiresAt === undefined || i.expiresAt > t))
+        .sort((a, b) => b.createdAt - a.createdAt).map((i) => ({ code: i.code, circleId: i.circleId ?? STANDARD_CIRCLE, note: i.note, createdAt: i.createdAt, expiresAt: i.expiresAt, uses: i.uses, maxUses: i.maxUses }));
+      const members = Object.values(store.data.members).map((x) => ({ ...author(x), circleId: x.circleId ?? STANDARD_CIRCLE, joinedAt: x.joinedAt, lastSeen: x.lastSeen, isOwner: store.isOwner(x) }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+      return send(res, 200, { circles, invites, members, limits: { circles: MAX_CIRCLES, openInvites: MAX_OPEN_INVITES, inviteUses: MAX_INVITE_USES, inviteDays: MAX_INVITE_TTL_DAYS } });
+    }
+    if (m === "POST" && p === "/v1/owner/circles") {
+      const b = await readJson(req);
+      const c = store.createCircle(text(b.name, 30, "name")!, features(b.features), visibility(b.visibility ?? "all"), t);
+      if (!c) throw new HttpError(409, `Höchstens ${MAX_CIRCLES} Kreise`);
+      await store.save(); log("Verwaltung: Kreis angelegt.");
+      return send(res, 201, circleView(c));
+    }
+    const ci = /^\/v1\/owner\/circles\/([A-Za-z0-9_-]{1,20})$/.exec(p);
+    if (ci) {
+      const c = store.data.circles?.[ci[1]!];
+      if (!c) throw new HttpError(404, "Kreis nicht gefunden");
+      if (m === "PATCH") {
+        const b = await readJson(req);
+        // erst alles pruefen, dann gemeinsam uebernehmen (kein halb geaenderter Kreis bei einem Fehler)
+        const name = b.name !== undefined ? text(b.name, 30, "name")! : c.name;
+        const feats = b.features !== undefined ? features(b.features) : c.features;
+        const vis = b.visibility !== undefined ? visibility(b.visibility) : c.visibility;
+        if (b.suspended !== undefined && typeof b.suspended !== "boolean") throw new HttpError(400, "suspended: true/false");
+        const suspended = b.suspended !== undefined ? (b.suspended as boolean) : c.suspended;
+        Object.assign(c, { name, features: feats, visibility: vis, suspended });
+        // Wer nicht mehr live fahren darf, verschwindet sofort von der Live-Tafel
+        for (const x of Object.values(store.data.members)) if ((x.circleId ?? STANDARD_CIRCLE) === c.id && !store.policy(x).live) live.drop(x.communityId);
+        await store.save(); log("Verwaltung: Kreis geändert.");
+        return send(res, 200, circleView(c));
+      }
+      if (m === "DELETE") {
+        const b = await readJson(req);
+        // Bestaetigung mit dem Namen: kein versehentliches Aufloesen
+        if (b.confirm !== c.name) throw new HttpError(400, "Zum Auflösen den Namen des Kreises bestätigen");
+        if (c.id === STANDARD_CIRCLE) throw new HttpError(409, "Der Standard-Kreis bleibt – Mitglieder einzeln entfernen");
+        const r = store.deleteCircle(c.id)!;
+        for (const id of r.removed) live.drop(id);
+        await store.save(); log(`Verwaltung: Kreis aufgelöst (${r.removed.length} Mitglieder entfernt).`);
+        return send(res, 200, { removed: r.removed.length });
+      }
+    }
+    if (m === "POST" && p === "/v1/owner/invites") {
+      const b = await readJson(req);
+      const circleId = text(b.circleId, 20, "circleId")!;
+      const c = store.data.circles?.[circleId];
+      if (!c) throw new HttpError(404, "Kreis nicht gefunden");
+      if (c.suspended) throw new HttpError(409, "Kreis ist pausiert");
+      if (store.openInvites(t).length >= MAX_OPEN_INVITES) throw new HttpError(409, `Höchstens ${MAX_OPEN_INVITES} offene Einladungen`);
+      const uses = Math.round(num(b.maxUses ?? 1, 1, MAX_INVITE_USES, "maxUses")!);
+      const days = Math.round(num(b.days ?? 7, 1, MAX_INVITE_TTL_DAYS, "days")!);
+      const inv = store.createInvite(uses, text(b.note, 60, "note", true), { circleId, expiresAt: t + days * DAY, now: t });
+      await store.save(); log("Verwaltung: Einladung erstellt.");
+      return send(res, 201, { code: inv.code, circleId, note: inv.note, createdAt: inv.createdAt, expiresAt: inv.expiresAt, uses: 0, maxUses: uses });
+    }
+    const iv = /^\/v1\/owner\/invites\/(RIDE-[0-9A-Z-]{6,9})$/.exec(p);
+    if (iv && m === "DELETE") {
+      const ok = store.revokeInvite(iv[1]!);
+      if (ok) { await store.save(); log("Verwaltung: Einladung widerrufen."); }
+      return send(res, 200, { revoked: ok });
+    }
+    const mb = /^\/v1\/owner\/members\/([A-Za-z0-9_-]{6,30})$/.exec(p);
+    if (mb) {
+      const target = store.memberByPublic(mb[1]!);
+      if (!target) throw new HttpError(404, "Mitglied nicht gefunden");
+      if (store.isOwner(target)) throw new HttpError(409, "Das bist du");
+      if (m === "PATCH") {
+        const b = await readJson(req);
+        if (!store.moveMember(target, text(b.circleId, 20, "circleId")!)) throw new HttpError(404, "Kreis nicht gefunden");
+        if (!store.policy(target).live) live.drop(target.communityId);
+        await store.save(); log("Verwaltung: Mitglied verschoben.");
+        return send(res, 200, { ok: true });
+      }
+      if (m === "DELETE") {
+        live.drop(target.communityId);
+        store.remove(target);
+        await store.save(); log("Verwaltung: Mitglied entfernt.");
+        return send(res, 200, { removed: true });
+      }
+    }
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://x");
     const p = url.pathname, m = req.method ?? "GET";
     // Ohne Zugang: Limit je IP. Mit Zugang: je Mitglieds-ID (in auth); ungueltige Zugaenge zaehlen dort ebenfalls auf die IP.
     const ip = clientIp(req);
     if (!req.headers.authorization) rateLimit(`ip:${ip}`);
-    if (m === "POST" && (p === "/v1/join" || p === "/v1/recover")) rateLimit(`auth:${ip}`, authLimit);
+    if (m === "POST" && (p === "/v1/join" || p === "/v1/recover" || p === "/v1/owner/claim")) rateLimit(`auth:${ip}`, authLimit);
     if (m === "GET" && p === "/v1/health") return send(res, 200, { ok: true, api: API_VERSION, name: "RideApp Community" });
     if ((m === "GET" || m === "HEAD") && sendWeb(req, res, p)) return;
     if (p.startsWith("/web/api/")) return handleWeb(req, res, p, m, url, ip);
@@ -445,18 +556,28 @@ export function createCommunityApp(o: AppOptions) {
       if (!o.adminToken || !safeEqual(t, o.adminToken)) throw new HttpError(403, "Nicht erlaubt");
       if (m === "GET") {
         const invites = Object.values(store.data.invites).sort((a, b) => b.createdAt - a.createdAt)
-          .map((i) => ({ code: i.code, ...(i.note ? { note: i.note } : {}), createdAt: i.createdAt, uses: i.uses, maxUses: i.maxUses, left: Math.max(0, i.maxUses - i.uses) }));
+          .map((i) => ({ code: i.code, ...(i.note ? { note: i.note } : {}), circleId: i.circleId ?? STANDARD_CIRCLE, createdAt: i.createdAt, ...(i.expiresAt ? { expiresAt: i.expiresAt } : {}), uses: i.uses, maxUses: i.maxUses, left: Math.max(0, i.maxUses - i.uses) }));
         return send(res, 200, { invites });
       }
       const b = await readJson(req);
-      const inv = store.createInvite(num(b.maxUses ?? 1, 1, 100, "maxUses")!, text(b.note, 60, "note", true));
+      const circleId = text(b.circleId, 20, "circleId", true);
+      if (circleId && !store.data.circles?.[circleId]) throw new HttpError(404, "Kreis nicht gefunden");
+      const inv = store.createInvite(num(b.maxUses ?? 1, 1, 100, "maxUses")!, text(b.note, 60, "note", true), { circleId, now: now() });
       await store.save();
       return send(res, 201, inv);
+    }
+    // Admin: Einmal-Code, mit dem ein Mitglied in der Desktop-App Verwalter wird (15 min, einmalig)
+    if (m === "POST" && p === "/v1/admin/owner-code") {
+      const t = String(req.headers["x-admin-token"] ?? "");
+      if (!o.adminToken || !safeEqual(t, o.adminToken)) throw new HttpError(403, "Nicht erlaubt");
+      const r = store.createOwnerClaim(now());
+      log("Verwalter-Code erzeugt.");
+      return send(res, 201, r);
     }
 
     if (m === "POST" && p === "/v1/join") {
       const b = await readJson(req);
-      const r = store.join(text(b.invite, 40, "invite")!, text(b.displayName, 40, "displayName")!, avatar(b.avatar));
+      const r = store.join(text(b.invite, 40, "invite")!, text(b.displayName, 40, "displayName")!, avatar(b.avatar), now());
       if (!r) throw new HttpError(403, "Einladungscode ungueltig oder schon verbraucht");
       await store.save();
       log(`Neues Mitglied (${store.data.members[r.member.communityId] ? "ok" : "?"}).`);
@@ -472,8 +593,16 @@ export function createCommunityApp(o: AppOptions) {
 
     // ---- ab hier angemeldet ----
     const me = auth(req);
+    const pol = store.policy(me);
+    // Kreis pausiert: nur noch eigenen Status ansehen und austreten
+    // Kreis pausiert: eigenen Status ansehen und eigene Daten loeschen bleibt immer moeglich (Teilen zuruecknehmen, Details/Statistik
+    // ausschalten, Live beenden, Handys abmelden, austreten) – alles andere ist gesperrt
+    if (!pol.active && !(m === "DELETE" || (m === "GET" && (p === "/v1/me" || p === "/v1/web/sessions")))) throw new HttpError(403, "Dein Community-Zugang ist gerade pausiert");
     if (p === "/v1/me") {
-      if (m === "GET") return send(res, 200, { communityId: me.communityId, ...author(me), joinedAt: me.joinedAt, following: [...store.following(me)].map((id) => store.data.members[id]?.publicId) });
+      // Nur eigene Freischaltungen – nie Kreisnamen oder Zuordnung anderer
+      if (m === "GET") return send(res, 200, { communityId: me.communityId, ...author(me), joinedAt: me.joinedAt,
+        following: [...store.following(me)].filter((id) => store.data.members[id] && store.canSee(me, store.data.members[id]!)).map((id) => store.data.members[id]!.publicId),
+        role: pol.owner ? "owner" : "member", active: pol.active, features: { feed: pol.feed, live: pol.live, details: pol.details, web: pol.web } });
       if (m === "PUT") {
         const b = await readJson(req);
         if (b.displayName !== undefined) me.displayName = text(b.displayName, 40, "displayName")!;
@@ -488,6 +617,7 @@ export function createCommunityApp(o: AppOptions) {
 
     // ---- Web-Zugang fuer Handy/Browser: Kopplungscode erzeugen, Geraete ansehen und abmelden ----
     if (m === "POST" && p === "/v1/web/pair") {
+      if (!pol.web) throw new HttpError(403, "Die Handy-Ansicht ist für dich nicht freigeschaltet");
       rateLimit(`pair:${me.communityId}`, 10);
       const r = store.createPairing(me, now());
       return send(res, 200, { ...r, ttlSec: Math.round((r.expiresAt - now()) / 1000) });
@@ -529,7 +659,8 @@ export function createCommunityApp(o: AppOptions) {
     const fol = /^\/v1\/follow\/([A-Za-z0-9_-]{6,30})$/.exec(p);
     if (fol && (m === "PUT" || m === "DELETE")) {
       const target = store.memberByPublic(fol[1]!);
-      if (!target) throw new HttpError(404, "Mitglied nicht gefunden");
+      // Unsichtbare (anderer Kreis) verhalten sich wie nicht vorhanden; Entfolgen geht immer
+      if (!target || (m === "PUT" && !store.canSee(me, target))) throw new HttpError(404, "Mitglied nicht gefunden");
       store.follow(me, target, m === "PUT");
       await store.save();
       return send(res, 200, { following: m === "PUT" && target.communityId !== me.communityId });
@@ -538,13 +669,14 @@ export function createCommunityApp(o: AppOptions) {
     // ---- Gemeinsam fahren: nur RAM, nur Verbundene, nur wer selbst gerade teilt ----
     if (p === "/v1/live") {
       if (m === "PUT") {
+        if (!pol.live) throw new HttpError(403, "Gemeinsam fahren ist für dich nicht freigeschaltet");
         if (!live.put(me.communityId, parseLive(await readJson(req)))) throw new HttpError(429, "Zu häufig – höchstens alle 10 s");
         return send(res, 200, { ok: true, ttlSec: 60 });
       }
       if (m === "DELETE") { live.drop(me.communityId); return send(res, 200, { ok: true }); }
       if (m === "GET") {
-        const sharing = live.isLive(me.communityId);
-        const connected = store.connected(me);
+        const sharing = pol.live && live.isLive(me.communityId);
+        const connected = new Set([...store.connected(me)].filter((id) => store.policy(store.data.members[id]!).live));
         const riders: Record<string, unknown>[] = [];
         if (sharing) {
           for (const id of connected) {
@@ -563,10 +695,21 @@ export function createCommunityApp(o: AppOptions) {
     const wave = /^\/v1\/live\/wave\/([A-Za-z0-9_-]{6,30})$/.exec(p);
     if (wave && m === "POST") {
       const target = store.memberByPublic(wave[1]!);
-      if (!target || !store.connected(me).has(target.communityId) || !live.isLive(target.communityId) || !live.isLive(me.communityId)) throw new HttpError(404, "Gerade nicht gemeinsam unterwegs");
+      if (!target || !pol.live || !store.policy(target).live || !store.connected(me).has(target.communityId) || !live.isLive(target.communityId) || !live.isLive(me.communityId)) throw new HttpError(404, "Gerade nicht gemeinsam unterwegs");
       if (!live.wave(me.communityId, target.communityId)) throw new HttpError(429, "Schon gewunken – gleich wieder");
       return send(res, 200, { ok: true });
     }
+
+    // ---- Verwaltung: nur der Verwalter, nur mit Verwalter-Schluessel (nie ueber die Handy-Ansicht) ----
+    if (m === "POST" && p === "/v1/owner/claim") {
+      const b = await readJson(req);
+      const key = store.claimOwner(me, text(b.code, 40, "code")!, now());
+      if (!key) throw new HttpError(403, "Code ungültig oder abgelaufen");
+      await store.save();
+      log("Verwalter eingerichtet.");
+      return send(res, 200, { ownerKey: key });
+    }
+    if (p.startsWith("/v1/owner/")) return handleOwner(req, res, p, m, me);
 
     if (m === "GET" && p === "/v1/feed") {
       const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
@@ -576,7 +719,7 @@ export function createCommunityApp(o: AppOptions) {
     }
     if (m === "GET" && p === "/v1/members") {
       const following = store.following(me), connected = store.connected(me);
-      return send(res, 200, { members: Object.values(store.data.members).map((x) => memberView(x, me, following, connected)).sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
+      return send(res, 200, { members: store.visibleMembers(me).map((x) => memberView(x, me, following, connected)).sort((a, b) => b.week.hours - a.week.hours || a.displayName.localeCompare(b.displayName)) });
     }
     if (m === "GET" && p === "/v1/dashboard") return send(res, 200, dashboard(me));
 

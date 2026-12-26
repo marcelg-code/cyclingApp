@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -19,6 +19,8 @@ export interface Member {
   level: number;
   joinedAt: number;
   lastSeen: number;
+  /** Kreis (vom Verwalter vergeben); fehlt = Standard */
+  circleId?: string;
 }
 export interface Activity {
   clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
@@ -26,7 +28,29 @@ export interface Activity {
   sharedAt: number;
 }
 export interface AchievementPost { key: string; at: number; kind: string; icon: string; title: string; detail?: string; sharedAt: number }
-export interface Invite { code: string; createdAt: number; uses: number; maxUses: number; note?: string }
+export interface Invite { code: string; createdAt: number; uses: number; maxUses: number; note?: string;
+  /** Kreis, in den der Code fuehrt (fehlt = Standard) */ circleId?: string;
+  /** Ablauf (fehlt = unbegrenzt, nur fuer Codes per Server-Befehl) */ expiresAt?: number }
+
+/**
+ * Kreise: der Verwalter ordnet jedes Mitglied genau einem Kreis zu und steuert je Kreis, was freigeschaltet ist.
+ * Mitglieder sehen weder Kreisnamen noch Zuordnung – nur ihre eigenen Freischaltungen.
+ */
+export type CircleFeature = "feed" | "live" | "details" | "web";
+export const CIRCLE_FEATURES: CircleFeature[] = ["feed", "live", "details", "web"];
+export interface Circle {
+  id: string; name: string; createdAt: number;
+  /** feed = Community sehen und gesehen werden · live = Gemeinsam fahren · details = Fahrt-Details mit Verbundenen · web = Handy-Ansicht */
+  features: Record<CircleFeature, boolean>;
+  /** all = sieht alle Kreise mit „all“ · circle = sieht (und wird gesehen von) nur dem eigenen Kreis */
+  visibility: "all" | "circle";
+  /** pausiert: kein Zugang (Daten bleiben), Einladungen des Kreises gelten nicht */
+  suspended: boolean;
+}
+/** Verwalter: genau ein Mitglied; Verwaltungsaktionen brauchen zusaetzlich den Verwalter-Schluessel (nur als Hash gespeichert) */
+export interface OwnerInfo { communityId: string; keyHash: string; since: number }
+/** Was ein Mitglied darf (aus Kreis und Rolle berechnet) */
+export interface MemberPolicy { owner: boolean; active: boolean; circleId: string; visibility: "all" | "circle"; feed: boolean; live: boolean; details: boolean; web: boolean }
 /**
  * Fahrt-Details fuer die Web-Ansicht (privat): Kennzahlen, Zonen, Bestleistung je Intervall vs. 90 Tage davor.
  * Sichtbar fuer das Mitglied selbst; ist die Fahrt in der Community geteilt, auch fuer verbundene Mitglieder.
@@ -55,6 +79,10 @@ export interface Data {
   details: Record<string, RideDetail[]>;
   /** Persoenliche Statistik je Mitglied (Tagessummen, Level, Einheiten) – nur fuer das Mitglied selbst */
   stats?: Record<string, PersonalStats>;
+  /** Kreise (immer mindestens „standard“) */
+  circles?: Record<string, Circle>;
+  /** Verwalter (fehlt = noch keiner eingerichtet) */
+  owner?: OwnerInfo;
 }
 
 /** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
@@ -76,6 +104,21 @@ export const MAX_WEB_SESSIONS = 5;
 /** Kopplungscode fuer das Handy: so lange gueltig, einmalig */
 export const PAIR_TTL_MS = 10 * 60_000;
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** Kreise und Einladungen: Grenzen gegen Wildwuchs und Durchprobieren */
+export const STANDARD_CIRCLE = "standard";
+export const MAX_CIRCLES = 10;
+export const MAX_OPEN_INVITES = 50;
+export const MAX_INVITE_USES = 20;
+export const MAX_INVITE_TTL_DAYS = 30;
+/** Einmal-Code zum Einrichten des Verwalters: so lange gueltig, hoechstens so viele Fehlversuche */
+export const OWNER_CLAIM_TTL_MS = 15 * 60_000;
+export const OWNER_CLAIM_MAX_TRIES = 5;
+/** Fehlversuche aller Mitglieder zusammen, ab denen der Code verfaellt (der Code hat 125 Bit – das ist nur eine Notbremse) */
+export const OWNER_CLAIM_MAX_TOTAL = 50;
+const ALL_FEATURES = (): Record<CircleFeature, boolean> => ({ feed: true, live: true, details: true, web: true });
+const standardCircle = (now: number): Circle => ({ id: STANDARD_CIRCLE, name: "Standard", createdAt: now, features: ALL_FEATURES(), visibility: "all", suspended: false });
+/** Gleich lange Hex-Hashes zeitkonstant vergleichen */
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /** Community-ID: „RA-XXXX-XXXX-XX“ (Crockford-Base32 ohne I, L, O, U – gut ablesbar, 50 Bit Zufall). */
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -94,7 +137,25 @@ export function newPairCode(): string {
   const c = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
   return `${c.slice(0, 4)}-${c.slice(4)}`;
 }
-export const newInviteCode = () => `RIDE-${Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")}`;
+/** Einladung „RIDE-XXXX-XXXX“ (40 Bit; zusammen mit Ablauf und Beitritts-Limit je IP nicht durchprobierbar) */
+export function newInviteCode(): string {
+  const c = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return `RIDE-${c.slice(0, 4)}-${c.slice(4)}`;
+}
+/** Eingabe einer Einladung vereinheitlichen (Gross/klein, Leerzeichen egal) */
+/**
+ * Getippten Einladungscode vereinheitlichen: Gross, ohne Leerzeichen/Bindestriche, O→0 und I/L→1 (kommen im Alphabet nicht vor),
+ * dann die Bindestriche wieder setzen. Neues Format RIDE-XXXX-XXXX, altes RIDE-XXXXXX. Alles andere bleibt ohne Treffer.
+ */
+export function normalizeInvite(raw: string): string {
+  const c = raw.toUpperCase().replace(/[\s\-\u2010-\u2015]+/g, "");
+  if (!c.startsWith("RIDE")) return c;
+  const body = c.slice(4).replace(/O/g, "0").replace(/[IL]/g, "1");
+  if (body.length === 8) return `RIDE-${body.slice(0, 4)}-${body.slice(4)}`;
+  if (body.length === 6) return `RIDE-${body}`;
+  return c;
+}
+export const newCircleId = () => randomBytes(6).toString("base64url");
 
 export class Store {
   data: Data = empty();
@@ -102,6 +163,8 @@ export class Store {
   private byPublic = new Map<string, string>();
   /** Kopplungscodes nur im Arbeitsspeicher (Hash → Mitglied, Ablauf) – nach einem Neustart einfach neu erzeugen */
   private pairings = new Map<string, { communityId: string; expiresAt: number }>();
+  /** Einmal-Code fuer den Verwalter (nur im Arbeitsspeicher, nur einer gleichzeitig) */
+  private ownerClaim: { hash: string; expiresAt: number; tries: Map<string, number>; total: number } | null = null;
   private writing: Promise<void> = Promise.resolve();
   private dirty = false;
 
@@ -116,7 +179,14 @@ export class Store {
     this.reindex();
   }
 
+  /** Kreise anlegen, falls es (alte Daten) noch keine gibt; unbekannte Zuordnungen fallen auf Standard */
+  private ensureCircles() {
+    const c = (this.data.circles ??= {});
+    if (!c[STANDARD_CIRCLE]) c[STANDARD_CIRCLE] = standardCircle(Date.now());
+  }
+
   reindex() {
+    this.ensureCircles();
     this.byToken.clear(); this.byPublic.clear();
     for (const m of Object.values(this.data.members)) { this.byToken.set(m.tokenHash, m.communityId); this.byPublic.set(m.publicId, m.communityId); }
   }
@@ -145,23 +215,35 @@ export class Store {
     return id ? this.data.members[id] ?? null : null;
   }
 
-  createInvite(maxUses = 1, note?: string): Invite {
-    const inv: Invite = { code: newInviteCode(), createdAt: Date.now(), uses: 0, maxUses, ...(note ? { note } : {}) };
+  createInvite(maxUses = 1, note?: string, opts: { circleId?: string; expiresAt?: number; now?: number } = {}): Invite {
+    this.ensureCircles();
+    let code = newInviteCode();
+    while (this.data.invites[code]) code = newInviteCode();
+    const circleId = opts.circleId && this.data.circles![opts.circleId] ? opts.circleId : STANDARD_CIRCLE;
+    const inv: Invite = { code, createdAt: opts.now ?? Date.now(), uses: 0, maxUses, ...(note ? { note } : {}), circleId, ...(opts.expiresAt ? { expiresAt: opts.expiresAt } : {}) };
     this.data.invites[inv.code] = inv;
     return inv;
   }
 
+  /** Ist die Einladung einloesbar? (Plaetze frei, nicht abgelaufen, Kreis vorhanden und nicht pausiert) */
+  inviteUsable(inv: Invite | undefined, now = Date.now()): inv is Invite {
+    if (!inv || inv.uses >= inv.maxUses || (inv.expiresAt !== undefined && inv.expiresAt <= now)) return false;
+    const c = this.data.circles?.[inv.circleId ?? STANDARD_CIRCLE];
+    return !!c && !c.suspended;
+  }
+
   /** Beitritt mit Einladung: neue, dauerhafte Community-ID; Token und Wiederherstellungscode nur einmal im Klartext. */
-  join(inviteCode: string, displayName: string, avatar: Avatar): { member: Member; token: string; recoveryCode: string } | null {
-    const inv = this.data.invites[inviteCode];
-    if (!inv || inv.uses >= inv.maxUses) return null;
+  join(inviteCode: string, displayName: string, avatar: Avatar, now = Date.now()): { member: Member; token: string; recoveryCode: string } | null {
+    const inv = this.data.invites[normalizeInvite(inviteCode)];
+    if (!this.inviteUsable(inv, now)) return null;
     let communityId = newCommunityId();
     while (this.data.members[communityId]) communityId = newCommunityId();
     let publicId = newPublicId();
     while (this.byPublic.has(publicId)) publicId = newPublicId();
     const token = newToken(), recoveryCode = newRecoveryCode();
     const member: Member = {
-      communityId, publicId, tokenHash: sha256(token), recoveryHash: sha256(recoveryCode), displayName, avatar, level: 1, joinedAt: Date.now(), lastSeen: Date.now(),
+      communityId, publicId, tokenHash: sha256(token), recoveryHash: sha256(recoveryCode), displayName, avatar, level: 1, joinedAt: now, lastSeen: now,
+      circleId: inv.circleId ?? STANDARD_CIRCLE,
     };
     inv.uses++;
     this.data.members[communityId] = member;
@@ -197,7 +279,105 @@ export class Store {
     this.data.follows = this.data.follows.filter(([a, b]) => a !== m.communityId && b !== m.communityId);
     this.revokeWeb(m);
     this.byToken.delete(m.tokenHash); this.byPublic.delete(m.publicId);
+    if (this.data.owner?.communityId === m.communityId) delete this.data.owner;
   }
+
+  // ---------- Verwalter und Kreise ----------
+  isOwner(m: Member): boolean { return this.data.owner?.communityId === m.communityId; }
+  circleOf(m: Member): Circle {
+    this.ensureCircles();
+    return this.data.circles![m.circleId ?? STANDARD_CIRCLE] ?? this.data.circles![STANDARD_CIRCLE]!;
+  }
+  /** Rechte eines Mitglieds: Verwalter darf alles; sonst die Freischaltungen seines Kreises (pausiert = nichts) */
+  policy(m: Member): MemberPolicy {
+    const c = this.circleOf(m);
+    if (this.isOwner(m)) return { owner: true, active: true, circleId: c.id, visibility: "all", feed: true, live: true, details: true, web: true };
+    const on = !c.suspended;
+    return { owner: false, active: on, circleId: c.id, visibility: c.visibility, feed: on && c.features.feed, live: on && c.features.live, details: on && c.features.details, web: on && c.features.web };
+  }
+  /**
+   * Darf `a` das Mitglied `b` sehen (Feed, Mitglieder, Dashboard, Folgen, Live, Details)? Symmetrisch.
+   * Sich selbst immer; der Verwalter sieht alle und wird von allen gesehen, die die Community sehen duerfen;
+   * sonst beide mit Feed-Freischaltung und (gleicher Kreis oder beide Kreise „alle“).
+   */
+  canSee(a: Member, b: Member): boolean {
+    if (a.communityId === b.communityId) return true;
+    const pa = this.policy(a), pb = this.policy(b);
+    if (pa.owner) return pb.active;
+    if (pb.owner) return pa.feed;
+    if (!pa.feed || !pb.feed) return false;
+    return pa.circleId === pb.circleId || (pa.visibility === "all" && pb.visibility === "all");
+  }
+  /** Alle Mitglieder, die `me` sehen darf (inkl. sich selbst) */
+  visibleMembers(me: Member): Member[] { return Object.values(this.data.members).filter((x) => this.canSee(me, x)); }
+
+  /** Einmal-Code fuer den Verwalter erzeugen (nur ueber den Admin-Schluessel des Servers); ersetzt einen offenen Code */
+  createOwnerClaim(now: number): { code: string; expiresAt: number } {
+    const code = newRecoveryCode();
+    this.ownerClaim = { hash: sha256(code), expiresAt: now + OWNER_CLAIM_TTL_MS, tries: new Map(), total: 0 };
+    return { code, expiresAt: now + OWNER_CLAIM_TTL_MS };
+  }
+  /**
+   * Code einloesen: `m` wird Verwalter (ein bisheriger verliert die Rolle), der Verwalter-Schluessel kommt nur hier im Klartext.
+   * Falsche Codes zaehlen je Mitglied: nach OWNER_CLAIM_MAX_TRIES ist der Code fuer dieses Mitglied gesperrt (andere koennen ihn
+   * so nicht fuer den Betreiber unbrauchbar machen); nach OWNER_CLAIM_MAX_TOTAL Fehlversuchen insgesamt verfaellt er ganz.
+   */
+  claimOwner(m: Member, code: string, now: number): string | null {
+    const c = this.ownerClaim;
+    if (!c || c.expiresAt <= now) { this.ownerClaim = null; return null; }
+    const mine = c.tries.get(m.communityId) ?? 0;
+    if (mine >= OWNER_CLAIM_MAX_TRIES) return null;
+    if (!sameHash(sha256(code.trim().toUpperCase()), c.hash)) {
+      c.tries.set(m.communityId, mine + 1);
+      if (++c.total >= OWNER_CLAIM_MAX_TOTAL) this.ownerClaim = null;
+      return null;
+    }
+    this.ownerClaim = null;
+    const key = newToken();
+    this.data.owner = { communityId: m.communityId, keyHash: sha256(key), since: now };
+    return key;
+  }
+  /** Verwaltungsaktion erlaubt? Mitglied ist Verwalter UND der Schluessel stimmt */
+  verifyOwner(m: Member, key: string): boolean {
+    const o = this.data.owner;
+    return !!o && o.communityId === m.communityId && /^[A-Za-z0-9_-]{40,60}$/.test(key) && sameHash(sha256(key), o.keyHash);
+  }
+
+  createCircle(name: string, features: Record<CircleFeature, boolean>, visibility: "all" | "circle", now: number): Circle | null {
+    this.ensureCircles();
+    if (Object.keys(this.data.circles!).length >= MAX_CIRCLES) return null;
+    let id = newCircleId();
+    while (this.data.circles![id]) id = newCircleId();
+    const c: Circle = { id, name, createdAt: now, features, visibility, suspended: false };
+    this.data.circles![id] = c;
+    return c;
+  }
+  /** Kreis aufloesen: alle Mitglieder (ausser dem Verwalter) entfernen samt Daten, Einladungen des Kreises loeschen. Standard bleibt. */
+  deleteCircle(id: string): { removed: string[] } | null {
+    if (id === STANDARD_CIRCLE || !this.data.circles?.[id]) return null;
+    const removed: string[] = [];
+    for (const m of Object.values(this.data.members)) {
+      if ((m.circleId ?? STANDARD_CIRCLE) !== id) continue;
+      if (this.isOwner(m)) { m.circleId = STANDARD_CIRCLE; continue; }
+      removed.push(m.communityId);
+      this.remove(m);
+    }
+    for (const [code, inv] of Object.entries(this.data.invites)) if (inv.circleId === id) delete this.data.invites[code];
+    delete this.data.circles[id];
+    return { removed };
+  }
+  moveMember(m: Member, circleId: string): boolean {
+    if (!this.data.circles?.[circleId]) return false;
+    m.circleId = circleId;
+    return true;
+  }
+  revokeInvite(code: string): boolean {
+    const k = normalizeInvite(code);
+    if (!this.data.invites[k]) return false;
+    delete this.data.invites[k];
+    return true;
+  }
+  openInvites(now: number): Invite[] { return Object.values(this.data.invites).filter((i) => this.inviteUsable(i, now)); }
 
   // ---------- Web-Zugang (Handy/Browser, nur lesen) ----------
   /** Neuer Kopplungscode fuer ein Mitglied; ein noch offener Code des Mitglieds wird ersetzt. */
@@ -265,10 +445,10 @@ export class Store {
   followers(m: Member): Set<string> {
     return new Set(this.data.follows.filter(([, b]) => b === m.communityId).map(([a]) => a));
   }
-  /** Verbunden = gegenseitiges Folgen */
+  /** Verbunden = gegenseitiges Folgen – und beide duerfen sich (noch) sehen (Kreise, Pause) */
   connected(m: Member): Set<string> {
     const back = this.followers(m);
-    return new Set([...this.following(m)].filter((id) => back.has(id)));
+    return new Set([...this.following(m)].filter((id) => back.has(id) && !!this.data.members[id] && this.canSee(m, this.data.members[id]!)));
   }
   follow(m: Member, target: Member, on: boolean) {
     this.data.follows = this.data.follows.filter(([a, b]) => !(a === m.communityId && b === target.communityId));
@@ -321,6 +501,7 @@ export class Store {
   /** Darf `viewer` die Details dieser Fahrt sehen? Eigene immer; fremde nur, wenn verbunden und die Fahrt geteilt ist. */
   canSeeDetail(viewer: Member, owner: Member, clientId: string): boolean {
     if (viewer.communityId === owner.communityId) return true;
+    if (!this.policy(viewer).details || !this.policy(owner).details) return false; // Kreis ohne Fahrt-Details
     if (!this.connected(viewer).has(owner.communityId)) return false;
     return (this.data.activities[owner.communityId] ?? []).some((a) => a.clientId === clientId);
   }

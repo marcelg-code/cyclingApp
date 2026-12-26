@@ -133,7 +133,7 @@ useradd --system --home-dir /var/lib/rideapp-community --shell /usr/sbin/nologin
 # Programm, Skripte, Konfiguration, Dienst
 install -d -m 755 /opt/rideapp-community
 install -m 644 /tmp/rideapp/server.mjs /opt/rideapp-community/server.mjs
-install -m 755 /tmp/rideapp/invite.sh /tmp/rideapp/invites.sh /tmp/rideapp/backup.sh /opt/rideapp-community/
+install -m 755 /tmp/rideapp/invite.sh /tmp/rideapp/invites.sh /tmp/rideapp/owner-code.sh /tmp/rideapp/backup.sh /opt/rideapp-community/
 install -m 600 /tmp/rideapp/community.env.example /etc/rideapp-community.env
 install -m 644 /tmp/rideapp/rideapp-community.service /etc/systemd/system/rideapp-community.service
 
@@ -194,7 +194,22 @@ Den lokalen Test-Server (`pnpm community`) brauchst du danach nicht mehr.
 
 ## Schritt 10 – Freunde einladen
 
-Auf dem Server, je Person eine Einladung für einen Beitritt:
+**Am bequemsten in RideApp (ab v1.7.0, ohne SSH):** einmalig Verwalter werden, danach Einladungen, Kreise und Mitglieder in der App
+verwalten ([Kreise und Verwaltung](COMMUNITY.md#kreise-und-verwaltung-nur-der-verwalter)):
+
+```bash
+sudo /opt/rideapp-community/owner-code.sh
+# Verwalter-Code: ABCDE-FGHJK-MNPQR-STVWX-YZ012
+# Gültig bis 14:32:10 – in RideApp: Profil → Einstellungen → Community → „Verwaltung übernehmen“.
+```
+
+Code in RideApp eingeben → **Übernehmen**. Den Code nur selbst verwenden: Wer ihn zuerst eingibt, wird Verwalter. Er verfällt nach
+15 Minuten (5 Fehlversuche je Mitglied sperren nur dieses Mitglied, nach 50 insgesamt ist er weg); ein neuer Code macht einen alten Verwalter-Schlüssel beim Übernehmen ungültig.
+
+> `owner-code.sh` gibt es ab v1.7.0. Auf einem älteren Server einmal nachinstallieren (vom Laptop):
+> `scp server/deploy/owner-code.sh <user>@<server>:/tmp/` und dort `sudo install -m 755 /tmp/owner-code.sh /opt/rideapp-community/`.
+
+**Weiterhin per SSH möglich**, auf dem Server, je Person eine Einladung für einen Beitritt:
 
 ```bash
 /opt/rideapp-community/invite.sh 1 "Anna"
@@ -286,7 +301,8 @@ ssh root@203.0.113.10 "sed -i 's/community.example.org/community.deinedomain.de/
 - [ ] `/etc/rideapp-community.env` und `/var/lib/rideapp-community` nur für root bzw. `rideapp` lesbar
       (`ls -l /etc/rideapp-community.env` → `-rw-------`)
 - [ ] `COMMUNITY_TRUST_PROXY=1` nur, solange ausschließlich Caddy davorsteht
-- [ ] Admin-Schlüssel (`admin.token`) nie weitergeben. Einladungen nur über `invite.sh` auf dem Server erzeugen.
+- [ ] Admin-Schlüssel (`admin.token`) nie weitergeben. Einladungen nur über `invite.sh` auf dem Server oder als Verwalter in RideApp erzeugen.
+- [ ] Verwalter-Code (`owner-code.sh`) nur selbst und sofort eingeben; in RideApp prüfen, dass „Community verwalten“ bei dir erscheint.
 - [ ] Automatische Updates an, Sicherung läuft (Schritt 11)
 - [ ] Web-Ansicht: `https://…/` zeigt die Anmeldung; im Browser (Entwicklertools → Application → Cookies) hat `__Host-rideapp`
       die Häkchen *HttpOnly* und *Secure*

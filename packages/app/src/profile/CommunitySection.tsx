@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { roundGoal, type UserProfile } from "@rideapp/core";
-import { desktopApi, isDesktop, type CommunityPrefs, type CommunityStatus } from "../desktop/api";
+import { desktopApi, isDesktop, type CommunityMe, type CommunityPrefs, type CommunityStatus } from "../desktop/api";
 import { forgetStatsUpload, syncCommunity } from "../community/sync";
 import { WebAccess } from "./WebAccess";
+import { lazyScreen } from "../lazyScreen";
+
+// Verwaltung nur fuer den Verwalter laden (nicht im Bundle der anderen)
+const OwnerPanel = lazyScreen(() => import("./OwnerPanel").then((m) => m.OwnerPanel));
+/** Schalter, die eine Freischaltung des Kreises brauchen */
+const NEEDS: Partial<Record<keyof CommunityPrefs, "live" | "details">> = { shareLive: "live", liveWatts: "live" };
 
 const SWITCHES: { k: keyof CommunityPrefs; label: string; hint: string }[] = [
   { k: "shareRides", label: "Fahrten in der Community teilen", hint: "Zusammenfassung: Datum, Name, Kategorie, Dauer, km, Hm, Ø W, NP, TSS, Tropfen – keine Rohdaten, keine GPS-Spur. Automatisch für neue Fahrten (bis 14 Tage zurück), ältere einzeln im Tagebuch." },
@@ -27,6 +33,11 @@ export function CommunitySection({ profile, onChange, onOpenCommunity }: { profi
   const [code, setCode] = useState<string | null>(null);
   const [leave, setLeave] = useState(0);
   useEffect(() => { if (desktop) void desktopApi.communityStatus().then(setSt).catch((e) => setMsg({ ok: false, text: (e as Error).message })); }, [desktop]);
+  // Eigene Freischaltungen (vom Server, nach Kreis) – ohne Kreisnamen
+  const [me, setMe] = useState<CommunityMe | null>(null);
+  useEffect(() => { if (st?.joined) void desktopApi.communityMe().then(setMe).catch(() => setMe(null)); }, [st?.joined, st?.owner]);
+  const [claim, setClaim] = useState("");
+  const f = me?.features;
   // Community-ID im Profil merken (nur lokal sichtbar)
   useEffect(() => { if (st?.communityId && st.communityId !== profile.communityId) onChange({ ...profile, communityId: st.communityId }); }, [st?.communityId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -47,15 +58,37 @@ export function CommunitySection({ profile, onChange, onOpenCommunity }: { profi
             <code aria-label="Community-ID">{st.communityId}</code>
             <small className="muted">Bleibt für immer gleich und ist nur für dich sichtbar – andere sehen nur deinen Namen „{profile.name}“ und Avatar. Server: {st.url}</small>
           </div>
+          {me && me.active === false && <div className="notice warn small" role="status">Dein Community-Zugang ist gerade pausiert. Deine Daten bleiben erhalten.</div>}
+          {f && me?.role !== "owner" && !(f.feed && f.live && f.details && f.web) && (
+            <p className="muted small">Für dich freigeschaltet: {[f.feed && "Community", f.live && "Gemeinsam fahren", f.details && "Fahrt-Details mit Verbundenen", f.web && "Handy-Ansicht"].filter(Boolean).join(", ") || "nichts"} – den Rest gibt der Verwalter frei.</p>
+          )}
           {SWITCHES.map((s) => (
             <label key={s.k} className="switch">
-              <input type="checkbox" role="switch" checked={!!st.settings[s.k]} disabled={busy || (DEPENDS[s.k] !== undefined && !st.settings[DEPENDS[s.k]!])}
+              <input type="checkbox" role="switch" checked={!!st.settings[s.k]} disabled={busy || (DEPENDS[s.k] !== undefined && !st.settings[DEPENDS[s.k]!]) || (NEEDS[s.k] !== undefined && f !== undefined && !f[NEEDS[s.k]!])}
                 onChange={() => void run(async () => { const n = await desktopApi.communitySettings({ [s.k]: !st.settings[s.k] }); if (s.k === "shareDetails") forgetStatsUpload(); setSt(n); void syncCommunity(profile); })} />
               <span className="switch-ui" aria-hidden />
               <span><span>{s.label}</span><span className="muted small block">{s.hint}</span></span>
             </label>
           ))}
-          <WebAccess serverUrl={st.url} />
+          {f && !f.web ? <p className="muted small">Handy-Ansicht: für dich nicht freigeschaltet.</p> : <WebAccess serverUrl={st.url} />}
+          {st.owner && me?.role === "owner" && <Suspense fallback={<p className="muted">Lade Verwaltung…</p>}><OwnerPanel serverUrl={st.url} /></Suspense>}
+          {st.owner && me && me.role !== "owner" && (
+            <div className="notice warn small">Die Verwaltung liegt inzwischen bei jemand anderem – dein Verwalter-Schlüssel auf diesem PC gilt nicht mehr.
+              <button className="btn sm" disabled={busy} onClick={() => void run(async () => setSt(await desktopApi.ownerForget()))}>Schlüssel entfernen</button></div>
+          )}
+          {!st.owner && (
+            <details className="owner-claim">
+              <summary className="muted small">Verwaltung übernehmen (nur Betreiber des Servers)</summary>
+              <p className="muted small">Wer den Community-Server betreibt, erzeugt dort einmalig einen Verwalter-Code (<code>owner-code</code>, 15 Minuten gültig). Danach erstellst du Einladungen und Kreise direkt hier – ohne Zugriff auf den Server.</p>
+              <div className="row-btns">
+                <input value={claim} onChange={(e) => setClaim(e.target.value.toUpperCase())} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" maxLength={29} aria-label="Verwalter-Code" autoComplete="off" spellCheck={false} />
+                <button className="btn sm" disabled={busy || !/^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/.test(claim.trim())} onClick={() => void run(async () => {
+                  const n = await desktopApi.ownerClaim(claim.trim()); setClaim(""); setSt(n);
+                  setMsg({ ok: true, text: "Du bist jetzt Verwalter dieser Community." });
+                })}>Übernehmen</button>
+              </div>
+            </details>
+          )}
           <div className="row-btns">
             <button className="btn sm" disabled={busy} onClick={() => void run(async () => { setCode((await desktopApi.communityNewRecovery()).recoveryCode); })}>Neuen Wiederherstellungscode erzeugen</button>
             {leave === 0 && <button className="btn sm danger" disabled={busy} onClick={() => setLeave(1)}>Community verlassen</button>}

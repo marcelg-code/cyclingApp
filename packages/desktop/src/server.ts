@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, MAX_DETAILS_PER_REQUEST, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, type CommunityPrefs, type CommunitySecrets } from "./community";
+import { CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -112,6 +112,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const wahooRedirect = (s: Settings) => s.wahoo.bridge || `${own()}/wahoo/callback`;
   const community = o.community ?? new CommunityClient();
   const communitySecrets = new SecretStore<CommunitySecrets>(join(o.dataDir, "community.secrets.json"), o.protector);
+  /** Verwalter-Schluessel: getrennt vom Mitglieds-Zugang verschluesselt, nur fuer Verwaltungsaktionen */
+  const ownerSecret = new SecretStore<OwnerSecret>(join(o.dataDir, "community.owner.json"), o.protector);
   const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
   const planner = o.planner ?? new RoutePlanner();
   const weather = o.weather ?? new WeatherService();
@@ -205,7 +207,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function communityStatus(settings?: Settings) {
     const c = await communitySecrets.get();
     const st = settings ?? await loadSettings();
-    return { joined: !!c, url: c?.url ?? null, communityId: c?.communityId ?? null, settings: st.community };
+    return { joined: !!c, url: c?.url ?? null, communityId: c?.communityId ?? null, settings: st.community, owner: !!c && (await ownerSecret.exists()) };
   }
 
   function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}) {
@@ -588,11 +590,60 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       let deleted = false;
       try { await api("/v1/me", { method: "DELETE" }); deleted = true; } catch (e) { log(`Austritt beim Server fehlgeschlagen: ${(e as Error).message}`); }
       await communitySecrets.clear();
+      await ownerSecret.clear();
       settings.community = { ...DEFAULT_COMMUNITY_PREFS };
       await saveSettings(settings);
       return send(res, 200, { ...(await communityStatus()), deleted });
     }
     if (m === "POST" && path === "/api/community/recovery") return send(res, 200, await api<{ recoveryCode: string }>("/v1/me/recovery", { method: "POST", body: {} }));
+
+    // ---- Verwaltung (nur Verwalter): Einladungen, Kreise, Mitglieder ----
+    if (m === "POST" && path === "/api/community/owner/claim") {
+      const b = await readJson(req);
+      const code = typeof b.code === "string" ? b.code.trim().toUpperCase() : "";
+      if (!OWNER_CLAIM.test(code)) throw new HttpError(400, "Verwalter-Code: 5 × 5 Zeichen");
+      const r = await api<{ ownerKey?: unknown }>("/v1/owner/claim", { method: "POST", body: { code } });
+      if (typeof r.ownerKey !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(r.ownerKey)) throw new CommunityError("Unerwartete Antwort vom Community-Server");
+      await ownerSecret.set({ key: r.ownerKey });
+      log("Verwaltung übernommen (Schlüssel verschlüsselt gespeichert).");
+      return send(res, 200, await communityStatus());
+    }
+    if (path.startsWith("/api/community/owner/")) {
+      const os = await ownerSecret.get();
+      if (!os) throw new HttpError(403, "Nur für den Verwalter");
+      const owner = <T>(p: string, init: { method?: string; body?: unknown } = {}) => community.call<T>(c.url, p, { ...init, token: c.token, ownerKey: os.key });
+      const sub = path.slice("/api/community/owner".length);
+      if (m === "GET" && sub === "/overview") return send(res, 200, await owner("/v1/owner/overview"));
+      if (m === "POST" && sub === "/circles") return send(res, 201, await owner("/v1/owner/circles", { method: "POST", body: ownerCircleBody(await readJson(req), false) }));
+      const ci = /^\/circles\/([^/]+)$/.exec(sub);
+      if (ci) {
+        if (!CIRCLE_ID.test(ci[1]!)) throw new HttpError(400, "Kreis ungültig");
+        if (m === "PATCH") return send(res, 200, await owner(`/v1/owner/circles/${ci[1]}`, { method: "PATCH", body: ownerCircleBody(await readJson(req), true) }));
+        if (m === "DELETE") {
+          const b = await readJson(req);
+          return send(res, 200, await owner(`/v1/owner/circles/${ci[1]}`, { method: "DELETE", body: { confirm: str(b.confirm, 30, "Bestätigung") } }));
+        }
+      }
+      if (m === "POST" && sub === "/invites") return send(res, 201, await owner("/v1/owner/invites", { method: "POST", body: ownerInviteBody(await readJson(req)) }));
+      const iv = /^\/invites\/([^/]+)$/.exec(sub);
+      if (iv && m === "DELETE") {
+        if (!INVITE_CODE.test(iv[1]!)) throw new HttpError(400, "Einladung ungültig");
+        return send(res, 200, await owner(`/v1/owner/invites/${iv[1]}`, { method: "DELETE" }));
+      }
+      const mb = /^\/members\/([^/]+)$/.exec(sub);
+      if (mb) {
+        if (!PUBLIC_ID.test(mb[1]!)) throw new HttpError(400, "Mitglied ungültig");
+        if (m === "PATCH") {
+          const b = await readJson(req);
+          if (typeof b.circleId !== "string" || !CIRCLE_ID.test(b.circleId)) throw new HttpError(400, "Kreis ungültig");
+          return send(res, 200, await owner(`/v1/owner/members/${mb[1]}`, { method: "PATCH", body: { circleId: b.circleId } }));
+        }
+        if (m === "DELETE") return send(res, 200, await owner(`/v1/owner/members/${mb[1]}`, { method: "DELETE" }));
+      }
+      // Schluessel lokal vergessen (z. B. nach Verwalterwechsel)
+      if (m === "POST" && sub === "/forget") { await ownerSecret.clear(); return send(res, 200, await communityStatus()); }
+      throw new HttpError(404, "Unbekannter Endpunkt");
+    }
     if (m === "PUT" && path === "/api/community/profile") {
       const b = await readJson(req);
       const body: Record<string, unknown> = {};

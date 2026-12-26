@@ -248,6 +248,11 @@ function switchTab(id: View) {
   else if (mode === "root") goHome();
   else go({ view: id, detail: null }, mode);
 }
+/** Zugang gesperrt (Handy-Ansicht fuer den Kreis aus oder pausiert): dieses Geraet trotzdem abmelden koennen */
+function blockedLogout(e: unknown): HTMLElement | null {
+  return e instanceof ApiError && e.status === 403 ? on(h("button", { class: "btn ghost", type: "button" }, "Dieses Handy abmelden"), "click", logout) : null;
+}
+
 function logout() {
   if (!confirm("Dieses Gerät abmelden?")) return;
   api("/web/api/logout", { method: "POST", body: {} }).catch(() => {}).finally(() => { state.me = null; cache.clear(); loginView(); });
@@ -929,7 +934,7 @@ async function show() {
     if (run !== showing) return;
     if (e instanceof ApiError && e.status === 401) { state.me = null; loginView("", "Abgemeldet – bitte neu koppeln."); return; }
     if (state.detail && e instanceof ApiError && e.status === 404) { shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "‹ Zurück"), "click", goBack))); return; }
-    shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void show())));
+    shell(h("section", {}, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void show()), blockedLogout(e)));
   }
 }
 
@@ -947,7 +952,7 @@ async function start() {
     await show();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) loginView(m?.[1]?.toUpperCase() ?? "");
-    else render(h("main", { class: "center" }, h("div", { class: "card" }, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void start()))));
+    else render(h("main", { class: "center" }, h("div", { class: "card" }, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void start()), blockedLogout(e))));
   }
 }
 

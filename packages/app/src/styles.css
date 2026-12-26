@@ -536,6 +536,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .chillies { display: inline-flex; gap: 0; white-space: nowrap; font-size: 1.15em; }
 .wo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
 .wo-card { display: grid; gap: 8px; align-content: start; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+/* ~150 Karten: Layout/Malen nur fuer sichtbare (schnellere Liste, Vorschau, Filter); Groesse wird nach dem ersten Zeichnen gemerkt */
+.wo-card { content-visibility: auto; contain-intrinsic-size: auto 400px; }
 .wo-card.selected { border-color: #3da5ff; box-shadow: 0 0 0 1px #3da5ff; }
 .wo-card header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
 .wo-card p { margin: 0; }
@@ -1360,3 +1362,30 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .elev-ahead .ea-me { stroke: #f5f7fb; stroke-width: 1.5; }
 .elev-ahead small { font-size: .7rem; color: #c8d0e0; font-family: var(--num); }
 .hud-grade > span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Community verwalten (nur Verwalter) */
+.owner-panel { display: grid; gap: 10px; }
+.owner-panel h3 { display: flex; align-items: center; gap: 8px; }
+.owner-panel h4 { margin: 10px 0 0; }
+.owner-invite { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.owner-invite label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted); }
+.owner-invite input[type=number] { width: 80px; }
+.owner-invite .grow { flex: 1 1 180px; }
+.owner-created { display: grid; gap: 6px; }
+.owner-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.owner-table th, .owner-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.owner-table th { color: var(--muted); font-weight: 500; font-size: .78rem; }
+.owner-circles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.owner-circle { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.owner-circle.suspended { opacity: .7; border-style: dashed; }
+.owner-circle header { display: flex; align-items: center; gap: 8px; }
+.owner-circle .circle-name { flex: 1; min-width: 0; font-weight: 700; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 3px 6px; color: inherit; }
+.owner-circle .circle-name:hover, .owner-circle .circle-name:focus { border-color: var(--line); background: var(--panel); }
+.owner-circle label.small { display: grid; gap: 3px; color: var(--muted); }
+.owner-new-circle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.owner-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.owner-members li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 10px; background: var(--panel-2); }
+.owner-members .grow { flex: 1; min-width: 0; }
+.owner-members select { width: auto; flex: 0 0 auto; min-width: 140px; max-width: 220px; padding: 4px 8px; font-size: 13px; }
+.chip.warn { background: #f5a52422; border-color: #f5a52488; color: #f5c070; }
+.owner-claim summary { cursor: pointer; }

@@ -29,7 +29,7 @@ Die App-Seite spricht weiterhin nur mit dem lokalen Dienst. Nur der Dienst spric
 3. Den **Wiederherstellungscode** aufschreiben (wird nur einmal angezeigt).
 4. Profil → Einstellungen → **Community**: festlegen, was geteilt wird.
 
-Weitere Einladung: `pnpm community invite` (optional `--uses 3 --note "Radgruppe"`), während der Server läuft.
+Als Verwalter (siehe [Kreise und Verwaltung](#kreise-und-verwaltung-nur-der-verwalter)) erzeugst du Einladungen in der App. Ohne Verwaltung: `pnpm community invite` (optional `--uses 3 --note "Radgruppe"`), während der Server läuft.
 Welche Codes noch frei sind: `pnpm community invites` (Code, freie Beitritte, genutzt/gesamt, Datum, Notiz; `--all` zeigt auch
 verbrauchte). Auf dem eigenen Server: `invites.sh` ([COMMUNITY-SERVER.md](COMMUNITY-SERVER.md#schritt-10--freunde-einladen)).
 
@@ -153,6 +153,58 @@ nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft da
   `server.mjs` eingebettet (`server/web/`, `scripts/web.mjs`), es gibt keinen Zugriff auf Dateien des Servers.
 - Die Seite zeigt nur, was du als Mitglied in der Desktop-App ohnehin siehst (geteilte Zusammenfassungen, keine Community-IDs).
 
+## Kreise und Verwaltung (nur der Verwalter)
+Einladungscodes erzeugen, Gruppen steuern und Mitglieder entfernen geht **direkt in RideApp**, ohne SSH. Das darf **genau eine
+Person**: der Verwalter (Betreiber des Servers).
+
+**Einmal einrichten** (einziger Schritt auf dem Server):
+1. Auf dem Server `sudo /opt/rideapp-community/owner-code.sh` (lokal: `pnpm community owner-code`). Er zeigt einen
+   Einmal-Code (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), **15 Minuten gültig, nur einmal, 5 Fehlversuche je Mitglied** (50 insgesamt), nur im Arbeitsspeicher.
+2. RideApp → Profil → Einstellungen → Community → „Verwaltung übernehmen (nur Betreiber des Servers)“ → Code → **Übernehmen**.
+3. Der Server gibt dem lokalen Dienst einmalig einen **Verwalter-Schlüssel** (256 Bit). Der Dienst speichert ihn verschlüsselt
+   (DPAPI, `%APPDATA%\RideApp\community.owner.json`), die App-Seite sieht ihn nie. Der Server speichert nur den SHA-256.
+
+Danach erscheint im selben Bereich **„Community verwalten“**:
+
+| Bereich | Was geht |
+|---|---|
+| Einladung erzeugen | Kreis wählen, für 1–20 Personen, 1–30 Tage gültig, Notiz (nur für dich) → Code `RIDE-XXXX-XXXX` + fertige Nachricht zum Kopieren |
+| Offene Einladungen | Code, Kreis, genutzt/gesamt, gültig bis, **Widerrufen** |
+| Kreise | Vorlagen „Engster Kreis“ (alles), „Freunde“ (Community, Gemeinsam fahren, Handy), „Bekannte“ (nur Community, nur untereinander) oder eigener Name; max. 10 |
+| je Kreis | Freischaltungen an/aus, Sichtbarkeit, **Pausieren** (alle im Kreis sofort gesperrt), **Auflösen** (nur mit Eingabe des Namens; entfernt alle Mitglieder des Kreises) |
+| Mitglieder | in einen anderen Kreis verschieben, **Entfernen** (mit Rückfrage; löscht alle Daten des Mitglieds auf dem Server) |
+
+**Freischaltungen je Kreis:**
+
+| Funktion | Bedeutung, wenn aus |
+|---|---|
+| Community | Feed, Mitglieder und Wochen-Übersicht unsichtbar – und man selbst taucht dort bei anderen nicht auf |
+| Gemeinsam fahren | kein Live-Teilen, keine Live-Anzeige der anderen, kein Zuwinken |
+| Fahrt-Details | keine Details geteilter Fahrten (Austausch nur, wenn **beide** Kreise es dürfen) |
+| Handy-Ansicht | kein Koppeln, bestehende Handy-Zugänge werden beim nächsten Aufruf abgewiesen |
+
+**Sichtbarkeit:** „alle Kreise“ = sieht und wird gesehen von allen anderen Kreisen mit derselben Einstellung; „nur eigener Kreis“ =
+nur untereinander. Sichtbarkeit ist immer **gegenseitig**. Der Verwalter sieht alle aktiven Mitglieder und wird von allen gesehen,
+die „Community“ haben.
+
+**Was der Verwalter sieht:** je Mitglied Anzeigename, Avatar, Level, Kreis, Beitritt und „zuletzt aktiv“ – keine Community-IDs,
+keine Zugänge, keine Fahrten außerhalb dessen, was ohnehin im Feed geteilt ist.
+
+**Was Mitglieder merken:** Sie sehen nie Kreis-Namen oder wer in welchem Kreis ist – nur unter Profil → Einstellungen → Community
+„Für dich freigeschaltet: …“. Gesperrte Schalter sind ausgegraut. In einem pausierten Kreis steht „Dein Zugang ist pausiert“;
+alle Anfragen außer „eigenen Status ansehen“ und „eigene Daten löschen“ (Teilen zurücknehmen, Details/Statistik ausschalten,
+Live beenden, Handys abmelden, austreten) lehnt der Server ab (403). Ein gesperrtes Handy zeigt einen Hinweis mit „Dieses Handy abmelden“.
+
+**Bestehende Mitglieder** landen beim Update automatisch im Kreis **„Standard“** mit allen Funktionen – es ändert sich für sie nichts,
+bis du sie verschiebst. „Standard“ kann nicht aufgelöst werden. Alte Codes (`RIDE-7KX2QM`) bleiben gültig; `invite.sh` erzeugt weiter
+Codes für „Standard“.
+
+**Sicherheit:** Jede Verwaltungs-Anfrage braucht den Mitglieds-Zugang **und** den Verwalter-Schlüssel (Header `X-Owner-Key`,
+Vergleich in konstanter Zeit). Falsche Schlüssel zählen auf das Anmelde-Limit der IP (10/min → 429). Der Handy-Zugang (Cookie) kann
+nie verwalten. Der Verwalter kann sich nicht selbst entfernen. Wiederherstellen auf einem neuen Rechner behält die Verwaltung, der
+alte Schlüssel ist dann aber nötig – sonst einfach mit `owner-code.sh` neu übernehmen (der alte Schlüssel wird damit ungültig).
+Wer austritt, gibt die Verwaltung ab. Server-Protokolle nennen keine Namen oder Codes („Verwaltung: Einladung erstellt.“).
+
 ## Gemeinsam fahren (live)
 Wer sich gegenseitig folgt, ist **verbunden** (Kennzeichen in der Mitgliederliste). Mit dem Schalter
 **Profil → Einstellungen → Community → „Gemeinsam fahren: live mit Verbundenen teilen“** zeigt das Fahrbild links unter den Bestwerten,
@@ -183,6 +235,7 @@ systemd-Dienst. Fertige Dateien liegen in [`server/deploy/`](../server/deploy):
 | `community.env.example` | Einstellungen (siehe unten) → `/etc/rideapp-community.env` |
 | `invite.sh` | Einladung auf dem Server erzeugen: `invite.sh 1 "Anna"` |
 | `invites.sh` | offene Einladungen mit freien Beitritten anzeigen (`--all`: auch verbrauchte) |
+| `owner-code.sh` | Einmal-Code, um in RideApp Verwalter zu werden (danach Einladungen/Kreise in der App) |
 | `backup.sh` | tägliche Kopie von `community.json`, 14 Tage aufbewahrt |
 
 Der Server ist eine einzelne Datei ohne Abhängigkeiten (Node ≥ 22): `pnpm build:server` erzeugt `server/dist/server.mjs`.
@@ -217,7 +270,7 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 `POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen). Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId`. Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
 `POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·

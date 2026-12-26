@@ -28,14 +28,14 @@ type Fetch = typeof fetch;
 export class CommunityClient {
   constructor(private fetchImpl: Fetch = fetch) {}
 
-  async call<T>(base: string, path: string, init: { method?: string; body?: unknown; token?: string } = {}): Promise<T> {
+  async call<T>(base: string, path: string, init: { method?: string; body?: unknown; token?: string; ownerKey?: string } = {}): Promise<T> {
     const url = `${normalizeCommunityUrl(base)}${path}`;
     if (new URL(url).origin !== new URL(normalizeCommunityUrl(base)).origin) throw new CommunityError("Pfad nicht erlaubt", 400);
     let res: Response;
     try {
       res = await this.fetchImpl(url, {
         method: init.method ?? "GET", redirect: "error", signal: AbortSignal.timeout(20_000),
-        headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}) },
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}), ...(init.ownerKey ? { "X-Owner-Key": init.ownerKey } : {}) },
         ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
       });
     } catch { throw new CommunityError("Community-Server nicht erreichbar"); }
@@ -49,6 +49,43 @@ export class CommunityClient {
     }
     return body as T;
   }
+}
+
+/**
+ * Verwaltung (nur Verwalter): Eingaben im Dienst pruefen und nur bekannte Felder weitergeben (zweite Sicherung neben dem Server).
+ * Der Verwalter-Schluessel liegt getrennt vom Mitglieds-Zugang verschluesselt im Dienst und erreicht nie die Seite.
+ */
+export interface OwnerSecret { key: string }
+const FEATURES = ["feed", "live", "details", "web"] as const;
+const bad = (m: string) => new CommunityError(m, 400);
+const name30 = (v: unknown, field = "Name") => {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!s || s.length > 30 || /[\u0000-\u001f\u007f]/.test(s)) throw bad(`${field}: 1–30 Zeichen`);
+  return s;
+};
+export const CIRCLE_ID = /^[A-Za-z0-9_-]{1,20}$/;
+export const INVITE_CODE = /^RIDE-[0-9A-Z-]{6,9}$/;
+export const PUBLIC_ID = /^[A-Za-z0-9_-]{6,30}$/;
+export const OWNER_CLAIM = /^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$/;
+/** Kreis anlegen (alles Pflicht) bzw. aendern (nur angegebene Felder) */
+export function ownerCircleBody(b: Record<string, unknown>, partial: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!partial || b.name !== undefined) out.name = name30(b.name);
+  if (!partial || b.features !== undefined) {
+    const f = b.features;
+    if (!f || typeof f !== "object") throw bad("Freischaltungen fehlen");
+    out.features = Object.fromEntries(FEATURES.map((k) => { const v = (f as Record<string, unknown>)[k]; if (typeof v !== "boolean") throw bad(`Freischaltung ${k}: an/aus`); return [k, v]; }));
+  }
+  if (!partial || b.visibility !== undefined) { if (b.visibility !== "all" && b.visibility !== "circle") throw bad("Sichtbarkeit: all oder circle"); out.visibility = b.visibility; }
+  if (partial && b.suspended !== undefined) { if (typeof b.suspended !== "boolean") throw bad("Pausieren: an/aus"); out.suspended = b.suspended; }
+  if (partial && Object.keys(out).length === 0) throw bad("Nichts zu ändern");
+  return out;
+}
+export function ownerInviteBody(b: Record<string, unknown>): Record<string, unknown> {
+  if (typeof b.circleId !== "string" || !CIRCLE_ID.test(b.circleId)) throw bad("Kreis ungültig");
+  const int = (v: unknown, lo: number, hi: number, field: string) => { if (typeof v !== "number" || !Number.isInteger(v) || v < lo || v > hi) throw bad(`${field}: ${lo}–${hi}`); return v; };
+  const note = b.note === undefined || b.note === "" ? undefined : typeof b.note === "string" && b.note.trim().length <= 60 && !/[\u0000-\u001f\u007f]/.test(b.note) ? b.note.trim() : (() => { throw bad("Notiz: höchstens 60 Zeichen"); })();
+  return { circleId: b.circleId, maxUses: int(b.maxUses ?? 1, 1, 20, "Anzahl"), days: int(b.days ?? 7, 1, 30, "Gültigkeit (Tage)"), ...(note ? { note } : {}) };
 }
 
 /** Datenschutz im Dienst (zweite Sicherung neben der App): nur erlaubte Felder, HF/W/kg nur nach Freigabe. */

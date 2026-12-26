@@ -164,11 +164,12 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
 **Was auf dem Server liegt** (`/var/lib/rideapp-community/community.json`)
 - je Mitglied: Community-ID, öffentliche Kennung, Anzeigename, Avatar, Level, Beitritts- und letzter Kontakt-Zeitpunkt;
   Zugang und Wiederherstellungscode **nur als Hash**
-- geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen
+- geteilte Fahrt-Zusammenfassungen und Erfolge (siehe Tabelle oben), Folgen-Beziehungen, Einladungen (mit Kreis, Ablaufdatum, Notiz des Verwalters)
+- Kreise (Name, Freischaltungen, Sichtbarkeit, pausiert) und der Kreis je Mitglied; Verwalter: Community-ID und **nur der SHA-256 des Verwalter-Schlüssels**
 - Fahrt-Details nur bei eingeschaltetem Häkchen (max. 600 je Mitglied, älter als 400 Tage wird gelöscht; Ausschalten/Austreten löscht sofort)
 - „Meine Statistik“ mit demselben Häkchen: Level/Titel/Tropfen und Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS, 7 Zonen-Sekunden; max. 5.500 Tage, Anfrage max. 1 MiB) und Wochenziel – nur für das Mitglied selbst lesbar, Ausschalten/Austreten löscht sofort
 - Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
-- **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Anfragen-Zähler je IP/Mitglied
+- **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Verwalter-Einmal-Code (15 min, 5 Versuche), Anfragen-Zähler je IP/Mitglied
 - **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte
   („Neues Mitglied“, „Mitglied ausgetreten“).
 - Austreten löscht Profil, Fahrten, Erfolge, Folgen und Web-Geräte sofort. Die tägliche Sicherung (`backup.sh`) hält ältere Stände
@@ -182,6 +183,18 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
 - Strenge CSP (`default-src 'none'`, nur eigene Skripte/Styles, keine Inline-Skripte, keine fremden Quellen), Inhalte nur als Text,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` ohne Kamera, Mikrofon, Standort, Zahlung.
 - Geräte in RideApp (Profil → Einstellungen → Community) einzeln oder alle abmelden; Wiederherstellen und Austreten melden alle ab.
+
+**Verwaltung (Kreise, Einladungen, Mitglieder entfernen)** – Details: [COMMUNITY.md](COMMUNITY.md#kreise-und-verwaltung-nur-der-verwalter)
+- Genau ein Verwalter. Einrichten nur mit Server-Zugang: `owner-code.sh` braucht den Admin-Schlüssel (nur auf dem Server lesbar) und
+  erzeugt einen Einmal-Code (125 Bit, 15 min, 5 Fehlversuche je Mitglied und 50 insgesamt, nur im Arbeitsspeicher – andere Mitglieder können den Code so nicht unbrauchbar machen). Übernehmen zählt auf das Anmelde-Limit (10/min je IP).
+- Der Verwalter-Schlüssel (256 Bit) geht einmal an den lokalen Dienst, liegt dort DPAPI-verschlüsselt (`community.owner.json`) und nie in
+  der App-Seite. Der Server speichert nur den SHA-256 und vergleicht in konstanter Zeit.
+- Jede Verwaltungs-Route braucht **beides**: Mitglieds-Zugang und `X-Owner-Key`. Falsche Schlüssel zählen auf das Anmelde-Limit (→ 429).
+  Der Handy-Zugang (Cookie) erreicht keine Verwaltungs-Route. Lokale Dienst-Routen `/api/community/owner/*`: Session-Token,
+  Origin/Host-Prüfung, Eingaben geprüft (Kreis-ID, Code-, Kennungs-Format, Zahlenbereiche), Tests in `packages/desktop/test/owner.test.ts`.
+- Rechte wirken auf dem **Server**, nicht nur in der App: Feed, Mitglieder, Dashboard, Folgen, Live, Details und Web-Ansicht
+  prüfen Kreis-Freischaltung und gegenseitige Sichtbarkeit bei jeder Anfrage. Pausierte Kreise: alles 403 außer eigenen Status ansehen und eigene Daten löschen (Löschen geht immer).
+- Mitglieder sehen keine Kreis-Namen, keine Einladungen und keine Community-IDs anderer – auch der Verwalter nicht (nur öffentliche Kennungen).
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.
@@ -197,7 +210,10 @@ fremde Herkunft, Preflight, Pfad-Traversal, Eingabevalidierung, kompletten OAuth
 oder in Logs landen, sowie DPAPI unter Windows, kaputte %-Kodierung und das Schwärzen von Fehlertexten.
 `server/test/community.test.ts` prüft Rate-Limits (auch mit wechselnden `Authorization`-Headern und gefälschtem `X-Forwarded-For`),
 Sicherheits-Header und Datenlöschung beim Austritt; `server/test/web.test.ts` die Web-Ansicht (Einmal-Code, Cookie-Flags, CSRF,
-Geräte-Limit, Ablauf, CSP); `packages/desktop/test/outdoor.test.ts` Wetter/Untergrund (Allowlist, Rundung, Limits);
+Geräte-Limit, Ablauf, CSP); `server/test/circles.test.ts` die Verwaltung (Einmal-Code, Schlüssel nur mit Rolle, Brute-Force → 429,
+Fehlversuche je Mitglied, Kreise atomar ändern, Sichtbarkeit/Freischaltungen überall, Pausieren mit erlaubtem Löschen, Rauswerfen, Bestand,
+Wiederherstellen ohne Schlüssel); `packages/desktop/test/owner.test.ts` die lokalen Verwaltungs-Routen (Token, Herkunft, Formate, Schlüssel nie an die Seite);
+`packages/desktop/test/outdoor.test.ts` Wetter/Untergrund (Allowlist, Rundung, Limits);
 `packages/app/src/test/rideRobust.test.tsx` die Simulator-Markierung, das Nachtragen verpasster Sekunden und die Wiederherstellung nach Absturz;
 `packages/devices/src/ble.test.ts` und `packages/app/src/test/trainerControl.test.tsx`, dass Trainer-Befehle nie hängen bleiben und
 abgelehnte Werte sichtbar gemeldet und erneut gesendet werden.

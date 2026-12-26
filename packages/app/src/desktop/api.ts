@@ -34,7 +34,16 @@ export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolea
 /** Am Handy/im Browser ansehen: einmaliger Kopplungscode und verbundene Geraete (nur lesen) */
 export interface WebPairing { code: string; expiresAt: number; ttlSec: number; url: string }
 export interface WebSessionInfo { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
-export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs }
+export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs;
+  /** Verwalter-Schluessel liegt im Dienst (die Rolle prueft der Server bei jeder Aktion) */ owner?: boolean }
+/** Was fuer dich freigeschaltet ist (vom Server, nach Kreis) */
+export interface CommunityFeatures { feed: boolean; live: boolean; details: boolean; web: boolean }
+export interface CommunityMe { communityId: string; publicId: string; displayName: string; role?: "owner" | "member"; active?: boolean; features?: CommunityFeatures }
+export type CircleVisibility = "all" | "circle";
+export interface OwnerCircle { id: string; name: string; createdAt: number; features: CommunityFeatures; visibility: CircleVisibility; suspended: boolean; members: number }
+export interface OwnerInvite { code: string; circleId: string; note?: string; createdAt: number; expiresAt?: number; uses: number; maxUses: number }
+export interface OwnerMember { publicId: string; displayName: string; avatar: CommunityAvatar; level: number; circleId: string; joinedAt: number; lastSeen: number; isOwner: boolean }
+export interface OwnerOverview { circles: OwnerCircle[]; invites: OwnerInvite[]; members: OwnerMember[]; limits: { circles: number; openInvites: number; inviteUses: number; inviteDays: number } }
 export interface CommunityAvatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: import("@rideapp/core").RiderLook }
 export interface CommunityAuthor { publicId: string; displayName: string; avatar: CommunityAvatar; level: number }
 export interface CommunityActivity {
@@ -143,6 +152,19 @@ export const desktopApi = {
   communitySettings: (s: Partial<CommunityPrefs>) => call<CommunityStatus>("/api/community/settings", { method: "PUT", body: JSON.stringify(s) }),
   communityFeed: (scope: "all" | "following", before?: number) => call<{ items: FeedItem[] }>(`/api/community/feed?scope=${scope}${before ? `&before=${before}` : ""}`),
   communityMembers: () => call<{ members: CommunityMember[] }>("/api/community/members"),
+  communityMe: () => call<CommunityMe>("/api/community/me"),
+  // Verwaltung (nur Verwalter; der Schluessel bleibt im Dienst)
+  ownerClaim: (code: string) => call<CommunityStatus>("/api/community/owner/claim", { method: "POST", body: JSON.stringify({ code }) }),
+  ownerForget: () => call<CommunityStatus>("/api/community/owner/forget", { method: "POST", body: "{}" }),
+  ownerOverview: () => call<OwnerOverview>("/api/community/owner/overview"),
+  ownerCreateCircle: (c: { name: string; features: CommunityFeatures; visibility: CircleVisibility }) => call<OwnerCircle>("/api/community/owner/circles", { method: "POST", body: JSON.stringify(c) }),
+  ownerUpdateCircle: (id: string, c: Partial<{ name: string; features: CommunityFeatures; visibility: CircleVisibility; suspended: boolean }>) =>
+    call<OwnerCircle>(`/api/community/owner/circles/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(c) }),
+  ownerDeleteCircle: (id: string, confirm: string) => call<{ removed: number }>(`/api/community/owner/circles/${encodeURIComponent(id)}`, { method: "DELETE", body: JSON.stringify({ confirm }) }),
+  ownerCreateInvite: (i: { circleId: string; maxUses: number; days: number; note?: string }) => call<OwnerInvite>("/api/community/owner/invites", { method: "POST", body: JSON.stringify(i) }),
+  ownerRevokeInvite: (code: string) => call<{ revoked: boolean }>(`/api/community/owner/invites/${encodeURIComponent(code)}`, { method: "DELETE" }),
+  ownerMoveMember: (publicId: string, circleId: string) => call<{ ok: true }>(`/api/community/owner/members/${encodeURIComponent(publicId)}`, { method: "PATCH", body: JSON.stringify({ circleId }) }),
+  ownerRemoveMember: (publicId: string) => call<{ removed: boolean }>(`/api/community/owner/members/${encodeURIComponent(publicId)}`, { method: "DELETE" }),
   communityDashboard: () => call<CommunityDashboard>("/api/community/dashboard"),
   communityFollow: (publicId: string, on: boolean) => call<{ following: boolean }>(`/api/community/follow/${encodeURIComponent(publicId)}`, { method: on ? "PUT" : "DELETE" }),
   communityShareActivity: (a: CommunityActivity) => call<{ ok: true }>(`/api/community/activities/${encodeURIComponent(a.clientId)}`, { method: "PUT", body: JSON.stringify(a) }),

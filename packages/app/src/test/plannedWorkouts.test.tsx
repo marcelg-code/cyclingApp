@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceManager } from "@rideapp/devices";
 import { defaultProfile, type UserProfile } from "@rideapp/core";
 import { App } from "../App";
@@ -19,6 +19,9 @@ const start = (tab: "home" | "trainings", p: Partial<UserProfile> = {}) => {
   render(<App manager={new DeviceManager()} initialTab={tab} />);
 };
 const desktop = () => { const meta = document.createElement("meta"); meta.name = "rideapp-session"; meta.content = "t"; document.head.appendChild(meta); };
+
+// Vorschau-Dialog ist lazy: Modul vorab laden, damit der erste Transform unter Last nicht die Wartezeit sprengt
+beforeAll(async () => { await import("../trainings/WorkoutPreviewDialog"); }, 60_000);
 
 beforeEach(async () => {
   localStorage.clear();
@@ -42,7 +45,7 @@ describe("Trainingsdatei importieren (TrainingPeaks, Zwift …)", () => {
     await screen.findByText(/„Sweet Spot TP“ übernommen/);
     expect(loadProfile().customWorkouts).toHaveLength(2);
     // Vorschau öffnet sich bei einer einzelnen Datei
-    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(await screen.findByRole("dialog", {}, { timeout: 10_000 })).toBeTruthy();
   }, 90_000);
 });
 

@@ -1,6 +1,6 @@
 # RideApp
 
-> **Version 1.6.0** – neu: **Beratung bei der Trainingswahl** (passt das Training zu deiner Form? Wirkung, Nutzen, Form morgen), Zurück-Knopf (auch Alt+← und Maus-Zurück), bekannte Geräte verbinden nach etwa einer Sekunde („sucht…“); seit 1.5 geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
+> **Version 1.7.0** – neu: **Community verwalten in der App** (nur der Betreiber, ohne SSH): Einladungscodes je Kreis (engster Kreis, Freunde, Bekannte …), Funktionen je Kreis freischalten, Pausieren, Mitglieder verschieben oder entfernen; schnellere Trainingsliste; seit 1.6 **Beratung bei der Trainingswahl** (passt das Training zu deiner Form?), Zurück-Knopf, bekannte Geräte verbinden nach etwa einer Sekunde; seit 1.5 geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
 Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
 und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
@@ -65,6 +65,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
+- **Community verwalten** (nur der Betreiber, ohne SSH): Einladungscodes je **Kreis** (engster Kreis, Freunde, Bekannte …) mit
+  Personenzahl und Ablauf, je Kreis Funktionen freischalten (Community, Gemeinsam fahren, Fahrt-Details, Handy), Sichtbarkeit, Pausieren,
+  Mitglieder verschieben oder entfernen – geprüft auf dem Server, Verwalter-Schlüssel nur verschlüsselt im lokalen Dienst
 - **Community am Handy** (Web, nur lesen): Start im Reiter **Ich** mit **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone,
   Mo–So als Zonen-Säulen, Tag antippen = Fahrt öffnen) und **Fitness & Form** (Verlauf Fitness/Ermüdung, Form-Einordnung); dazu Feed, Woche, Mitglieder und – nach Häkchen –
   deine **Fahrten** mit Zonen-Balken, Suche, Filter (Art, Trainingsart, Dauer, Belastung) und Sortierung, **Fahrt-Details** (Key Facts,
@@ -124,9 +127,9 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-498 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+520 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
-Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung) und seine Web-Ansicht
+Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
 (Windows + Ubuntu) baut zusätzlich App und Server, startet den Server einmal und prüft die Abhängigkeiten.
 
@@ -139,6 +142,6 @@ ersten Fahren berechnet; Trainings, Pläne und Baukasten laden bei Bedarf. Outdo
 ausgewertet statt ≈ 42 s.
 
 ### Release bauen
-Tag pushen (`git tag v1.6.0 && git push origin v1.6.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
+Tag pushen (`git tag v1.7.0 && git push origin v1.7.0`) → GitHub Actions baut auf Windows die `RideApp.exe` und den
 Community-Server (`rideapp-community-server.mjs`), jeweils mit SHA-256-Prüfsumme, und hängt beides an das Release
 (`.github/workflows/release.yml`).

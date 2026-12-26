@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CARB_SOURCES, DEFAULT_FUEL_PREFS, FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, activeBike, ageOf, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit,
   MOUNTAINS, inFunUnit, inMountains, levelFor, mountain, nextAscent, nextMilestone, powerZoneRanges, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
@@ -15,7 +15,9 @@ import { AvatarView } from "./components/Avatar";
 import { AvatarBuilder } from "./profile/AvatarBuilder";
 import { InfoLink } from "./knowledge/InfoLink";
 
-type Section = "record" | "settings";
+/** record = was du geleistet hast · rider = wer du bist (Koerper, Leistung, Zonen, Ziel) · settings = wie die App arbeitet */
+export type ProfileSection = "record" | "rider" | "settings";
+type Section = ProfileSection;
 
 interface Props {
   profile: UserProfile;
@@ -26,13 +28,15 @@ interface Props {
   stravaNotice?: string | null;
   wahooNotice?: string | null;
   /** Einstellungen direkt oeffnen (z. B. aus der Community) */
-  initialSection?: "record" | "settings";
+  initialSection?: ProfileSection;
+  /** Bereich der Einstellungen, zu dem gleich gesprungen wird (z. B. "set-community") */
+  focus?: string;
   onOpenCommunity?: () => void;
   /** Tagebuch mit geoeffnetem Import-Dialog (intervals.icu, Zwift-Ordner) */
   onOpenImport?: () => void;
 }
 
-export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, onOpenCommunity, onOpenImport }: Props) {
+export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, focus, onOpenCommunity, onOpenImport }: Props) {
   const [section, setSection] = useState<Section>(stravaNotice || wahooNotice ? "settings" : initialSection ?? "record");
   const ftp = currentFtp(profile);
   const t = useMemo(() => totals(rides), [rides]);
@@ -73,12 +77,12 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
 
       <div className="toolbar">
         <Segmented label="Profilbereich" value={section} onChange={setSection}
-          options={[{ id: "record", label: "🏆 Track Record" }, { id: "settings", label: "⚙ Einstellungen" }]} />
+          options={[{ id: "record", label: "🏆 Track Record" }, { id: "rider", label: "🧍 Fahrerprofil" }, { id: "settings", label: "⚙ Einstellungen" }]} />
       </div>
 
-      {section === "record"
-        ? <TrackRecord profile={profile} rides={rides} onOpenRide={onOpenRide} onChange={onChange} />
-        : <Settings profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} onOpenImport={onOpenImport} />}
+      {section === "record" && <TrackRecord profile={profile} rides={rides} onOpenRide={onOpenRide} onChange={onChange} />}
+      {section === "rider" && <RiderProfile profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} />}
+      {section === "settings" && <Settings focus={focus} profile={profile} rides={rides} onChange={onChange} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} onOpenImport={onOpenImport} />}
     </div>
   );
 }
@@ -151,10 +155,9 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
   );
 }
 
-/** Einstellungen: alles, was du an dir und der App einstellen kannst. */
-function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooNotice, onOpenCommunity, onOpenImport }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void; onOpenImport?: () => void }) {
+/** Fahrerprofil: wer du bist – Persoenliches, Koerper & Leistung, Zonen und Wochenziel. Daraus rechnet die App. */
+function RiderProfile({ profile, rides, onChange, onOpenGarage }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void }) {
   const ftp = currentFtp(profile);
-  const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const maxHr = effectiveMaxHr(profile);
   const b = bmi(profile);
   const age = ageOf(profile);
@@ -162,15 +165,13 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
   const num = (v: string) => (v === "" ? 0 : Number(v));
   const optNum = (v: string) => (v === "" ? undefined : Number(v));
   const set = (patch: Partial<UserProfile>) => onChange({ ...profile, ...patch });
-  const avatar = profile.avatar ?? { emoji: "🚴", color: "#3da5ff" };
   const ftpHist = [...profile.ftpHistory].sort((a, c) => c.date.localeCompare(a.date));
   const bike = activeBike(profile);
-  const fuel = profile.fuel ?? DEFAULT_FUEL_PREFS;
 
   return (
     <div className="profile2">
-      {(stravaNotice || wahooNotice) && <ConnectionsSection notice={stravaNotice} wahooNotice={wahooNotice} profile={profile} onOpenImport={onOpenImport} />}
-      <div className="profile-grid">
+      <p className="muted small section-intro">Deine Angaben als Fahrer. Daraus berechnet die App Zonen, W/kg, Kalorien, Tempo in der Welt und die Trainingsempfehlungen.</p>
+      <div className="profile-grid two">
         <section className="panel form">
           <h3>Persönlich</h3>
           <label>Name<input value={profile.name} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -191,7 +192,7 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
             <label>Größe (cm)<input type="number" min={120} max={220} value={profile.heightCm ?? ""} onChange={(e) => set({ heightCm: optNum(e.target.value) })} /></label>
           </div>
           <div className="row2">
-            <label>FTP (W) <InfoLink topic="ftp" label="FTP" /><input type="number" min={50} max={600} value={ftp} onChange={(e) => onChange(withFtp(profile, num(e.target.value)))} /></label>
+            <label><span>FTP (W) <InfoLink topic="ftp" label="FTP" /></span><input type="number" min={50} max={600} value={ftp} onChange={(e) => onChange(withFtp(profile, num(e.target.value)))} /></label>
             <div className="field"><span>W/kg bei FTP <InfoLink topic="wkg" label="W/kg" /></span><b className="ro big">{fmtNum(wattsPerKg(ftp, profile.weightKg), 2)}</b></div>
           </div>
           <div className="row2">
@@ -209,51 +210,6 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
             <span>🚲 Aktives Rad: <b>{bike.name}</b> ({fmtNum(bike.weightKg, 1)} kg)</span>
             {onOpenGarage && <button className="btn sm" onClick={onOpenGarage}>Zur Garage</button>}
           </div>
-        </section>
-
-        <section className="panel form">
-          <h3>Energie & Spaß-Einheiten</h3>
-          <label>Anzeige im Fahrmodus
-            <select value={profile.rideEnergyUnit ?? "kcal"} onChange={(e) => set({ rideEnergyUnit: e.target.value })}>
-              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.id === "kcal" ? "🔥 Kalorien (kcal)" : `${u.icon} ${u.plural}`}</option>)}
-            </select>
-          </label>
-          <label>Profil: Haupteinheit
-            <select value={u1.id} onChange={(e) => set({ funUnit: e.target.value })}>
-              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
-            </select>
-          </label>
-          <label>Profil: zweite Einheit
-            <select value={u2.id} onChange={(e) => set({ funUnit2: e.target.value })}>
-              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
-            </select>
-          </label>
-          <label>Höhen-Einheit (Berg)
-            <select value={mountain(profile.mountain).id} onChange={(e) => set({ mountain: e.target.value })} aria-label="Berg als Höhen-Einheit">
-              {[...MOUNTAINS].sort((a, b) => a.heightM - b.heightM).map((m) => <option key={m.id} value={m.id}>{m.icon} {m.name} · {fmtNum(m.heightM)} m ({m.region})</option>)}
-            </select>
-          </label>
-          <p className="muted small">Mechanische Arbeit in kJ entspricht grob den verbrannten kcal (Wirkungsgrad ~24 %). Berge zählen ab Meereshöhe – 8.849 Hm sind einmal Everest.</p>
-
-          <h3>Verpflegung beim Training</h3>
-          <label>Bevorzugte Kohlenhydrate
-            <select value={fuel.source} onChange={(e) => set({ fuel: { ...fuel, source: e.target.value as FuelPrefs["source"] } })}>
-              {Object.entries(CARB_SOURCES).map(([k, c]) => <option key={k} value={k}>{c.icon} {c.label} (≈ {c.gramsPerUnit} g je {c.unit})</option>)}
-            </select>
-          </label>
-          <div className="row2">
-            <label>Schweißrate
-              <select value={fuel.sweat} onChange={(e) => set({ fuel: { ...fuel, sweat: e.target.value as FuelPrefs["sweat"] } })}>
-                <option value="low">wenig</option><option value="normal">normal</option><option value="high">stark</option>
-              </select>
-            </label>
-            <label>Verträglich (g KH/h)
-              <select value={fuel.maxCarbsPerHour} onChange={(e) => set({ fuel: { ...fuel, maxCarbsPerHour: Number(e.target.value) } })}>
-                {[40, 60, 75, 90, 120].map((g) => <option key={g} value={g}>{g} g/h{g >= 90 ? " (darmtrainiert)" : ""}</option>)}
-              </select>
-            </label>
-          </div>
-          <p className="muted small">Bestimmt den Verpflegungsplan im Fahrmodus. Mehr als 60 g/h verträgt der Darm erst nach Training (Glukose + Fruktose).</p>
         </section>
       </div>
 
@@ -286,10 +242,82 @@ function Settings({ profile, rides, onChange, onOpenGarage, stravaNotice, wahooN
       </div>
 
       <WeeklyGoalSection profile={profile} onChange={onChange} />
-      {!stravaNotice && !wahooNotice && <ConnectionsSection profile={profile} onOpenImport={onOpenImport} />}
-      <CommunitySection profile={profile} onChange={onChange} onOpenCommunity={onOpenCommunity} />
+    </div>
+  );
+}
 
-      <BackupSection profile={profile} rides={rides} onProfile={onChange} />
+/** Bereiche der Einstellungen (Sprungleiste oben). */
+const SETTINGS_PARTS = [
+  { id: "set-display", label: "Anzeige & Einheiten" }, { id: "set-fuel", label: "Verpflegung" }, { id: "set-connections", label: "Verbindungen" },
+  { id: "set-community", label: "Community" }, { id: "set-backup", label: "Datensicherung" },
+] as const;
+
+/** Einstellungen: wie die App arbeitet – Anzeige, Verpflegung, Verbindungen, Community, Sicherung. Keine Fahrer-Angaben. */
+function Settings({ focus, profile, rides, onChange, stravaNotice, wahooNotice, onOpenCommunity, onOpenImport }: { focus?: string; profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void; onOpenImport?: () => void }) {
+  const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
+  const set = (patch: Partial<UserProfile>) => onChange({ ...profile, ...patch });
+  const fuel = profile.fuel ?? DEFAULT_FUEL_PREFS;
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  useEffect(() => { if (focus) document.getElementById(focus)?.scrollIntoView?.({ block: "start" }); }, [focus]);
+
+  return (
+    <div className="profile2">
+      <nav className="settings-nav" aria-label="Bereiche der Einstellungen">
+        {SETTINGS_PARTS.map((p) => <button key={p.id} className="chip-btn" onClick={() => jump(p.id)}>{p.label}</button>)}
+      </nav>
+      {(stravaNotice || wahooNotice) && <div id="set-connections"><ConnectionsSection notice={stravaNotice} wahooNotice={wahooNotice} profile={profile} onOpenImport={onOpenImport} /></div>}
+      <div className="profile-grid two">
+        <section className="panel form" id="set-display">
+          <h3>Anzeige & Einheiten</h3>
+          <label>Anzeige im Fahrmodus
+            <select value={profile.rideEnergyUnit ?? "kcal"} onChange={(e) => set({ rideEnergyUnit: e.target.value })}>
+              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.id === "kcal" ? "🔥 Kalorien (kcal)" : `${u.icon} ${u.plural}`}</option>)}
+            </select>
+          </label>
+          <label>Profil: Haupteinheit
+            <select value={u1.id} onChange={(e) => set({ funUnit: e.target.value })}>
+              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
+            </select>
+          </label>
+          <label>Profil: zweite Einheit
+            <select value={u2.id} onChange={(e) => set({ funUnit2: e.target.value })}>
+              {FUN_UNITS.map((u) => <option key={u.id} value={u.id}>{u.icon} {u.plural} ({u.hint})</option>)}
+            </select>
+          </label>
+          <label>Höhen-Einheit (Berg)
+            <select value={mountain(profile.mountain).id} onChange={(e) => set({ mountain: e.target.value })} aria-label="Berg als Höhen-Einheit">
+              {[...MOUNTAINS].sort((a, b) => a.heightM - b.heightM).map((m) => <option key={m.id} value={m.id}>{m.icon} {m.name} · {fmtNum(m.heightM)} m ({m.region})</option>)}
+            </select>
+          </label>
+          <p className="muted small">Mechanische Arbeit in kJ entspricht grob den verbrannten kcal (Wirkungsgrad ~24 %). Berge zählen ab Meereshöhe – 8.849 Hm sind einmal Everest.</p>
+        </section>
+
+        <section className="panel form" id="set-fuel">
+          <h3>Verpflegung beim Training</h3>
+          <label>Bevorzugte Kohlenhydrate
+            <select value={fuel.source} onChange={(e) => set({ fuel: { ...fuel, source: e.target.value as FuelPrefs["source"] } })}>
+              {Object.entries(CARB_SOURCES).map(([k, c]) => <option key={k} value={k}>{c.icon} {c.label} (≈ {c.gramsPerUnit} g je {c.unit})</option>)}
+            </select>
+          </label>
+          <div className="row2">
+            <label>Schweißrate
+              <select value={fuel.sweat} onChange={(e) => set({ fuel: { ...fuel, sweat: e.target.value as FuelPrefs["sweat"] } })}>
+                <option value="low">wenig</option><option value="normal">normal</option><option value="high">stark</option>
+              </select>
+            </label>
+            <label>Verträglich (g KH/h)
+              <select value={fuel.maxCarbsPerHour} onChange={(e) => set({ fuel: { ...fuel, maxCarbsPerHour: Number(e.target.value) } })}>
+                {[40, 60, 75, 90, 120].map((g) => <option key={g} value={g}>{g} g/h{g >= 90 ? " (darmtrainiert)" : ""}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="muted small">Bestimmt den Verpflegungsplan im Fahrmodus. Mehr als 60 g/h verträgt der Darm erst nach Training (Glukose + Fruktose).</p>
+        </section>
+      </div>
+
+      {!stravaNotice && !wahooNotice && <div id="set-connections"><ConnectionsSection profile={profile} onOpenImport={onOpenImport} /></div>}
+      <div id="set-community"><CommunitySection profile={profile} onChange={onChange} onOpenCommunity={onOpenCommunity} /></div>
+      <div id="set-backup"><BackupSection profile={profile} rides={rides} onProfile={onChange} /></div>
     </div>
   );
 }

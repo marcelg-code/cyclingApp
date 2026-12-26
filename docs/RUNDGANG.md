@@ -7,7 +7,7 @@ Ganz links oben in der Kopfleiste führt **‹** zur vorherigen Ansicht – z. B
 Tagebuch oder zur Trainingsliste. Auch **Alt + ←** und die Zurück-Taste der Maus funktionieren; die Scrollposition bleibt erhalten.
 
 ## Wissen
-Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 38 Themen in acht Gruppen –
+Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 39 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
 („TSS“, „Form“, „Brezn“) und Querverweisen. Dieselben Inhalte gibt es am Handy (ⓘ oben in der Web-Ansicht). Code: `core/knowledge.ts`.
 
@@ -41,7 +41,10 @@ Virtuelle Strecke mit Physik und echten Kurven (hier der Anstieg am Gipfelsturm)
 Wiegetritt, und oben links zeigt die **Höhenvorschau** die nächsten 2 km in Steigungsfarben mit Höhenmetern und steilster Stelle – so
 ist klar, warum es gleich langsamer wird. Jeder Abschnitt ist so steil gezeichnet, wie es seiner echten Steigung entspricht (12 % steiler als
 8 %, 18 % steiler als 12 %) – auch bei importierten GPS-Strecken. Physik und Bild werden zweimal pro Sekunde fortgeschrieben, dazwischen
-gleitet die Anzeige weich nach; in Kurven legt sich der Fahrer so weit, wie es Tempo und Radius verlangen.
+gleitet die Anzeige weich nach – ohne nachzuhängen: Kilometerschilder, Kurven und Steigung erscheinen genau an der Stelle, die Distanz
+und Steigungsanzeige melden. In Kurven legt sich der Fahrer so weit, wie es Tempo und Radius verlangen. **Das Tempo sieht man**:
+Leitpfosten alle 25 m und die Mittellinie ziehen vorbei, ab etwa 25 km/h kommen feine Fahrtwind-Streifen an den Rändern dazu
+(bei „Bewegung reduzieren“ im System aus).
 Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der sich von links nach rechts füllt, und was **danach** kommt.
 Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
 Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
@@ -51,12 +54,27 @@ Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Ver
 
 ![Fahrmodus](images/ride.jpg)
 
-**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±1 % Intensität (großer Schritt ±5 %), in der freien Fahrt ±10 W. Im **Strecken-Modus** (M bzw. Z)
-folgt der Widerstand der Steigung, die Gänge 1–24 verschieben sie um je 0,6 %. Der Trainer bekommt dazu Roll- und Luftwiderstand des
-aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“; lehnt er ab, erklärt ein
-roter Hinweis den Grund, und die App sendet automatisch erneut.
+**Schalten** (Zwift-Controller oder ↑/↓): im Workout ±1 % Intensität (großer Schritt ±5 %). Die **freie Fahrt** startet im
+**Strecken-Modus**: Der Widerstand folgt der Steigung, die Gänge 1–24 verschieben sie um je 0,6 %. Der Trainer bekommt dazu Roll- und
+Luftwiderstand des aktiven Rads. Bis der Trainer einen neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“; lehnt er ab,
+erklärt ein roter Hinweis den Grund, und die App sendet automatisch erneut.
 
 ![Strecken-Modus mit Gang und Widerstand](images/ride-gears.jpg)
+
+**Watt-Lock** – feste Watt wie im Training, ohne ein Workout zu wählen: **Hoch und Runter gemeinsam 3 s halten** (Zwift Click + und −,
+beide Play-Schalttasten oder ↑+↓ auf der Tastatur; ein Ring zählt herunter), alternativ **L**, **Z** oder der Knopf „🔓 Watt-Lock“.
+Start ist deine aktuelle Leistung (auf 5 W gerundet). Danach ändert jeder Schaltschritt das Ziel um **1 W**, gehalten springt es alle
+0,25 s um **5 W**, das Steuerkreuz bzw. Shift+↑/↓ um 10 W. Aktiv: Schloss „🔒 Watt-Lock“ und farbiger Rahmen an der Zielbox. Dieselbe
+Kombination löst den Lock wieder. Details: [CONTROLLER.md](CONTROLLER.md#watt-lock-freie-fahrt).
+
+![Watt-Lock in der freien Fahrt](images/ride-wattlock.jpg)
+
+**Geräte verbinden:** Das Verbindungs-Symbol oben rechts hat je einen Platz für Trainer, Steuerung und Herzfrequenz. Erkannt werden
+Trainer mit FTMS (die meisten aktuellen: Wahoo KICKR, Zwift Hub, Tacx NEO 2T, Elite, Saris …), ältere Tacx (FE-C) und ältere KICKR
+(Wahoo-Protokoll); Leistungsmesser liefern nur Messwerte. Das erkannte Protokoll steht beim verbundenen Trainer.
+Liste aller Geräte: [GERAETE.md](GERAETE.md).
+
+![Verbindungsmenü](images/connections.jpg)
 
 Am Berg: Rampe, Wiegetritt und Höhenvorschau.
 
@@ -144,8 +162,15 @@ Bestwerte im Zeitraum und Allzeit-Werte öffnen per Klick die Fahrt.
 
 ![Auswertung](images/period.jpg)
 
-## Profil: Track Record, Bestleistungen, Avatar
-Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
+## Profil: Track Record, Fahrerprofil, Einstellungen
+Das Profil hat drei Bereiche:
+- **🏆 Track Record** – was du geleistet hast: Gesamtwerte, nächstes Ziel, Wochenfortschritt, Bestleistungen, Erfolge, Level.
+- **🧍 Fahrerprofil** – wer du bist: Name, Avatar, Alter, Körper & Leistung (Gewicht, Größe, FTP, Herzfrequenz), deine Leistungs- und
+  HF-Zonen und das Wochenziel. Daraus rechnet die App Zonen, W/kg, Kalorien, Tempo und Empfehlungen.
+- **⚙ Einstellungen** – wie die App arbeitet: Anzeige & Einheiten, Verpflegung, Verbindungen (Strava, Wahoo, intervals.icu),
+  Community und Datensicherung. Eine Sprungleiste oben führt direkt zum Bereich.
+
+Track Record: Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
 Bestleistungen und Bestwert-Erfolge zählen nur Indoor-Fahrten (dort misst der Trainer); Outdoor-Fahrten bleiben im Tagebuch, aber außen vor.
 Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
 **Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – schaltest du durch Fortschritt und Level frei.
@@ -154,6 +179,8 @@ bis Level 30 ist alles Grundlegende frei. Höhenmeter zeigt das Profil auf Wunsc
 Level-Aufstiege und neue Trikots werden mit einer kleinen Feier angekündigt; ein neues Trikot ziehst du dort mit „Jetzt tragen“ an.
 
 ![Profil](images/profile.jpg)
+![Fahrerprofil](images/profile-rider.jpg)
+![Einstellungen](images/profile-settings.jpg)
 ![Avatar-Baukasten](images/avatar.jpg)
 
 ## Outdoor: Tour planen
@@ -185,7 +212,7 @@ Danach begrüßt dich oben ein Kopfbereich mit deiner Woche, deinem Rang und den
 nach Tagen gruppiert, mit großen Kennzahlen je Fahrt und farbigen Erfolgskarten; rechts daneben die Woche der Community mit
 gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein Podium und Bestenlisten (Stunden/km/TSS), die
 **Mitglieder** erscheinen als Karten mit Avatar, Level und Wochenbalken.
-Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
+Der Verwalter der Community trägt in der Liste den Tag **Admin**. Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
 (km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
 Der gemeinsame Server `https://myrideapp.duckdns.org` ist beim Beitreten schon eingetragen – du brauchst nur einen
 Einladungscode. **Teilen ist anfangs aus:** erst unter Profil → Einstellungen → Community „Fahrten in der Community teilen“

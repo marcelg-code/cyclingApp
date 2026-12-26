@@ -15,6 +15,8 @@ export interface DeviceInfo {
   bluetoothId?: string;
   /** Wiederverbindungsversuch (1..n) */
   reconnectAttempt?: number;
+  /** erkanntes Protokoll (Trainer), z. B. „FTMS“ oder „Tacx FE-C“ */
+  protocol?: string;
   /** letzter Live-Wert, z.B. { heartRate: 132 } */
   values: Record<string, number>;
 }

@@ -35,7 +35,7 @@ Erneuter Doppelklick, während RideApp läuft, öffnet einfach ein weiteres Fens
 Oben rechts sitzt neben dem Fahrrad (Garage) das **Verbindungs-Symbol**. Die drei Punkte darunter zeigen
 Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. keine Daten. Klick öffnet das Verbindungsmenü.
 1. Zwift, die Wahoo-App und andere Trainings-Apps schließen (der KICKR erlaubt nur wenige Verbindungen).
-2. **Trainer** → *Trainer suchen* → KICKR im Browser-Dialog auswählen.
+2. **Trainer** → *Trainer suchen* → Trainer (z. B. KICKR) im Browser-Dialog auswählen. Welche Geräte gehen: [GERAETE.md](GERAETE.md).
 3. **Herzfrequenz**: auf der Garmin-Uhr *Herzfrequenz übertragen* (Broadcast) starten → *HF-Sensor / Uhr suchen*.
 4. **Steuerung** (optional): Zwift Play – *Links verbinden* und *Rechts verbinden*, je eine Seite pro Browser-Dialog;
    Zwift Click/Ride nur ein Platz. Details: [CONTROLLER.md](CONTROLLER.md).
@@ -62,8 +62,8 @@ Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
 - Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
   automatisch beendet und **gespeichert**.
-- **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt ±10 W (Shift: ±25 W),
-  im Strecken-Modus (Taste M) ein virtueller Gang. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
+- **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt (Strecke) ein virtueller Gang.
+  **Watt-Lock** in der freien Fahrt: Taste **L**, Knopf oder ↑+↓ 3 s halten; dann ±1 W je Schritt, gehalten ±5 W, Shift ±10 W. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.
 - **Nächster Block** im Workout: Zwift-Taste **Y** bzw. **N** auf der Tastatur **5 s halten** (Ring zählt herunter, loslassen bricht ab).
 - **Verpflegung:** Zur Einnahmezeit erscheint „Jetzt verpflegen“ – mit **A** (Zwift) bzw. der Leertaste quittieren; die Fahrt läuft dabei weiter.
 - **Abgebrochen?** Stürzt der Rechner ab oder wird das Fenster geschlossen, ist die Fahrt bis auf höchstens 30 s gesichert. Beim nächsten
@@ -112,7 +112,7 @@ Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher 
 | Fenster öffnet sich nicht | Im Konsolenfenster steht die Adresse – im Edge/Chrome `http://127.0.0.1:5178` öffnen. |
 | „Bluetooth nicht verfügbar“ | Edge oder Chrome verwenden (nicht Firefox). Bluetooth in Windows einschalten. |
 | KICKR nicht gefunden | Andere Apps schließen, KICKR aus- und einschalten, näher ran. |
-| Schalten ändert den Widerstand nicht / roter Hinweis „Trainer übernimmt den Widerstand nicht“ | Der Grund steht im Hinweis. Meist hält eine andere App die Steuerung: Zwift, Wahoo-App (auch auf dem Handy) schließen. RideApp sendet alle 2 s erneut und holt sich die Steuerung zurück; sonst Trainer im Verbindungsmenü trennen und neu verbinden. Im ERG-Modus regelt der KICKR 2–3 s nach. |
+| Schalten ändert den Widerstand nicht / roter Hinweis „Trainer übernimmt den Widerstand nicht“ | Der Grund steht im Hinweis. Meist hält eine andere App die Steuerung: Zwift, Wahoo-App (auch auf dem Handy) schließen. RideApp sendet alle 2 s erneut und holt sich die Steuerung zurück; sonst Trainer im Verbindungsmenü trennen und neu verbinden. Im ERG-Modus bzw. mit Watt-Lock regelt der Trainer 2–3 s nach. |
 | „Trainer übernimmt …“ bleibt stehen | Der Trainer antwortet nicht: Verbindung prüfen (Abstand, Strom), ggf. neu verbinden. |
 | Verbindungs-Punkt orange, obwohl verbunden | Seit > 3 s keine Daten (Werte werden als „veraltet“ markiert) – Abstand/Akku prüfen; RideApp verbindet automatisch neu. |
 | Bekannte Geräte verbinden sich nicht von selbst (Hinweis „Geräte merken“ im Verbindungsmenü) | Edge: unter `edge://settings/system` *Startboost* und *im Hintergrund weiter ausführen* ausschalten, alle Edge-Fenster schließen, RideApp starten (siehe oben). Chrome: Schalter unter `chrome://flags` einschalten. Danach jedes Gerät einmal neu verbinden. Mit *Trennen* abgemeldete Geräte bleiben bis zum nächsten *Verbinden* getrennt. |

@@ -34,6 +34,36 @@ export function followDistance(prev: number | null, base: number, speedMs: numbe
 }
 
 /**
+ * Anzeige-Distanz fuer das Fahrbild: nimmt die Messwerte (alle 0,5 s) und liefert je Bild die weich hochgerechnete Distanz.
+ * Wichtig: Der Zeitanker wird nur bei einer NEUEN Messung gesetzt. Andere Aktualisierungen (Trittfrequenz, Farbe, HF …)
+ * duerfen ihn nicht verschieben – sonst beginnt die Hochrechnung wieder bei der alten Distanz und das Bild haengt nach.
+ */
+export class DistanceFollower {
+  private base = 0;
+  private speed = 0;
+  private at = 0;
+  private shown: number | null = null;
+  private started = false;
+
+  /** Neuer Messwert. Gleiche Werte wie zuvor aendern nichts (kein neuer Zeitanker). */
+  measure(distM: number, speedMs: number, now: number) {
+    if (this.started && distM === this.base && speedMs === this.speed) return;
+    this.started = true;
+    this.base = distM; this.speed = speedMs; this.at = now;
+  }
+  /** Strecke gewechselt: Anzeige neu setzen. */
+  reset() { this.shown = null; }
+  /** Distanz fuer das aktuelle Bild. exact = genau der Messwert (reduzierte Bewegung). */
+  frame(now: number, dt: number, moving: boolean, exact = false): number {
+    if (exact) return (this.shown = this.base);
+    this.shown = followDistance(this.shown, this.base, moving ? this.speed : 0, (now - this.at) / 1000, dt);
+    return this.shown;
+  }
+  /** Sekunden seit der letzten Messung */
+  sinceMeasure(now: number) { return (now - this.at) / 1000; }
+}
+
+/**
  * Sichtbares Hoehenprofil: aufsummierte scheinbare Steigung (visualSlope) der Steigung, mit der auch Widerstand und
  * Anzeige rechnen. Damit ist die gezeichnete Neigung jedes Abschnitts eine feste Eigenschaft der Strecke – gleich,
  * ob der Fahrer davor oder schon darauf steht – und entspricht ueberall der angezeigten Steigung.
@@ -76,8 +106,11 @@ export interface RoadOptions {
   behind: number;
 }
 
-/** Richtungsaenderung je Meter (rad/m) an Distanz d. */
-export const curvatureAt = (r: VirtualRoute, d: number) => (routeAt(r, r.curve, d) * Math.PI) / 180 / r.profile.step;
+/**
+ * Richtungsaenderung je Meter (rad/m) an Distanz d. curve[i] ist die Drehung zwischen Rasterpunkt i−1 und i (Mitte bei
+ * i − ½); daher um einen halben Rasterschritt versetzt lesen – sonst kaeme jede Kurve im Bild 5 m zu spaet.
+ */
+export const curvatureAt = (r: VirtualRoute, d: number) => (routeAt(r, r.curve, d + r.profile.step / 2) * Math.PI) / 180 / r.profile.step;
 
 /**
  * Strasse vor dem Fahrer im Blickrahmen des Fahrers: Startpunkt ist genau der Fahrer (fwd = 0, lat = 0, h = 0),

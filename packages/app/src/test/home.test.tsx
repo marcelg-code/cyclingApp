@@ -146,7 +146,7 @@ describe("Avatar-Baukasten", () => {
   it("Fahrer bauen, Sondertrikot gesperrt bis verdient, Initialen; Auswahl wird gespeichert", async () => {
     render(<App manager={new DeviceManager()} />);
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
-    fireEvent.click(screen.getByRole("radio", { name: /Einstellungen/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Fahrerprofil/ }));
     fireEvent.click(await screen.findByRole("radio", { name: "Fahrer" }));
     expect(loadProfile().avatar).toMatchObject({ style: "rider", rider: { pattern: "stripes" } });
     // Level 1: Punkte erst ab Level 8, Uni/Streifen sofort

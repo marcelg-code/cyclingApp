@@ -413,6 +413,18 @@ export class Store {
     return member ? { session: s, member } : null;
   }
 
+  /**
+   * Genutzt: Zugang gleitend verlaengern (gilt wieder WEB_SESSION_TTL_MS ab jetzt). Ein Handy bleibt also angemeldet,
+   * solange es genutzt wird – bis zum Abmelden/Widerruf; nur nach 90 Tagen ohne Nutzung laeuft der Zugang aus.
+   * Hoechstens stuendlich (keine Schreiblast je Anfrage). true = verlaengert (Cookie neu setzen, speichern).
+   */
+  touchWebSession(s: WebSession, now: number): boolean {
+    if (now - s.lastUsed <= 3600_000) return false;
+    s.lastUsed = now;
+    s.expiresAt = now + WEB_SESSION_TTL_MS;
+    return true;
+  }
+
   webSessionsOf(m: Member, now: number): WebSession[] {
     return Object.values(this.data.webSessions).filter((s) => s.communityId === m.communityId && s.expiresAt > now).sort((a, b) => b.lastUsed - a.lastUsed);
   }

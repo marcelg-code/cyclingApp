@@ -30,7 +30,7 @@ interface RideDetail extends Omit<Activity, "drops" | "wkg"> {
 }
 interface MyRide { clientId: string; startedAt: number; name: string; category: string; kind: Activity["kind"]; app?: string; durationSec: number; distanceKm: number;
   gainM: number; avgPower: number; np: number; tss: number; if?: number; zones?: number[]; shared: boolean; prs: number }
-interface Member extends Author { joinedAt: number; isMe: boolean; following: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
+interface Member extends Author { joinedAt: number; isMe: boolean; admin?: boolean; following: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
 
 class ApiError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
@@ -372,7 +372,7 @@ async function membersView() {
     h("div", { class: "members" }, ...members.map((m) => h("article", { class: "card member" },
       avatarEl(m, 44),
       h("div", { class: "grow" },
-        h("div", {}, h("b", {}, m.displayName), m.isMe ? h("span", { class: "chip me-chip" }, "Du") : null, m.following ? h("span", { class: "chip" }, "Gefolgt") : null),
+        h("div", {}, h("b", {}, m.displayName), m.isMe ? h("span", { class: "chip me-chip" }, "Du") : null, m.admin ? h("span", { class: "chip admin-chip", title: "Verwaltet die Community" }, "Admin") : null, m.following ? h("span", { class: "chip" }, "Gefolgt") : null),
         h("div", { class: "muted small" }, `Level ${m.level} · ${m.total.rides} ${m.total.rides === 1 ? "Fahrt" : "Fahrten"} geteilt`),
         h("div", { class: "small" }, m.week.rides ? `Diese Woche: ${m.week.rides} × · ${num(m.week.hours, 1)} h · ${num(m.week.km)} km` : "Diese Woche noch keine Fahrt"))))),
     h("p", { class: "muted small" }, "Folgen und „Gemeinsam fahren“ gehen in der Desktop-App.")));

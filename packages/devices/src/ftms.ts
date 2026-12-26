@@ -1,6 +1,11 @@
 /// <reference types="web-bluetooth" />
 import { RECONNECT_DELAYS, rememberDevice } from "./ble";
 import type { ErgTrainer, DeviceInfo, SimParams } from "./types";
+import {
+  CYCLING_POWER_MEASUREMENT, CYCLING_POWER_SERVICE, FEC_NOTIFY, FEC_SERVICE, FEC_WRITE, PROTOCOL_LABEL, WAHOO_TRAINER_CHAR,
+  cadenceFromCrank, fecTargetPower, fecTrackResistance, fecWindResistance, parseFec, parsePowerMeasurement, speedFromWheel,
+  wahooErg, wahooGrade, wahooSimMode, wahooUnlock, type PowerMeasurement, type TrainerProtocol,
+} from "./trainerProtocols";
 
 // Fitness Machine Service (FTMS) – offener Bluetooth-Standard
 export const FTMS_SERVICE = 0x1826;
@@ -95,11 +100,26 @@ export function parseControlResponse(dv: DataView): { requestOp: number; ok: boo
   return { requestOp: dv.getUint8(1), ok: result === 0x01, result };
 }
 
+/** Gesamtgewicht fuer den Wahoo-Simulationsmodus, wenn nichts anderes bekannt ist (Fahrer + Rad). */
+const WAHOO_DEFAULT_WEIGHT_KG = 85;
+
+/**
+ * Smarter Trainer ueber Bluetooth. Erkennt beim Verbinden das Protokoll (in dieser Reihenfolge):
+ * FTMS (offener Standard, die meisten aktuellen Trainer) → Tacx FE-C → Wahoo-Protokoll (aeltere KICKR/SNAP) →
+ * Cycling Power (nur Messwerte, z. B. Leistungsmesser oder Trainer ohne Steuerung).
+ */
 export class FtmsTrainer implements ErgTrainer {
   info: DeviceInfo = {
     id: "ftms-trainer", name: "Trainer (FTMS)", roles: ["trainer", "power", "cadence"],
     state: "disconnected", values: {},
   };
+  /** erkanntes Protokoll (nach dem Verbinden) */
+  protocol: TrainerProtocol = "ftms";
+  /** Schreib-Characteristic fuer Wahoo/FE-C (bestaetigt nur per Schreib-Erfolg) */
+  private raw?: BluetoothRemoteGATTCharacteristic;
+  private lastCrank?: PowerMeasurement["crank"];
+  private lastWheel?: PowerMeasurement["wheel"];
+  private wahooSimSet = false;
   targetPower = 100;
 
   private listeners = new Set<(i: DeviceInfo) => void>();
@@ -126,8 +146,8 @@ export class FtmsTrainer implements ErgTrainer {
     this.set({ state: existing ? "connecting" : "scanning", error: undefined });
     try {
       const dev = existing ?? await navigator.bluetooth.requestDevice({
-        filters: [{ services: [FTMS_SERVICE] }],
-        optionalServices: ["battery_service"],
+        filters: [{ services: [FTMS_SERVICE] }, { services: [FEC_SERVICE] }, { services: [CYCLING_POWER_SERVICE] }],
+        optionalServices: ["battery_service", FTMS_SERVICE, FEC_SERVICE, CYCLING_POWER_SERVICE],
       });
       if (this.device !== dev) {
         this.device = dev;
@@ -149,8 +169,76 @@ export class FtmsTrainer implements ErgTrainer {
     this.set({ state: "connecting" });
     this.pending.clear();
     this.queue = Promise.resolve();
+    this.raw = undefined;
+    this.cp = undefined;
+    this.lastCrank = this.lastWheel = undefined;
+    this.wahooSimSet = false;
     this.gatt = await this.device!.gatt!.connect();
-    const svc = await this.gatt.getPrimaryService(FTMS_SERVICE);
+    const service = async (uuid: number | string) => { try { return await this.gatt!.getPrimaryService(uuid); } catch { return null; } };
+    const ftms = await service(FTMS_SERVICE);
+    if (ftms) await this.attachFtms(ftms);
+    else {
+      const fec = await service(FEC_SERVICE);
+      if (fec) await this.attachFec(fec);
+      else {
+        const cps = await service(CYCLING_POWER_SERVICE);
+        if (!cps) throw new Error("Kein unterstützter Trainer-Dienst (FTMS, Tacx FE-C, Wahoo oder Cycling Power) gefunden");
+        await this.attachCyclingPower(cps);
+      }
+    }
+    this.attempt = 0;
+    this.set({ state: "connected", reconnectAttempt: undefined, error: undefined, protocol: PROTOCOL_LABEL[this.protocol] });
+    if (this.ergActive) await this.setTargetPower(this.targetPower); // ERG-Ziel wiederherstellen
+    else if (this.simGrade !== undefined) await this.setSimulation(this.simGrade, this.simParams);
+  }
+
+  /** Live-Werte uebernehmen (alle Protokolle). */
+  private values(d: { powerW?: number; cadenceRpm?: number; speedKmh?: number; heartRate?: number }) {
+    const values: Record<string, number> = { ...this.info.values };
+    if (d.powerW !== undefined && Number.isFinite(d.powerW)) values.power = Math.max(0, d.powerW);
+    if (d.cadenceRpm !== undefined && Number.isFinite(d.cadenceRpm)) values.cadence = d.cadenceRpm;
+    if (d.speedKmh !== undefined && Number.isFinite(d.speedKmh)) values.speed = Math.round(d.speedKmh * 10) / 10;
+    if (d.heartRate) values.heartRate = d.heartRate;
+    this.set({ state: "connected", lastSeen: Date.now(), values });
+  }
+
+  /** Tacx FE-C ueber Bluetooth: ANT-Seiten lesen und schreiben. */
+  private async attachFec(svc: BluetoothRemoteGATTService) {
+    this.protocol = "fec";
+    const rx = await svc.getCharacteristic(FEC_NOTIFY);
+    rx.addEventListener("characteristicvaluechanged", () => {
+      const d = rx.value ? parseFec(rx.value) : null;
+      if (d) this.values(d);
+    });
+    await rx.startNotifications();
+    this.raw = await svc.getCharacteristic(FEC_WRITE);
+  }
+
+  /** Cycling Power (Leistungsmesser, aeltere Wahoo-Trainer). Mit Wahoo-Characteristic auch steuerbar. */
+  private async attachCyclingPower(svc: BluetoothRemoteGATTService) {
+    const m = await svc.getCharacteristic(CYCLING_POWER_MEASUREMENT);
+    m.addEventListener("characteristicvaluechanged", () => {
+      const p = m.value ? parsePowerMeasurement(m.value) : null;
+      if (!p) return;
+      const d: { powerW: number; cadenceRpm?: number; speedKmh?: number } = { powerW: p.powerW };
+      if (p.crank) { const c = cadenceFromCrank(this.lastCrank, p.crank); if (c !== null) d.cadenceRpm = c; this.lastCrank = p.crank; }
+      if (p.wheel) { const v = speedFromWheel(this.lastWheel, p.wheel); if (v !== null) d.speedKmh = v; this.lastWheel = p.wheel; }
+      this.values(d);
+    });
+    await m.startNotifications();
+    let wahoo: BluetoothRemoteGATTCharacteristic | null = null;
+    try { wahoo = await svc.getCharacteristic(WAHOO_TRAINER_CHAR); } catch { wahoo = null; }
+    if (wahoo) {
+      this.protocol = "wahoo";
+      this.raw = wahoo;
+      try { await wahoo.startNotifications(); } catch { /* Antworten sind optional */ }
+      if (!(await this.sendRaw(wahooUnlock()))) throw new Error("Trainer lässt sich nicht entsperren (läuft noch die Wahoo-App?)");
+    } else this.protocol = "power";
+  }
+
+  /** FTMS: Control Point, Indoor Bike Data, Steuerung anfordern. */
+  private async attachFtms(svc: BluetoothRemoteGATTService) {
+    this.protocol = "ftms";
 
     // 1. Control Point (Indications) zuerst, damit Antworten ankommen
     const cp = await svc.getCharacteristic(FTMS_CONTROL_POINT);
@@ -167,14 +255,7 @@ export class FtmsTrainer implements ErgTrainer {
     // 2. Live-Daten
     const data = await svc.getCharacteristic(INDOOR_BIKE_DATA);
     data.addEventListener("characteristicvaluechanged", () => {
-      if (!data.value) return;
-      const d = parseIndoorBikeData(data.value);
-      const values: Record<string, number> = { ...this.info.values };
-      if (d.powerW !== undefined) values.power = d.powerW;
-      if (d.cadenceRpm !== undefined) values.cadence = d.cadenceRpm;
-      if (d.speedKmh !== undefined) values.speed = Math.round(d.speedKmh * 10) / 10;
-      if (d.heartRate) values.heartRate = d.heartRate;
-      this.set({ state: "connected", lastSeen: Date.now(), values });
+      if (data.value) this.values(parseIndoorBikeData(data.value));
     });
     await data.startNotifications();
 
@@ -182,10 +263,6 @@ export class FtmsTrainer implements ErgTrainer {
     const ok = await this.send(Uint8Array.of(OP.requestControl));
     if (!ok) throw new Error("Trainer hat die Steuerung abgelehnt (laeuft noch Zwift oder die Wahoo-App?)");
     await this.send(Uint8Array.of(OP.start));
-    this.attempt = 0;
-    this.set({ state: "connected", reconnectAttempt: undefined, error: undefined });
-    if (this.ergActive) await this.setTargetPower(this.targetPower); // ERG-Ziel wiederherstellen
-    else if (this.simGrade !== undefined) await this.setSimulation(this.simGrade, this.simParams);
   }
 
   private onDisconnected() {
@@ -210,7 +287,7 @@ export class FtmsTrainer implements ErgTrainer {
   async disconnect() {
     this.manual = true;
     clearTimeout(this.timer);
-    try { await this.send(Uint8Array.of(OP.stop, 0x01)); } catch { /* egal */ }
+    if (this.protocol === "ftms") { try { await this.send(Uint8Array.of(OP.stop, 0x01)); } catch { /* egal */ } }
     this.gatt?.disconnect();
     this.set({ state: "disconnected", reconnectAttempt: undefined });
   }
@@ -220,7 +297,7 @@ export class FtmsTrainer implements ErgTrainer {
     const w = Math.max(0, Math.min(2000, Math.round(Number.isFinite(watts) ? watts : this.targetPower)));
     this.targetPower = w;
     this.ergActive = true;
-    const ok = await this.send(encodeTargetPower(w));
+    const ok = await this.command(() => (this.protocol === "wahoo" ? [wahooErg(w)] : this.protocol === "fec" ? [fecTargetPower(w)] : [encodeTargetPower(w)]));
     if (this.targetPower !== w) return ok; // inzwischen neueres Ziel angefordert
     if (ok) this.set({ error: undefined, values: { ...this.info.values, targetPower: w } });
     else this.set({ error: `Zielwatt ${w} W nicht übernommen: ${ftmsResultText(this.lastResult)}` });
@@ -232,7 +309,15 @@ export class FtmsTrainer implements ErgTrainer {
     this.ergActive = false;
     this.simGrade = gradePercent;
     this.simParams = opts;
-    const ok = await this.send(encodeSimulation(gradePercent, opts.crr, opts.cw, opts.windMs));
+    const ok = await this.command(() => {
+      if (this.protocol === "fec") return [fecWindResistance(opts.cw, opts.windMs), fecTrackResistance(gradePercent, opts.crr)];
+      if (this.protocol === "wahoo") {
+        const first = !this.wahooSimSet;
+        this.wahooSimSet = true;
+        return first ? [wahooSimMode(WAHOO_DEFAULT_WEIGHT_KG, opts.crr ?? 0.004, opts.cw ?? 0.51), wahooGrade(gradePercent)] : [wahooGrade(gradePercent)];
+      }
+      return [encodeSimulation(gradePercent, opts.crr, opts.cw, opts.windMs)];
+    });
     if (this.simGrade !== gradePercent) return ok;
     if (ok) this.set({ error: undefined, values: { ...this.info.values, simGrade: Math.round(gradePercent * 10) / 10 } });
     else this.set({ error: `Steigung nicht übernommen: ${ftmsResultText(this.lastResult)}` });
@@ -240,6 +325,34 @@ export class FtmsTrainer implements ErgTrainer {
   }
 
   onChange(cb: (i: DeviceInfo) => void) { this.listeners.add(cb); return () => this.listeners.delete(cb); }
+
+  /** Befehl(e) im erkannten Protokoll senden. Ohne Steuerung (nur Leistung): abgelehnt mit verstaendlichem Grund. */
+  private async command(build: () => Uint8Array[]): Promise<boolean> {
+    if (this.protocol === "power") { this.lastResult = FTMS_RESULT.notSupported; return false; }
+    const cmds = build();
+    let ok = true;
+    for (const c of cmds) ok = (this.protocol === "ftms" ? await this.send(c) : await this.sendRaw(c)) && ok;
+    return ok;
+  }
+
+  /** Wahoo/FE-C: schreiben (nacheinander, mit Zeitgrenze und einer Wiederholung); Erfolg = Schreiben bestaetigt. */
+  private sendRaw(bytes: Uint8Array): Promise<boolean> {
+    const once = () => new Promise<boolean>((resolve) => {
+      const ch = this.raw;
+      if (!ch) { resolve(false); return; }
+      const timer = setTimeout(() => resolve(false), FTMS_CMD_TIMEOUT_MS);
+      const done = (ok: boolean) => { clearTimeout(timer); resolve(ok); };
+      try { ch.writeValue(new Uint8Array(bytes)).then(() => done(true), () => done(false)); } catch { done(false); }
+    });
+    const run = async () => {
+      const ok = (await once()) || (await once());
+      this.lastResult = ok ? FTMS_RESULT.success : FTMS_RESULT.noResponse;
+      return ok;
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => undefined);
+    return p;
+  }
 
   /** Ein Versuch: schreiben und auf die Antwort warten – hoechstens FTMS_CMD_TIMEOUT_MS, auch wenn das Schreiben selbst haengt. */
   private exec(bytes: Uint8Array): Promise<number> {

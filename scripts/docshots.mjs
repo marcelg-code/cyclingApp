@@ -53,9 +53,10 @@ try {
   // ---- Beispielprofil mit Demo-Daten ----
   await page.goto(base);
   await page.getByLabel("Profil öffnen").click();
-  await page.getByRole("radio", { name: /Einstellungen/ }).click();
+  await page.getByRole("radio", { name: /Fahrerprofil/ }).click();
   await page.getByLabel("Name", { exact: true }).first().fill("Alex");
   await page.keyboard.press("Tab");
+  await page.getByRole("radio", { name: /Einstellungen/ }).click();
   await page.getByRole("button", { name: /Demo-Daten laden/ }).click();
   await page.getByText(/Demo-Fahrten erzeugt/).waitFor({ timeout: 180000 });
   await page.waitForTimeout(1500); await dismiss();
@@ -74,6 +75,10 @@ try {
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
     await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
+    // Profil getrennt: Fahrerprofil (wer du bist) und Einstellungen (wie die App arbeitet)
+    await page.getByRole("radio", { name: /Fahrerprofil/ }).click(); await page.waitForTimeout(500); await shot("profile-rider");
+    await page.getByRole("radio", { name: /Einstellungen/ }).click(); await page.waitForTimeout(500); await shot("profile-settings");
+    await page.getByRole("radio", { name: /Track Record/ }).click(); await page.waitForTimeout(300);
     // Wissen: Trainingslehre, ein Thema aufgeklappt
     await page.getByRole("button", { name: "Wissen öffnen" }).click();
     const vo2 = page.locator("#wissen-vo2-intervals");
@@ -92,6 +97,7 @@ try {
   await page.getByRole("button", { name: /^Verbindungen öffnen/ }).click();
   const menu = page.getByRole("dialog", { name: "Verbindungen" });
   await menu.getByRole("button", { name: /^Trainer:/ }).click(); await menu.getByRole("button", { name: "An" }).click();
+  if (want("app")) { await page.waitForTimeout(400); await menu.screenshot({ path: join(out, "connections.jpg"), type: "jpeg", quality: 84 }); done.push("connections"); }
   await page.keyboard.press("Escape");
 
   if (want("ride")) {
@@ -106,17 +112,24 @@ try {
     await shot("ride");
     await clipShot("world-climb", page.locator(".world-wrap"));
     await endRide();
-    // Strecken-Modus (nur freie Fahrt): Duenenwellen beginnen gleich mit einem Anstieg
+    // Freie Fahrt (startet im Strecken-Modus): Duenenwellen beginnen gleich mit einem Anstieg.
+    // Erst kurz Watt-Lock mit mehr Watt (schneller am Anstieg), dann zurueck in den Strecken-Modus
     await page.getByLabel("Workout wählen").selectOption("free");
     await page.getByLabel("Strecke wählen").selectOption("duenenwellen");
     await page.getByRole("button", { name: /Training starten/ }).click();
-    for (let i = 0; i < 8; i++) { await page.keyboard.press("ArrowUp"); await page.waitForTimeout(60); }
+    await page.waitForTimeout(2500);
+    await page.keyboard.press("l");
+    for (let i = 0; i < 6; i++) { await page.keyboard.press("Shift+ArrowUp"); await page.waitForTimeout(60); }
     await page.waitForTimeout(3000);
-    await page.keyboard.press("m");
+    await page.keyboard.press("l");
     const t1 = Date.now();
     while ((await grade()) < 3 && Date.now() - t1 < 120000) await page.waitForTimeout(1500);
     await page.waitForTimeout(3000);
     await clipShot("ride-gears", page.locator(".world-wrap"));
+    // Watt-Lock: Schloss und Rahmen an der Zielbox
+    await page.keyboard.press("l");
+    await page.waitForTimeout(2500);
+    await clipShot("ride-wattlock", page.locator(".world-wrap"));
     await endRide();
   }
 

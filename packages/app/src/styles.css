@@ -310,6 +310,7 @@ table.compare td { color: #c8d0e0; }
 .conn-logo.wahoo { background: #1d1d1f; border: 1px solid #555; }
 .conn-logo.intervals { background: #1f7a8c; font-family: Georgia, serif; font-style: italic; }
 .chip.ok { border-color: var(--good); color: var(--good); }
+.chip.admin { border-color: #ffd16699; color: #ffd166; }
 .chip.bad { border-color: var(--bad); color: var(--bad); }
 .notice { padding: 8px 12px; border-radius: 8px; font-size: .88rem; }
 .notice.ok { background: #33d17a22; border: 1px solid #33d17a66; }
@@ -987,6 +988,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 
 /* Fahr-HUD oben mittig: Ziel | Block mit Zeitbalken | Danach */
 .hud-card { display: flex; align-items: stretch; border-radius: 16px; background: rgba(8, 14, 28, 0.8); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(4px); overflow: hidden; box-shadow: 0 8px 26px rgba(0,0,0,.35); }
+/* Watt-Lock: Schloss-Rahmen in der Zielzone, damit der feste Wert sofort auffaellt */
+.hud-card.locked { border-color: var(--tz, #3da5ff); box-shadow: 0 0 0 2px var(--tz, #3da5ff), 0 8px 26px rgba(0,0,0,.35); }
+.hud-card.locked .hc-target .hud-label { color: #fff; font-weight: 700; letter-spacing: .04em; }
+.lock-btn.on { background: var(--zone, #3da5ff); color: #07101f; border-color: transparent; font-weight: 700; }
 .hud-card > div { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 8px 18px 10px; }
 .hud-card > div + div { border-left: 1px solid rgba(255,255,255,.1); }
 .hud-card b { font-family: var(--num); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -1389,3 +1394,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .owner-members select { width: auto; flex: 0 0 auto; min-width: 140px; max-width: 220px; padding: 4px 8px; font-size: 13px; }
 .chip.warn { background: #f5a52422; border-color: #f5a52488; color: #f5c070; }
 .owner-claim summary { cursor: pointer; }
+
+/* Profil → Einstellungen: Sprungleiste (bleibt beim Scrollen oben) */
+.settings-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: var(--bg, #0b1220); }
+.settings-nav .chip-btn { padding: 5px 12px; font-size: .85rem; }
+[id^="set-"] { scroll-margin-top: 56px; }
+.section-intro { margin: 0 0 4px; }

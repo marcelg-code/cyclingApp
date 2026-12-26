@@ -54,7 +54,7 @@ export interface CommunityAchievement { key: string; at: number; kind: string; i
 export type FeedItem =
   | { type: "activity"; at: number; author: CommunityAuthor; activity: CommunityActivity }
   | { type: "achievement"; at: number; author: CommunityAuthor; achievement: CommunityAchievement };
-export interface CommunityMember extends CommunityAuthor { joinedAt: number; isMe: boolean; following: boolean; connected?: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
+export interface CommunityMember extends CommunityAuthor { joinedAt: number; isMe: boolean; admin?: boolean; following: boolean; connected?: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
 /** Gemeinsam fahren: verbundener Mitfahrer (Werte wie gesendet, ageSec = Alter beim Abruf) */
 export interface LiveRider extends LiveUpdate { author: CommunityAuthor; ageSec: number }
 export interface LiveBoardView { sharing: boolean; riders: LiveRider[]; waves: { author: CommunityAuthor; at: number }[] }

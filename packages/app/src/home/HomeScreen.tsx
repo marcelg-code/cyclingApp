@@ -22,7 +22,7 @@ interface Props {
   onTab: (t: HomeTarget) => void;
   onOpenRide: (id: string) => void;
   onRideWorkout: (workoutId: string) => void;
-  onOpenProfile: (section: "record" | "settings") => void;
+  onOpenProfile: (section: "record" | "rider" | "settings") => void;
   /** aktuelle FTP fuer die Watt in der Trainings-Vorschau (sonst Profil) */
   ftp?: number;
   /** geplante Einheit (intervals.icu/TrainingPeaks) als eigenes Workout uebernehmen und fahren */
@@ -134,7 +134,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   return (
     <div className="home">
       <section className="panel home-hero" style={{ ["--accent" as string]: profile.avatar?.color ?? "#3da5ff" }}>
-        <button className="hh-avatar" onClick={() => onOpenProfile("settings")} title="Avatar und Profil bearbeiten"><AvatarView avatar={profile.avatar?.style === "rider" && profile.avatar.rider ? { ...profile.avatar, rider: effectiveLook(profile.avatar.rider, progress) } : profile.avatar} name={profile.name} size={72} /></button>
+        <button className="hh-avatar" onClick={() => onOpenProfile("rider")} title="Avatar und Profil bearbeiten"><AvatarView avatar={profile.avatar?.style === "rider" && profile.avatar.rider ? { ...profile.avatar, rider: effectiveLook(profile.avatar.rider, progress) } : profile.avatar} name={profile.name} size={72} /></button>
         <div className="hh-text">
           <h2>{greeting(hour)}, {profile.name || "Fahrer"}!</h2>
           <p className="muted">{last[0] ? `Letzte Fahrt ${new Date(last[0].startedAt).toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit" })} · ${fmtNum(t.distanceKm)} km insgesamt` : "Schön, dass du da bist – leg los mit deiner ersten Fahrt."}</p>
@@ -269,7 +269,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
               <Ring value={goal ? done / goal.value : 0} label={goal ? `${Math.min(999, Math.round((done / goal.value) * 100))} %` : `${Math.round(done * 60)}`} sub={goal ? "Ziel" : "min"} color={goal && done >= goal.value ? "#33d17a" : "#3da5ff"} />
               <div>
                 <b className="hw-big">{goalText}</b>
-                <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("settings")}>Wochenziel festlegen</button>}</small>
+                <small className="muted">{goal ? (done >= goal.value ? "Wochenziel erreicht 🎯" : `noch ${goal.metric === "hours" ? `${Math.round((goal.value - done) * 60)} min` : `${fmtNum(goal.value - done)} ${goal.metric === "km" ? "km" : "TSS"}`}`) : <button className="link-btn small" onClick={() => onOpenProfile("rider")}>Wochenziel festlegen</button>}</small>
               </div>
             </div>
             {weekZoneSum > 0 && (
@@ -313,7 +313,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
             <div className="hs-head"><span className="dev-sub">Nächste Ziele</span></div>
             <div className="hg-row"><span>🗺️ {milestone.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(milestone.progress * 100)}%` }} /></span><small className="muted">noch {fmtNum(milestone.remainingM / 1000)} km</small></div>
             {nextJersey && (
-              <button className="hg-row hg-link" onClick={() => onOpenProfile("settings")} title="Trikot im Avatar-Baukasten ansehen">
+              <button className="hg-row hg-link" onClick={() => onOpenProfile("rider")} title="Trikot im Avatar-Baukasten ansehen">
                 <span>👕 {nextJersey.name}</span><span className="mini-bar wide"><i style={{ width: `${Math.round(nextJersey.progress(progress) * 100)}%`, background: "#f6d32d" }} /></span><small className="muted">{nextJersey.hint}</small>
               </button>
             )}

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CIRCLE_FEATURES, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -303,15 +303,18 @@ export function createCommunityApp(o: AppOptions) {
     if (!origin || !host || origin !== `${secure ? "https" : "http"}://${host}`) throw new HttpError(403, "Nicht erlaubt");
   }
 
-  function webAuth(req: IncomingMessage): Member {
+  function webAuth(req: IncomingMessage, res: ServerResponse): Member {
     const t = readCookie(req);
     const r = t ? store.webSession(t, now()) : null;
     if (!r) { rateLimit(`ip:${clientIp(req)}`); throw new HttpError(401, "Nicht angemeldet"); }
     rateLimit(`m:${r.member.communityId}`);
     // Handy-Ansicht fuer den Kreis gesperrt oder Kreis pausiert: kein Zugang (der Web-Zugang bleibt, gilt aber nicht)
     if (!store.policy(r.member).web) throw new HttpError(403, "Die Handy-Ansicht ist für dich gerade nicht freigeschaltet");
-    // „Zuletzt genutzt“ nur stuendlich speichern (keine Schreiblast je Anfrage)
-    if (now() - r.session.lastUsed > 3600_000) { r.session.lastUsed = now(); void store.save(); }
+    // Genutzt: gleitend verlaengern (hoechstens stuendlich gespeichert), Cookie mit neuer Laufzeit
+    if (store.touchWebSession(r.session, now())) {
+      void store.save();
+      res.setHeader("Set-Cookie", `${COOKIE}=${t}; Max-Age=${Math.floor(WEB_SESSION_TTL_MS / 1000)}; ${cookieAttrs}`);
+    }
     return r.member;
   }
 
@@ -339,7 +342,7 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { ok: true });
     }
     if (m !== "GET") throw new HttpError(405, "Nur lesen");
-    const me = webAuth(req);
+    const me = webAuth(req, res);
     if (p === "/web/api/me") return send(res, 200, { me: author(me) });
     if (p === "/web/api/feed") {
       const scope = url.searchParams.get("scope") === "following" ? "following" : "all";
@@ -400,7 +403,7 @@ export function createCommunityApp(o: AppOptions) {
     const ws = weekStart(now());
     const week = (store.data.activities[m.communityId] ?? []).filter((a) => a.startedAt >= ws);
     return {
-      ...author(m), joinedAt: m.joinedAt, isMe: m.communityId === me.communityId, following: following.has(m.communityId), connected: connected.has(m.communityId),
+      ...author(m), joinedAt: m.joinedAt, isMe: m.communityId === me.communityId, admin: store.isOwner(m), following: following.has(m.communityId), connected: connected.has(m.communityId),
       week: { rides: week.length, hours: week.reduce((s, a) => s + a.durationSec, 0) / 3600, km: week.reduce((s, a) => s + a.distanceKm, 0) },
       total: { rides: (store.data.activities[m.communityId] ?? []).length },
     };

@@ -129,10 +129,17 @@ describe("Kreise und Verwalter", () => {
     expect(a.token).toBeTruthy();
     await joinWith(inv.body.code, "Ben");
     expect((await post("/v1/join", { invite: inv.body.code, displayName: "Dritter" })).status).toBe(403);
-    // Ablauf
+    // Ablauf: der Code verfällt – wer damit beigetreten ist, bleibt Mitglied (Zugang unbegrenzt bis auf Widerruf)
     const short = (await post("/v1/owner/invites", { circleId: inner.id, days: 1 }, asOwner)).body.code;
+    const early = await joinWith(short, "Rechtzeitig");
     now += DAY + 1;
     expect((await post("/v1/join", { invite: short, displayName: "Zu spät" })).status).toBe(403);
+    now += 3 * 365 * DAY; // drei Jahre ohne Nutzung
+    expect((await call("/v1/me", { token: early.token })).status).toBe(200);
+    expect((await call("/v1/me", { token: a.token })).status).toBe(200);
+    // erst Entfernen durch den Verwalter beendet den Zugang
+    expect((await call(`/v1/owner/members/${early.publicId}`, { method: "DELETE", ...asOwner })).body.removed).toBe(true);
+    expect((await call("/v1/me", { token: early.token })).status).toBe(401);
     // Widerruf
     const rev = (await post("/v1/owner/invites", { circleId: inner.id }, asOwner)).body.code;
     expect((await call(`/v1/owner/invites/${rev}`, { method: "DELETE", ...asOwner })).body.revoked).toBe(true);
@@ -176,6 +183,11 @@ describe("Kreise und Verwalter", () => {
     // Verwalter sieht alle
     const mo = names(await call("/v1/members", { token: owner.token }));
     for (const n of ["Anna", "Inga", "Xaver", "Yara"]) expect(mo).toContain(n);
+    // Admin-Tag: genau der Verwalter, für alle Mitglieder sichtbar
+    for (const t of [x.token, ina.token, owner.token]) {
+      const ms = (await call("/v1/members", { token: t })).body.members as { displayName: string; admin: boolean }[];
+      expect(ms.filter((m) => m.admin).map((m) => m.displayName)).toEqual(["Chef"]);
+    }
     // Mitglieder erfahren nichts über Kreise
     for (const r of [await call("/v1/me", { token: x.token }), await call("/v1/members", { token: x.token }), await call("/v1/feed", { token: x.token }), await call("/v1/dashboard", { token: x.token })]) {
       expect(r.text).not.toContain("Bekannte weit weg"); expect(r.text).not.toContain("Engster Kreis"); expect(r.text).not.toContain(far.id);

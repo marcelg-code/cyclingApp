@@ -243,11 +243,11 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
           <RememberHint />
           <div className="conn-list">
             {row("trainer", <IconTrainer />, "Trainer", tr.st, sub(trainer, tr, "Leistung & Widerstand", "trainer", "antreten"), trainer ? `${Math.round(trainer.values.power ?? 0)} W` : null)}
-            {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} hint="Wahoo KICKR (FTMS) – Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
+            {open === "trainer" && <RolePanel manager={manager} role="trainer" devices={devices} hint="Smarte Trainer mit FTMS (Wahoo KICKR, Zwift Hub, Tacx NEO, Elite, Saris …), ältere KICKR (Wahoo-Protokoll), ältere Tacx (FE-C) oder Leistungsmesser. Zwift, Wahoo-App und andere Trainingsapps vorher schließen." />}
             {row("controller", <IconGamepad />, "Steuerung", cs, ctrlText, realCtrlOn.length ? `${realCtrlOn.length}/2` : null)}
             {open === "controller" && <ControllerPanel manager={manager} devices={devices} map={map} onMap={(m) => { setMap(m); saveControllerMap(m); }} />}
             {row("heartRate", <IconHeart />, "Herzfrequenz", hs.st, sub(hr, hs, "nicht verbunden", "heartRate", "an der Uhr „HF übertragen“"), hr?.values.heartRate ? `${hr.values.heartRate}` : null)}
-            {open === "heartRate" && <RolePanel manager={manager} role="heartRate" devices={devices} hint="Garmin-Uhr: auf der Uhr „Herzfrequenz übertragen“ starten. Auch Brustgurte (Bluetooth) gehen." />}
+            {open === "heartRate" && <RolePanel manager={manager} role="heartRate" devices={devices} hint="Jeder Bluetooth-Pulsmesser: Garmin-Uhr („Herzfrequenz übertragen“ starten), Brustgurte (Garmin HRM, Polar H10, Wahoo TICKR …), Armbänder (Polar Verity, Scosche)." />}
           </div>
         </div>
       )}
@@ -316,7 +316,7 @@ function RolePanel({ manager, role, devices, hint }: { manager: DeviceManager; r
       {real && real.state !== "disconnected" && (
         <div className={`dev-row ${real.state === "connected" ? "on" : ""}`}>
           <span className={`dot ${real.state}`} />
-          <div><b>{real.name}</b><small>{stateText(real)}{real.error ? ` – ${real.error}` : ""}</small></div>
+          <div><b>{real.name}</b><small>{stateText(real)}{real.protocol && real.state === "connected" ? ` · ${real.protocol}` : ""}{real.error ? ` – ${real.error}` : ""}</small></div>
           {real.state === "connected" && <button className="btn sm" onClick={() => void userDisconnect(manager.get(real.id))}>Trennen</button>}
         </div>
       )}

@@ -65,7 +65,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | Fehlermeldungen verraten Geheimnisse | Fehlertexte von Strava/Wahoo werden vor Anzeige und Log bereinigt (kein HTML, token-artige Zeichenketten ≥ 24 Zeichen geschwärzt, gekürzt). Token-Erneuerung läuft nur einmal gleichzeitig (Strava/Wahoo tauschen das Refresh-Token bei jeder Erneuerung). |
 | Manipulierte Eingaben | Validierung aller API-Eingaben (Format, Typ, Größe max. 16 MB), Pfad-Traversal-Schutz, kaputte %-Kodierung → 400, JSON-Pflicht. Profil, Pläne, eigene Workouts und Räder werden beim Laden geprüft (kaputte Einträge verhindern den Start nicht; Rahmenfarbe nur `#rrggbb`). |
 | Community-Server: Durchprobieren von Einladungs-/Wiederherstellungscodes | Rate-Limit für Anfragen ohne oder mit ungültigem Zugang je **IP** (nicht je frei wählbarem Header), für angemeldete Mitglieder je Mitglieds-ID; Beitreten/Wiederherstellen max. 10 je IP und Minute; abgelaufene Zähler werden einzeln entfernt (kein globales Zurücksetzen). Hinter einem Reverse Proxy `COMMUNITY_TRUST_PROXY=1` setzen (Client-IP = letzter Eintrag in `X-Forwarded-For`, nicht vom Client fälschbar) – sonst teilen sich alle die Proxy-IP. |
-| Community am Handy (Web-Ansicht): Kontoübernahme, CSRF, XSS | Eigener Web-Zugang **nur zum Lesen** statt des Desktop-Tokens, ausgestellt gegen einen einmaligen Kopplungscode (40 Bit, 10 min, als Hash im RAM, Anmelden max. 10/min je IP). Cookie `__Host-rideapp` `HttpOnly; Secure; SameSite=Strict`, serverseitig nur SHA-256, max. 5 Geräte, max. 90 Tage, in RideApp einzeln abmeldbar; Wiederherstellen/Austreten beendet alle. Login/Logout nur mit passender `Origin` (und `Sec-Fetch-Site`), nur JSON, kein CORS; alle anderen Web-Routen nur `GET`. CSP `default-src 'none'; script-src 'self'; connect-src 'self'`, keine Inline-Skripte, Inhalte nur als Text (kein `innerHTML`). Getestet (`server/test/web.test.ts`, 8 Tests). |
+| Community am Handy (Web-Ansicht): Kontoübernahme, CSRF, XSS | Eigener Web-Zugang **nur zum Lesen** statt des Desktop-Tokens, ausgestellt gegen einen einmaligen Kopplungscode (40 Bit, 10 min, als Hash im RAM, Anmelden max. 10/min je IP). Cookie `__Host-rideapp` `HttpOnly; Secure; SameSite=Strict`, serverseitig nur SHA-256, max. 5 Geräte, gültig solange genutzt (gleitend 90 Tage ab letzter Nutzung, danach abgelaufen), in RideApp einzeln abmeldbar; Wiederherstellen/Austreten beendet alle. Login/Logout nur mit passender `Origin` (und `Sec-Fetch-Site`), nur JSON, kein CORS; alle anderen Web-Routen nur `GET`. CSP `default-src 'none'; script-src 'self'; connect-src 'self'`, keine Inline-Skripte, Inhalte nur als Text (kein `innerHTML`). Getestet (`server/test/web.test.ts`, 8 Tests). |
 | Clickjacking, Referrer-Leaks | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (App: nur Bluetooth; Web-Ansicht: Kamera, Mikrofon, Standort, Zahlung aus). |
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
@@ -86,7 +86,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
   Token/Wiederherstellungscode nur gehasht. Teilen standardmäßig aus; geteilt werden nur Zusammenfassungen (keine Rohdaten, kein GPS,
   kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung.
   Web-Ansicht am Handy: Server speichert je Gerät nur den SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“),
-  max. 5 Geräte, 90 Tage; Kopplungscodes nur im Arbeitsspeicher.
+  max. 5 Geräte, gleitend 90 Tage ab letzter Nutzung; Kopplungscodes nur im Arbeitsspeicher.
 - Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
   Dienst (HTTPS, feste Allowlist, `redirect: error`, Zeitlimits, Größenlimits, max. 2 bzw. 1 parallele Anfragen, Kennung `RideApp/<Version>`
   ohne persönliche Daten). Gesendet werden nur Kachelnummern bzw. Pin-Koordinaten. Kacheln liegen 30 Tage unter `%APPDATA%\RideApp\tiles`.
@@ -168,7 +168,7 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
 - Kreise (Name, Freischaltungen, Sichtbarkeit, pausiert) und der Kreis je Mitglied; Verwalter: Community-ID und **nur der SHA-256 des Verwalter-Schlüssels**
 - Fahrt-Details nur bei eingeschaltetem Häkchen (max. 600 je Mitglied, älter als 400 Tage wird gelöscht; Ausschalten/Austreten löscht sofort)
 - „Meine Statistik“ mit demselben Häkchen: Level/Titel/Tropfen und Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS, 7 Zonen-Sekunden; max. 5.500 Tage, Anfrage max. 1 MiB) und Wochenziel – nur für das Mitglied selbst lesbar, Ausschalten/Austreten löscht sofort
-- Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, 90 Tage
+- Web-Ansicht: je Gerät nur SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“), Zeitpunkte; max. 5 Geräte, gleitend 90 Tage ab letzter Nutzung
 - **nur im Arbeitsspeicher:** Live-Werte (verfallen nach 60 s), Kopplungscodes (10 min), Verwalter-Einmal-Code (15 min, 5 Versuche), Anfragen-Zähler je IP/Mitglied
 - **nie gespeichert:** IP-Adressen (nur kurz als Zähler im Arbeitsspeicher), E-Mail, Rohdaten, GPS, Gewicht. Das Server-Log enthält nur Ereignisse ohne Namen und Werte
   („Neues Mitglied“, „Mitglied ausgetreten“).
@@ -195,6 +195,15 @@ Härtung: [COMMUNITY-SERVER.md](COMMUNITY-SERVER.md).
 - Rechte wirken auf dem **Server**, nicht nur in der App: Feed, Mitglieder, Dashboard, Folgen, Live, Details und Web-Ansicht
   prüfen Kreis-Freischaltung und gegenseitige Sichtbarkeit bei jeder Anfrage. Pausierte Kreise: alles 403 außer eigenen Status ansehen und eigene Daten löschen (Löschen geht immer).
 - Mitglieder sehen keine Kreis-Namen, keine Einladungen und keine Community-IDs anderer – auch der Verwalter nicht (nur öffentliche Kennungen).
+- **Keine Verwaltung am Handy** (geprüft, bewusst nicht umgesetzt): Der Verwalter-Schlüssel müsste dafür im Browser einer öffentlichen
+  Seite liegen. Jede Lücke dort wäre volle Kontrolle über die Community. Die Handy-Ansicht bleibt nur lesend. Begründung:
+  [COMMUNITY.md](COMMUNITY.md#kreise-und-verwaltung-nur-der-verwalter).
+- Mitgliedschaften laufen nicht ab (nur Entfernen, Pausieren oder Austreten beendet sie). Einladungscodes laufen nach der
+  eingestellten Zeit ab. Getestet in `server/test/circles.test.ts` (drei Jahre ohne Nutzung → Zugang gilt, nach Entfernen → 401).
+
+**Geräte (Bluetooth):** Die Trainer-Treiber (`packages/devices`) prüfen eingehende Daten auf Länge und, bei Tacx FE-C, auf die
+Prüfsumme. Kaputte Meldungen werden verworfen, Zielwerte auf gültige Bereiche begrenzt (0–2000 W, Steigung ±40 % bei FTMS bzw.
+±100 % beim Wahoo-Protokoll). Nur von der Seite aus, nach einem Klick im Browser-Dialog, gibt es Zugriff auf ein Gerät (Web Bluetooth).
 
 ## Grenzen (ehrlich)
 - Wer dein Windows-Benutzerkonto nutzen kann (oder Schadsoftware darin), kann DPAPI-Daten entschlüsseln. Das gilt für jede lokale App.

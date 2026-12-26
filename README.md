@@ -1,9 +1,11 @@
 # RideApp
 
+> **Im Hauptzweig (nach 1.7.0):** **Watt-Lock** in der freien Fahrt (feste Watt wie im Training: Hoch + Runter 3 s halten, ±1 W, gehalten ±5 W), **mehr Trainer** (Tacx FE-C, ältere KICKR mit Wahoo-Protokoll, Leistungsmesser – [Kompatible Geräte](docs/GERAETE.md)), Zwift Click v2, Fahrbild ohne Nachhängen und mit sichtbarem Tempo (Leitpfosten, Fahrtwind), Profil getrennt in **Fahrerprofil** und **Einstellungen**, Handy-Zugang bleibt angemeldet, solange er genutzt wird.
+>
 > **Version 1.7.0** – neu: **Community verwalten in der App** (nur der Betreiber, ohne SSH): Einladungscodes je Kreis (engster Kreis, Freunde, Bekannte …), Funktionen je Kreis freischalten, Pausieren, Mitglieder verschieben oder entfernen; schnellere Trainingsliste; seit 1.6 **Beratung bei der Trainingswahl** (passt das Training zu deiner Form?), Zurück-Knopf, bekannte Geräte verbinden nach etwa einer Sekunde; seit 1.5 geplante Einheiten aus **TrainingPeaks** (über intervals.icu) auf Home fahren, Trainingsdateien (ZWO, MRC, ERG) importieren, Herkunft eigener Strecken, Fahrbild doppelt so oft aktualisiert (0,5 s) mit Steigungen so steil wie die Strecke, Wochen-Säulen auf Home anklickbar, Form/Fitness mit Zehnteln; **Korrektur**: Strecken-Modus schickt dem Trainer jetzt den vollen Luftwiderstand (FE-C/FTMS-Definition); seit 1.4 Handy-Ansicht mit antippbaren Wochen-Tagen und Zurück per Wischen; seit 1.3 Handy-Start in „Ich“ mit Woche, Fitness & Form und Fahrten-Filter; seit 1.2 überarbeitetes Fahrbild und Trainingslehre im „Wissen“. Seit 1.0 vollständig und mit echtem Rad getestet. Download: [Releases](../../releases) · Anleitung: [INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)
 
-Trainings-App fürs Indoor-Radtraining mit **Wahoo KICKR Core**, Herzfrequenz von der **Garmin-Uhr** (HF-Broadcast)
-und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
+Trainings-App fürs Indoor-Radtraining mit smarten Trainern (**Wahoo KICKR**, Zwift Hub, Tacx, Elite, Saris … – FTMS, Tacx FE-C,
+Wahoo-Protokoll; [Kompatible Geräte](docs/GERAETE.md)), Herzfrequenz von **Garmin-Uhr** oder Brustgurt und **Zwift Click/Play/Ride** als Controller. Läuft unter Windows als eigenes App-Fenster – alle Daten bleiben auf deinem Rechner.
 
 | Home | Fahren | Community |
 |---|---|---|
@@ -21,7 +23,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Home**: Tageszusammenfassung mit Empfehlung für heute (Klick zeigt den Aufbau des Trainings), **geplanter Einheit aus intervals.icu/TrainingPeaks**, Wochenziel (auf Zehntel, z. B. 6,5 h) mit Zeit je Leistungszone pro Tag – Klick auf einen Tag öffnet die Fahrt –, Level, Form (mit einer Nachkommastelle), letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
   (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe;
-  **Anstiege sind sichtbar** (Straße steigt als Rampe, jeder Abschnitt so steil wie seine echte Steigung, Wiegetritt, Höhenvorschau 2 km in Steigungsfarben), ruhiges Bild ohne Springen (Physik und Bild 2× pro Sekunde),
+  **Anstiege sind sichtbar** (Straße steigt als Rampe, jeder Abschnitt so steil wie seine echte Steigung, Wiegetritt, Höhenvorschau 2 km in Steigungsfarben), ruhiges Bild ohne Springen und ohne Nachhängen (Kilometerschilder und Steigung genau an der gefahrenen Stelle),
+  **Tempo sichtbar** (Leitpfosten alle 25 m, Fahrbahnmarkierung, Fahrtwind-Streifen ab ~25 km/h),
   Schräglage physikalisch (tan φ = v²/(g·r)) – auch auf importierten GPS-Strecken (Höhenfehler am Start werden geglättet)
   des nächsten Blocks; Zielbox mit Zeitbalken und Vorschau „Danach“,
   Belastungsblöcke mit Sternen und anpassbarer Intensität (z. B. 95 %), Bestwerte heute vs. 90 Tage (neuer Bestwert wird sofort gemeldet), kompakte Symbolleiste (HF, Kadenz, Tempo, kcal, Level)
@@ -39,8 +42,12 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   erscheint die **geplante Einheit des Tages** auf Home – auch aus TrainingPeaks, wenn dessen Kalender mit intervals.icu verbunden ist
   (die offizielle TrainingPeaks-API gibt es nur für Partnerfirmen) – mit einem Klick zum Fahren ([docs/TRAINING.md](docs/TRAINING.md))
 - Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind (meist nach etwa einer Sekunde; bis dahin „sucht …“); **‹ Zurück** oben links (auch Alt+← und Maus-Zurück)
-- **Zwift Click / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, Watt ±10 W oder virtuelle Gänge im Strecken-Modus),
-  A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Modus (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
+- **Zwift Click (auch v2) / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, virtuelle Gänge im Strecken-Modus),
+  A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Watt-Lock (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
+- **Watt-Lock** in der freien Fahrt: feste Watt wie im Training, ohne Workout. Einschalten mit Hoch + Runter gemeinsam 3 s halten (Controller oder ↑+↓),
+  L, Z oder Knopf; Startwert = aktuelle Leistung, dann ±1 W je Schaltschritt, gehalten ±5 W, groß ±10 W; Schloss und farbiger Rahmen an der Zielbox
+- **Trainer aller gängigen Hersteller**: Protokoll wird beim Verbinden erkannt – FTMS (KICKR ab 2020, Zwift Hub, Tacx NEO 2T, Elite, Saris, JetBlack, Wattbike …),
+  Tacx FE-C über Bluetooth (ältere Tacx), Wahoo-Protokoll (ältere KICKR/SNAP), Leistungsmesser nur zum Messen; Pulsmesser mit Bluetooth-Standard ([docs/GERAETE.md](docs/GERAETE.md))
 - **Verpflegungsplan** je Training (Kohlenhydrate, Trinken, Natrium; vorher/während/nachher) mit Erinnerungen im Fahrbild (quittieren mit A) ([docs/FUELING.md](docs/FUELING.md))
 - **Wahoo ELEMNT BOLT**: neue Outdoor-Fahrten beim Start anzeigen, erst nach „Übernehmen“ ins Tagebuch; geplante Touren ans
   Wahoo-Konto senden ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
@@ -88,10 +95,10 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 
 1. Unter [Releases](../../releases) die neueste `RideApp.exe` herunterladen (keine Installation nötig).
 2. Doppelklick → es öffnet sich ein App-Fenster (Edge oder Chrome). Das kleine Konsolenfenster offen lassen.
-3. Oben rechts das Verbindungs-Symbol (neben dem Fahrrad) → KICKR, Garmin-Uhr und ggf. Zwift Play (links + rechts) koppeln.
+3. Oben rechts das Verbindungs-Symbol (neben dem Fahrrad) → Trainer, Pulsmesser (z. B. Garmin-Uhr) und ggf. Zwift Play (links + rechts) koppeln. Welche Geräte gehen: [docs/GERAETE.md](docs/GERAETE.md).
 
 Ausführlich inkl. SmartScreen-Hinweis, Training fahren/beenden, Updates und Datensicherung: **[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md)**
-Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** · Zwift-Fahrten übernehmen: **[docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md)** ·
+Kompatible Geräte: **[docs/GERAETE.md](docs/GERAETE.md)** · Strava: **[docs/STRAVA.md](docs/STRAVA.md)** · Wahoo: **[docs/WAHOO.md](docs/WAHOO.md)** · Zwift Controller: **[docs/CONTROLLER.md](docs/CONTROLLER.md)** · Zwift-Fahrten übernehmen: **[docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md)** ·
 Community: **[docs/COMMUNITY.md](docs/COMMUNITY.md)** · eigener Community-Server: **[docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)** ·
 Sicherheit & Datenschutz: **[docs/SECURITY.md](docs/SECURITY.md)** · Fahrmodell: **[docs/PHYSICS.md](docs/PHYSICS.md)** ·
 Outdoor: **[docs/OUTDOOR.md](docs/OUTDOOR.md)** · Verpflegung: **[docs/FUELING.md](docs/FUELING.md)** ·
@@ -118,7 +125,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 
 ### Struktur
 - `packages/core` – reine Logik: Profil, Zonen, Metriken, Workouts, Kategorien, Bestwerte, TCX/GPX/FIT, Physik-Modell
-- `packages/devices` – DeviceManager, BLE-Treiber (FTMS mit Bestätigung/Wiederholung, HF, Zwift), Simulatoren
+- `packages/devices` – DeviceManager, BLE-Treiber (Trainer: FTMS mit Bestätigung/Wiederholung, Tacx FE-C, Wahoo, Cycling Power – `trainerProtocols.ts`; HF; Zwift), Simulatoren
 - `packages/app` – React-UI, Session, Persistenz (IndexedDB/Dexie), Strava-Client (spricht nur mit dem lokalen Dienst)
 - `packages/desktop` – lokaler Dienst (nur 127.0.0.1): liefert die App aus, öffnet das App-Fenster, kapselt Strava, Wahoo,
   intervals.icu, Community, Karten, Wetter; Build zur EXE
@@ -127,8 +134,9 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-520 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
-(Reconnect, verlorene Antworten, hängende Schreibbefehle), ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
+541 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+(Reconnect, verlorene Antworten, hängende Schreibbefehle, Protokoll-Erkennung FTMS/FE-C/Wahoo/Cycling Power), Fahrbild ohne Nachhängen,
+Befehle mit Halten/Wiederholung/Watt-Lock-Kombination, ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht
 (Einmal-Code, Cookie-Flags, CSRF, Geräte-Limit, CSP). Die CI
 (Windows + Ubuntu) baut zusätzlich App und Server, startet den Server einmal und prüft die Abhängigkeiten.

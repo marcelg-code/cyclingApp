@@ -12,7 +12,7 @@ const min = (m: number) => m * 60;
 
 /** Mitgelieferte Trainingskollektion (in % FTP). Wird auch vom Demo-Generator genutzt. */
 const BASE_LIBRARY: Workout[] = [
-  { version: 1, id: "free", name: "Freies Fahren", description: "Zielwatt frei mit ↑ ↓ steuern", steps: [] },
+  { version: 1, id: "free", name: "Freies Fahren", description: "Strecke mit Gängen (↑ ↓) – Watt-Lock mit L oder ↑+↓ 3 s halten", steps: [] },
 
   // ---------- Erholung ----------
   {

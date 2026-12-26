@@ -73,15 +73,12 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     expect(document.querySelector(".overlay")).toBeNull();
   });
 
-  it("Freie Fahrt: Z wechselt in den Strecken-Modus, Schalten aendert den Gang und den Widerstand", { timeout: 60_000 }, async () => {
-    const { trainer, press } = await setup();
+  it("Freie Fahrt: Strecken-Modus mit Gaengen; Watt-Lock per Hoch + Runter 3 s, ±1 W, gehalten ±5 W, Z loest", { timeout: 60_000 }, async () => {
+    const { trainer, press, down, up } = await setup();
     fireEvent.change(screen.getByLabelText("Strecke wählen"), { target: { value: "waldwellen" } });
     await press("a");
     await tick(2);
-    await press("plus");
-    expect(trainer.targetPower).toBe(160); // ERG: +10 W
-    await press("z");
-    await tick(2);
+    // Standard: Strecken-Modus mit Gaengen
     expect(hud()).toMatch(/Gang · Strecke/);
     expect(hud()).toMatch(/12\/24/);
     expect(trainer.mode).toBe("sim");
@@ -98,27 +95,52 @@ describe("Zwift Controller, Strecken-Modus und Verpflegung im Fahrmodus", () => 
     await press("up"); // grosser Schritt +3
     await tick(1);
     expect(hud()).toMatch(/18\/24/);
-    await press("z"); // zurueck zu ERG
+    // Watt-Lock per Kombination: Hoch + Runter gemeinsam 3 s halten (mit Ring-Anzeige)
+    await down("plus"); await down("minus");
+    await tick(1);
+    expect(document.querySelector(".hold-skip")!.textContent).toMatch(/Watt-Lock in 2 s an/);
+    await tick(2);
+    await up("plus"); await up("minus");
     await tick(1);
     expect(trainer.mode).toBe("erg");
+    expect(hud()).toMatch(/🔒 Watt-Lock/);
+    const w0 = trainer.targetPower;
+    expect(w0 % 5).toBe(0);
+    expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Hoch \+ Runter → 🔒 Watt-Lock \d+ W/);
+    await press("plus"); await press("plus"); // je +1 W
+    expect(trainer.targetPower).toBe(w0 + 2);
+    await press("minus");
+    expect(trainer.targetPower).toBe(w0 + 1);
+    await press("up"); // grosser Schritt +10 W
+    expect(trainer.targetPower).toBe(w0 + 11);
+    // gehalten: nach 0,6 s alle 0,25 s +5 W
+    await down("plus");
+    await act(async () => { vi.advanceTimersByTime(600 + 2 * 250 + 10); });
+    await up("plus");
+    expect(trainer.targetPower).toBe(w0 + 11 + 1 + 3 * 5);
+    await press("z"); // Z: Watt-Lock aus
+    await tick(1);
+    expect(trainer.mode).toBe("sim");
+    expect(hud()).toMatch(/Gang · Strecke/);
   });
 
   it("Zwift Play wie in Zwift: linke Seite runter + Pfeile, rechte Seite hoch + A/B/Y/Z", { timeout: 60_000 }, async () => {
     const { trainer, press } = await setup();
     await press("a"); // rechts: Start
     await tick(2);
-    expect(trainer.targetPower).toBe(150);
+    expect(hud()).toMatch(/12\/24/);
     await press("shiftUpRight"); // rechte Schalttaste: schwerer
-    expect(trainer.targetPower).toBe(160);
+    expect(hud()).toMatch(/13\/24/);
     await press("shiftDownLeft"); await press("shiftDownLeft"); // linke Schalttaste: leichter
-    expect(trainer.targetPower).toBe(140);
+    expect(hud()).toMatch(/11\/24/);
     expect(document.querySelector(".hud-flash")!.textContent).toMatch(/Runterschalten links/);
     await press("up"); // linkes Steuerkreuz: grosser Schritt
-    expect(trainer.targetPower).toBe(165);
+    expect(hud()).toMatch(/14\/24/);
     await press("down");
-    expect(trainer.targetPower).toBe(140);
+    expect(hud()).toMatch(/11\/24/);
     await press("paddleLeft"); // Hebel: standardmaessig ohne Funktion
-    expect(trainer.targetPower).toBe(140);
+    expect(hud()).toMatch(/11\/24/);
+    expect(trainer.mode).toBe("sim");
   });
 
   it("Tastatur: N antippen ueberspringt nicht, N 5 s halten (mit Tasten-Wiederholung) schon", { timeout: 60_000 }, async () => {

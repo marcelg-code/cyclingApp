@@ -1,3 +1,4 @@
+import type { ProfileSection } from "./ProfileScreen";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import {
@@ -72,7 +73,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 /** Was „Zurück“ wiederherstellt */
-type View = { tab: Tab; infoTopic: string | null; openRide: string | null; profileSection: "record" | "settings" };
+type View = { tab: Tab; infoTopic: string | null; openRide: string | null; profileSection: ProfileSection };
 const sameView = (a: View, b: View) =>
   a.tab === b.tab && a.infoTopic === b.infoTopic && a.openRide === b.openRide && a.profileSection === b.profileSection;
 /** So viele Schritte merkt sich „Zurück“ */
@@ -131,7 +132,9 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const [openRide, setOpenRide] = useState<string | null>(null);
   /** Tagebuch mit geoeffnetem Import-Dialog starten (aus den Verbindungen) */
   const [diaryImport, setDiaryImport] = useState(false);
-  const [profileSection, setProfileSection] = useState<"record" | "settings">("record");
+  const [profileSection, setProfileSection] = useState<ProfileSection>("record");
+  const [profileFocus, setProfileFocus] = useState<string | undefined>(undefined);
+  useEffect(() => { if (tab !== "profile") setProfileFocus(undefined); }, [tab]);
 
   // Zurück: jede Ansicht (Reiter, Wissen-Thema, geöffnete Fahrt, Profil-Bereich) landet im Verlauf.
   // Über den Browser-Verlauf, damit auch Alt+← und die Zurück-Taste der Maus funktionieren.
@@ -289,8 +292,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onRidePlanned={(w) => { updateProfile(upsertCustomWorkout(profile, w)); if (ride.elapsed === 0) setWorkoutId(w.id); setTab("ride"); }}
           onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
         {tab === "info" && <KnowledgeScreen topic={infoTopic} />}
-        {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setTab("profile"); }} />}
-        {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection}
+        {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setProfileFocus("set-community"); setTab("profile"); }} />}
+        {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection} focus={profileSection === "settings" ? profileFocus : undefined}
           onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")}
           onOpenImport={() => { setOpenRide(null); setDiaryImport(true); setTab("diary"); }} />}
         </Suspense>
@@ -300,7 +303,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onShowAll={() => { setNewAch([]); setNewJerseys([]); setProfileSection("record"); setTab("profile"); }}
           onClose={() => { setNewAch([]); setNewJerseys([]); }} />
       )}
-      {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); try { sessionStorage.setItem(OPEN_INBOX_KEY, "1"); } catch { /* egal */ } setProfileSection("settings"); setTab("profile"); }}>Ansehen</button>
+      {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); try { sessionStorage.setItem(OPEN_INBOX_KEY, "1"); } catch { /* egal */ } setProfileSection("settings"); setProfileFocus("set-connections"); setTab("profile"); }}>Ansehen</button>
         <button className="btn sm ghost" onClick={() => setSyncNote(null)} aria-label="Hinweis schließen">✕</button></div>}
     </div>
   );

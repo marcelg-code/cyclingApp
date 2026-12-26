@@ -355,7 +355,7 @@ function Members() {
         {data.members.map((m) => (
           <li key={m.publicId}>
             <span className="ml-av"><AvatarView avatar={m.avatar} name={m.displayName} size={52} /><span className="ml-lvl" title={`Level ${m.level}`}>{m.level}</span></span>
-            <div className="ml-main"><b>{m.displayName}{m.isMe && <span className="chip">Du</span>}{m.connected && <span className="chip ok" title="Ihr folgt euch gegenseitig – beim gemeinsamen Fahren seht ihr euch live">verbunden</span>}</b>
+            <div className="ml-main"><b>{m.displayName}{m.isMe && <span className="chip">Du</span>}{m.admin && <span className="chip admin" title="Verwaltet die Community: Einladungen, Kreise und Freischaltungen">Admin</span>}{m.connected && <span className="chip ok" title="Ihr folgt euch gegenseitig – beim gemeinsamen Fahren seht ihr euch live">verbunden</span>}</b>
               <span className="ml-week" aria-hidden><i style={{ width: `${Math.min(100, (m.week.hours / Math.max(1, ...data.members.map((x) => x.week.hours))) * 100)}%` }} /></span>
               <small>Level {m.level} · diese Woche {m.week.rides} Fahrt{m.week.rides === 1 ? "" : "en"}, {fmtNum(m.week.hours, 1)} h, {fmtNum(m.week.km)} km · seit {new Date(m.joinedAt).toLocaleDateString("de-DE")}</small></div>
             {!m.isMe && <button className={`btn sm ${m.following ? "" : "primary"}`} disabled={busy === m.publicId} onClick={() => void toggle(m)}

@@ -111,6 +111,7 @@ h3 { font-size: 1.05rem; margin: 10px 0 6px; overflow-wrap: anywhere; }
 .member { display: flex; gap: 12px; align-items: center; }
 .grow { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .me-chip { color: var(--accent); border-color: var(--accent); }
+.admin-chip { color: #ffd166; border-color: #ffd16699; }
 
 /* Fahrt-Details */
 .details-btn { margin-top: 10px; }

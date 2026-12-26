@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FOLLOW_SNAP_M, MAX_LEAN, MAX_VISUAL_SLOPE, elevationAhead, followDistance, leanAngle, roadAhead, visualHeight, visualSlope } from "./worldView";
+import { DistanceFollower, FOLLOW_SNAP_M, MAX_LEAN, MAX_VISUAL_SLOPE, elevationAhead, followDistance, leanAngle, roadAhead, visualHeight, visualSlope } from "./worldView";
 import { buildVirtualRoute, courseFromLegs, despikeProfile, routeAt, trimEdgeArtifacts, virtualRoute, VIRTUAL_ROUTES, type VirtualRoute } from "./virtualRoutes";
 import { importActivityFile } from "./activityImport";
 import { makeUserRoute, virtualFromUserRoute } from "./userRoutes";
@@ -63,6 +63,72 @@ describe("followDistance", () => {
     for (let i = 0; i < 300; i++) d = followDistance(d, 101, 0, 0, 1 / 60);
     expect(d).toBeCloseTo(101, 1);
     expect(followDistance(102, 101, 0, 0, 1 / 60)).toBe(102); // nie zurueck
+  });
+});
+
+describe("DistanceFollower: Fahrbild haengt nicht nach", () => {
+  /**
+   * 30 km/h, Messwert alle 0,5 s (Takt), dazwischen viele andere Aktualisierungen (Trittfrequenz/HF alle ~0,13 s),
+   * die denselben Messwert noch einmal melden. 60 Bilder/s. Gemessen: Abstand Anzeige ↔ wahre Distanz.
+   */
+  function run(extraUpdates: boolean, speed = (_t: number) => 8.33, seconds = 60) {
+    const f = new DistanceFollower();
+    let truth = 0, t = 0, nextTick = 0.5, lastDist = 0, lastSpeed = speed(0), nextExtra = 0.13;
+    const dt = 1 / 60;
+    f.measure(0, lastSpeed, 0);
+    const errs: number[] = [];
+    while (t < seconds) {
+      t += dt;
+      truth += speed(t) * dt;
+      if (t >= nextTick) { lastDist = truth; lastSpeed = speed(t); f.measure(lastDist, lastSpeed, t * 1000); nextTick += 0.5; }
+      if (extraUpdates && t >= nextExtra) { f.measure(lastDist, lastSpeed, t * 1000); nextExtra += 0.13; }
+      const shown = f.frame(t * 1000, dt, true);
+      if (t > 5) errs.push(shown - truth);
+    }
+    const mean = errs.reduce((a, e) => a + e, 0) / errs.length;
+    return { mean, maxBehind: -Math.min(...errs), maxAhead: Math.max(...errs) };
+  }
+
+  it("andere Aktualisierungen (gleicher Messwert) verschieben den Zeitanker nicht – kein Rueckstand", () => {
+    const a = run(false), b = run(true);
+    expect(Math.abs(a.mean)).toBeLessThan(0.3);
+    expect(Math.abs(b.mean)).toBeLessThan(0.3);
+    expect(b.maxBehind).toBeLessThan(0.6);
+    expect(b.mean).toBeCloseTo(a.mean, 5);
+  });
+
+  it("Referenz: neuer Zeitanker bei jeder Aktualisierung (alter Fehler) liess das Bild Meter zurueckfallen", () => {
+    // Nachbau des alten Verhaltens: bei jeder Aktualisierung base/at neu setzen, auch ohne neuen Messwert
+    let truth = 0, t = 0, nextTick = 0.5, base = 0, at = 0, nextExtra = 0.13, shown: number | null = null;
+    const dt = 1 / 60, errs: number[] = [];
+    while (t < 60) {
+      t += dt; truth += 8.33 * dt;
+      if (t >= nextTick) { base = truth; at = t; nextTick += 0.5; }
+      if (t >= nextExtra) { at = t; nextExtra += 0.13; }
+      shown = followDistance(shown, base, 8.33, t - at, dt);
+      if (t > 5) errs.push(shown - truth);
+    }
+    const mean = errs.reduce((a, e) => a + e, 0) / errs.length;
+    expect(mean).toBeLessThan(-1); // im Mittel ~1,5 m hinten, mit mehr Geraeten (haeufigere Updates) bis ~4 m
+  });
+
+  it("Tempowechsel (Antritt/Abbremsen): Anzeige folgt dicht, nie rueckwaerts", () => {
+    const sp = (t: number) => (t % 20 < 10 ? 6 : 12);
+    const r = run(true, sp);
+    expect(r.maxBehind).toBeLessThan(4);
+    expect(r.maxAhead).toBeLessThan(4);
+    expect(Math.abs(r.mean)).toBeLessThan(0.8);
+  });
+
+  it("Stillstand: bleibt stehen; reset setzt nach Streckenwechsel neu", () => {
+    const f = new DistanceFollower();
+    f.measure(100, 0, 0);
+    expect(f.frame(16, 0.016, false)).toBe(100);
+    expect(f.frame(5000, 0.016, false)).toBe(100);
+    f.reset();
+    f.measure(5, 0, 6000);
+    expect(f.frame(6016, 0.016, true)).toBe(5);
+    expect(f.frame(6032, 0.016, true, true)).toBe(5);
   });
 });
 

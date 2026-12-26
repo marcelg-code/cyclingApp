@@ -68,7 +68,7 @@ export function WebAccess({ serverUrl }: { serverUrl: string | null }) {
           <ul className="web-sessions" aria-label="Verbundene Geräte">
             {sessions.map((s) => (
               <li key={s.id}>
-                <span>📱 <b>{s.label}</b><span className="muted small block">verbunden {fmtDate(s.createdAt)} · zuletzt {fmtDate(s.lastUsed)} · gültig bis {fmtDate(s.expiresAt)}</span></span>
+                <span>📱 <b>{s.label}</b><span className="muted small block">verbunden {fmtDate(s.createdAt)} · zuletzt {fmtDate(s.lastUsed)} · bleibt angemeldet, solange genutzt (sonst bis {fmtDate(s.expiresAt)})</span></span>
                 <button className="btn sm" disabled={busy} aria-label={`${s.label} abmelden`}
                   onClick={() => void run(async () => { await desktopApi.communityWebRevoke(s.id); await load(); })}>Abmelden</button>
               </li>

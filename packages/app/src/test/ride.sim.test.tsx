@@ -99,10 +99,15 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
 
   it("Free Ride: Pause durch Nichttreten, Weiterfahren durch Treten, kurze Fahrt wird nicht gespeichert", async () => {
     const { trainer } = await setup();
-    fireEvent.keyDown(window, { key: "ArrowUp" });
-    fireEvent.keyDown(window, { key: "ArrowUp" });
+    // Freie Fahrt startet im Strecken-Modus; L schaltet den Watt-Lock ein (Startwert auf 5 W gerundet), ↑ = +1 W
+    fireEvent.keyDown(window, { key: "l" });
     await act(async () => {});
-    expect(trainer.targetPower).toBe(170);
+    const w0 = trainer.targetPower;
+    expect(w0 % 5).toBe(0);
+    expect(trainer.mode).toBe("erg");
+    for (let i = 0; i < 2; i++) { fireEvent.keyDown(window, { key: "ArrowUp" }); fireEvent.keyUp(window, { key: "ArrowUp" }); }
+    await act(async () => {});
+    expect(trainer.targetPower).toBe(w0 + 2);
     fireEvent.keyDown(window, { code: "Space" }); // scharf
     await tick(3);
     trainer.setPedaling(false);

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, bikeLook, curvatureAt, followDistance, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
 
 /**
  * Pseudo-3D-Welt: Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke (Geometrie aus core/worldView).
- * - Anzeige-Distanz weich nachgefuehrt (followDistance): kein Vor-/Zurueckspringen bei den 1-Hz-Messwerten
+ * - Anzeige-Distanz weich nachgefuehrt (DistanceFollower): kein Vor-/Zurueckspringen, kein Nachhaengen – Zeitanker nur bei neuer Messung
+ * - Tempo sichtbar: Leitpfosten alle 25 m nah an der Strasse, Fahrbahnmarkierung, Fahrtwind-Streifen ab ~25 km/h
  * - Strasse vom Fahrer aus aufsummiert (roadAhead): Fahrer steht immer auf der Strassenmitte, Bild aendert sich stetig
  * - Hoehen ueberhoeht (visualHeight/visualSlope): jeder Abschnitt hat die scheinbare Steigung seiner echten Steigung; am Berg Wiegetritt
  * - Schraeglage physikalisch (leanAngle, tan φ = v²κ/g)
@@ -99,17 +100,23 @@ const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
 export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({
-    base: distM, at: performance.now(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0, shown: null as number | null, climb: 0, pitch: 0,
+    follow: new DistanceFollower(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0, climb: 0, pitch: 0, wind: 0,
     look: look ?? DEFAULT_RIDER, bike: bike ?? DEFAULT_BIKE, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
   });
 
-  // Neue 1-Hz-Werte uebernehmen; die Bewegung dazwischen wird interpoliert
+  // Neue Messung (Takt 0,5 s): nur dann den Zeitanker setzen – andere Aenderungen (Trittfrequenz, Farbe, HF …) duerfen
+  // die Hochrechnung nicht auf die alte Distanz zuruecksetzen, sonst haengt das Bild hinterher
   useEffect(() => {
     const s = state.current;
-    if (route !== s.route) s.shown = null; // andere Strecke: Anzeige neu setzen
-    s.base = distM; s.at = performance.now(); s.speedMs = speedMs; s.cadence = cadence; s.color = color; s.moving = moving; s.route = route;
+    if (route !== s.route) { s.follow.reset(); s.route = route; } // andere Strecke: Anzeige neu setzen
+    s.follow.measure(distM, speedMs, performance.now());
+    s.speedMs = speedMs;
+  }, [distM, speedMs, route]);
+  useEffect(() => {
+    const s = state.current;
+    s.cadence = cadence; s.color = color; s.moving = moving;
     s.look = look ?? DEFAULT_RIDER; s.bike = bike ?? DEFAULT_BIKE; s.gate = gate ?? null;
-  }, [distM, speedMs, cadence, color, moving, route, look, bike, gate]);
+  }, [cadence, color, moving, look, bike, gate]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -132,8 +139,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       const theme = THEMES[r.scenery];
       // Anzeige-Distanz: faehrt weich auf die gemessene Distanz zu, nie rueckwaerts (reduzierte Bewegung: genau der Messwert)
       const v = s.moving ? s.speedMs : 0;
-      s.shown = reduced ? s.base : followDistance(s.shown, s.base, v, (now - s.at) / 1000, dt);
-      const D = s.shown;
+      const D = s.follow.frame(now, dt, s.moving, reduced);
       s.crank = (s.crank + (s.moving ? (s.cadence / 60) * Math.PI * 2 * dt : 0)) % (Math.PI * 2);
 
       // Blick hebt sich am Berg (Horizont sinkt), bergab senkt er sich: der kommende Anstieg bleibt unter der Zielbox sichtbar
@@ -193,7 +199,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       const g = s.gate;
       let gateAt: number | null = null;
       if (g && s.moving) {
-        const rem = g.remainingSec - (reduced ? 0 : Math.min(1.2, (now - s.at) / 1000));
+        const rem = g.remainingSec - (reduced ? 0 : Math.min(1.2, s.follow.sinceMeasure(now)));
         const target = gateDistance(D, s.speedMs, rem);
         if (s.gateD === null || g.label !== s.gateLabel || Math.abs(target - s.gateD) > 400) s.gateD = target;
         else s.gateD += (target - s.gateD) * Math.min(1, dt * 1.5);
@@ -243,6 +249,8 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         }
         // Laternen (Stadt): beide Seiten, warmes Licht
         if (grid && theme.lamps && a.k % theme.lamps === 0 && a.z > 4) drawLamps(ctx, a.x, a.y, a.w, f / a.z, fog);
+        // Leitpfosten alle 25 m beidseits: nah am Fahrer gut sichtbar, zeigen das Tempo (wie an der Landstrasse)
+        if (grid && !theme.lamps && a.k % POST_EVERY === 0 && a.z > 2.5 && a.z < 120) drawPosts(ctx, a.x, a.g, a.y, a.w, f / a.z, fog, theme.leftOnly ?? false);
         // Kilometerschild
         const dHere = a.k * SEG;
         if (grid && Math.floor(dHere / 1000) !== Math.floor((dHere - SEG) / 1000) && a.z > 5) {
@@ -269,6 +277,11 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         }
       }
 
+      // Fahrtwind: feine Streifen an den Bildraendern, Dichte und Laenge nach Tempo (ab ~25 km/h, nicht bei reduzierter Bewegung)
+      const windTarget = reduced || !s.moving ? 0 : Math.max(0, Math.min(1, (v - 7) / 7));
+      s.wind += (windTarget - s.wind) * Math.min(1, dt * 2);
+      if (s.wind > 0.02) drawWind(ctx, W, H, horizon, cx, D, s.wind);
+
       drawRider(ctx, cx, H - RIDER_FROM_BOTTOM, H * 0.32, s.crank, s.look, s.bike, s.color, s.moving, s.lean, theme.night ?? false, reduced ? 0 : s.climb);
       raf = requestAnimationFrame(draw);
     };
@@ -277,6 +290,42 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
   }, []);
 
   return <canvas ref={canvas} className="world-canvas" role="img" aria-label={`Virtuelle Strecke ${route.name}`} />;
+}
+
+/** Leitpfosten: alle POST_EVERY Segmente (25 m). */
+const POST_EVERY = 5;
+/** Weiss-schwarze Leitpfosten mit Reflektor links (weiss) und rechts (orange), knapp neben dem Bankett. */
+function drawPosts(ctx: CanvasRenderingContext2D, x: number, gy: number, ry: number, roadW: number, s: number, fog: number, leftOnly: boolean) {
+  const h = 1.1 * s, w = Math.max(1, 0.14 * s);
+  if (h < 2) return;
+  const y = Math.min(gy, ry);
+  ctx.globalAlpha = 1 - fog * 0.8;
+  for (const side of leftOnly ? [-1] : [-1, 1]) {
+    const px = x + side * roadW * 1.32;
+    ctx.fillStyle = "#f2f4f8"; ctx.fillRect(px - w / 2, y - h, w, h);
+    ctx.fillStyle = "#1b1f27"; ctx.fillRect(px - w / 2, y - h, w, h * 0.22);
+    ctx.fillStyle = side < 0 ? "#ffffff" : "#ff9a1f"; ctx.fillRect(px - w * 0.35, y - h * 0.68, w * 0.7, h * 0.14);
+  }
+  ctx.globalAlpha = 1;
+}
+/** Fahrtwind-Streifen: ziehen vom Bildrand nach aussen, Position aus der Distanz (bewegt sich also mit dem Tempo). */
+function drawWind(ctx: CanvasRenderingContext2D, W: number, H: number, horizon: number, cx: number, D: number, k: number) {
+  ctx.strokeStyle = `rgba(255,255,255,${(0.10 + 0.22 * k).toFixed(3)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  const n = Math.round(6 + 10 * k);
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1;
+    const lane = hash(i * 7 + 3);
+    // Phase laeuft mit der Distanz: alle 6 m ein Durchlauf vom Rand nach aussen
+    const ph = ((D / 6 + hash(i * 13 + 1)) % 1 + 1) % 1;
+    const y = horizon + (H - horizon) * (0.25 + 0.7 * lane);
+    const x0 = cx + side * (W * (0.28 + 0.2 * ph));
+    const len = (18 + 50 * k) * (0.4 + ph);
+    const dy = (y - horizon) * 0.08 * (0.4 + ph);
+    ctx.moveTo(x0, y); ctx.lineTo(x0 + side * len, y + dy);
+  }
+  ctx.stroke();
 }
 
 /** Hoechste Boeschung (m sichtbar): naher Anstieg = Rampe ueber dem Gelaende, weiter vorn steigt der Hang mit. */

@@ -161,11 +161,18 @@ describe("Web-Ansicht (Handy/Browser, nur lesen)", () => {
     const c1 = await login(d.token);
     const r = (await call("/v1/recover", { method: "POST", body: JSON.stringify({ communityId: d.communityId, recoveryCode: d.recoveryCode }) })).body;
     expect((await call("/web/api/me", { cookie: c1 })).status).toBe(401);
-    // Ablauf
+    // Zugang gilt bis auf Widerruf, solange er genutzt wird: jede Nutzung verlaengert (gleitend, Cookie neu)
     const c2 = await login(r.token);
-    now += WEB_SESSION_TTL_MS - 1000;
-    expect((await call("/web/api/me", { cookie: c2 })).status).toBe(200);
-    now += 2000;
+    for (let i = 0; i < 6; i++) { // ein Jahr lang alle 60 Tage
+      now += 60 * 86_400_000;
+      const u = await call("/web/api/me", { cookie: c2 });
+      expect(u.status).toBe(200);
+      expect(u.headers.get("set-cookie")).toMatch(new RegExp(`Max-Age=${WEB_SESSION_TTL_MS / 1000};`));
+    }
+    // innerhalb einer Stunde kein erneutes Setzen (keine Schreiblast)
+    expect((await call("/web/api/me", { cookie: c2 })).headers.get("set-cookie")).toBeNull();
+    // nur nach 90 Tagen ganz ohne Nutzung laeuft er aus
+    now += WEB_SESSION_TTL_MS + 1000;
     expect((await call("/web/api/me", { cookie: c2 })).status).toBe(401);
     // Austritt loescht alles
     const c3 = await login(r.token);

@@ -66,7 +66,7 @@ Daten auf dem Server (Fahrten, Erfolge, Follower).
   Community mit gemeinsamem km-Ziel (Ring), die drei Fleißigsten der Woche, Tipps.
 - **Dashboard:** diese Woche (Mo–So in der Zeitzone des Servers, `TZ`) Fahrten, Stunden, km, Höhenmeter, aktive Mitglieder; Podium
   und Bestenliste mit Balken (Stunden/km/TSS); neueste Erfolge (14 Tage).
-- **Mitglieder:** Karten mit Avatar, Level, Wochenbalken, folgen/entfolgen, Kennzeichen **verbunden**.
+- **Mitglieder:** Karten mit Avatar, Level, Wochenbalken, folgen/entfolgen, Kennzeichen **verbunden** und **Admin** (der Verwalter der Community – genau einer, auch am Handy sichtbar).
 
 | Feed | Dashboard | Mitglieder |
 |---|---|---|
@@ -113,7 +113,7 @@ Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht 
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 
-**Wissen** (38 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
+**Wissen** (39 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 
@@ -142,8 +142,9 @@ nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft da
 - Das Handy bekommt **nie** den Zugang der Desktop-App, sondern einen eigenen **Web-Zugang nur zum Lesen** (256 Bit) im Cookie
   `__Host-rideapp` (`HttpOnly`, `Secure`, `SameSite=Strict` – für Skripte unsichtbar, nur an die eigene Adresse). Der Server
   speichert ihn nur als SHA-256, dazu eine grobe Gerätebezeichnung („Chrome auf Android“), nie den ganzen User-Agent.
-- Höchstens **5 Geräte** je Mitglied (das älteste fällt weg), jeder Web-Zugang gilt höchstens **90 Tage**. **Wiederherstellen**
-  (neuer Rechner) und **Austreten** beenden alle Web-Zugänge.
+- Höchstens **5 Geräte** je Mitglied (das älteste fällt weg). Ein Web-Zugang **bleibt angemeldet, solange er genutzt wird**: jede
+  Nutzung verlängert ihn um 90 Tage (höchstens stündlich gespeichert). Nur nach 90 Tagen ganz ohne Nutzung läuft er aus. Abmelden in
+  RideApp oder am Handy, **Wiederherstellen** (neuer Rechner) und **Austreten** beenden Web-Zugänge sofort.
 - Kopplungscode: 40 Bit, 10 min, einmalig, nur im Arbeitsspeicher des Servers (als Hash); ein neuer Code ersetzt den alten.
   Anmelden höchstens 10-mal pro Minute je IP.
 - Anmelden/Abmelden nur von der eigenen Seite (`Origin`/`Sec-Fetch-Site` geprüft, nur JSON, kein CORS). Alle anderen
@@ -194,6 +195,24 @@ keine Zugänge, keine Fahrten außerhalb dessen, was ohnehin im Feed geteilt ist
 „Für dich freigeschaltet: …“. Gesperrte Schalter sind ausgegraut. In einem pausierten Kreis steht „Dein Zugang ist pausiert“;
 alle Anfragen außer „eigenen Status ansehen“ und „eigene Daten löschen“ (Teilen zurücknehmen, Details/Statistik ausschalten,
 Live beenden, Handys abmelden, austreten) lehnt der Server ab (403). Ein gesperrtes Handy zeigt einen Hinweis mit „Dieses Handy abmelden“.
+
+**Wie lange gilt was?**
+- **Mitgliedschaft:** unbegrenzt, bis auf Widerruf. Beigetretene bleiben Mitglied, auch wenn ihr Einladungscode längst abgelaufen
+  ist und sie lange nicht aktiv waren. Beenden können sie nur du (Entfernen, Kreis auflösen), ein pausierter Kreis (nur gesperrt,
+  nicht gelöscht) oder sie selbst (Austreten).
+- **Einladungscode:** so lange, wie du ihn beim Erzeugen einstellst (1–30 Tage, 1–20 Plätze), oder bis du ihn widerrufst.
+  Codes über `invite.sh` bzw. `pnpm community invite` gelten ohne Ablauf, bis alle Plätze vergeben sind.
+- **Handy-Zugang:** solange er genutzt wird (siehe oben).
+
+**Warum nicht auch am Handy verwalten?** Geprüft und bewusst nicht umgesetzt:
+- Der Verwalter-Schlüssel liegt nur verschlüsselt (DPAPI) im lokalen Dienst und erreicht nie eine Webseite. Am Handy müsste er im
+  Browser einer öffentlich erreichbaren Seite liegen. Eine einzige Lücke dort (XSS, fremde Erweiterung, entsperrtes Handy) wäre
+  dann sofort die volle Kontrolle über die Community: Codes für Fremde, alle entfernen, Kreise auflösen.
+- Die Handy-Ansicht ist absichtlich **nur lesend**. Schreibende Verwaltungs-Routen am öffentlichen Server vergrößern die
+  Angriffsfläche (CSRF, Sitzungsdiebstahl). Ein Handy-Zugang bleibt außerdem bis zu 90 Tage nach der letzten Nutzung gültig, das
+  ist für Verwaltungsrechte zu lang.
+- Der Nutzen ist klein: Einladungscodes lassen sich vorab am Rechner mit bis zu 30 Tagen Gültigkeit und 20 Plätzen erzeugen. Die
+  fertige Nachricht kopierst du einfach aufs Handy und schickst sie von dort.
 
 **Bestehende Mitglieder** landen beim Update automatisch im Kreis **„Standard“** mit allen Funktionen – es ändert sich für sie nichts,
 bis du sie verschiebst. „Standard“ kann nicht aufgelöst werden. Alte Codes (`RIDE-7KX2QM`) bleiben gültig; `invite.sh` erzeugt weiter

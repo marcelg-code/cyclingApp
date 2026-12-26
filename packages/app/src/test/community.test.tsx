@@ -44,7 +44,7 @@ function fakeService() {
       { type: "activity", at: Date.now() - 3600_000, author: anna, activity: { clientId: "a-0001-anna", startedAt: Date.now() - 3600_000, name: "Kehrenberg", category: "threshold", kind: "indoor", durationSec: 3900, distanceKm: 33.2, gainM: 640, avgPower: 231, np: 248, tss: 88, drops: 2100 } },
     ] });
     if (url === "/api/community/members") return json({ members: [
-      { ...anna, joinedAt: 1, isMe: false, following: shared.follows.includes(anna.publicId), week: { rides: 3, hours: 4.5, km: 120 }, total: { rides: 40 } },
+      { ...anna, joinedAt: 1, isMe: false, admin: true, following: shared.follows.includes(anna.publicId), week: { rides: 3, hours: 4.5, km: 120 }, total: { rides: 40 } },
       { publicId: "pub-me-0001", displayName: "Marcel", avatar: { color: "#3da5ff" }, level: 2, joinedAt: 2, isMe: true, following: false, week: { rides: 1, hours: 0.5, km: 15 }, total: { rides: 1 } },
     ] });
     if (url.startsWith("/api/community/follow/")) { const id = url.split("/").pop()!; if (m === "PUT") shared.follows.push(id); else shared.follows = shared.follows.filter((x) => x !== id); return json({ following: m === "PUT" }); }
@@ -113,6 +113,7 @@ describe("Community", () => {
     // Mitglieder: folgen
     fireEvent.click(screen.getByRole("radio", { name: "Mitglieder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Anna folgen" }));
+    expect(screen.getAllByText("Admin")).toHaveLength(1); // nur der Verwalter trägt den Tag
     await waitFor(() => expect(svc.shared.follows).toEqual(["pub-anna-01"]));
     expect(await screen.findByRole("button", { name: "Anna entfolgen" })).toBeTruthy();
     // Dashboard

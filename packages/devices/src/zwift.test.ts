@@ -79,7 +79,7 @@ class FakeDevice extends EventTarget {
   id = "zc-1"; name = "Zwift Click";
   chars = new Map<string, FakeChar>();
   char(u: string) { if (!this.chars.has(u)) this.chars.set(u, new FakeChar()); return this.chars.get(u)!; }
-  gatt = { connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async (u: string) => this.char(u) }), disconnect() {} }) };
+  gatt: { connect: () => Promise<unknown> } = { connect: async () => ({ getPrimaryService: async () => ({ getCharacteristic: async (u: string) => this.char(u) }), disconnect() {} }) };
 }
 
 describe("Zwift-Treiber", () => {
@@ -106,6 +106,32 @@ describe("Zwift-Treiber", () => {
     await c.disconnect();
     await vi.advanceTimersByTimeAsync(9000);
     expect(dev.char(ZWIFT_UUID.syncRx).writes.length).toBe(4); // Keepalive gestoppt
+  });
+  it("Zwift Ride / Click v2: Dienst 0xFC82 statt des alten Dienstes, Tasten als Ride-Bitmaske", async () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v) });
+    const dev = new FakeDevice();
+    dev.name = "Zwift Click";
+    const asked: unknown[] = [];
+    dev.gatt = { connect: async () => ({
+      getPrimaryService: async (svc: unknown) => {
+        asked.push(svc);
+        if (svc !== 0xfc82) throw new Error("NotFoundError");
+        return { getCharacteristic: async (u: string) => dev.char(u) };
+      },
+      disconnect() {},
+    }) };
+    const c = new ZwiftController();
+    const got: string[] = [];
+    c.onButton((b) => got.push(b));
+    await c.connect(dev as unknown as BluetoothDevice);
+    expect(c.info.state).toBe("connected");
+    expect(asked).toEqual([ZWIFT_UUID.service, 0xfc82]);
+    dev.char(ZWIFT_UUID.async).emit(rideMessage(["shiftUpRight"]));
+    dev.char(ZWIFT_UUID.async).emit(rideMessage([]));
+    dev.char(ZWIFT_UUID.async).emit(rideMessage(["shiftDownLeft"]));
+    expect(got).toEqual(["shiftUpRight", "shiftDownLeft"]);
+    await c.disconnect();
   });
   it("Zwei Play-Controller: Seite wird erkannt, dasselbe Geraet nicht doppelt", async () => {
     const mem = new Map<string, string>();

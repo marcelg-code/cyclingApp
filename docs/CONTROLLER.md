@@ -2,20 +2,44 @@
 
 Tastatur und Zwift-Controller erzeugen **dieselben Befehle** – die Bedeutung hängt vom Fahrmodus ab, wie in Zwift:
 
-| Befehl | Workout (ERG) | Freie Fahrt · ERG | Freie Fahrt · Strecke |
+| Befehl | Workout (ERG) | Freie Fahrt · Strecke (Standard) | Freie Fahrt · 🔒 Watt-Lock |
 |---|---|---|---|
-| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +1 % (bei 200 W = +2 W) | Ziel +10 W | virtueller Gang +1 |
-| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −1 % | Ziel −10 W | Gang −1 |
-| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±25 W | ±3 Gänge |
+| **Schwerer** (Click +, Hochschalten rechts, ↑) | Intensität +1 % (bei 200 W = +2 W) | virtueller Gang +1 | Ziel **+1 W** |
+| **Leichter** (Click −, Runterschalten links, ↓) | Intensität −1 % | Gang −1 | Ziel **−1 W** |
+| **Gehalten** (Schalttaste/Pfeil festhalten) | nach 0,6 s alle 0,25 s ±1 % | alle 0,25 s ±1 Gang | alle 0,25 s **±5 W** |
+| **Viel schwerer/leichter** (Pfeil hoch/runter links, Shift+↑/↓) | ±5 % | ±3 Gänge | **±10 W** |
+| **Hoch + Runter gemeinsam 3 s halten** (Click + und −, beide Play-Seiten, ↑+↓) | – | Watt-Lock **an** | Watt-Lock **aus** |
 | **A** / Leertaste | Start (Bereit) / Pause / Fortsetzen; bei sichtbarem Verpflegungs-Hinweis: quittieren | ← | ← |
 | **B** / Esc | Weiterfahren (Pause, Nachfrage) | ← | ← |
 | **Y** / N – **5 s halten** | nächster Block | – | – |
-| **Z** / M | – | → Strecken-Modus | → ERG |
+| **Z** / L / M | – | Watt-Lock an | Watt-Lock aus |
 
-**Strecken-Modus** (freie Fahrt): Der Trainer bekommt per FTMS „Indoor Bike Simulation“ die Steigung der virtuellen Strecke
-plus den Gang-Versatz (je Gang ±0,6 %, Gang 12 = neutral, 1–24), dazu Rollwiderstand C<sub>rr</sub> und Luftwiderstandsbeiwert
-C<sub>w</sub> = ½·ρ·C<sub>d</sub>A des aktiven Rads aus der Garage. So fühlt sich der Anstieg schwerer an – wie in Zwift ohne
-Smart-Frame. Im Workout bleibt der Trainer immer im ERG-Modus.
+## Watt-Lock (freie Fahrt)
+
+Feste Watt wie im Training, ohne ein Workout zu wählen:
+
+- **Einschalten:** Hoch- und Runterschalten **gemeinsam 3 s halten** (Zwift Click: + und −; Zwift Play: beide Schalttasten;
+  Tastatur: ↑ und ↓). Im Fahrbild füllt sich ein Ring („Watt-Lock in 2 s an“); vorher loslassen bricht ab. Schneller geht es mit
+  **L** (oder M), **Z** am Controller oder dem Knopf **„🔓 Watt-Lock“** unten.
+- **Startwert:** deine aktuelle Leistung, auf 5 W gerundet (ohne Tritt: das letzte Ziel).
+- **Anpassen:** je Schaltschritt **±1 W**, **gehalten** springt der Wert alle 0,25 s um **±5 W**, großer Schritt (Steuerkreuz,
+  Shift+↑/↓, Knopf „+ 10 W“) **±10 W**. Rechts/Hoch = mehr Watt. Grenzen 30–1500 W.
+- **Sichtbar:** Die Zielbox trägt ein 🔒 „Watt-Lock“ und einen farbigen Rahmen, links steht „🔒 Watt-Lock“ statt „Strecke“, der
+  Knopf leuchtet.
+- **Lösen:** dieselbe Kombination, L, Z oder der Knopf – zurück in den Strecken-Modus mit Gängen.
+
+Während die Kombination läuft, wiederholen die beiden Tasten nicht; die zwei Einzeldrücke (+1 und −1) heben sich auf. Nach dem
+Umschalten zählt weiteres Halten nicht, erst nach dem Loslassen.
+
+**Halten ist abgesichert:** Auf der Tastatur folgt die Wiederholung der Tasten-Wiederholung des Systems – geht ein Loslassen
+verloren (Fenster verliert den Fokus o. ä.), hört sie trotzdem auf. Am Controller läuft die Wiederholung höchstens 10 s.
+
+**Strecken-Modus** (freie Fahrt): Der Trainer bekommt die Steigung der virtuellen Strecke plus den Gang-Versatz
+(je Gang ±0,6 %, Gang 12 = neutral, 1–24), dazu Rollwiderstand C<sub>rr</sub> und Luftwiderstandsbeiwert
+C<sub>w</sub> = ρ·C<sub>d</sub>A des aktiven Rads aus der Garage (FTMS „Indoor Bike Simulation“, bei Tacx FE-C die Seiten 0x32/0x33,
+beim Wahoo-Protokoll Simulationsmodus + Steigung). So fühlt sich der Anstieg schwerer an. Im Workout bleibt der Trainer immer im ERG-Modus.
+
+Welche Trainer, Controller und Pulsmesser funktionieren: [GERAETE.md](GERAETE.md).
 
 **Kommt der Widerstand am Trainer an?** Ein Wert gilt erst als übernommen, wenn der Trainer ihn bestätigt.
 - Bis dahin steht in der Zielbox „Trainer übernimmt …“.

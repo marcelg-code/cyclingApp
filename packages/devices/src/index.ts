@@ -5,3 +5,4 @@ export * from "./simulators";
 export * from "./ftms";
 export * from "./ble";
 export * from "./zwift";
+export * from "./trainerProtocols";

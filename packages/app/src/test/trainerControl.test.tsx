@@ -82,19 +82,33 @@ describe("Widerstand am Trainer: nur bestaetigte Werte zaehlen, Fehler sichtbar,
     expect(hudTarget()).not.toMatch(/Trainer übernimmt/);
   });
 
-  it("Freie Fahrt (ERG): +10 W je Schaltschritt, sofort angezeigt; Ziel wird beim Start an den Trainer gesendet", { timeout: 60_000 }, async () => {
+  it("Freie Fahrt mit Watt-Lock: +1 W je Schaltschritt, sofort angezeigt, deutlich markiert; abgelehnte Werte werden wiederholt", { timeout: 60_000 }, async () => {
     const { trainer } = await setup();
     fireEvent.click(screen.getByText("▶ Training starten"));
     await tick(2);
-    expect(trainer.confirmed).toBe(150); // Startziel uebernommen, Trainer sicher im ERG-Modus
-    trainer.failNext = 1;
-    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(trainer.confirmed).toBeUndefined(); // Strecken-Modus: kein ERG-Ziel
+    fireEvent.click(screen.getByRole("button", { name: "🔓 Watt-Lock" }));
     await act(async () => {});
-    expect(hudTarget()).toMatch(/160W/); // angefordertes Ziel sofort sichtbar
-    await tick(1);
-    expect(hudTarget()).toMatch(/Trainer übernimmt …|160W/);
-    await tick(3);
-    expect(trainer.confirmed).toBe(160);
+    const w0 = trainer.confirmed!;
+    expect(w0 % 5).toBe(0);
+    expect(document.querySelector(".hud-card.locked")).toBeTruthy();
+    expect(hudTarget()).toMatch(/🔒 Watt-Lock/);
+    expect(screen.getByRole("button", { name: "🔒 Watt-Lock lösen" }).getAttribute("aria-pressed")).toBe("true");
+    trainer.failNext = 1;
+    fireEvent.keyDown(window, { key: "ArrowUp" }); fireEvent.keyUp(window, { key: "ArrowUp" });
+    await act(async () => {});
+    expect(hudTarget()).toMatch(new RegExp(`${w0 + 1}W`)); // angefordertes Ziel sofort sichtbar
+    await tick(4);
+    expect(trainer.confirmed).toBe(w0 + 1);
     expect(alertText()).toBe("");
+    // Shift+↑ = +10 W, Knopf „+ 10 W“ ebenso; Loesen → zurueck in den Strecken-Modus
+    fireEvent.keyDown(window, { key: "ArrowUp", shiftKey: true }); fireEvent.keyUp(window, { key: "ArrowUp" });
+    fireEvent.click(screen.getByRole("button", { name: "Zielwatt um 10 W erhöhen" }));
+    await act(async () => {});
+    expect(trainer.targetPower).toBe(w0 + 21);
+    fireEvent.click(screen.getByRole("button", { name: "🔒 Watt-Lock lösen" }));
+    await tick(1);
+    expect(document.querySelector(".hud-card.locked")).toBeNull();
+    expect(hudTarget()).toMatch(/Gang · Strecke/);
   });
 });

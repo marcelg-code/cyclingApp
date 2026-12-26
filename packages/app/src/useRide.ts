@@ -71,6 +71,16 @@ export function freshLive<T extends ReturnType<typeof pickLive>>(l: T, now: numb
 export const MAX_CATCHUP_SEC = 120;
 /** Takt der virtuellen Strecke (Physik + Fahrbild); aufgezeichnet wird je volle Sekunde */
 export const TICK_MS = 500;
+
+/** Watt-Lock (freie Fahrt): Grenzen und Schrittweiten. */
+export const WATT_LOCK_MIN = 30;
+export const WATT_LOCK_MAX = 1500;
+export const wattLockStep = (big: boolean, repeat: boolean) => (big ? 10 : repeat ? 5 : 1);
+/** Startwert beim Einschalten: aktuelle Leistung auf 5 W gerundet; ohne Tritt das letzte Ziel. */
+export function wattLockStart(powerNow: number, lastTarget: number): number {
+  const base = Number.isFinite(powerNow) && powerNow >= WATT_LOCK_MIN ? Math.round(powerNow / 5) * 5 : lastTarget;
+  return Math.max(WATT_LOCK_MIN, Math.min(WATT_LOCK_MAX, Math.round(Number.isFinite(base) ? base : 100)));
+}
 const TICKS_PER_SEC = 1000 / TICK_MS;
 
 /** Zwischenstand einer laufenden Fahrt (gegen Datenverlust beim Schliessen/Absturz) */
@@ -148,7 +158,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   /** Uebersprungene Plan-Sekunden ("naechster Block") */
   const [planOffset, setPlanOffset] = useState(0);
   /** Freie Fahrt: ERG (feste Watt) oder Strecke (Widerstand folgt der Steigung, virtuelle Gaenge) */
-  const [freeMode, setFreeMode] = useState<"erg" | "sim">("erg");
+  // Standard: Strecke (Gaenge); "erg" = Watt-Lock (feste Watt wie im Training)
+  const [freeMode, setFreeMode] = useState<"erg" | "sim">("sim");
   const [gear, setGear] = useState(12);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [draft, setDraft] = useState<RideDraft | null>(() => loadDraft());
@@ -349,7 +360,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
    * Wie in Zwift: im Workout (ERG) verschiebt Schalten die Intensitaet, in der freien Fahrt die Watt (ERG)
    * bzw. den virtuellen Gang (Strecke).
    */
-  const command = useCallback((c: Command): string | null => {
+  const command = useCallback((c: Command, repeat = false): string | null => {
     const big = c === "bigUp" || c === "bigDown";
     const dir = c === "shiftUp" || c === "bigUp" ? 1 : c === "shiftDown" || c === "bigDown" ? -1 : 0;
     if (dir !== 0) {
@@ -365,9 +376,10 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       }
       const t = manager.get(liveRef.current.trainerId ?? "");
       if (isErgTrainer(t)) {
-        const w = Math.max(0, t.targetPower + dir * (big ? 25 : 10));
+        // Watt-Lock: 1 W je Schaltschritt, gehalten 5-W-Spruenge, grosser Schritt 10 W
+        const w = Math.max(WATT_LOCK_MIN, Math.min(WATT_LOCK_MAX, t.targetPower + dir * wattLockStep(big, repeat)));
         t.setTargetPower(w).then((ok) => { if (ok === false) retryLater(); }, () => retryLater());
-        return `Ziel ${w} W`;
+        return `🔒 ${w} W`;
       }
       return null;
     }
@@ -375,10 +387,16 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (c === "back") { if (status === "confirmEnd" || status === "autoPaused" || status === "paused") { toggle(); return "Weiter"; } return null; }
     if (c === "nextBlock") { if (!isFree) { skipBlock(); return "Nächster Block"; } return null; }
     if (c === "toggleMode") {
-      if (!isFree) return "Im Workout immer ERG";
-      const m = freeMode === "erg" ? "sim" : "erg";
-      setFreeMode(m);
-      return m === "sim" ? "Strecken-Modus (Gänge)" : "ERG-Modus";
+      if (!isFree) return "Im Workout gelten die Watt des Trainings";
+      if (freeMode === "erg") { setFreeMode("sim"); return "🔓 Watt-Lock aus · Strecke (Gänge)"; }
+      const t = manager.get(liveRef.current.trainerId ?? "");
+      if (!isErgTrainer(t)) return "Watt-Lock braucht einen steuerbaren Trainer";
+      const tail = r.current.samples.slice(-3);
+      const now = tail.length ? tail.reduce((a, x) => a + x.power, 0) / tail.length : liveRef.current.power;
+      const w = wattLockStart(now, t.targetPower);
+      setFreeMode("erg");
+      t.setTargetPower(w).then((ok) => { if (ok === false) retryLater(); }, () => retryLater());
+      return `🔒 Watt-Lock ${w} W`;
     }
     return null;
   }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock, plan, retryLater]);

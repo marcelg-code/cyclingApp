@@ -19,7 +19,6 @@ import { LivePanel } from "./community/LivePanel";
 import { IconBolt, IconCadence, IconClock, IconDrop, IconFlame, IconHeart, IconMountain, IconRoute, IconSpeed, IconStar } from "./components/icons";
 import { InfoLink } from "./knowledge/InfoLink";
 
-const W_STEP = 10;
 
 interface Props {
   ride: Ride;
@@ -60,7 +59,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
       setFlash({ text: `${e.label} → Verpflegung erledigt`, at: Date.now() });
       return;
     }
-    const res = ride.command(e.command);
+    const res = ride.command(e.command, e.repeat);
     if (res) setFlash({ text: `${e.label} → ${res}`, at: Date.now() });
   }), [bus, ride, confirmDiscard]);
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 1800); return () => clearTimeout(t); }, [flash]);
@@ -107,6 +106,8 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const onTarget = diff !== null && Math.abs(diff) <= Math.max(10, (shownTarget ?? 0) * 0.05);
   const countdown = current && current.remaining <= 5 && current.next && status === "running" ? current.remaining : null;
   const grade = routeAt(route, route.profile.grade, virtual.distM) * 100;
+  /** Freie Fahrt mit festen Watt (Watt-Lock) */
+  const wattLock = isFree && !ride.simMode;
 
   // eigener Look aus dem Avatar-Baukasten (Sondertrikot nur, wenn verdient)
   const progress = useAvatarProgress(rides);
@@ -146,7 +147,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
 
           <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3", ["--nz" as string]: nextColor }}>
-            <div className="hud-card">
+            <div className={`hud-card${wattLock ? " locked" : ""}`}>
               <div className="hc-target hud-target">
                 {ride.simMode ? (
                   <>
@@ -157,7 +158,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
                   </>
                 ) : (
                   <>
-                    <span className="hud-label">{isFree ? "Ziel (ERG)" : ride.intensity !== 100 ? `Ziel · ${ride.intensity} %` : "Zielleistung"}</span>
+                    <span className="hud-label">{wattLock ? "🔒 Watt-Lock" : ride.intensity !== 100 ? `Ziel · ${ride.intensity} %` : "Zielleistung"}</span>
                     <b>{shownTarget ?? "–"}<small>W</small></b>
                     <span className="hc-zone">
                       {targetZone ? <i>Z{targetZone} {ZONE_NAMES[targetZone]}</i> : null}
@@ -202,6 +203,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
             </div>
           )}
           {hold && hold.command === "nextBlock" && !isFree && ride.current && status !== "idle" && !confirmDiscard && <HoldIndicator hold={hold} />}
+          {hold && hold.command === "toggleMode" && isFree && !confirmDiscard && <HoldIndicator hold={hold} lock={!wattLock} />}
           {dueFuel && <FuelReminder event={dueFuel} onDone={ackFuel!} />}
           {confirmDiscard
             ? <DiscardOverlay ride={ride} onConfirm={doDiscard} onCancel={() => setConfirmDiscard(false)} />
@@ -235,9 +237,11 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
         <span className="spacer" />
         {isFree && (
           <span className="adj">
-            <button className="btn" onClick={() => ride.command("toggleMode")} title="M">{ride.freeMode === "erg" ? "→ Strecken-Modus" : "→ ERG-Modus"}</button>
-            <button className="btn" onClick={() => ride.command("shiftDown")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang runter" : "Zielwatt senken"}>{ride.simMode ? "Gang −" : `− ${W_STEP} W`}</button>
-            <button className="btn" onClick={() => ride.command("shiftUp")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang hoch" : "Zielwatt erhöhen"}>{ride.simMode ? "Gang +" : `+ ${W_STEP} W`}</button>
+            <button className={`btn lock-btn${wattLock ? " on" : ""}`} onClick={() => ride.command("toggleMode")} disabled={!live.hasTrainer} aria-pressed={wattLock}
+              title="Watt-Lock: feste Watt wie im Training. Tastatur L oder ↑+↓ 3 s halten · Zwift: Hoch- und Runterschalten 3 s halten">{wattLock ? "🔒 Watt-Lock lösen" : "🔓 Watt-Lock"}</button>
+            <button className="btn" onClick={() => ride.command("shiftDown")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang runter" : "Zielwatt senken"}>{ride.simMode ? "Gang −" : "− 1 W"}</button>
+            <button className="btn" onClick={() => ride.command("shiftUp")} disabled={!live.hasTrainer} aria-label={ride.simMode ? "Gang hoch" : "Zielwatt erhöhen"}>{ride.simMode ? "Gang +" : "+ 1 W"}</button>
+            {wattLock && <button className="btn" onClick={() => ride.command("bigUp")} disabled={!live.hasTrainer} aria-label="Zielwatt um 10 W erhöhen">+ 10 W</button>}
           </span>
         )}
         {!isFree && elapsed > 0 && ride.current && <button className="btn" onClick={() => ride.command("nextBlock")} title="Controller: Y 5 s halten · Tastatur: N 5 s halten">Block überspringen ⏭</button>}
@@ -337,10 +341,10 @@ export function BlocksPanel({ ride }: { ride: Ride }) {
   if (isFree) {
     return (
       <div className="panel blocks">
-        <div className="blocks-head"><strong>Freie Fahrt</strong><span className="chip">{ride.simMode ? "Strecke" : "ERG"}</span></div>
+        <div className="blocks-head"><strong>Freie Fahrt</strong><span className={`chip${ride.simMode ? "" : " lock-chip"}`}>{ride.simMode ? "Strecke" : "🔒 Watt-Lock"}</span></div>
         {ride.simMode
-          ? <p className="muted small">Der Widerstand folgt der Steigung. Schalten mit ↑ ↓ bzw. Click +/− (virtuelle Gänge 1–24, je Gang ±0,6 %). <kbd>M</kbd> oder Y: zurück zu ERG.</p>
-          : <p className="muted small">Fester Zielwert: ↑ ↓ bzw. Click +/− ±10 W, mit Shift ±25 W. <kbd>M</kbd> oder Y: Strecken-Modus mit Gängen.</p>}
+          ? <p className="muted small">Der Widerstand folgt der Steigung. Schalten mit ↑ ↓ bzw. Click +/− (virtuelle Gänge 1–24, je Gang ±0,6 %). <b>Watt-Lock</b> (feste Watt): <kbd>L</kbd>, <kbd>↑</kbd>+<kbd>↓</kbd> bzw. Hoch + Runter 3 s halten, oder Z.</p>
+          : <p className="muted small">Feste Watt wie im Training: ↑ ↓ bzw. Click +/− je ±1 W, gehalten ±5 W, Shift/Steuerkreuz ±10 W. Lösen: <kbd>L</kbd>, Z oder Hoch + Runter 3 s halten.</p>}
       </div>
     );
   }
@@ -515,15 +519,16 @@ export function ElevationAhead({ route, distM }: { route: VirtualRoute; distM: n
 }
 
 /** Block ueberspringen: Taste muss gehalten werden – Ring fuellt sich, Sekunden zaehlen herunter. */
-function HoldIndicator({ hold }: { hold: HoldState }) {
+function HoldIndicator({ hold, lock }: { hold: HoldState; /** Watt-Lock-Kombination: true = einschalten, false = loesen */ lock?: boolean }) {
   const now = useNow(200);
   const sec = Math.ceil(hold.ms / 1000);
+  const what = lock === undefined ? "den Block zu überspringen" : lock ? "den Watt-Lock einzuschalten" : "den Watt-Lock zu lösen";
   if (hold.status === "cancelled") {
-    return <div className="hold-skip cancelled" role="status">Abgebrochen – {hold.label} {sec} s halten, um den Block zu überspringen</div>;
+    return <div className="hold-skip cancelled" role="status">Abgebrochen – {hold.label} {sec} s halten, um {what}</div>;
   }
   const left = Math.max(0, Math.min(sec, Math.ceil((hold.ms - (now - hold.since)) / 1000)));
   return (
-    <div className="hold-skip" role="status" aria-label="Block überspringen">
+    <div className="hold-skip" role="status" aria-label={lock === undefined ? "Block überspringen" : "Watt-Lock"}>
       <span className="hold-dial">
         <svg viewBox="0 0 36 36" className="hold-ring" aria-hidden>
           <circle cx="18" cy="18" r="15.5" className="bg" />
@@ -531,7 +536,7 @@ function HoldIndicator({ hold }: { hold: HoldState }) {
         </svg>
         <span className="hold-sec">{left}</span>
       </span>
-      <div><b>{hold.label} halten …</b><small>Block wird in {left} s übersprungen – loslassen bricht ab</small></div>
+      <div><b>{hold.label} halten …</b><small>{lock === undefined ? `Block wird in ${left} s übersprungen` : lock ? `Watt-Lock in ${left} s an` : `Watt-Lock in ${left} s aus`} – loslassen bricht ab</small></div>
     </div>
   );
 }

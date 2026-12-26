@@ -288,17 +288,34 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     sources: [MARTIN], related: ["erg-sim", "wkg", "elevation"],
   },
   {
-    id: "erg-sim", title: "ERG-Modus, Strecken-Modus und Gänge", group: "fahren",
-    short: "Im ERG-Modus hält der Trainer die Zielwatt fest; im Strecken-Modus fühlt sich die Steigung echt an und du schaltest selbst.",
+    id: "erg-sim", title: "ERG-Modus, Watt-Lock, Strecken-Modus und Gänge", group: "fahren",
+    short: "Im ERG-Modus (im Workout und beim Watt-Lock) hält der Trainer die Zielwatt fest; im Strecken-Modus fühlt sich die Steigung echt an und du schaltest selbst.",
     body: [
       { list: [
         "ERG: Der Trainer regelt den Widerstand so, dass genau die Zielleistung herauskommt – unabhängig von Gang und Trittfrequenz. Ideal für Intervalle. Nach einer Änderung braucht der KICKR 2–3 s zum Nachregeln.",
         "Strecken-Modus (Simulation): Der Trainer bekommt Steigung, Rollwiderstand und Luftwiderstand des aktiven Rads und verhält sich wie draußen. Du bestimmst die Leistung über Gang und Trittfrequenz.",
         "Virtuelle Gänge 1–24 (Gang 12 = neutral) verschieben die Steigung um je 0,6 %.",
+        "Watt-Lock (freie Fahrt): feste Watt wie im Training. Startwert ist deine aktuelle Leistung (auf 5 W gerundet); danach je Schaltschritt ±1 W, gehalten ±5 W in Sprüngen, großer Schritt ±10 W.",
       ] },
     ],
-    inApp: "Workouts laufen immer im ERG-Modus; in der freien Fahrt schaltet Z bzw. M zwischen ERG und Strecke. Ein Wert gilt erst, wenn der Trainer ihn bestätigt („Trainer übernimmt …“).",
-    related: ["physics", "intensity"],
+    inApp: "Workouts laufen immer im ERG-Modus. Die freie Fahrt startet im Strecken-Modus; den Watt-Lock schaltest du mit L (oder M), ↑+↓ bzw. am Zwift-Controller Hoch + Runter 3 s gemeinsam halten, mit Z oder dem Knopf „Watt-Lock“ ein und aus. Aktiv: Schloss und farbiger Rahmen an der Zielbox. Ein Wert gilt erst, wenn der Trainer ihn bestätigt („Trainer übernimmt …“).",
+    related: ["physics", "intensity", "devices"],
+  },
+  {
+    id: "devices", title: "Kompatible Geräte: Trainer, Controller, Pulsmesser", group: "fahren",
+    short: "RideApp spricht die offenen Bluetooth-Standards – damit laufen fast alle aktuellen smarten Trainer, Pulsmesser und die Zwift-Controller.",
+    body: [
+      { p: "Trainer: Das Protokoll wird beim Verbinden erkannt – zuerst FTMS (offener Standard), dann Tacx FE-C über Bluetooth, dann das Wahoo-Protokoll älterer KICKR, zuletzt reine Leistungsmessung (Cycling Power)." },
+      { list: [
+        "FTMS (ERG + Strecke): Wahoo KICKR / KICKR CORE / KICKR SNAP / KICKR MOVE / KICKR BIKE (Firmware ab 2020), Zwift Hub, Tacx NEO 2T/Flux 2/Flow (aktuelle Firmware), Elite Suito/Direto/Justo/Avanti, Saris H3/M2, JetBlack, Wattbike Atom, Magene, Van Rysel D500, ThinkRider u. v. m.",
+        "Wahoo-Protokoll (ERG + Strecke): ältere KICKR, KICKR SNAP und KICKR CORE ohne FTMS-Firmware.",
+        "Tacx FE-C über Bluetooth (ERG + Strecke): ältere Tacx NEO, Flux, Vortex, Genius, Bushido.",
+        "Nur Leistung: Leistungsmesser (Pedale, Kurbel, Nabe) und Trainer ohne Steuerung – Watt, Trittfrequenz und Tempo werden aufgezeichnet, Ziele aber nicht am Trainer eingestellt.",
+      ] },
+      { p: "Controller: Zwift Click, Zwift Play (beide Seiten), Zwift Ride und Click v2 – plus die Tastatur. Pulsmesser: jedes Gerät mit dem Bluetooth-Herzfrequenz-Standard (Garmin-Uhren mit „Herzfrequenz übertragen“, Garmin HRM, Polar H9/H10/Verity Sense, Wahoo TICKR, Coros, Suunto, Scosche, Whoop mit Broadcast)." },
+    ],
+    inApp: "Verbindungs-Symbol oben rechts: je Rolle ein Platz. Das erkannte Protokoll steht beim verbundenen Trainer. ANT+ geht im Browser nicht – nur Bluetooth. Andere Trainingsapps (Zwift, Wahoo-App) vorher schließen, weil Trainer nur wenige gleichzeitige Verbindungen erlauben. Ausführlich: docs/GERAETE.md.",
+    related: ["erg-sim", "cadence"],
   },
   {
     id: "cadence", title: "Trittfrequenz", abbr: "U/min", group: "fahren",

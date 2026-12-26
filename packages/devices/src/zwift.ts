@@ -12,6 +12,8 @@ export const ZWIFT_UUID = {
   syncRx: "00000003-19ca-4651-86e5-fa29dcdd09d1",
   syncTx: "00000004-19ca-4651-86e5-fa29dcdd09d1",
 } as const;
+/** Neuere Geraete (Zwift Ride, Click v2) melden dieselben Characteristics unter diesem 16-Bit-Dienst. */
+export const ZWIFT_RIDE_SERVICE = 0xfc82;
 export const ZWIFT_COMPANY_ID = 0x094a;
 export const RIDE_ON = Uint8Array.from([0x52, 0x69, 0x64, 0x65, 0x4f, 0x6e]); // "RideOn"
 
@@ -186,7 +188,7 @@ export class ZwiftController implements Device {
     try {
       const dev = existing ?? await navigator.bluetooth.requestDevice({
         filters: [{ namePrefix: "Zwift" }, { manufacturerData: [{ companyIdentifier: ZWIFT_COMPANY_ID }] }],
-        optionalServices: [ZWIFT_UUID.service, "battery_service"],
+        optionalServices: [ZWIFT_UUID.service, ZWIFT_RIDE_SERVICE, "battery_service"],
       });
       if (this.excludeBluetoothId && dev.id === this.excludeBluetoothId) {
         throw new Error("Dieser Controller ist schon verbunden – im Dialog bitte die andere Seite wählen");
@@ -206,7 +208,8 @@ export class ZwiftController implements Device {
   private async attach() {
     this.set({ state: "connecting" });
     this.gatt = await this.device!.gatt!.connect();
-    const svc = await this.gatt.getPrimaryService(ZWIFT_UUID.service);
+    let svc: BluetoothRemoteGATTService;
+    try { svc = await this.gatt.getPrimaryService(ZWIFT_UUID.service); } catch { svc = await this.gatt.getPrimaryService(ZWIFT_RIDE_SERVICE); }
     const asyncCh = await svc.getCharacteristic(ZWIFT_UUID.async);
     const tx = await svc.getCharacteristic(ZWIFT_UUID.syncTx);
     this.rx = await svc.getCharacteristic(ZWIFT_UUID.syncRx);
@@ -278,15 +281,20 @@ export class SimZwiftController extends ZwiftController {
   constructor() { super("sim-zwift", "Simulierte Zwift Play + Click"); }
   override async connect() { this.set({ state: "connected", lastSeen: Date.now() }); }
   override async disconnect() { this.releaseHeld(); this.set({ state: "disconnected" }); }
+  /** gehaltene Tasten (mehrere gleichzeitig moeglich, z. B. Click + und − fuer den Watt-Lock) */
+  private simHeld = new Set<ZwiftButton>();
   /** Taste druecken und halten (bis release). */
-  down(b: ZwiftButton) { this.handle(this.message(b, true)); }
+  down(b: ZwiftButton) { this.simHeld.add(b); this.handle(this.message(b)); }
   /** Gehaltene Taste loslassen. */
-  up(b: ZwiftButton) { this.handle(this.message(b, false)); }
-  private message(b: ZwiftButton, pressed: boolean): Uint8Array {
-    if (b === "plus" || b === "minus") return clickMessage(pressed && b === "plus", pressed && b === "minus");
-    if (b === "paddleLeft" || b === "paddleRight") return playMessage(b === "paddleLeft" ? "left" : "right", [], pressed ? 100 : 0);
-    if (PLAY_LEFT.includes(b) || PLAY_RIGHT.includes(b)) return playMessage(PLAY_LEFT.includes(b) ? "left" : "right", pressed ? [b] : []);
-    return rideMessage(pressed ? [b as keyof typeof RIDE_MASK] : []);
+  up(b: ZwiftButton) { this.simHeld.delete(b); this.handle(this.message(b)); }
+  /** Meldung des Geraets, zu dem b gehoert, mit allen dort gerade gehaltenen Tasten. */
+  private message(b: ZwiftButton): Uint8Array {
+    const h = this.simHeld;
+    if (b === "plus" || b === "minus") return clickMessage(h.has("plus"), h.has("minus"));
+    if (b === "paddleLeft" || b === "paddleRight") return playMessage(b === "paddleLeft" ? "left" : "right", [], h.has(b) ? 100 : 0);
+    if (PLAY_LEFT.includes(b)) return playMessage("left", PLAY_LEFT.filter((x) => h.has(x)));
+    if (PLAY_RIGHT.includes(b)) return playMessage("right", PLAY_RIGHT.filter((x) => h.has(x)));
+    return rideMessage([...h].filter((x): x is keyof typeof RIDE_MASK => x in RIDE_MASK && !PLAY_LEFT.includes(x) && !PLAY_RIGHT.includes(x)));
   }
   /** Drueckt und loest eine Taste wie ein Click (+/−), eine Zwift Play (links/rechts) bzw. Ride (uebrige). */
   press(b: ZwiftButton) {

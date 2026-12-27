@@ -21,7 +21,7 @@ describe("Gemeinsam fahren (Server)", () => {
     return (await call("/v1/join", { method: "POST", body: JSON.stringify({ invite: inv, displayName: name }) })).body as { token: string; publicId: string };
   };
   const put = (tok: string, o: Record<string, unknown> = {}) => call("/v1/live", { method: "PUT", token: tok, body: JSON.stringify(upd(o)) });
-  const get = (tok: string) => call("/v1/live", { token: tok });
+  const get = (tok: string, peek = false) => call(peek ? "/v1/live?peek=1" : "/v1/live", { token: tok });
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "rideapp-live-"));
@@ -42,7 +42,9 @@ describe("Gemeinsam fahren (Server)", () => {
 
     expect((await put(anna.token, { watts: 215, route: "duenenwellen" })).status).toBe(200);
     // Ben teilt (noch) nicht -> sieht nur, wer wo fährt (zum Mitfahren), aber keine Werte (keine stillen Mitleser)
-    const peek = (await get(ben.token)).body;
+    // ältere Apps (ohne ?peek=1) bekommen vor der eigenen Fahrt wie bisher nichts
+    expect((await get(ben.token)).body.riders).toEqual([]);
+    const peek = (await get(ben.token, true)).body;
     expect(peek.sharing).toBe(false);
     expect(peek.riders).toEqual([{ author: expect.objectContaining({ displayName: "Anna" }), mode: "workout", paused: false, name: "Sweet Spot · Kehrenberg", route: "duenenwellen" }]);
     for (const k of ["km", "kmh", "sec", "watts", "ageSec"]) expect(peek.riders[0][k]).toBeUndefined();

@@ -318,7 +318,7 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 ## API (v1, Server zu Server)
 `POST /v1/join` · `POST /v1/join-requests` · `GET|DELETE /v1/join-requests/:id` (Header `X-Request-Secret`) · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
-`GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
+`GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` (`?peek=1`: wer/wo ohne Werte) · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
 `DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·

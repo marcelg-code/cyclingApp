@@ -744,7 +744,8 @@ export function createCommunityApp(o: AppOptions) {
         const sharing = pol.live && live.isLive(me.communityId);
         const connected = new Set([...store.connected(me)].filter((id) => store.policy(store.data.members[id]!).live));
         const riders: Record<string, unknown>[] = [];
-        if (pol.live) {
+        // Vorschau ohne Werte nur auf ausdrücklichen Wunsch (?peek=1, ab 1.9) – ältere Apps bekommen wie bisher nichts
+        if (pol.live && (sharing || url.searchParams.get("peek") === "1")) {
           for (const id of connected) {
             const e = live.get(id), x = store.data.members[id];
             if (!e || !x) continue;

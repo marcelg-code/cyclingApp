@@ -87,7 +87,8 @@ Ausschalten des Häkchens und Fahrtende nehmen die eigenen Werte sofort vom Serv
 - **Strecke**: übertragen wird nur die ID einer **eingebauten** Strecke (`isBuiltInRoute`, Server-Regex). Eigene GPS-Strecken
   erscheinen nur als „Eigene Strecke“ – ohne ID, Name oder Koordinaten (`liveSnapshot`, Test in `core/live.test.ts`).
 - **Vorschau vor der Fahrt** (Peek): Wer Live eingeschaltet hat, aber noch nicht fährt, sieht Verbundene mit Name, Strecke, Modus
-  und Pause – **ohne** km, Tempo, Zeit, Watt und ohne Winken. Die Werte gibt es weiterhin nur bei Gegenseitigkeit.
+  und Pause – **ohne** km, Tempo, Zeit, Watt und ohne Winken. Die Werte gibt es weiterhin nur bei Gegenseitigkeit. Der Server liefert diese Vorschau nur auf ausdrücklichen
+  Wunsch (`GET /v1/live?peek=1`, ab 1.9); ältere Apps bekommen vor der eigenen Fahrt wie bisher eine leere Liste.
 - **Minikarte**: `ridersOnRoute` + `livePosM` (fortgeschriebene km modulo Streckenlänge) setzen Verbundene auf derselben Strecke als
   Punkte; Name beim Überfahren mit der Maus, Klick (Karte oder Liste) markiert dauerhaft.
 - **Mitfahren**: nur vor dem Start und nur auf eingebaute Strecken; wechselt die eigene Strecke, nichts wird gesendet.

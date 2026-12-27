@@ -756,7 +756,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       }
       if (m === "DELETE") return send(res, 200, await api("/v1/live", { method: "DELETE" }));
       // Wer nicht teilt, fragt gar nicht erst (spart Verkehr; der Server liefert ohnehin nur Teilenden etwas)
-      if (m === "GET") return send(res, 200, settings.community.shareLive ? await api("/v1/live") : { sharing: false, riders: [], waves: [] });
+      if (m === "GET") return send(res, 200, settings.community.shareLive ? await api("/v1/live?peek=1") : { sharing: false, riders: [], waves: [] });
     }
     const wave = /^\/api\/community\/live\/wave\/([A-Za-z0-9_-]{6,30})$/.exec(path);
     if (wave && m === "POST") {

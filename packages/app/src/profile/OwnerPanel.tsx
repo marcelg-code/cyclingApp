@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { desktopApi, type CircleVisibility, type CommunityFeatures, type OwnerCircle, type OwnerOverview } from "../desktop/api";
+import { desktopApi, type CircleVisibility, type CommunityFeatures, type OwnerCircle, type OwnerJoinRequest, type OwnerOverview } from "../desktop/api";
 import { AvatarView } from "../components/Avatar";
 
 /**
@@ -30,6 +30,8 @@ export function OwnerPanel({ serverUrl }: { serverUrl: string | null }) {
   const [confirmDel, setConfirmDel] = useState<{ id: string; text: string } | null>(null);
   const [confirmKick, setConfirmKick] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
+  /** Kreis je Anfrage (Standard vorausgewaehlt) */
+  const [reqCircle, setReqCircle] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => { setOv(await desktopApi.ownerOverview()); }, []);
   useEffect(() => { void load().catch((e) => setMsg({ ok: false, text: (e as Error).message })); }, [load]);
@@ -47,6 +49,11 @@ export function OwnerPanel({ serverUrl }: { serverUrl: string | null }) {
     <section className="panel owner-panel" aria-label="Community verwalten">
       <h3>Community verwalten <span className="chip">nur du</span></h3>
       <p className="muted small">Du bist Verwalter. Jede Aktion prüft der Server mit deinem Zugang und deinem Verwalter-Schlüssel (verschlüsselt auf diesem PC). Mitglieder sehen keine Kreisnamen – nur, was für sie freigeschaltet ist.</p>
+
+      <RequestsSection ov={ov} busy={busy} circleOf={(id) => reqCircle[id] ?? "standard"} setCircle={(id, c) => setReqCircle((m) => ({ ...m, [id]: c }))}
+        onApprove={(q, circleId) => void run(() => desktopApi.ownerApproveRequest(q.id, circleId), `${q.displayName} ist freigeschaltet (Kreis ${circleName(circleId)}). Sobald RideApp bei ${q.displayName} nachfragt, ist der Zugang da.`)}
+        onReject={(q) => void run(() => desktopApi.ownerRejectRequest(q.id), `Anfrage von ${q.displayName} abgelehnt.`)}
+        onToggle={(open) => void run(() => desktopApi.ownerSettings({ requestsOpen: open }), open ? "Anfragen ohne Code sind wieder möglich." : "Anfragen ohne Code sind ausgeschaltet.")} />
 
       <h4>Einladung erstellen</h4>
       <div className="owner-invite">
@@ -166,5 +173,49 @@ export function OwnerPanel({ serverUrl }: { serverUrl: string | null }) {
       </ul>
       {msg && <div className={`notice ${msg.ok ? "ok" : "bad"}`} role="status">{msg.text}</div>}
     </section>
+  );
+}
+
+/** Beitrittsanfragen ohne Code: Pruefwort vergleichen, Kreis waehlen, freischalten oder ablehnen; Anfragen an/aus. */
+function RequestsSection({ ov, busy, circleOf, setCircle, onApprove, onReject, onToggle }: {
+  ov: OwnerOverview; busy: boolean; circleOf: (id: string) => string; setCircle: (id: string, circleId: string) => void;
+  onApprove: (q: OwnerJoinRequest, circleId: string) => void; onReject: (q: OwnerJoinRequest) => void; onToggle: (open: boolean) => void;
+}) {
+  const reqs = ov.requests ?? [];
+  const open = ov.requestsOpen !== false;
+  const usable = ov.circles.filter((c) => !c.suspended);
+  return (
+    <div className="owner-requests" aria-label="Beitrittsanfragen">
+      <div className="or-head">
+        <h4>Beitrittsanfragen {reqs.length > 0 && <span className="chip warn-chip">{reqs.length} neu</span>}</h4>
+        <label className="or-toggle"><input type="checkbox" checked={open} disabled={busy} onChange={(e) => onToggle(e.target.checked)} /> Anfragen ohne Code erlauben</label>
+      </div>
+      {reqs.length === 0
+        ? <p className="muted small">{open ? "Keine offenen Anfragen. Wer keinen Code hat, kann in RideApp „Ohne Code anfragen“ – du siehst die Anfrage dann hier." : "Anfragen ohne Code sind aus – beitreten geht nur mit Einladungscode."}</p>
+        : (
+          <>
+            <p className="muted small">Vergleiche das <b>Prüfwort</b> mit dem, das dir die Person nennt – so weißt du, dass die Anfrage wirklich von ihr ist. Freischalten legt keinen Code an; der Zugang entsteht erst, wenn ihre RideApp ihn abholt.</p>
+            <ul className="or-list">
+              {reqs.map((q) => (
+                <li key={q.id} aria-label={`Anfrage von ${q.displayName}`}>
+                  <AvatarView avatar={q.avatar} name={q.displayName} size={36} />
+                  <div className="or-main">
+                    <span className="or-who"><b>{q.displayName}</b><span className="muted small">· {ago(q.createdAt)}</span></span>
+                    {q.message && <q className="or-msg">{q.message}</q>}
+                    <span className="small">Prüfwort <code className="check-word sm" aria-label={`Prüfwort ${q.check}`}>{q.check}</code></span>
+                  </div>
+                  <div className="or-actions">
+                    <select value={circleOf(q.id)} onChange={(e) => setCircle(q.id, e.target.value)} aria-label={`Kreis für ${q.displayName}`} disabled={busy}>
+                      {usable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                    <button className="btn primary sm" disabled={busy} onClick={() => onApprove(q, circleOf(q.id))}>Freischalten</button>
+                    <button className="btn sm" disabled={busy} onClick={() => onReject(q)}>Ablehnen</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+    </div>
   );
 }

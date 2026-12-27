@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
+import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -114,6 +114,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const communitySecrets = new SecretStore<CommunitySecrets>(join(o.dataDir, "community.secrets.json"), o.protector);
   /** Verwalter-Schluessel: getrennt vom Mitglieds-Zugang verschluesselt, nur fuer Verwaltungsaktionen */
   const ownerSecret = new SecretStore<OwnerSecret>(join(o.dataDir, "community.owner.json"), o.protector);
+  const requestSecret = new SecretStore<JoinRequestSecret>(join(o.dataDir, "community.request.json"), o.protector);
   const tiles = o.tiles ?? new TileProxy(join(o.dataDir, "tiles"));
   const planner = o.planner ?? new RoutePlanner();
   const weather = o.weather ?? new WeatherService();
@@ -207,7 +208,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function communityStatus(settings?: Settings) {
     const c = await communitySecrets.get();
     const st = settings ?? await loadSettings();
-    return { joined: !!c, url: c?.url ?? null, communityId: c?.communityId ?? null, settings: st.community, owner: !!c && (await ownerSecret.exists()) };
+    const q = c ? null : await requestSecret.get();
+    return { joined: !!c, url: c?.url ?? null, communityId: c?.communityId ?? null, settings: st.community, owner: !!c && (await ownerSecret.exists()),
+      // offene Beitrittsanfrage: nur Pruefwort und Zeiten an die Seite, nie ID oder Schluessel
+      request: q ? { url: q.url, check: q.check, displayName: q.displayName, createdAt: q.createdAt, expiresAt: q.expiresAt } : null };
   }
 
   function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string> = {}) {
@@ -577,10 +581,61 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         : await community.call<{ communityId: string; publicId: string; token: string; recoveryCode: string }>(base, "/v1/recover", { method: "POST", body: { communityId: str(b.communityId, 20, "Community-ID"), recoveryCode: str(b.recoveryCode, 40, "Wiederherstellungscode") } });
       if (typeof r.token !== "string" || !/^RA-[0-9A-Z-]{12}$/.test(String(r.communityId))) throw new CommunityError("Unerwartete Antwort vom Community-Server");
       await communitySecrets.set({ url: base, communityId: r.communityId, publicId: String(r.publicId), token: r.token });
+      // offene Anfrage hat sich erledigt (doch mit Code beigetreten): beim Server zurueckziehen, lokal vergessen
+      const pend = await requestSecret.get();
+      if (pend) { try { await community.call(pend.url, `/v1/join-requests/${pend.id}`, { method: "DELETE", requestSecret: pend.secret }); } catch { /* egal */ } await requestSecret.clear(); }
       log("Community beigetreten (Zugang verschluesselt gespeichert).");
       // Wiederherstellungscode einmalig an die Seite (zum Aufschreiben) – das Token bleibt im Dienst
       return send(res, 200, { ...(await communityStatus()), recoveryCode: r.recoveryCode });
     }
+    // ---- Beitritt ohne Code: Anfrage an den Verwalter; der Zugang wird abgeholt, sobald er freischaltet ----
+    if (path === "/api/community/request") {
+      if (m === "POST") {
+        if (await communitySecrets.get()) throw new HttpError(409, "Bereits Mitglied");
+        if (await requestSecret.get()) throw new HttpError(409, "Es läuft schon eine Anfrage – erst zurückziehen");
+        const b = await readJson(req);
+        const base = normalizeCommunityUrl(str(b.url, 200, "Adresse"));
+        const displayName = str(b.displayName, 40, "Name");
+        let message: string | undefined;
+        if (b.message !== undefined && b.message !== "") {
+          if (typeof b.message !== "string") throw new HttpError(400, "Nachricht ungueltig");
+          message = b.message.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+          if (message.length > JOIN_MESSAGE_MAX) throw new HttpError(400, `Nachricht höchstens ${JOIN_MESSAGE_MAX} Zeichen`);
+          if (!message) message = undefined;
+        }
+        const r = await community.call<{ id?: unknown; secret?: unknown; check?: unknown; expiresAt?: unknown }>(base, "/v1/join-requests", { method: "POST", body: { displayName, avatar: avatarOf(b.avatar), ...(message ? { message } : {}) } });
+        if (typeof r.id !== "string" || !REQUEST_ID.test(r.id) || typeof r.secret !== "string" || !/^[A-Za-z0-9_-]{40,60}$/.test(r.secret) || typeof r.check !== "string" || !CHECK_WORD.test(r.check))
+          throw new CommunityError("Unerwartete Antwort vom Community-Server");
+        const now = Date.now();
+        await requestSecret.set({ url: base, id: r.id, secret: r.secret, check: r.check, displayName, createdAt: now, expiresAt: typeof r.expiresAt === "number" ? r.expiresAt : now + 7 * 86_400_000 });
+        log("Beitrittsanfrage gestellt (Schluessel verschluesselt gespeichert).");
+        return send(res, 200, await communityStatus());
+      }
+      const q = await requestSecret.get();
+      if (m === "DELETE") {
+        if (q) { try { await community.call(q.url, `/v1/join-requests/${q.id}`, { method: "DELETE", requestSecret: q.secret }); } catch { /* schon weg – lokal trotzdem vergessen */ } }
+        await requestSecret.clear();
+        return send(res, 200, await communityStatus());
+      }
+      if (m === "GET") {
+        if (!q) return send(res, 200, { status: "none" });
+        let r: Record<string, unknown>;
+        try { r = await community.call<Record<string, unknown>>(q.url, `/v1/join-requests/${q.id}`, { requestSecret: q.secret }); }
+        catch (e) {
+          if (e instanceof CommunityError && e.status === 404) { await requestSecret.clear(); return send(res, 200, { status: "expired" }); }
+          throw e;
+        }
+        if (r.status === "pending") return send(res, 200, { status: "pending", check: q.check, expiresAt: q.expiresAt });
+        if (r.status === "rejected") { await requestSecret.clear(); log("Beitrittsanfrage abgelehnt."); return send(res, 200, { status: "rejected" }); }
+        if (r.status !== "approved" || typeof r.token !== "string" || !/^RA-[0-9A-Z-]{12}$/.test(String(r.communityId)) || typeof r.recoveryCode !== "string")
+          throw new CommunityError("Unerwartete Antwort vom Community-Server");
+        await communitySecrets.set({ url: q.url, communityId: String(r.communityId), publicId: String(r.publicId), token: r.token });
+        await requestSecret.clear();
+        log("Community beigetreten (Anfrage freigeschaltet, Zugang verschluesselt gespeichert).");
+        return send(res, 200, { status: "approved", ...(await communityStatus()), recoveryCode: r.recoveryCode });
+      }
+    }
+
     const c = await communitySecrets.get();
     if (!c) throw new HttpError(409, "Noch kein Community-Mitglied");
     const api = <T>(p: string, init: { method?: string; body?: unknown } = {}) => community.call<T>(c.url, p, { ...init, token: c.token });
@@ -639,6 +694,20 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
           return send(res, 200, await owner(`/v1/owner/members/${mb[1]}`, { method: "PATCH", body: { circleId: b.circleId } }));
         }
         if (m === "DELETE") return send(res, 200, await owner(`/v1/owner/members/${mb[1]}`, { method: "DELETE" }));
+      }
+      // Beitrittsanfragen: freischalten (mit Kreis), ablehnen, Anfragen an/aus
+      const rq = /^\/requests\/([^/]+)\/(approve|reject)$/.exec(sub);
+      if (rq && m === "POST") {
+        if (!REQUEST_ID.test(rq[1]!)) throw new HttpError(400, "Anfrage ungültig");
+        if (rq[2] === "reject") return send(res, 200, await owner(`/v1/owner/requests/${rq[1]}/reject`, { method: "POST", body: {} }));
+        const b = await readJson(req);
+        if (typeof b.circleId !== "string" || !CIRCLE_ID.test(b.circleId)) throw new HttpError(400, "Kreis ungültig");
+        return send(res, 200, await owner(`/v1/owner/requests/${rq[1]}/approve`, { method: "POST", body: { circleId: b.circleId } }));
+      }
+      if (m === "PATCH" && sub === "/settings") {
+        const b = await readJson(req);
+        if (typeof b.requestsOpen !== "boolean") throw new HttpError(400, "requestsOpen muss true/false sein");
+        return send(res, 200, await owner("/v1/owner/settings", { method: "PATCH", body: { requestsOpen: b.requestsOpen } }));
       }
       // Schluessel lokal vergessen (z. B. nach Verwalterwechsel)
       if (m === "POST" && sub === "/forget") { await ownerSecret.clear(); return send(res, 200, await communityStatus()); }

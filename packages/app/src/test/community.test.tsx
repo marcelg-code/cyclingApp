@@ -17,7 +17,8 @@ function fakeService() {
   type WebSess = { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number };
   const shared: { activities: Record<string, any>; achievements: Record<string, any>; profile: any; follows: string[]; web: WebSess[] } = { activities: {}, achievements: {}, profile: null, follows: [],
     web: [{ id: "abcdefghijkl", label: "Safari auf iPhone", createdAt: Date.now() - 86_400_000, lastUsed: Date.now(), expiresAt: Date.now() + 80 * 86_400_000 }] };
-  const status = () => ({ joined: state.joined, url: state.joined ? state.url : null, communityId: state.communityId, settings: state.settings });
+  const req = { open: null as null | { url: string; check: string; displayName: string; createdAt: number; expiresAt: number }, next: "pending" as "pending" | "approved" | "rejected", sent: null as any };
+  const status = () => ({ joined: state.joined, url: state.joined ? state.url : null, communityId: state.communityId, settings: state.settings, request: req.open });
   const anna = { publicId: "pub-anna-01", displayName: "Anna", avatar: { emoji: "🦊", color: "#ff8519" }, level: 9 };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input), m = init?.method ?? "GET";
@@ -31,6 +32,16 @@ function fakeService() {
       if (body.invite !== "RIDE-TEST01") return json({ error: "Einladungscode ungueltig oder schon verbraucht" }, 403);
       state.joined = true; state.communityId = "RA-7K3P-9XQM-2H"; state.url = body.url;
       return json({ ...status(), recoveryCode: "ABCDE-FGHJK-MNPQR-STVWX-YZ012" });
+    }
+    if (url === "/api/community/request") {
+      if (m === "POST") { req.sent = body; req.open = { url: body.url, check: "K7Q-4MX", displayName: body.displayName, createdAt: Date.now(), expiresAt: Date.now() + 7 * 86_400_000 }; return json(status()); }
+      if (m === "DELETE") { req.open = null; return json(status()); }
+      if (!req.open) return json({ status: "none" });
+      if (req.next === "pending") return json({ status: "pending", check: req.open.check, expiresAt: req.open.expiresAt });
+      req.open = null;
+      if (req.next === "rejected") return json({ status: "rejected" });
+      state.joined = true; state.communityId = "RA-7K3P-9XQM-2H";
+      return json({ status: "approved", ...status(), recoveryCode: "ABCDE-FGHJK-MNPQR-STVWX-YZ012" });
     }
     if (url === "/api/community/settings") { Object.assign(state.settings, body); return json(status()); }
     if (url === "/api/community/profile") { shared.profile = body; return json({ ok: true }); }
@@ -52,7 +63,7 @@ function fakeService() {
       totals: { rides: 4, hours: 5, km: 135, gainM: 900 }, leaderboard: { hours: [{ author: anna, value: 4.5 }], km: [{ author: anna, value: 120 }], tss: [] }, recentAchievements: [] });
     return json({ error: "?" }, 404);
   });
-  return { state, shared };
+  return { state, shared, req };
 }
 
 beforeEach(async () => {
@@ -88,6 +99,47 @@ describe("Erfolge (lokal)", () => {
 });
 
 describe("Community", () => {
+  it("Beitritt ohne Code: Anfrage mit Nachricht → Prüfwort → zurückziehen → neu anfragen → freigeschaltet → Willkommen", async () => {
+    desktop(); const svc = fakeService();
+    render(<App manager={new DeviceManager()} initialTab="community" />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Ohne Code anfragen" }));
+    expect(screen.queryByLabelText("Einladungscode")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Anzeigename"), { target: { value: "Ben" } });
+    fireEvent.change(screen.getByLabelText(/Nachricht an den Verwalter/), { target: { value: "Hi, Ben vom Dienstagstreff" } });
+    fireEvent.click(screen.getByRole("button", { name: "Beitritt anfragen" }));
+    expect((await screen.findByLabelText("Prüfwort")).textContent).toBe("K7Q-4MX");
+    expect(svc.req.sent).toMatchObject({ url: "https://myrideapp.duckdns.org", displayName: "Ben", message: "Hi, Ben vom Dienstagstreff" });
+    // zurückziehen → wieder das Formular
+    fireEvent.click(screen.getByRole("button", { name: "Anfrage zurückziehen" }));
+    expect(await screen.findByRole("radio", { name: "Mit Code" })).toBeTruthy();
+    // neu anfragen, Verwalter lehnt ab → Hinweis
+    fireEvent.click(screen.getByRole("radio", { name: "Ohne Code anfragen" }));
+    fireEvent.change(screen.getByLabelText("Anzeigename"), { target: { value: "Ben" } });
+    fireEvent.click(screen.getByRole("button", { name: "Beitritt anfragen" }));
+    await screen.findByLabelText("Prüfwort");
+    svc.req.next = "rejected";
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt prüfen" }));
+    expect(await screen.findByText(/hat deine Anfrage abgelehnt/)).toBeTruthy();
+    // nochmal – diesmal freigeschaltet → Wiederherstellungscode wie beim Beitritt mit Code
+    svc.req.next = "pending";
+    fireEvent.click(screen.getByRole("radio", { name: "Ohne Code anfragen" }));
+    fireEvent.change(screen.getByLabelText("Anzeigename"), { target: { value: "Ben" } });
+    fireEvent.click(screen.getByRole("button", { name: "Beitritt anfragen" }));
+    await screen.findByLabelText("Prüfwort");
+    svc.req.next = "approved";
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt prüfen" }));
+    expect((await screen.findByLabelText("Wiederherstellungscode")).textContent).toBe("ABCDE-FGHJK-MNPQR-STVWX-YZ012");
+    expect(svc.state.joined).toBe(true);
+  });
+
+  it("offene Anfrage beim Öffnen: Prüfwort statt Formular", async () => {
+    desktop(); const svc = fakeService();
+    svc.req.open = { url: "https://myrideapp.duckdns.org", check: "Z2P-9HT", displayName: "Ben", createdAt: Date.now(), expiresAt: Date.now() + 86_400_000 };
+    render(<App manager={new DeviceManager()} initialTab="community" />);
+    expect((await screen.findByLabelText("Prüfwort")).textContent).toBe("Z2P-9HT");
+    expect(screen.getByText(/als/).textContent).toMatch(/Ben/);
+  });
+
   it("Beitreten mit Einladung: Community-ID nur fuer mich, Wiederherstellungscode einmalig", async () => {
     desktop(); const svc = fakeService();
     render(<App manager={new DeviceManager()} initialTab="ride" />);

@@ -80,9 +80,20 @@ Am Berg: Rampe, Wiegetritt und Höhenvorschau.
 
 ![Anstieg im Fahrbild](images/world-climb.jpg)
 
-Links unter den Bestwerten: **Gemeinsam fahren** – verbundene Mitglieder, die gerade auch fahren (Beispieldaten):
+Rechts oben steht im Training die **Restzeit** („Rest · von 1:00:00“), die gefahrene Zeit klein darüber; in der freien Fahrt die Fahrzeit.
 
-![Gemeinsam fahren](images/live-panel.jpg)
+Links: **Gemeinsam fahren** – verbundene Mitglieder, die gerade fahren, mit ihrer Strecke (📍). Schon vor dem Start siehst du, wer
+wo unterwegs ist; **Mitfahren** wechselt auf dieselbe Strecke. Die Werte (km, Tempo, Zeit) erscheinen, sobald du selbst fährst
+(Beispieldaten):
+
+![Gemeinsam fahren vor dem Start](images/live-panel.jpg)
+
+Wer auf derselben Strecke fährt, erscheint als Punkt in der **Minikarte** oben rechts – Name beim Überfahren mit der Maus, ein Klick
+auf den Punkt oder auf den Eintrag links hebt die Person hervor:
+
+![Verbundene auf der Minikarte](images/minimap-friends.jpg)
+
+![Gemeinsam fahren während der Fahrt](images/ride-together.jpg)
 
 **Sechs Welten**: Seenland, Wald und Alpen, dazu **Küste** (Palmen, Meer, Inseln), **Canyon** (Tafelberge, Kakteen, Abendsonne) und
 **Stadt bei Nacht** (Sterne, Mond, Skyline mit erleuchteten Fenstern, Laternen). Die Streckenauswahl ist nach Welten gruppiert.
@@ -207,15 +218,23 @@ Am Ende stehen die Anteile je Untergrund in % und km, daneben die Energieaufteil
 ![Untergrund-Auswertung](images/outdoor-surface.jpg)
 
 ## Community
-Nur mit Einladung. Vor dem Beitritt erklärt eine Willkommensseite, was die Community bietet und was **nie** geteilt wird.
+Mit Einladungscode – oder ohne Code per **Anfrage an den Verwalter**. Vor dem Beitritt erklärt eine Willkommensseite, was die Community bietet und was **nie** geteilt wird.
 Danach begrüßt dich oben ein Kopfbereich mit deiner Woche, deinem Rang und den aktiven Mitgliedern. Der **Feed** (Alle/Gefolgt) ist
 nach Tagen gruppiert, mit großen Kennzahlen je Fahrt und farbigen Erfolgskarten; rechts daneben die Woche der Community mit
 gemeinsamem km-Ziel und die Fleißigsten der Woche. Das **Dashboard** zeigt ein Podium und Bestenlisten (Stunden/km/TSS), die
 **Mitglieder** erscheinen als Karten mit Avatar, Level und Wochenbalken.
 Der Verwalter der Community trägt in der Liste den Tag **Admin**. Wer sich gegenseitig folgt, ist **verbunden** und sieht sich beim Fahren links im Fahrbild unter „Gemeinsam fahren“
-(km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch) und kann sich mit 👋 zuwinken. Standardmäßig aus.
+(Strecke, km, Tempo, Fahrzeit, Training – Watt nur auf Wunsch), auf derselben Strecke auch in der Minikarte, und kann sich mit 👋 zuwinken. Standardmäßig aus.
 Der gemeinsame Server `https://myrideapp.duckdns.org` ist beim Beitreten schon eingetragen – du brauchst nur einen
-Einladungscode. **Teilen ist anfangs aus:** erst unter Profil → Einstellungen → Community „Fahrten in der Community teilen“
+Einladungscode.
+
+**Kein Code?** „Ohne Code anfragen“ → Name und kurze Nachricht → **Beitritt anfragen**. Die App zeigt ein **Prüfwort**, das der Verwalter
+neben deiner Anfrage sieht – kurz abgleichen, dann schaltet er dich frei, und du bist ohne weiteren Schritt Mitglied:
+
+![Anfrage ohne Code](images/community-request-form.jpg)
+![Anfrage wartet auf Freischaltung](images/community-request-pending.jpg)
+
+**Teilen ist anfangs aus:** erst unter Profil → Einstellungen → Community „Fahrten in der Community teilen“
 einschalten, dann erscheinen deine Fahrten im Feed. Eigenen Server betreiben: [Anleitung](COMMUNITY-SERVER.md).
 
 ![Community-Feed](images/community-feed.jpg)
@@ -257,6 +276,11 @@ nur sich selbst, **pausierst** ihn mit einem Klick oder löst ihn auf. Mitgliede
 Mitglieder sehen keine Kreis-Namen, nur was für sie freigeschaltet ist. Details: [COMMUNITY.md](COMMUNITY.md#kreise-und-verwaltung-nur-der-verwalter).
 
 ![Community verwalten](images/community-owner.jpg)
+
+Offene **Beitrittsanfragen** stehen oben in der Verwaltung – mit Prüfwort, Nachricht und Kreis-Auswahl; **Freischalten** oder
+**Ablehnen**. „Anfragen ohne Code erlauben“ schließt die Tür jederzeit:
+
+![Beitrittsanfragen verwalten](images/community-requests-owner.jpg)
 
 > Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

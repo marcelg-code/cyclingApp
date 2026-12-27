@@ -6,7 +6,7 @@ import { Kpi, Segmented } from "../components/ui";
 import { CATEGORY_COLORS, fmtDur, fmtNum } from "../theme";
 import {
   DesktopApiError, desktopApi, isDesktop,
-  type CommunityAuthor, type CommunityDashboard, type CommunityMember, type CommunityStatus, type FeedItem,
+  type CommunityAuthor, type CommunityDashboard, type CommunityMember, type CommunityStatus, type FeedItem, type JoinRequestInfo,
 } from "../desktop/api";
 import { COMMUNITY_EVENT, syncCommunity } from "./sync";
 
@@ -55,6 +55,14 @@ export function CommunityScreen({ profile, onOpenSettings }: { profile: UserProf
   const dash = useCommunity<CommunityDashboard>(() => desktopApi.communityDashboard(), desktop && !!st?.joined);
   const load = useCallback(async () => { try { setSt(await desktopApi.communityStatus()); setErr(null); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { if (desktop) void load(); }, [desktop, load]);
+  // Verwalter: wartende Beitrittsanfragen als Hinweis (einmal beim Oeffnen)
+  const [pending, setPending] = useState(0);
+  useEffect(() => {
+    if (!st?.owner) return;
+    let alive = true;
+    desktopApi.ownerOverview().then((o) => { if (alive) setPending(o.requests?.length ?? 0); }).catch(() => {});
+    return () => { alive = false; };
+  }, [st?.owner]);
 
   if (!desktop) {
     return (
@@ -68,7 +76,7 @@ export function CommunityScreen({ profile, onOpenSettings }: { profile: UserProf
     );
   }
   if (!st) return <section className="panel"><p className="muted">{err ?? "Lade …"}</p></section>;
-  if (!st.joined) return <JoinPanel profile={profile} onJoined={(s) => { setSt(s); void syncCommunity(profile); }} />;
+  if (!st.joined) return <JoinPanel profile={profile} request={st.request ?? null} onJoined={(s) => { setSt(s); void syncCommunity(profile); }} />;
 
   return (
     <div className="community">
@@ -81,6 +89,12 @@ export function CommunityScreen({ profile, onOpenSettings }: { profile: UserProf
           {st.settings.shareRides ? "Du teilst deine Fahrten" : "Du teilst noch nichts"}</span>
         <button className="btn sm" onClick={onOpenSettings}>Einstellungen</button>
       </div>
+      {pending > 0 && (
+        <div className="notice ok small owner-hint" role="status">
+          ✉️ {pending === 1 ? "1 Beitrittsanfrage wartet" : `${pending} Beitrittsanfragen warten`} auf dich.
+          <button className="btn sm" onClick={onOpenSettings}>Ansehen</button>
+        </div>
+      )}
       {isLocalCommunity(st.url) && (
         <div className="notice warn small" role="status">Du bist in einer lokalen Test-Community (<code>{st.url}</code>) – deine Freunde sehen dich dort nicht.
           Zur gemeinsamen Community (<code>{DEFAULT_COMMUNITY_URL}</code>): in den Einstellungen „Community verlassen“ und mit Einladungscode neu beitreten.</div>
@@ -367,9 +381,18 @@ function Members() {
   );
 }
 
-/** Beitreten (mit Einladung) oder mit Wiederherstellungscode auf einem neuen Rechner fortsetzen. */
-function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: CommunityStatus) => void }) {
-  const [mode, setMode] = useState<"join" | "recover">("join");
+/** So oft fragt die App nach, ob der Verwalter die Anfrage freigeschaltet hat (nur solange die Seite offen ist) */
+export const REQUEST_POLL_MS = 30_000;
+
+/**
+ * Beitreten mit Einladung, ohne Code per Anfrage an den Verwalter, oder mit Wiederherstellungscode auf einem neuen Rechner fortsetzen.
+ * Anfrage: der Dienst haelt den geheimen Schluessel; hier nur das Pruefwort. Nach der Freischaltung entsteht der Zugang automatisch.
+ */
+function JoinPanel({ profile, request: initialRequest, onJoined }: { profile: UserProfile; request: JoinRequestInfo | null; onJoined: (s: CommunityStatus) => void }) {
+  const [mode, setMode] = useState<"join" | "request" | "recover">("join");
+  const [request, setRequest] = useState<JoinRequestInfo | null>(initialRequest);
+  const [message, setMessage] = useState("");
+  const [outcome, setOutcome] = useState<"rejected" | "expired" | null>(null);
   const [url, setUrl] = useState(DEFAULT_COMMUNITY_URL);
   const [invite, setInvite] = useState("");
   const [name, setName] = useState(profile.name || "");
@@ -380,9 +403,31 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
   const [done, setDone] = useState<(CommunityStatus & { recoveryCode: string }) | null>(null);
   const [ack, setAck] = useState(false);
 
-  const submit = async () => {
-    setBusy(true); setErr(null);
+  // Offene Anfrage: regelmaessig nachfragen; freigeschaltet → Willkommen mit Wiederherstellungscode
+  const poll = useCallback(async () => {
     try {
+      const r = await desktopApi.communityRequestPoll();
+      if (r.status === "approved") { setRequest(null); setDone(r); }
+      else if (r.status === "rejected" || r.status === "expired") { setRequest(null); setOutcome(r.status); }
+      else if (r.status === "none") setRequest(null);
+      setErr(null);
+    } catch (e) { setErr((e as Error).message); }
+  }, []);
+  useEffect(() => {
+    if (!request) return;
+    void poll();
+    const t = setInterval(() => void poll(), REQUEST_POLL_MS);
+    return () => clearInterval(t);
+  }, [request, poll]);
+
+  const submit = async () => {
+    setBusy(true); setErr(null); setOutcome(null);
+    try {
+      if (mode === "request") {
+        const s = await desktopApi.communityRequest({ url, displayName: name.trim(), message: message.trim() || undefined, avatar: shareableAvatar(profile.avatar, null) });
+        setRequest(s.request ?? null);
+        return;
+      }
       setDone(mode === "join"
         ? await desktopApi.communityJoin({ url, invite: invite.trim(), displayName: name.trim(), avatar: shareableAvatar(profile.avatar, null) })
         : await desktopApi.communityRecover({ url, communityId: cid.trim().toUpperCase(), recoveryCode: code.trim().toUpperCase() }));
@@ -406,6 +451,29 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
     );
   }
 
+  if (request) {
+    return (
+      <div className="community">
+        <section className="panel community-intro join-pending" aria-label="Beitrittsanfrage">
+          <h2>Anfrage gesendet ✉️</h2>
+          <p>Der Verwalter von <code>{request.url}</code> sieht deine Anfrage als <b>{request.displayName}</b> mit diesem Prüfwort:</p>
+          <code className="big-id check-word" aria-label="Prüfwort">{request.check}</code>
+          <p className="small">Sag ihm das Prüfwort (z. B. per Nachricht), damit er weiß, dass die Anfrage wirklich von dir ist.
+            Sobald er dich freischaltet, bist du automatisch dabei – ganz ohne Code. RideApp fragt alle 30 s nach, solange diese Seite offen ist.
+            <span className="muted"> Die Anfrage gilt bis {new Date(request.expiresAt).toLocaleDateString("de-DE", { day: "numeric", month: "long" })}.</span></p>
+          <div className="row-btns">
+            <button className="btn primary" disabled={busy} onClick={() => { setBusy(true); void poll().finally(() => setBusy(false)); }}>Jetzt prüfen</button>
+            <button className="btn" disabled={busy} onClick={() => void (async () => {
+              setBusy(true);
+              try { await desktopApi.communityRequestCancel(); setRequest(null); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+            })()}>Anfrage zurückziehen</button>
+          </div>
+          {err && <div className="notice bad" role="status">{err}</div>}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="community">
     <WelcomeHero title="Gemeinsam fährt es sich leichter">
@@ -415,20 +483,30 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
     <section className="panel community-intro">
       <h2>Community</h2>
       <p>Sieh, was deine Freunde fahren, folge ihnen und vergleicht gemeinsam die Woche. Die Community läuft auf einem eigenen Server
-        (<code>{DEFAULT_COMMUNITY_URL}</code>) – beitreten geht nur mit Einladungscode.</p>
+        (<code>{DEFAULT_COMMUNITY_URL}</code>) – beitreten mit Einladungscode oder per Anfrage an den Verwalter.</p>
       <ul className="small muted privacy-list">
         <li>Du bekommst eine Community-ID, die für immer gleich bleibt und nur du siehst. Andere sehen nur deinen Namen und Avatar.</li>
         <li>Geteilt wird nur, was du freigibst – und nur Zusammenfassungen: keine Rohdaten, keine GPS-Spur, kein Gewicht.
           Herzfrequenz und W/kg nur auf ausdrücklichen Wunsch.</li>
         <li>Austreten löscht alle deine Daten auf dem Server.</li>
       </ul>
-      <Segmented label="Beitreten oder fortsetzen" value={mode} options={[{ id: "join", label: "Beitreten" }, { id: "recover", label: "Ich habe schon eine ID" }]} onChange={setMode} />
+      {outcome === "rejected" && <div className="notice warn" role="status">Der Verwalter hat deine Anfrage abgelehnt. Frag ihn am besten direkt nach einem Einladungscode.</div>}
+      {outcome === "expired" && <div className="notice warn" role="status">Deine Anfrage ist abgelaufen (7 Tage) – du kannst eine neue stellen.</div>}
+      <Segmented label="Beitreten oder fortsetzen" value={mode} options={[{ id: "join", label: "Mit Code" }, { id: "request", label: "Ohne Code anfragen" }, { id: "recover", label: "Ich habe schon eine ID" }]} onChange={setMode} />
       <form className="cred-form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <label>Community-Server<input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} required /></label>
         {mode === "join" ? (
           <>
-            <label>Einladungscode<input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="RIDE-XXXXXX" spellCheck={false} required /></label>
+            <label>Einladungscode<input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="RIDE-XXXX-XXXX" spellCheck={false} required /></label>
             <label>Anzeigename<input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required /></label>
+          </>
+        ) : mode === "request" ? (
+          <>
+            <p className="muted small form-note">Kein Code? Schick dem Verwalter eine Anfrage. Er sieht deinen Namen, deine Nachricht und ein Prüfwort und schaltet dich frei –
+              den Zugang holt RideApp dann im Hintergrund ab.</p>
+            <label>Anzeigename<input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required /></label>
+            <label className="wide">Nachricht an den Verwalter (optional)<textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={140} rows={2}
+              placeholder="z. B. Hi, ich bin Ben vom Dienstagstreff" /><small className="muted char-count">{message.length}/140</small></label>
           </>
         ) : (
           <>
@@ -436,7 +514,7 @@ function JoinPanel({ profile, onJoined }: { profile: UserProfile; onJoined: (s: 
             <label>Wiederherstellungscode<input value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" spellCheck={false} autoComplete="off" required /></label>
           </>
         )}
-        <div className="row-btns"><button className="btn primary" disabled={busy}>{busy ? "Verbinde …" : mode === "join" ? "Beitreten" : "Fortsetzen"}</button></div>
+        <div className="row-btns"><button className="btn primary" disabled={busy}>{busy ? "Verbinde …" : mode === "join" ? "Beitreten" : mode === "request" ? "Beitritt anfragen" : "Fortsetzen"}</button></div>
       </form>
       {err && <div className="notice bad" role="status">{err}</div>}
     </section>

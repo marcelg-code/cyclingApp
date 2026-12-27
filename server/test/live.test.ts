@@ -40,14 +40,18 @@ describe("Gemeinsam fahren (Server)", () => {
     expect(members.find((m) => m.displayName === "Ben")!.connected).toBe(true);
     expect(members.find((m) => m.displayName === "Cara")!.connected).toBe(false);
 
-    expect((await put(anna.token, { watts: 215 })).status).toBe(200);
-    // Ben teilt (noch) nicht -> sieht nichts (keine stillen Mitleser)
-    expect((await get(ben.token)).body).toMatchObject({ sharing: false, riders: [] });
+    expect((await put(anna.token, { watts: 215, route: "duenenwellen" })).status).toBe(200);
+    // Ben teilt (noch) nicht -> sieht nur, wer wo fährt (zum Mitfahren), aber keine Werte (keine stillen Mitleser)
+    const peek = (await get(ben.token)).body;
+    expect(peek.sharing).toBe(false);
+    expect(peek.riders).toEqual([{ author: expect.objectContaining({ displayName: "Anna" }), mode: "workout", paused: false, name: "Sweet Spot · Kehrenberg", route: "duenenwellen" }]);
+    for (const k of ["km", "kmh", "sec", "watts", "ageSec"]) expect(peek.riders[0][k]).toBeUndefined();
+    expect(peek.waves).toEqual([]);
     expect((await put(ben.token)).status).toBe(200);
     const seen = (await get(ben.token)).body;
     expect(seen.sharing).toBe(true);
     expect(seen.riders).toHaveLength(1);
-    expect(seen.riders[0]).toMatchObject({ author: { displayName: "Anna" }, km: 12.3, kmh: 31, sec: 1800, watts: 215, name: "Sweet Spot · Kehrenberg" });
+    expect(seen.riders[0]).toMatchObject({ author: { displayName: "Anna" }, km: 12.3, kmh: 31, sec: 1800, watts: 215, name: "Sweet Spot · Kehrenberg", route: "duenenwellen" });
     expect(seen.riders[0].author.communityId).toBeUndefined();
     expect(Object.keys(seen.riders[0])).not.toContain("at");
     // Cara folgt nur einseitig -> sieht Anna nicht, auch wenn sie teilt
@@ -66,6 +70,8 @@ describe("Gemeinsam fahren (Server)", () => {
     expect((await put(dora.token, { mode: "hack" })).status).toBe(400);
     expect((await put(dora.token, { kmh: 900 })).status).toBe(400);
     expect((await put(dora.token, { paused: "ja" })).status).toBe(400);
+    // Strecke: nur Kennungen eingebauter Strecken (keine Pfade, keine Koordinaten, nichts Langes)
+    for (const route of ["../etc", "Dünen", "a".repeat(41), "47.1,8.5", 12, "-x"]) expect((await put(dora.token, { route })).status).toBe(400);
     expect((await call("/v1/live", { method: "PUT", token: dora.token, body: JSON.stringify({ ...upd(), hr: 150, weightKg: 70 }) })).status).toBe(200);
     expect((await put(dora.token)).status).toBe(429); // < 10 s
     await put(emil.token);

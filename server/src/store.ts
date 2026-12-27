@@ -49,6 +49,14 @@ export interface Circle {
 }
 /** Verwalter: genau ein Mitglied; Verwaltungsaktionen brauchen zusaetzlich den Verwalter-Schluessel (nur als Hash gespeichert) */
 export interface OwnerInfo { communityId: string; keyHash: string; since: number }
+/**
+ * Beitrittsanfrage ohne Code: der Verwalter schaltet frei, der Zugang entsteht erst beim Abholen (kein Token im Klartext gespeichert).
+ * Abholen nur mit dem geheimen Schluessel der Anfrage (nur als SHA-256 gespeichert). Das Pruefwort zeigen App und Verwaltung gleich an.
+ */
+export interface JoinRequest {
+  id: string; secretHash: string; displayName: string; avatar: Avatar; message?: string; check: string;
+  createdAt: number; expiresAt: number; status: "pending" | "approved" | "rejected"; circleId?: string; decidedAt?: number;
+}
 /** Was ein Mitglied darf (aus Kreis und Rolle berechnet) */
 export interface MemberPolicy { owner: boolean; active: boolean; circleId: string; visibility: "all" | "circle"; feed: boolean; live: boolean; details: boolean; web: boolean }
 /**
@@ -83,6 +91,10 @@ export interface Data {
   circles?: Record<string, Circle>;
   /** Verwalter (fehlt = noch keiner eingerichtet) */
   owner?: OwnerInfo;
+  /** Beitrittsanfragen ohne Code (Schluessel = Anfrage-ID) */
+  joinRequests?: Record<string, JoinRequest>;
+  /** Verwalter hat Anfragen abgeschaltet */
+  requestsClosed?: boolean;
 }
 
 /** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
@@ -115,6 +127,10 @@ export const OWNER_CLAIM_TTL_MS = 15 * 60_000;
 export const OWNER_CLAIM_MAX_TRIES = 5;
 /** Fehlversuche aller Mitglieder zusammen, ab denen der Code verfaellt (der Code hat 125 Bit – das ist nur eine Notbremse) */
 export const OWNER_CLAIM_MAX_TOTAL = 50;
+/** Beitrittsanfragen: so lange gueltig (auch nach der Freischaltung zum Abholen), hoechstens so viele offen */
+export const JOIN_REQUEST_TTL_MS = 7 * 86_400_000;
+export const MAX_PENDING_REQUESTS = 20;
+export const JOIN_MESSAGE_MAX = 140;
 const ALL_FEATURES = (): Record<CircleFeature, boolean> => ({ feed: true, live: true, details: true, web: true });
 const standardCircle = (now: number): Circle => ({ id: STANDARD_CIRCLE, name: "Standard", createdAt: now, features: ALL_FEATURES(), visibility: "all", suspended: false });
 /** Gleich lange Hex-Hashes zeitkonstant vergleichen */
@@ -136,6 +152,11 @@ export function newRecoveryCode(): string {
 export function newPairCode(): string {
   const c = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
   return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
+/** Pruefwort einer Beitrittsanfrage „XXX-XXX“ (nur zum Wiedererkennen, kein Geheimnis) */
+export function newCheckWord(): string {
+  const c = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return `${c.slice(0, 3)}-${c.slice(3)}`;
 }
 /** Einladung „RIDE-XXXX-XXXX“ (40 Bit; zusammen mit Ablauf und Beitritts-Limit je IP nicht durchprobierbar) */
 export function newInviteCode(): string {
@@ -236,6 +257,11 @@ export class Store {
   join(inviteCode: string, displayName: string, avatar: Avatar, now = Date.now()): { member: Member; token: string; recoveryCode: string } | null {
     const inv = this.data.invites[normalizeInvite(inviteCode)];
     if (!this.inviteUsable(inv, now)) return null;
+    inv.uses++;
+    return this.createMember(displayName, avatar, inv.circleId ?? STANDARD_CIRCLE, now);
+  }
+
+  private createMember(displayName: string, avatar: Avatar, circleId: string, now: number): { member: Member; token: string; recoveryCode: string } {
     let communityId = newCommunityId();
     while (this.data.members[communityId]) communityId = newCommunityId();
     let publicId = newPublicId();
@@ -243,12 +269,90 @@ export class Store {
     const token = newToken(), recoveryCode = newRecoveryCode();
     const member: Member = {
       communityId, publicId, tokenHash: sha256(token), recoveryHash: sha256(recoveryCode), displayName, avatar, level: 1, joinedAt: now, lastSeen: now,
-      circleId: inv.circleId ?? STANDARD_CIRCLE,
+      circleId,
     };
-    inv.uses++;
     this.data.members[communityId] = member;
     this.byToken.set(member.tokenHash, communityId); this.byPublic.set(publicId, communityId);
     return { member, token, recoveryCode };
+  }
+
+  // ---------- Beitrittsanfragen (ohne Code) ----------
+  /** Nimmt die Community Anfragen an? Nur mit Verwalter (sonst liest sie niemand) und wenn er sie nicht abgeschaltet hat. */
+  requestsOpen(): boolean { return !!this.data.owner && !this.data.requestsClosed; }
+
+  pruneRequests(now = Date.now()): boolean {
+    const r = this.data.joinRequests;
+    if (!r) return false;
+    let changed = false;
+    for (const [id, q] of Object.entries(r)) if (q.expiresAt <= now) { delete r[id]; changed = true; }
+    return changed;
+  }
+
+  pendingRequests(now = Date.now()): JoinRequest[] {
+    this.pruneRequests(now);
+    return Object.values(this.data.joinRequests ?? {}).filter((q) => q.status === "pending").sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  /** Neue Anfrage; "closed" = nimmt keine an, "full" = zu viele offen. Der Schluessel steht nur hier einmal im Klartext. */
+  createJoinRequest(displayName: string, avatar: Avatar, message: string | undefined, now = Date.now()): { id: string; secret: string; check: string; expiresAt: number } | "closed" | "full" {
+    if (!this.requestsOpen()) return "closed";
+    if (this.pendingRequests(now).length >= MAX_PENDING_REQUESTS) return "full";
+    const all = (this.data.joinRequests ??= {});
+    let id = newPublicId();
+    while (all[id]) id = newPublicId();
+    const secret = newToken(), check = newCheckWord();
+    all[id] = { id, secretHash: sha256(secret), displayName, avatar, ...(message ? { message } : {}), check, createdAt: now, expiresAt: now + JOIN_REQUEST_TTL_MS, status: "pending" };
+    return { id, secret, check, expiresAt: now + JOIN_REQUEST_TTL_MS };
+  }
+
+  /** Anfrage nur mit passendem Schluessel (zeitkonstant verglichen), sonst null – auch bei abgelaufen */
+  private requestFor(id: string, secret: string, now: number): JoinRequest | null {
+    this.pruneRequests(now);
+    const q = this.data.joinRequests?.[id];
+    if (!q || !secret || !sameHash(q.secretHash, sha256(secret))) return null;
+    return q;
+  }
+
+  /** Verwalter: freischalten (Kreis muss nutzbar sein). Danach bleibt sie 7 Tage zum Abholen. */
+  approveRequest(id: string, circleId: string, now = Date.now()): "ok" | "notFound" | "circle" {
+    this.pruneRequests(now);
+    const q = this.data.joinRequests?.[id];
+    if (!q || q.status !== "pending") return "notFound";
+    const c = this.data.circles?.[circleId];
+    if (!c || c.suspended) return "circle";
+    Object.assign(q, { status: "approved", circleId, decidedAt: now, expiresAt: now + JOIN_REQUEST_TTL_MS });
+    return "ok";
+  }
+
+  rejectRequest(id: string, now = Date.now()): boolean {
+    this.pruneRequests(now);
+    const q = this.data.joinRequests?.[id];
+    if (!q || q.status !== "pending") return false;
+    Object.assign(q, { status: "rejected", decidedAt: now, message: undefined });
+    return true;
+  }
+
+  /**
+   * Anfragende App fragt nach: wartend, abgelehnt (dann geloescht) oder freigeschaltet – dann entsteht jetzt das Mitglied,
+   * Token und Wiederherstellungscode gehen genau einmal heraus, die Anfrage wird geloescht.
+   */
+  pickupRequest(id: string, secret: string, now = Date.now()):
+    | { status: "pending"; check: string; expiresAt: number } | { status: "rejected" } | { status: "approved"; member: Member; token: string; recoveryCode: string } | null {
+    const q = this.requestFor(id, secret, now);
+    if (!q) return null;
+    if (q.status === "pending") return { status: "pending", check: q.check, expiresAt: q.expiresAt };
+    delete this.data.joinRequests![id];
+    if (q.status === "rejected") return { status: "rejected" };
+    const c = this.data.circles?.[q.circleId ?? ""];
+    if (!c || c.suspended) return { status: "rejected" }; // Kreis inzwischen aufgeloest/pausiert
+    return { status: "approved", ...this.createMember(q.displayName, q.avatar, c.id, now) };
+  }
+
+  cancelRequest(id: string, secret: string, now = Date.now()): boolean {
+    const q = this.requestFor(id, secret, now);
+    if (!q) return false;
+    delete this.data.joinRequests![id];
+    return true;
   }
 
   /** Neuer Rechner: mit Community-ID + Wiederherstellungscode neuen Zugang ausstellen (alter Zugang und Code werden ungueltig). */

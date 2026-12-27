@@ -35,7 +35,15 @@ export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolea
 export interface WebPairing { code: string; expiresAt: number; ttlSec: number; url: string }
 export interface WebSessionInfo { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
 export interface CommunityStatus { joined: boolean; url: string | null; communityId: string | null; settings: CommunityPrefs;
-  /** Verwalter-Schluessel liegt im Dienst (die Rolle prueft der Server bei jeder Aktion) */ owner?: boolean }
+  /** Verwalter-Schluessel liegt im Dienst (die Rolle prueft der Server bei jeder Aktion) */ owner?: boolean;
+  /** offene Beitrittsanfrage (ohne Code) – nur Pruefwort und Zeiten, der Schluessel bleibt im Dienst */
+  request?: JoinRequestInfo | null }
+export interface JoinRequestInfo { url: string; check: string; displayName: string; createdAt: number; expiresAt: number }
+export type JoinRequestPoll =
+  | { status: "none" | "rejected" | "expired" }
+  | { status: "pending"; check: string; expiresAt: number }
+  | (CommunityStatus & { status: "approved"; recoveryCode: string });
+export interface OwnerJoinRequest { id: string; displayName: string; avatar: CommunityAvatar; message?: string; check: string; createdAt: number; expiresAt: number }
 /** Was fuer dich freigeschaltet ist (vom Server, nach Kreis) */
 export interface CommunityFeatures { feed: boolean; live: boolean; details: boolean; web: boolean }
 export interface CommunityMe { communityId: string; publicId: string; displayName: string; role?: "owner" | "member"; active?: boolean; features?: CommunityFeatures }
@@ -43,7 +51,7 @@ export type CircleVisibility = "all" | "circle";
 export interface OwnerCircle { id: string; name: string; createdAt: number; features: CommunityFeatures; visibility: CircleVisibility; suspended: boolean; members: number }
 export interface OwnerInvite { code: string; circleId: string; note?: string; createdAt: number; expiresAt?: number; uses: number; maxUses: number }
 export interface OwnerMember { publicId: string; displayName: string; avatar: CommunityAvatar; level: number; circleId: string; joinedAt: number; lastSeen: number; isOwner: boolean }
-export interface OwnerOverview { circles: OwnerCircle[]; invites: OwnerInvite[]; members: OwnerMember[]; limits: { circles: number; openInvites: number; inviteUses: number; inviteDays: number } }
+export interface OwnerOverview { circles: OwnerCircle[]; invites: OwnerInvite[]; members: OwnerMember[]; requests?: OwnerJoinRequest[]; requestsOpen?: boolean; limits: { circles: number; openInvites: number; inviteUses: number; inviteDays: number } }
 export interface CommunityAvatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: import("@rideapp/core").RiderLook }
 export interface CommunityAuthor { publicId: string; displayName: string; avatar: CommunityAvatar; level: number }
 export interface CommunityActivity {
@@ -55,8 +63,13 @@ export type FeedItem =
   | { type: "activity"; at: number; author: CommunityAuthor; activity: CommunityActivity }
   | { type: "achievement"; at: number; author: CommunityAuthor; achievement: CommunityAchievement };
 export interface CommunityMember extends CommunityAuthor { joinedAt: number; isMe: boolean; admin?: boolean; following: boolean; connected?: boolean; week: { rides: number; hours: number; km: number }; total: { rides: number } }
-/** Gemeinsam fahren: verbundener Mitfahrer (Werte wie gesendet, ageSec = Alter beim Abruf) */
-export interface LiveRider extends LiveUpdate { author: CommunityAuthor; ageSec: number }
+/**
+ * Gemeinsam fahren: verbundener Mitfahrer (Werte wie gesendet, ageSec = Alter beim Abruf).
+ * Vor der eigenen Fahrt liefert der Server nur Name, Art und Strecke – dann fehlen km/kmh/sec/ageSec.
+ */
+export type LiveRider = Pick<LiveUpdate, "mode" | "paused" | "name" | "route"> & Partial<Pick<LiveUpdate, "km" | "kmh" | "sec" | "watts">> & { author: CommunityAuthor; ageSec?: number };
+/** Mitfahrer mit Werten (waehrend der eigenen Fahrt) */
+export const hasValues = (r: LiveRider): r is LiveRider & { km: number; kmh: number; sec: number; ageSec: number } => typeof r.km === "number" && typeof r.kmh === "number";
 export interface LiveBoardView { sharing: boolean; riders: LiveRider[]; waves: { author: CommunityAuthor; at: number }[] }
 export interface LeaderRow { author: CommunityAuthor; value: number }
 export interface CommunityDashboard {
@@ -154,6 +167,13 @@ export const desktopApi = {
   communityMembers: () => call<{ members: CommunityMember[] }>("/api/community/members"),
   communityMe: () => call<CommunityMe>("/api/community/me"),
   // Verwaltung (nur Verwalter; der Schluessel bleibt im Dienst)
+  communityRequest: (b: { url: string; displayName: string; message?: string; avatar?: CommunityAvatar }) =>
+    call<CommunityStatus>("/api/community/request", { method: "POST", body: JSON.stringify(b) }),
+  communityRequestPoll: () => call<JoinRequestPoll>("/api/community/request"),
+  communityRequestCancel: () => call<CommunityStatus>("/api/community/request", { method: "DELETE" }),
+  ownerApproveRequest: (id: string, circleId: string) => call<{ approved: true }>(`/api/community/owner/requests/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ circleId }) }),
+  ownerRejectRequest: (id: string) => call<{ rejected: true }>(`/api/community/owner/requests/${encodeURIComponent(id)}/reject`, { method: "POST", body: "{}" }),
+  ownerSettings: (s: { requestsOpen: boolean }) => call<{ requestsOpen: boolean }>("/api/community/owner/settings", { method: "PATCH", body: JSON.stringify(s) }),
   ownerClaim: (code: string) => call<CommunityStatus>("/api/community/owner/claim", { method: "POST", body: JSON.stringify({ code }) }),
   ownerForget: () => call<CommunityStatus>("/api/community/owner/forget", { method: "POST", body: "{}" }),
   ownerOverview: () => call<OwnerOverview>("/api/community/owner/overview"),

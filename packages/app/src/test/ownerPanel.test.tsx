@@ -18,6 +18,8 @@ function fakeService(o: { role: "member" | "owner"; features?: Record<string, bo
       { publicId: "pub-anna-01", displayName: "Anna", avatar: { color: "#ff8519" }, level: 3, circleId: "standard", joinedAt: 2, lastSeen: Date.now(), isOwner: false },
     ] as any[],
     limits: { circles: 10, openInvites: 50, inviteUses: 20, inviteDays: 30 },
+    requests: [] as any[],
+    requestsOpen: true,
   };
   const status = () => ({ joined: true, url: "https://myrideapp.duckdns.org", communityId: "RA-7K3P-9XQM-2H", owner: st.owner,
     settings: { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: false } });
@@ -47,12 +49,15 @@ function fakeService(o: { role: "member" | "owner"; features?: Record<string, bo
     const ci = /^\/api\/community\/owner\/circles\/(.+)$/.exec(url);
     if (ci && m === "PATCH") { const c = ov.circles.find((x) => x.id === ci[1]); Object.assign(c, body); return json(c); }
     if (ci && m === "DELETE") { if (body.confirm !== ov.circles.find((x) => x.id === ci[1]).name) return json({ error: "x" }, 400); ov.circles = ov.circles.filter((x) => x.id !== ci[1]); return json({ removed: 0 }); }
+    const rq = /^\/api\/community\/owner\/requests\/(.+)\/(approve|reject)$/.exec(url);
+    if (rq) { ov.requests = ov.requests.filter((x) => x.id !== rq[1]); return json(rq[2] === "approve" ? { approved: true } : { rejected: true }); }
+    if (url === "/api/community/owner/settings" && m === "PATCH") { ov.requestsOpen = body.requestsOpen; return json({ requestsOpen: body.requestsOpen }); }
     const mb = /^\/api\/community\/owner\/members\/(.+)$/.exec(url);
     if (mb && m === "PATCH") { ov.members.find((x) => x.publicId === mb[1]).circleId = body.circleId; return json({ ok: true }); }
     if (mb && m === "DELETE") { ov.members = ov.members.filter((x) => x.publicId !== mb[1]); return json({ removed: true }); }
     return json({ error: "?" }, 404);
   });
-  return st;
+  return Object.assign(st, { ov });
 }
 
 beforeEach(async () => {
@@ -143,5 +148,35 @@ describe("Community verwalten (nur Verwalter)", () => {
     expect(screen.getByText("Handy-Ansicht: für dich nicht freigeschaltet.")).toBeTruthy();
     const liveSwitch = screen.getByRole("switch", { name: /Gemeinsam fahren: live/ }) as HTMLInputElement;
     expect(liveSwitch.disabled).toBe(true);
+  });
+
+  it("Beitrittsanfragen: Hinweis in der Community, Prüfwort, Kreis wählen und freischalten, ablehnen, Anfragen abschalten", async () => {
+    const st = fakeService({ role: "owner" });
+    st.ov.circles.push({ id: "c1", name: "Freunde", createdAt: 2, features: { feed: true, live: true, details: false, web: true }, visibility: "all", suspended: false, members: 0 });
+    st.ov.requests = [
+      { id: "req-ben-0001", displayName: "Ben", avatar: { emoji: "🐻", color: "#33d17a" }, message: "Hi, Ben vom Dienstagstreff", check: "K7Q-4MX", createdAt: Date.now() - 3600_000, expiresAt: Date.now() + 6 * 86_400_000 },
+      { id: "req-cara-001", displayName: "Cara", avatar: { color: "#ff8519" }, check: "Z2P-9HT", createdAt: Date.now(), expiresAt: Date.now() + 7 * 86_400_000 },
+    ];
+    render(<App manager={new DeviceManager()} initialTab="community" />);
+    // Hinweis in der Community → führt in die Verwaltung
+    const hint = await screen.findByText(/2 Beitrittsanfragen warten/);
+    fireEvent.click(within(hint.closest(".notice") as HTMLElement).getByRole("button", { name: "Ansehen" }));
+    const box = await screen.findByLabelText("Beitrittsanfragen");
+    expect(within(box).getByText("2 neu")).toBeTruthy();
+    const ben = within(box).getByLabelText("Anfrage von Ben");
+    expect(within(ben).getByText("Hi, Ben vom Dienstagstreff")).toBeTruthy();
+    expect(within(ben).getByLabelText("Prüfwort K7Q-4MX")).toBeTruthy();
+    fireEvent.change(within(ben).getByLabelText("Kreis für Ben"), { target: { value: "c1" } });
+    fireEvent.click(within(ben).getByRole("button", { name: "Freischalten" }));
+    expect(await screen.findByText(/Ben ist freigeschaltet \(Kreis Freunde\)/)).toBeTruthy();
+    expect(st.calls.find((c) => c.url === "/api/community/owner/requests/req-ben-0001/approve")!.body).toEqual({ circleId: "c1" });
+    fireEvent.click(within(screen.getByLabelText("Anfrage von Cara")).getByRole("button", { name: "Ablehnen" }));
+    expect(await screen.findByText("Anfrage von Cara abgelehnt.")).toBeTruthy();
+    expect(within(screen.getByLabelText("Beitrittsanfragen")).getByText(/Keine offenen Anfragen/)).toBeTruthy();
+    // Anfragen abschalten
+    fireEvent.click(screen.getByLabelText("Anfragen ohne Code erlauben"));
+    expect(await screen.findByText("Anfragen ohne Code sind ausgeschaltet.")).toBeTruthy();
+    expect(st.calls.find((c) => c.url === "/api/community/owner/settings")!.body).toEqual({ requestsOpen: false });
+    expect(within(screen.getByLabelText("Beitrittsanfragen")).getByText(/beitreten geht nur mit Einladungscode/)).toBeTruthy();
   });
 });

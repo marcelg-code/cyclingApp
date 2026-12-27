@@ -48,7 +48,7 @@ export function CommunitySection({ profile, onChange, onOpenCommunity }: { profi
       <h3>Community</h3>
       {!desktop && <p className="muted small">Nur in der Desktop-App verfügbar.</p>}
       {desktop && st && !st.joined && (
-        <p className="muted small">Noch kein Mitglied. Beitreten unter <button className="link-btn" onClick={onOpenCommunity}>Community</button> (mit Einladungscode).
+        <p className="muted small">Noch kein Mitglied. Beitreten unter <button className="link-btn" onClick={onOpenCommunity}>Community</button> (mit Einladungscode oder per Anfrage an den Verwalter).
           {profile.communityId && <> Früher genutzte Community-ID: <code>{profile.communityId}</code> – mit dem Wiederherstellungscode fortsetzbar.</>}</p>
       )}
       {desktop && st?.joined && (

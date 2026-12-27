@@ -8,7 +8,8 @@ async function tick(sec: number) {
   for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000); });
 }
 const overlay = () => document.querySelector(".overlay")?.textContent ?? "";
-const elapsedText = () => document.querySelector('.cstats li[title="Fahrzeit"] b')?.textContent;
+const elapsedText = () => document.querySelector(".cstats li[data-elapsed]")?.getAttribute("data-elapsed");
+const remainText = () => document.querySelector(".cstats li.remain b")?.textContent;
 
 async function setup() {
   const m = new DeviceManager();
@@ -39,11 +40,18 @@ describe("Simulation: Fahrt mit simuliertem KICKR + HF", () => {
     await tick(4);
     expect(overlay()).toMatch(/Tritt in die Pedale/);
     expect(elapsedText()).toBe("00:00");
+    // rechts: Restzeit statt Fahrzeit – vor dem Start die ganze Dauer
+    const total0 = remainText()!;
+    expect(total0).toMatch(/^\d/);
+    expect(document.querySelector(".cstats li.remain small")!.textContent).toBe(`Rest · von ${total0}`);
     trainer.setPedaling(true);
     await tick(2);
     expect(overlay()).toBe("");
 
     await tick(620); // im 1. Intervall
+    // Restzeit läuft herunter: Rest + gefahren = Gesamtdauer
+    const toSec = (t: string) => t.split(":").map(Number).reduce((a, b) => a * 60 + b, 0);
+    expect(toSec(remainText()!) + toSec(elapsedText()!)).toBe(toSec(total0));
     expect(trainer.targetPower).toBe(230); // 115 % von FTP 200
     // Intensitaet senken: 5 × Pfeil runter = 95 % (1-%-Schritte)
     for (let i = 0; i < 5; i++) fireEvent.keyDown(window, { key: "ArrowDown" });

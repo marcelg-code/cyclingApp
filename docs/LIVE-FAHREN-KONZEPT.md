@@ -82,6 +82,16 @@ App ◄── lokaler Dienst ◄──(alle 30 s, ein GET, nur wenn Fahrbild off
 Zusätzlich: **Wer selbst nicht teilt, sieht niemanden** (Gegenseitigkeit) – der Dienst fragt dann gar nicht erst beim Server an.
 Ausschalten des Häkchens und Fahrtende nehmen die eigenen Werte sofort vom Server.
 
+## Erweiterung v1.9: Strecke, Minikarte, Mitfahren
+
+- **Strecke**: übertragen wird nur die ID einer **eingebauten** Strecke (`isBuiltInRoute`, Server-Regex). Eigene GPS-Strecken
+  erscheinen nur als „Eigene Strecke“ – ohne ID, Name oder Koordinaten (`liveSnapshot`, Test in `core/live.test.ts`).
+- **Vorschau vor der Fahrt** (Peek): Wer Live eingeschaltet hat, aber noch nicht fährt, sieht Verbundene mit Name, Strecke, Modus
+  und Pause – **ohne** km, Tempo, Zeit, Watt und ohne Winken. Die Werte gibt es weiterhin nur bei Gegenseitigkeit.
+- **Minikarte**: `ridersOnRoute` + `livePosM` (fortgeschriebene km modulo Streckenlänge) setzen Verbundene auf derselben Strecke als
+  Punkte; Name beim Überfahren mit der Maus, Klick (Karte oder Liste) markiert dauerhaft.
+- **Mitfahren**: nur vor dem Start und nur auf eingebaute Strecken; wechselt die eigene Strecke, nichts wird gesendet.
+
 ## Umsetzung
 
 | Teil | Datei |

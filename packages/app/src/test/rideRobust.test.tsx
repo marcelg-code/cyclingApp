@@ -9,7 +9,7 @@ async function tick(sec: number) {
   for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000); });
 }
 const elapsedSec = () => {
-  const t = document.querySelector('.cstats li[title="Fahrzeit"] b')?.textContent ?? "00:00";
+  const t = document.querySelector(".cstats li[data-elapsed]")?.getAttribute("data-elapsed") ?? "00:00";
   const [m, s] = t.split(":").map(Number); return m! * 60 + s!;
 };
 async function setup() {

@@ -67,7 +67,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   verpasste Sekunden nach einem gedrosselten Tab werden nachgetragen, Speicherfehler gehen nicht verloren;
   Simulator-Fahrten sind markiert und zählen nicht für Strava, Community, Erfolge und Trainingspläne
 - **Community** mit Freunden: Willkommensseite, Feed nach Tagen mit Wochen-Ziel und den Fleißigsten, Dashboard mit Podium,
-  Mitglieder als Karten, folgen; nur mit Einladung, Teilen per Häkchen,
+  Mitglieder als Karten, folgen; mit Einladungscode oder per Anfrage an den Verwalter (Prüfwort, Freischalten in der App), Teilen per Häkchen,
   dauerhafte Community-ID (nur für dich sichtbar) ([docs/COMMUNITY.md](docs/COMMUNITY.md)); gemeinsamer Server
   `https://myrideapp.duckdns.org` ist vorausgefüllt, eigener Server (auch kostenlos bei Oracle): [docs/COMMUNITY-SERVER.md](docs/COMMUNITY-SERVER.md)
 - **Community verwalten** (nur der Betreiber, ohne SSH): Einladungscodes je **Kreis** (engster Kreis, Freunde, Bekannte …) mit
@@ -79,8 +79,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Leistung 5 s–60 min vs. 90-Tage-Best, Zonen) und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
   Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen, zurück durch Wischen oder die Zurück-Taste – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
-- **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – km, Tempo, Fahrzeit, Training,
-  👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
+- **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – Strecke, km, Tempo, Fahrzeit, Training,
+  auf derselben Strecke als Punkt in der Minikarte (Name beim Überfahren/Klick), „Mitfahren“ wählt ihre Strecke, 👋 zuwinken; schlanke Daten alle 15 s, nur im Speicher des Servers, HF nie, Watt nur auf Wunsch
 - **Avatar-Baukasten**: Fahrer mit Helm/Trikot/Muster, Emoji, Initialen oder Foto (bleibt lokal) – fährt auch in der virtuellen Welt mit;
   Trikots, Muster, Farben und Räder werden mit den Levels freigeschaltet; Höhenmeter als Berge („10× Zugspitze“)
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_RIDER, effectiveLook, gateDistance, routeOutline,
+  DEFAULT_RIDER, effectiveLook, gateDistance, livePosM, ridersOnRoute, routeOutline,
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
@@ -36,10 +36,12 @@ interface Props {
   onOpenRide?: (id: string) => void;
   /** Garage oeffnen (Rad wechseln) */
   onOpenGarage?: () => void;
+  /** Community oeffnen (noch nicht beigetreten) */
+  onOpenCommunity?: () => void;
   bus: CommandBus;
 }
 
-export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, onOpenRide, onOpenGarage, bus }: Props) {
+export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops, routeId, routes, onRoute, onSelect, onOpenTrainings, onOpenRide, onOpenGarage, onOpenCommunity, bus }: Props) {
   const { ftp, live, status, elapsed, analysis, target, power3s, isFree, total, current, targetCadence, virtual, route } = ride;
 
   // Tastatur und Zwift Controller senden Befehle ueber denselben Bus
@@ -92,9 +94,17 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
     simulated: !live.trainerId || live.trainerId.startsWith("sim-"),
     input: () => ({
       distM: virtual.distM, speedMs: virtual.speedMs, elapsedSec: elapsed, paused: status !== "running", power3s,
-      mode: !isFree ? "workout" : ride.simMode ? "route" : "free", name: isFree ? route.name : `${workout.name} · ${route.name}`,
+      mode: !isFree ? "workout" : ride.simMode ? "route" : "free", workoutName: isFree ? undefined : workout.name, routeId: route.id, routeName: route.name,
     }),
   });
+  // Mitfahrer auf derselben Strecke: Position auf der Minikarte (fortgeschrieben), Auswahl per Klick links oder auf der Karte
+  const [selectedRider, setSelectedRider] = useState<string | null>(null);
+  const sinceFetch = liveRide.fetchedAt ? Math.max(0, (now - liveRide.fetchedAt) / 1000) : 0;
+  const mates = ridersOnRoute(liveRide.riders, route.id).map((r) => ({
+    id: r.author.publicId, name: r.author.displayName, color: r.author.avatar.color, paused: r.paused,
+    posM: livePosM({ km: r.km!, kmh: r.kmh ?? 0, paused: r.paused, ageSec: r.ageSec ?? 0 }, sinceFetch, route.lengthM),
+  }));
+  useEffect(() => { if (selectedRider && !liveRide.riders.some((r) => r.author.publicId === selectedRider)) setSelectedRider(null); }, [liveRide.riders, selectedRider]);
   const trainerStale = live.hasTrainer && isStale(live.trainerLastSeen, now);
 
   const s = analysis.summary;
@@ -131,14 +141,21 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const gateAt = gate ? gateDistance(virtual.distM, virtual.speedMs, gate.remainingSec) : null;
   const blockProgress = current ? Math.min(1, current.inStep / Math.max(1, current.segment.step.durationSec)) : 0;
 
+  // Sekundentakt nur, wenn es Mitfahrer (Distanz fortschreiben) oder Winken gibt
+  const livePanel = (
+    <LivePanel live={liveRide} now={liveRide.riders.length || liveRide.waves.length ? now : 0} routeId={route.id}
+      selected={selectedRider} onSelect={setSelectedRider} onRide={elapsed === 0 ? onRoute : undefined} onOpenCommunity={onOpenCommunity} />
+  );
+
   return (
     <div className="ride3" style={{ ["--zone" as string]: color }}>
       <aside className="ride-left">
         <PowerTile watts={power3s} zone={zone} wkg={wattsPerKg(power3s, profile.weightKg)} stale={trainerStale} />
         <BlocksPanel ride={ride} />
+        {/* Wer gerade mitfaehrt, steht vor den Bestwerten (sonst ganz unten) */}
+        {liveRide.riders.length > 0 && livePanel}
         <BestsPanel ride={ride} rides={rides} onOpenRide={onOpenRide} onPr={(text) => setFlash({ text, at: Date.now() })} />
-        {/* Sekundentakt nur, wenn es Mitfahrer (Distanz fortschreiben) oder Winken gibt */}
-        <LivePanel live={liveRide} now={liveRide.riders.length || liveRide.waves.length ? now : 0} />
+        {liveRide.riders.length === 0 && livePanel}
       </aside>
 
       <section className="ride-center">
@@ -171,7 +188,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
               </div>
               <div className="hc-time hud-time">
                 <span className="hud-label">{isFree ? "Fahrzeit" : current ? `${current.segment.step.label ?? "Block"} · ${current.segment.index + 1}/${ride.blocks.length}` : "Workout"}</span>
-                <b>{isFree ? fmtTime(elapsed) : current ? fmtTime(current.remaining) : fmtTime(Math.max(0, total - elapsed))}</b>
+                <b>{isFree ? fmtTime(elapsed) : current ? fmtTime(current.remaining) : fmtTime(Math.max(0, total - ride.planT))}</b>
                 {!isFree && current && (
                   <>
                     <span className="hc-bar" role="progressbar" aria-label="Fortschritt im Block" aria-valuenow={Math.round(blockProgress * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -192,7 +209,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
-          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={nextColor} />
+          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={nextColor} mates={mates} selected={selectedRider} onSelect={setSelectedRider} />
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
@@ -289,8 +306,16 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   );
 }
 
-/** Mini-Karte oben rechts: Streckenverlauf, eigene Position und das naechste Tor in der Farbe der naechsten Zone. */
-function MiniMap({ route, distM, gateAt, gateColor }: { route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string }) {
+export interface MapMate { id: string; name: string; color: string; posM: number; paused: boolean }
+
+/**
+ * Mini-Karte oben rechts: Streckenverlauf, eigene Position, das naechste Tor in der Farbe der naechsten Zone und
+ * Mitfahrer auf derselben Strecke (Name beim Darueberfahren bzw. wenn links ausgewaehlt).
+ */
+export function MiniMap({ route, distM, gateAt, gateColor, mates = [], selected = null, onSelect }: {
+  route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string; mates?: MapMate[]; selected?: string | null; onSelect?: (id: string | null) => void;
+}) {
+  const [hover, setHover] = useState<string | null>(null);
   const outline = useMemo(() => routeOutline(route), [route]);
   const path = useMemo(() => outline.pts.map(([x, y], i) => `${i ? "L" : "M"}${(6 + x * 88).toFixed(1)} ${(6 + y * 88).toFixed(1)}`).join(""), [outline]);
   const pos = (d: number) => { const [x, y] = outline.at(d); return [6 + x * 88, 6 + y * 88] as const; };
@@ -300,14 +325,32 @@ function MiniMap({ route, distM, gateAt, gateColor }: { route: VirtualRoute; dis
   const lapKm = (((distM % route.lengthM) + route.lengthM) % route.lengthM) / 1000;
   const [sx, sy] = pos(0);
   return (
-    <div className="minimap" aria-label={`Streckenkarte ${route.name}`}>
+    <div className="minimap" aria-label={`Streckenkarte ${route.name}${mates.length ? ` · ${mates.length} Mitfahrer` : ""}`}>
+      <div className="mm-plot">
       <svg viewBox="0 0 100 100" aria-hidden>
         <path d={path} className="mm-road" />
         <path d={path} className="mm-line" />
         <rect x={sx - 2.5} y={sy - 2.5} width={5} height={5} className="mm-start" />
         {g && <circle cx={g[0]} cy={g[1]} r={4.2} className="mm-gate" style={{ stroke: gateColor }} />}
+        {mates.map((m) => {
+          const [x, y] = pos(m.posM);
+          const on = m.id === selected || m.id === hover;
+          return (
+            <g key={m.id} className={`mm-mate${on ? " on" : ""}${m.paused ? " paused" : ""}`}>
+              <circle cx={x} cy={y} r={on ? 4.4 : 3.4} style={{ fill: m.color }} />
+              {/* groessere, unsichtbare Trefferflaeche zum Darueberfahren/Klicken */}
+              <circle cx={x} cy={y} r={8} className="mm-hit" onMouseEnter={() => setHover(m.id)} onMouseLeave={() => setHover((h) => (h === m.id ? null : h))}
+                onClick={() => onSelect?.(selected === m.id ? null : m.id)} />
+            </g>
+          );
+        })}
         <circle cx={px} cy={py} r={4} className="mm-me" />
       </svg>
+      {mates.filter((m) => m.id === selected || m.id === hover).map((m) => {
+        const [x, y] = pos(m.posM);
+        return <span key={m.id} className="mm-tag" role="status" style={{ left: `${x}%`, top: `${y}%`, borderColor: m.color }}>{m.name}{m.paused ? " · Pause" : ""}</span>;
+      })}
+      </div>
       <div className="mm-txt">
         <span><b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
         {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>Tor {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
@@ -437,7 +480,7 @@ function BestsPanel({ ride, rides, onOpenRide, onPr }: { ride: Ride; rides: Ride
 }
 
 function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: UserProfile; totalDrops: number }) {
-  const { live, analysis, targetCadence, virtual, elapsed, total, isFree } = ride;
+  const { live, analysis, targetCadence, virtual, elapsed, total, isFree, planT } = ride;
   const now = useNow();
   const hrStale = live.hasHr && isStale(live.hrLastSeen, now);
   const hrZ = live.hr > 0 ? hrZone(live.hr, ride.maxHr) : null;
@@ -456,7 +499,11 @@ function CompactStats({ ride, profile, totalDrops }: { ride: Ride; profile: User
       <li title="Geschwindigkeit (virtuell)"><IconSpeed /><b>{fmtNum(virtual.speedMs * 3.6, 1)}</b><small>km/h</small></li>
       <li title="Distanz (virtuell)"><IconRoute /><b>{fmtNum(analysis.summary.distanceKm, 1)}</b><small>km</small></li>
       <li title="Höhenmeter bergauf"><IconMountain /><b>{Math.round(analysis.summary.elevation?.gainM ?? 0)}</b><small>Hm ↑{analysis.summary.elevation?.maxGradePct ? ` · max ${fmtNum(analysis.summary.elevation.maxGradePct, 1)} %` : ""}</small></li>
-      <li title="Fahrzeit"><IconClock /><b>{fmtTime(elapsed)}</b><small>{isFree ? "" : `von ${fmtTime(total)}`}</small></li>
+      {isFree
+        ? <li title="Fahrzeit" data-elapsed={fmtTime(elapsed)}><IconClock /><b>{fmtTime(elapsed)}</b><small>Fahrzeit</small></li>
+        : <li className="remain" data-elapsed={fmtTime(elapsed)} title={`Restzeit des Trainings · gefahren ${fmtTime(elapsed)} von ${fmtTime(total)}`} aria-label={`Restzeit ${fmtTime(Math.max(0, total - planT))}`}>
+            <IconClock /><b>{fmtTime(Math.max(0, total - planT))}</b><small>Rest · von {fmtTime(total)}</small>
+          </li>}
       <li className="flame" title={unit.id === "kcal" ? "Verbrannte Kalorien" : unit.hint}>
         {unit.id === "kcal" ? <IconFlame /> : <span className="emoji">{unit.icon}</span>}
         <b>{fmtNum(energy, unit.id === "kcal" ? 0 : 1)}</b><small>{unit.plural}</small>

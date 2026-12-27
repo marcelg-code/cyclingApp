@@ -2,7 +2,7 @@
  * Gemeinsam fahren: Live-Werte nur im Arbeitsspeicher – nie in data.json, nie im Log, verfallen nach 60 s.
  * Schreiben ist billig (O(1)), Lesen filtert auf die verbundenen Mitglieder (gegenseitiges Folgen).
  */
-export interface LiveEntry { at: number; km: number; kmh: number; sec: number; mode: "workout" | "route" | "free"; paused: boolean; name?: string; watts?: number }
+export interface LiveEntry { at: number; km: number; kmh: number; sec: number; mode: "workout" | "route" | "free"; paused: boolean; name?: string; route?: string; watts?: number }
 export interface Wave { from: string; at: number }
 
 export const LIVE_TTL_MS = 60_000;

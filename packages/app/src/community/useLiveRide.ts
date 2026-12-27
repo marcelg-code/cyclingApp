@@ -6,10 +6,17 @@ import { desktopApi, isDesktop, type LiveRider } from "../desktop/api";
  * Gemeinsam fahren (docs/LIVE-FAHREN-KONZEPT.md): alle 15 s ein kleines Update senden, alle 20 s die verbundenen
  * Mitfahrer abholen. Laeuft neben dem 1-Hz-Fahrtakt (eigene Timer, nur ein State-Update je Abruf) und schweigt bei
  * Fehlern („offline“) – die Fahrt ruckelt nie wegen des Netzes. Simulator-Fahrten senden nichts.
+ * Vor der eigenen Fahrt (und mit Simulator) nur „wer fährt wo“ abholen – zum Mitfahren auf derselben Strecke; Werte
+ * liefert der Server erst, wenn man selbst teilt (Gegenseitigkeit).
  */
 /** so lange wird „… winkt dir zu“ angezeigt */
 export const WAVE_SHOW_MS = 15_000;
-export type LiveState = "unavailable" | "disabled" | "sim" | "waiting" | "live" | "offline";
+export type LiveState = "unavailable" | "notJoined" | "disabled" | "sim" | "waiting" | "live" | "offline";
+
+/** Gleiche Mitfahrer mit gleichen Werten? (spart Re-Renders beim Abruf vor der Fahrt) */
+function sameRiders(a: LiveRider[], b: LiveRider[]): boolean {
+  return a.length === b.length && a.every((x, i) => { const y = b[i]!; return x.author.publicId === y.author.publicId && x.route === y.route && x.name === y.name && x.paused === y.paused && x.km === y.km; });
+}
 export interface LiveWave { name: string; at: number }
 export interface LiveRide {
   state: LiveState;
@@ -46,7 +53,25 @@ export function useLiveRide({ active, simulated, input }: Opts): LiveRide {
   }, [desktop, active]);
 
   const on = !!prefs?.share && active && !simulated;
+  const peek = !!prefs?.share && !on;
   const watts = !!prefs?.watts;
+
+  // Vor der Fahrt: nur sehen, wer gerade wo fährt (ohne selbst etwas zu senden)
+  useEffect(() => {
+    if (!peek) return;
+    let alive = true;
+    const read = async () => {
+      try {
+        const v = await desktopApi.communityLive();
+        if (!alive) return;
+        setRiders((old) => (sameRiders(old, v.riders) ? old : v.riders)); // nichts Neues -> kein Re-Render
+        setFetchedAt(Date.now()); setOffline(false);
+      } catch { if (alive) setOffline(true); }
+    };
+    void read();
+    const t = setInterval(() => void read(), LIVE_READ_MS);
+    return () => { alive = false; clearInterval(t); };
+  }, [peek]);
 
   useEffect(() => {
     if (!on) return;
@@ -81,9 +106,9 @@ export function useLiveRide({ active, simulated, input }: Opts): LiveRide {
   // Fahrt vorbei / Teilen aus / Bildschirm verlassen: sofort vom Server nehmen (nicht erst nach 60 s)
   useEffect(() => {
     if (on) return;
-    setRiders([]);
+    if (!peek) setRiders([]);
     if (sent.current) { sent.current = false; void desktopApi.communityLiveStop().catch(() => {}); }
-  }, [on]);
+  }, [on, peek]);
   useEffect(() => () => { if (sent.current) void desktopApi.communityLiveStop().catch(() => {}); }, []);
 
   const wave = useCallback(async (publicId: string) => {
@@ -92,8 +117,8 @@ export function useLiveRide({ active, simulated, input }: Opts): LiveRide {
     setTimeout(() => setWaved((s) => { const n = new Set(s); n.delete(publicId); return n; }), 60_000);
   }, []);
 
-  const state: LiveState = !desktop || !prefs?.joined ? "unavailable" : !prefs.share ? "disabled" : simulated ? "sim"
-    : !active ? "waiting" : offline ? "offline" : "live";
+  const state: LiveState = !desktop || !prefs ? "unavailable" : !prefs.joined ? "notJoined" : !prefs.share ? "disabled" : offline ? "offline"
+    : simulated && active ? "sim" : !active ? "waiting" : "live";
   // stabiles Objekt: das Panel rendert nur neu, wenn sich wirklich etwas aendert
   return useMemo(() => ({ state, riders, fetchedAt, waves, waved, wave }), [state, riders, fetchedAt, waves, waved, wave]);
 }

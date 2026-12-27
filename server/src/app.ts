@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CIRCLE_FEATURES, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 
 /**
@@ -201,6 +201,13 @@ function parseAchievement(b: Record<string, unknown>, key: string, now: number):
 }
 
 const LIVE_MODES = new Set(["workout", "route", "free"]);
+/** Kennung einer eingebauten Strecke (z. B. „duenenwellen“) – eigene GPS-Strecken sendet die App nie */
+const ROUTE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+function routeId(v: unknown): string {
+  if (typeof v !== "string" || !ROUTE_ID.test(v)) throw new HttpError(400, "route ungueltig");
+  return v;
+}
+const REQUEST_ID = /^[A-Za-z0-9_-]{12}$/;
 /** Live-Update: nur diese Felder, grob begrenzt – keine HF, kein Gewicht, kein GPS. */
 function parseLive(b: Record<string, unknown>): Omit<LiveEntry, "at"> {
   const mode = String(b.mode);
@@ -210,6 +217,7 @@ function parseLive(b: Record<string, unknown>): Omit<LiveEntry, "at"> {
     km: Math.round(num(b.km, 0, 2000, "km")! * 10) / 10, kmh: Math.round(num(b.kmh, 0, 150, "kmh")!), sec: Math.round(num(b.sec, 0, 48 * 3600, "sec")!),
     mode: mode as LiveEntry["mode"], paused: b.paused,
     ...(b.name !== undefined ? { name: text(b.name, 60, "name", true) } : {}),
+    ...(b.route !== undefined ? { route: routeId(b.route) } : {}),
     ...(b.watts !== undefined ? { watts: Math.round(num(b.watts, 0, 2500, "watts")!) } : {}),
   };
 }
@@ -245,8 +253,8 @@ export function createCommunityApp(o: AppOptions) {
 
   // Feste Minuten-Fenster je Schluessel. Schluessel kommen nur aus IP bzw. gepruefter Mitglieds-ID –
   // nie aus frei waehlbaren Headern (sonst bekaeme jede Anfrage einen neuen Zaehler).
-  function rateLimit(key: string, max = limit) {
-    const t = Math.floor(now() / 60_000);
+  function rateLimit(key: string, max = limit, windowMs = 60_000) {
+    const t = Math.floor(now() / windowMs);
     const h = hits.get(key);
     if (!h || h.t !== t) {
       if (hits.size > 10_000) for (const [k, v] of hits) if (v.t !== t) hits.delete(k); // nur abgelaufene Fenster entfernen
@@ -463,7 +471,8 @@ export function createCommunityApp(o: AppOptions) {
         .sort((a, b) => b.createdAt - a.createdAt).map((i) => ({ code: i.code, circleId: i.circleId ?? STANDARD_CIRCLE, note: i.note, createdAt: i.createdAt, expiresAt: i.expiresAt, uses: i.uses, maxUses: i.maxUses }));
       const members = Object.values(store.data.members).map((x) => ({ ...author(x), circleId: x.circleId ?? STANDARD_CIRCLE, joinedAt: x.joinedAt, lastSeen: x.lastSeen, isOwner: store.isOwner(x) }))
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
-      return send(res, 200, { circles, invites, members, limits: { circles: MAX_CIRCLES, openInvites: MAX_OPEN_INVITES, inviteUses: MAX_INVITE_USES, inviteDays: MAX_INVITE_TTL_DAYS } });
+      const requests = store.pendingRequests(t).map((q) => ({ id: q.id, displayName: q.displayName, avatar: q.avatar, message: q.message, check: q.check, createdAt: q.createdAt, expiresAt: q.expiresAt }));
+      return send(res, 200, { circles, invites, members, requests, requestsOpen: !store.data.requestsClosed, limits: { circles: MAX_CIRCLES, openInvites: MAX_OPEN_INVITES, inviteUses: MAX_INVITE_USES, inviteDays: MAX_INVITE_TTL_DAYS } });
     }
     if (m === "POST" && p === "/v1/owner/circles") {
       const b = await readJson(req);
@@ -513,6 +522,27 @@ export function createCommunityApp(o: AppOptions) {
       const inv = store.createInvite(uses, text(b.note, 60, "note", true), { circleId, expiresAt: t + days * DAY, now: t });
       await store.save(); log("Verwaltung: Einladung erstellt.");
       return send(res, 201, { code: inv.code, circleId, note: inv.note, createdAt: inv.createdAt, expiresAt: inv.expiresAt, uses: 0, maxUses: uses });
+    }
+    if (m === "PATCH" && p === "/v1/owner/settings") {
+      const b = await readJson(req);
+      if (typeof b.requestsOpen !== "boolean") throw new HttpError(400, "requestsOpen: true/false");
+      store.data.requestsClosed = !b.requestsOpen;
+      await store.save(); log(`Verwaltung: Anfragen ${b.requestsOpen ? "an" : "aus"}.`);
+      return send(res, 200, { requestsOpen: b.requestsOpen });
+    }
+    const rq = /^\/v1\/owner\/requests\/([A-Za-z0-9_-]{12})\/(approve|reject)$/.exec(p);
+    if (rq && m === "POST") {
+      if (rq[2] === "reject") {
+        if (!store.rejectRequest(rq[1]!, t)) throw new HttpError(404, "Anfrage nicht gefunden");
+        await store.save(); log("Verwaltung: Anfrage abgelehnt.");
+        return send(res, 200, { rejected: true });
+      }
+      const b = await readJson(req);
+      const r = store.approveRequest(rq[1]!, text(b.circleId, 20, "circleId")!, t);
+      if (r === "notFound") throw new HttpError(404, "Anfrage nicht gefunden");
+      if (r === "circle") throw new HttpError(409, "Kreis nicht gefunden oder pausiert");
+      await store.save(); log("Verwaltung: Anfrage freigeschaltet.");
+      return send(res, 200, { approved: true });
     }
     const iv = /^\/v1\/owner\/invites\/(RIDE-[0-9A-Z-]{6,9})$/.exec(p);
     if (iv && m === "DELETE") {
@@ -594,6 +624,39 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { communityId: r.member.communityId, publicId: r.member.publicId, token: r.token, recoveryCode: r.recoveryCode });
     }
 
+    // ---- Beitrittsanfrage ohne Code: stellen, nachfragen/abholen, zurueckziehen (ohne Zugang, nur mit Schluessel der Anfrage) ----
+    if (m === "POST" && p === "/v1/join-requests") {
+      rateLimit(`auth:${ip}`, authLimit);
+      if (!store.requestsOpen()) throw new HttpError(403, "Diese Community nimmt gerade keine Anfragen an – bitte nach einem Einladungscode fragen");
+      rateLimit(`jr:${ip}`, 3, 3_600_000); // hoechstens 3 Anfragen je Stunde und IP
+      const b = await readJson(req);
+      const r = store.createJoinRequest(text(b.displayName, 40, "displayName")!, avatar(b.avatar), text(b.message, JOIN_MESSAGE_MAX, "message", true), now());
+      if (r === "closed") throw new HttpError(403, "Diese Community nimmt gerade keine Anfragen an – bitte nach einem Einladungscode fragen");
+      if (r === "full") throw new HttpError(409, "Gerade warten zu viele Anfragen – bitte später erneut versuchen");
+      await store.save();
+      log("Neue Beitrittsanfrage.");
+      return send(res, 201, r);
+    }
+    const jr = /^\/v1\/join-requests\/([A-Za-z0-9_-]{1,40})$/.exec(p);
+    if (jr && (m === "GET" || m === "DELETE")) {
+      const id = jr[1]!, secret = String(req.headers["x-request-secret"] ?? "");
+      // falscher Schluessel und unbekannte ID verhalten sich gleich; Fehlversuche zaehlen aufs Anmelde-Limit
+      if (!REQUEST_ID.test(id) || secret.length < 20 || secret.length > 100) { rateLimit(`auth:${ip}`, authLimit); throw new HttpError(404, "Anfrage nicht gefunden"); }
+      if (m === "DELETE") {
+        const ok = store.cancelRequest(id, secret, now());
+        if (!ok) { rateLimit(`auth:${ip}`, authLimit); throw new HttpError(404, "Anfrage nicht gefunden"); }
+        await store.save();
+        return send(res, 200, { cancelled: true });
+      }
+      const r = store.pickupRequest(id, secret, now());
+      if (!r) { rateLimit(`auth:${ip}`, authLimit); throw new HttpError(404, "Anfrage nicht gefunden oder abgelaufen"); }
+      if (r.status === "pending") return send(res, 200, r);
+      await store.save();
+      if (r.status === "rejected") return send(res, 200, { status: "rejected" });
+      log("Neues Mitglied (Anfrage freigeschaltet).");
+      return send(res, 200, { status: "approved", communityId: r.member.communityId, publicId: r.member.publicId, token: r.token, recoveryCode: r.recoveryCode });
+    }
+
     // ---- ab hier angemeldet ----
     const me = auth(req);
     const pol = store.policy(me);
@@ -669,7 +732,7 @@ export function createCommunityApp(o: AppOptions) {
       return send(res, 200, { following: m === "PUT" && target.communityId !== me.communityId });
     }
 
-    // ---- Gemeinsam fahren: nur RAM, nur Verbundene, nur wer selbst gerade teilt ----
+    // ---- Gemeinsam fahren: nur RAM, nur Verbundene. Werte nur, wer selbst gerade teilt; vor der Fahrt nur „wer fährt wo“ ----
     if (p === "/v1/live") {
       if (m === "PUT") {
         if (!pol.live) throw new HttpError(403, "Gemeinsam fahren ist für dich nicht freigeschaltet");
@@ -681,14 +744,16 @@ export function createCommunityApp(o: AppOptions) {
         const sharing = pol.live && live.isLive(me.communityId);
         const connected = new Set([...store.connected(me)].filter((id) => store.policy(store.data.members[id]!).live));
         const riders: Record<string, unknown>[] = [];
-        if (sharing) {
+        if (pol.live) {
           for (const id of connected) {
             const e = live.get(id), x = store.data.members[id];
             if (!e || !x) continue;
             const { at, ...vals } = e;
-            riders.push({ author: author(x), ...vals, ageSec: Math.max(0, Math.round((now() - at) / 1000)) });
+            // Wer selbst (noch) nicht teilt, sieht nur Name, Art und Strecke – keine Werte (Gegenseitigkeit)
+            riders.push(sharing ? { author: author(x), ...vals, ageSec: Math.max(0, Math.round((now() - at) / 1000)) }
+              : { author: author(x), mode: e.mode, paused: e.paused, ...(e.name ? { name: e.name } : {}), ...(e.route ? { route: e.route } : {}) });
           }
-          riders.sort((a, b) => (b.sec as number) - (a.sec as number));
+          riders.sort((a, b) => ((b.sec as number) ?? 0) - ((a.sec as number) ?? 0) || String((a.author as { displayName: string }).displayName).localeCompare(String((b.author as { displayName: string }).displayName)));
         }
         const waves = (sharing ? live.takeWaves(me.communityId) : []).filter((w) => connected.has(w.from) && store.data.members[w.from])
           .map((w) => ({ author: author(store.data.members[w.from]!), at: w.at }));

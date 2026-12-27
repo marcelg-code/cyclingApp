@@ -6,6 +6,11 @@ import { USER_AGENT } from "./mapServices";
  * zum lokalen Testen auch http://127.0.0.1 bzw. localhost. Keine Umleitungen, Zeit- und Groessenlimits.
  */
 export interface CommunitySecrets { url: string; communityId: string; publicId: string; token: string }
+/** Offene Beitrittsanfrage (ohne Code): Schluessel nur hier im Dienst (verschluesselt), die Seite sieht nur das Pruefwort. */
+export interface JoinRequestSecret { url: string; id: string; secret: string; check: string; displayName: string; createdAt: number; expiresAt: number }
+export const REQUEST_ID = /^[A-Za-z0-9_-]{12}$/;
+export const CHECK_WORD = /^[0-9A-Z]{3}-[0-9A-Z]{3}$/;
+export const JOIN_MESSAGE_MAX = 140;
 export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean;
   /** Fahrt-Details fuer die Web-Ansicht (privat; bei geteilten Fahrten auch fuer Verbundene) */ shareDetails: boolean }
 export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: false };
@@ -28,14 +33,14 @@ type Fetch = typeof fetch;
 export class CommunityClient {
   constructor(private fetchImpl: Fetch = fetch) {}
 
-  async call<T>(base: string, path: string, init: { method?: string; body?: unknown; token?: string; ownerKey?: string } = {}): Promise<T> {
+  async call<T>(base: string, path: string, init: { method?: string; body?: unknown; token?: string; ownerKey?: string; requestSecret?: string } = {}): Promise<T> {
     const url = `${normalizeCommunityUrl(base)}${path}`;
     if (new URL(url).origin !== new URL(normalizeCommunityUrl(base)).origin) throw new CommunityError("Pfad nicht erlaubt", 400);
     let res: Response;
     try {
       res = await this.fetchImpl(url, {
         method: init.method ?? "GET", redirect: "error", signal: AbortSignal.timeout(20_000),
-        headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}), ...(init.ownerKey ? { "X-Owner-Key": init.ownerKey } : {}) },
+        headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}), ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}), ...(init.ownerKey ? { "X-Owner-Key": init.ownerKey } : {}), ...(init.requestSecret ? { "X-Request-Secret": init.requestSecret } : {}) },
         ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
       });
     } catch { throw new CommunityError("Community-Server nicht erreichbar"); }
@@ -146,6 +151,8 @@ export function filterStats(b: Record<string, unknown>): Record<string, unknown>
 }
 
 const LIVE_MODES = new Set(["workout", "route", "free"]);
+/** Kennung einer eingebauten Strecke – eigene GPS-Strecken haben keine (die App sendet sie nie) */
+const LIVE_ROUTE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /**
  * Gemeinsam fahren – zweite Sicherung im Dienst: nur km, Tempo, Fahrzeit, Modus, Pause und Name; Watt nur mit Freigabe.
  * HF, Gewicht, GPS usw. werden verworfen, auch wenn die Seite sie schicken wuerde.
@@ -162,6 +169,7 @@ export function filterLive(b: Record<string, unknown>, p: CommunityPrefs): Recor
     mode: String(b.mode), paused: b.paused,
   };
   if (typeof b.name === "string") { const name = b.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60); if (name) out.name = name; }
+  if (b.route !== undefined) { if (typeof b.route !== "string" || !LIVE_ROUTE.test(b.route)) throw new CommunityError("route ungueltig", 400); out.route = b.route; }
   if (p.liveWatts && b.watts !== undefined) out.watts = Math.round(n(b.watts, 2500, "watts") / 5) * 5;
   return out;
 }

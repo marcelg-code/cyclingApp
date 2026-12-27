@@ -41,7 +41,8 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Community: Fahrten** | nur mit Häkchen „Fahrten teilen“ (Standard: aus); neue automatisch, ältere einzeln | Zusammenfassung: Datum, Name, Kategorie, Art (Indoor/Outdoor/Import), Dauer, km, Hm, Ø W, NP, TSS, Tropfen; Ø HF und W/kg nur mit eigenem Häkchen | alle Mitglieder (Feed, Woche, auch am Handy) | Rohdaten, GPS-Spur, Gewicht, FTP; Simulator-/Demo-Fahrten; Importe ohne eigenes Häkchen |
 | **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
 | **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
-| **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings/der Strecke; Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben | HF, Gewicht, W/kg, GPS; Simulator-Fahrten; wird nicht gespeichert |
+| **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings, ID der eingebauten Strecke (eigene Strecken nur als „Eigene Strecke“); Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben; Werte erst, wenn sie selbst fahren (vorher nur Name/Strecke/Modus) | HF, Gewicht, W/kg, GPS, Koordinaten eigener Strecken; Simulator-Fahrten; wird nicht gespeichert |
+| **Beitrittsanfrage** | nur auf Klick „Beitritt anfragen“ | Anzeigename, Avatar, optionale Nachricht (≤ 140 Zeichen) | nur der Verwalter (mit Prüfwort) | E-Mail, Daten; nach 7 Tagen, Ablehnen oder Abholen gelöscht |
 | **Community: Fahrt-Details** | nur mit Häkchen „Fahrt-Details und Statistik am Handy“ (Standard: aus) | je echter Fahrt der letzten 12 Monate: Key Facts (Dauer, km, Hm, Tempo, Ø/NP/Max W, IF, TSS, kJ, Trittfrequenz), Zeit je Leistungszone, beste Leistung 5 s–60 min und Bestwert der 90 Tage davor; HF nur mit HF-Häkchen | nur du; **verbundene** Mitglieder nur bei Fahrten, die du auch teilst | Gewicht, W/kg, FTP, GPS, Rohdaten; Simulator-/Demo-Fahrten. Ausschalten löscht alles auf dem Server |
 | **Community: Statistik** | mit demselben Häkchen | Level, Titel, Tropfen; Tagessummen (Datum, Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS, Sekunden je Leistungszone) der echten Fahrten; gewählte Spaß-Einheiten, Berg und Wochenziel | nur du | einzelne Fahrten, HF, Gewicht, W/kg, FTP, GPS. Ausschalten löscht sie auf dem Server |
 | **Handy-Ansicht** | nach „Handy verbinden“ | nichts Neues – das Handy liest dieselben Community-Daten (nur lesen) | nur du auf deinem Handy | Desktop-Zugang, Rohdaten |
@@ -84,7 +85,9 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 - Community (nur Desktop-App, Details `docs/COMMUNITY.md`): Seite → lokaler Dienst → eingetragene Community-Adresse (nur https,
   zum Testen http://127.0.0.1), keine Umleitungen, Zeit-/Größenlimits. Token verschlüsselt im Dienst, nie an die Seite; Server speichert
   Token/Wiederherstellungscode nur gehasht. Teilen standardmäßig aus; geteilt werden nur Zusammenfassungen (keine Rohdaten, kein GPS,
-  kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung.
+  kein Gewicht); HF und W/kg nur nach Freigabe – der Dienst filtert zusätzlich. Austreten löscht alles auf dem Server. Beitritt nur mit Einladung oder per Anfrage, die der Verwalter freischaltet: Geheimnis (256 Bit) nur
+  verschlüsselt im Dienst, auf dem Server nur als SHA-256; Seite sieht nur das Prüfwort; max. 20 offene Anfragen, 3 je IP und Stunde, ohne Verwalter
+  oder bei geschlossener Tür abgelehnt; Mitglied entsteht erst beim Abholen (genau einmal).
   Web-Ansicht am Handy: Server speichert je Gerät nur den SHA-256 des Web-Zugangs, Gerätename aus dem Browser (z. B. „Safari auf iPhone“),
   max. 5 Geräte, gleitend 90 Tage ab letzter Nutzung; Kopplungscodes nur im Arbeitsspeicher.
 - Karte & Tourenplanung (nur Desktop-App): Kacheln von `tile.openstreetmap.org` und Routing über `brouter.de` holt ausschließlich der lokale
@@ -113,7 +116,8 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 - intervals.icu (Desktop): persönlicher API-Schlüssel wird vor dem Speichern geprüft, liegt verschlüsselt in
   `%APPDATA%\RideApp\intervals.secrets.json`, nie an die Seite/in Logs; Status zeigt nur „verbunden" und den Namen. Nur HTTPS an
   `intervals.icu`, keine Umleitungen, Zeit-/Größenlimits, IDs/Datum/Schlüssel streng validiert, nur Indoor-Fahrten, nur lesend.
-- Gemeinsam fahren (Live): standardmäßig aus. Nur km, Tempo, Fahrzeit, Modus, Pause und Name des Trainings; Watt nur mit eigener Freigabe,
+- Gemeinsam fahren (Live): standardmäßig aus. Nur km, Tempo, Fahrzeit, Modus, Pause, Name des Trainings und ID einer eingebauten Strecke (Server prüft `^[a-z0-9][a-z0-9-]{0,39}$`;
+  eigene GPS-Strecken nur als „Eigene Strecke“); vor der eigenen Fahrt nur wer/wo ohne Werte; Watt nur mit eigener Freigabe,
   HF/Gewicht/GPS nie (die App erzeugt sie nicht, der Dienst filtert sie zusätzlich, der Server nimmt nur das Schema an). Sichtbar nur für
   gegenseitig Verbundene, die selbst teilen; Server hält die Werte nur im RAM (60 s), nie auf der Platte oder im Log. Rate-Limits:
   ein Update je 10 s, ein Winken je Paar und Minute. Simulator-Fahrten senden nichts. Details: `docs/LIVE-FAHREN-KONZEPT.md`.

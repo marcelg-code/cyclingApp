@@ -3,10 +3,10 @@
 Feed, Wochen-Dashboard, Mitglieder und Folgen auf einem eigenen, kleinen Server. Der gemeinsame Server läuft unter
 **`https://myrideapp.duckdns.org`** (kostenlos bei Oracle Cloud, [Betrieb](COMMUNITY-SERVER.md)). Zum Ausprobieren geht er
 auch lokal auf dem Laptop.
-Beitreten geht nur mit Einladungscode.
+Beitreten geht mit Einladungscode – oder ohne Code per **Anfrage an den Verwalter** ([Beitritt ohne Code](#beitritt-ohne-code-anfrage)).
 
 ## Mitmachen in 3 Schritten
-1. RideApp (Desktop-App) → **Community** → Einladungscode und Anzeigename eingeben → **Beitreten**. Die Adresse
+1. RideApp (Desktop-App) → **Community** → Einladungscode und Anzeigename eingeben → **Beitreten** (kein Code? → **Ohne Code anfragen**). Die Adresse
    `https://myrideapp.duckdns.org` ist schon vorausgefüllt (`DEFAULT_COMMUNITY_URL` in `app/community/CommunityScreen.tsx`).
 2. Den **Wiederherstellungscode** aufschreiben – nur damit kommst du auf einem neuen Rechner wieder an dein Konto.
 3. Profil → Einstellungen → **Community** → „Fahrten in der Community teilen“ einschalten. **Teilen ist anfangs aus.**
@@ -224,18 +224,48 @@ nie verwalten. Der Verwalter kann sich nicht selbst entfernen. Wiederherstellen 
 alte Schlüssel ist dann aber nötig – sonst einfach mit `owner-code.sh` neu übernehmen (der alte Schlüssel wird damit ungültig).
 Wer austritt, gibt die Verwaltung ab. Server-Protokolle nennen keine Namen oder Codes („Verwaltung: Einladung erstellt.“).
 
+## Beitritt ohne Code (Anfrage)
+Wer keinen Einladungscode hat, wählt auf der Community-Seite **„Ohne Code anfragen“**: Anzeigename und optional eine kurze
+Nachricht an den Verwalter (max. 140 Zeichen) → **Beitritt anfragen**. Die App zeigt ein **Prüfwort** (z. B. `K7W-RAD`) – dasselbe Wort
+sieht der Verwalter neben der Anfrage. Über einen anderen Weg (Chat, Telefon) abgleichen, dann weiß der Verwalter, dass die Anfrage
+wirklich von dir ist.
+
+- Der **Verwalter** sieht unter Profil → Einstellungen → Community → Verwaltung die offenen Anfragen (Name, Nachricht, Prüfwort, Alter),
+  wählt den Kreis und klickt **Freischalten** oder **Ablehnen**. Auf der Community-Seite erinnert ihn ein Hinweis „N Beitrittsanfragen warten“.
+  Mit dem Schalter **„Anfragen ohne Code erlauben“** schließt er die Tür jederzeit (dann geht nur noch der Einladungscode).
+- Die App des Anfragenden fragt alle 30 s nach (oder sofort mit „Jetzt prüfen“). Nach der Freischaltung ist man ohne weiteren
+  Schritt Mitglied und bekommt wie beim Code-Beitritt den **Wiederherstellungscode**. Ein Code wird intern erzeugt und nie angezeigt.
+- Ablehnen, Zurückziehen oder Ablauf (7 Tage) löschen die Anfrage auf dem Server.
+
+**Sicherheit:** Der Server kennt nur den SHA-256 eines 256-Bit-Geheimnisses, das ausschließlich der lokale Dienst des Anfragenden
+verschlüsselt (DPAPI) hält – die App-Seite sieht weder Geheimnis noch Anfrage-ID. Ohne Verwalter oder bei geschlossener Tür nimmt der
+Server keine Anfragen an. Höchstens 20 offene Anfragen insgesamt, 3 je IP und Stunde, dazu das allgemeine Anmelde-Limit; ein falsches
+Geheimnis sieht aus wie eine unbekannte Anfrage (404). Das Mitglied wird erst beim Abholen angelegt, genau einmal. Wurde der Kreis
+inzwischen gelöscht oder pausiert, gilt die Anfrage als abgelehnt. Protokolle nennen keine Namen.
+
 ## Gemeinsam fahren (live)
 Wer sich gegenseitig folgt, ist **verbunden** (Kennzeichen in der Mitgliederliste). Mit dem Schalter
 **Profil → Einstellungen → Community → „Gemeinsam fahren: live mit Verbundenen teilen“** zeigt das Fahrbild links unter den Bestwerten,
-welche Verbundenen gerade fahren – mit km, Tempo, Fahrzeit und Training/Strecke, auf Wunsch auch Watt. Ein 👋 winkt zu.
+welche Verbundenen gerade fahren – mit km, Tempo, Fahrzeit und Training, **auf welcher Strecke** (📍), auf Wunsch auch Watt. Ein 👋 winkt zu.
 
-- Gesendet wird alle 15 s ein kleines Paket (km, km/h, Fahrzeit, Modus, Pause, Name; Watt nur mit „Leistung live zeigen“) – nie HF, Gewicht oder GPS.
-- Nur Verbundene sehen es, und nur, wenn sie selbst gerade teilen. Der Server hält die Werte nur im Arbeitsspeicher, 60 s nach dem
+- **Schon vor dem Start** (Fahrbild offen, Schalter an) zeigt das Feld links, wer gerade fährt und wo – noch ohne Werte. Die Werte
+  kommen erst, wenn du selbst losfährst und teilst (Gegenseitigkeit).
+- **Mitfahren:** Fährt jemand eine eingebaute Strecke, wechselt „Mitfahren“ vor dem Start auf dieselbe Strecke. „deine Strecke“
+  markiert, wer schon auf deiner Strecke ist.
+- **Minikarte:** Verbundene auf derselben Strecke erscheinen oben rechts als Punkt in ihrer Avatar-Farbe. Mit der Maus darüber
+  erscheint der Name; ein Klick auf den Punkt oder auf den Eintrag links hebt die Person hervor und zeigt den Namen dauerhaft.
+- **Eigene Strecken** (aus GPS) bleiben privat: übertragen wird nur „Eigene Strecke“, keine ID, kein Name, keine Koordinaten –
+  sie erscheinen deshalb nie auf fremden Minikarten.
+- Nicht Mitglied? Das Feld bietet „Zur Community“ an.
+
+- Gesendet wird alle 15 s ein kleines Paket (km, km/h, Fahrzeit, Modus, Pause, Name des Trainings, ID der eingebauten Strecke; Watt nur mit „Leistung live zeigen“) – nie HF, Gewicht oder GPS.
+- Nur Verbundene sehen es; die Werte nur, wenn sie selbst gerade teilen (vorher nur Name, Strecke, Modus, Pause). Der Server hält die Werte nur im Arbeitsspeicher, 60 s nach dem
   letzten Update sind sie weg; Fahrtende oder Ausschalten löschen sofort.
 - Fahrten mit dem Simulator senden nichts.
 - Details und Entscheidungen: [LIVE-FAHREN-KONZEPT.md](LIVE-FAHREN-KONZEPT.md)
 
 ![Gemeinsam fahren (Beispieldaten)](images/live-panel.jpg)
+![Verbundene auf der Minikarte (Beispieldaten)](images/minimap-friends.jpg)
 
 ## Erfolge (lokal, unabhängig von der Community)
 Berechnet aus deinen Fahrten (`packages/core/src/achievements.ts`), sichtbar im Profil („Erfolge“) und als Hinweis nach der Fahrt:
@@ -286,10 +316,10 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 (z. B. `TZ=Europe/Berlin`).
 
 ## API (v1, Server zu Server)
-`POST /v1/join` · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
+`POST /v1/join` · `POST /v1/join-requests` · `GET|DELETE /v1/join-requests/:id` (Header `X-Request-Secret`) · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId`. Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
 `POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·

@@ -277,7 +277,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         <Suspense fallback={<div className="panel muted loading">Lade…</div>}>
         {tab === "ride" && (
           <RideScreen ride={ride} profile={profile} workout={ride.workout} workouts={workouts} rides={rides} totalDrops={allTotals.drops}
-            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenGarage={() => setTab("garage")} bus={bus} />
+            routeId={route.id} routes={routes} onRoute={setRouteId} onSelect={setWorkoutId} onOpenTrainings={() => setTab("trainings")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenGarage={() => setTab("garage")} onOpenCommunity={() => setTab("community")} bus={bus} />
         )}
         {tab === "trainings" && <TrainingsScreen workouts={workouts} ftp={ride.ftp} weightKg={profile.weightKg} fuelPrefs={profile.fuel} selectedId={workoutId}
           onRide={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}

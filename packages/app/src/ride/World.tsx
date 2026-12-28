@@ -23,7 +23,9 @@ interface Props {
   /** Optik des aktiven Rads (Reifen, Felgen, Lenker, Schutzbleche, Rahmenfarbe, Sitzposition) */
   bike?: BikeLook;
   /** Naechstes Tor (Blockwechsel): Restzeit bis zum Wechsel, Farbe/Beschriftung der naechsten Belastung */
-  gate?: { remainingSec: number; color: string; label: string } | null;
+  gate?: { remainingSec: number; color: string; label: string; finish?: boolean } | null;
+  /** Ziel erreicht: Konfetti (nicht bei reduzierter Bewegung) */
+  celebrate?: boolean;
 }
 
 /** Hoechster Richtungswinkel, der gezeichnet wird – Kehren laufen seitlich aus dem Bild statt rueckwaerts. */
@@ -97,11 +99,12 @@ const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
   pts: Array.from({ length: 24 }, (_, i) => [hash(k * 100 + i * 3 + 1), hash(k * 100 + i * 3 + 2) * 0.9] as const),
 }));
 
-export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate }: Props) {
+export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate, celebrate }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({
     follow: new DistanceFollower(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0, climb: 0, pitch: 0, wind: 0,
     look: look ?? DEFAULT_RIDER, bike: bike ?? DEFAULT_BIKE, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
+    celebrate: false, celebrateAt: 0,
   });
 
   // Neue Messung (Takt 0,5 s): nur dann den Zeitanker setzen – andere Aenderungen (Trittfrequenz, Farbe, HF …) duerfen
@@ -116,7 +119,9 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
     const s = state.current;
     s.cadence = cadence; s.color = color; s.moving = moving;
     s.look = look ?? DEFAULT_RIDER; s.bike = bike ?? DEFAULT_BIKE; s.gate = gate ?? null;
-  }, [cadence, color, moving, look, bike, gate]);
+    if (celebrate && !s.celebrate) s.celebrateAt = performance.now();
+    s.celebrate = !!celebrate;
+  }, [cadence, color, moving, look, bike, gate, celebrate]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -206,6 +211,8 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         s.gateD = Math.max(s.gateD, D - 1); // nie hinter dem Fahrer
         s.gateLabel = g.label;
         gateAt = s.gateD;
+      } else if (g?.finish && s.gateD !== null) {
+        gateAt = s.gateD; // im Ziel angekommen: Zielbogen bleibt stehen
       } else { s.gateD = null; }
 
       const fogRGB = hex(theme.fog);
@@ -251,10 +258,15 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         if (grid && theme.lamps && a.k % theme.lamps === 0 && a.z > 4) drawLamps(ctx, a.x, a.y, a.w, f / a.z, fog);
         // Leitpfosten alle 25 m beidseits: nah am Fahrer gut sichtbar, zeigen das Tempo (wie an der Landstrasse)
         if (grid && !theme.lamps && a.k % POST_EVERY === 0 && a.z > 2.5 && a.z < 120) drawPosts(ctx, a.x, a.g, a.y, a.w, f / a.z, fog, theme.leftOnly ?? false);
-        // Kilometerschild
+        // Kilometerschild: km der Runde (ab Runde 2 vorher falsch: Schild nach Welt-km gesetzt, nach Runden-km beschriftet)
         const dHere = a.k * SEG;
-        if (grid && Math.floor(dHere / 1000) !== Math.floor((dHere - SEG) / 1000) && a.z > 5) {
-          drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, `${Math.round(((dHere % r.lengthM) + r.lengthM) % r.lengthM / 1000)} km`, fog);
+        const lapHere = ((dHere % r.lengthM) + r.lengthM) % r.lengthM, lapPrev = (((dHere - SEG) % r.lengthM) + r.lengthM) % r.lengthM;
+        if (grid && Math.floor(lapHere / 1000) !== Math.floor(lapPrev / 1000) && lapHere >= 1000 && a.z > 5) {
+          drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, `${Math.floor(lapHere / 1000)} km`, fog);
+        }
+        // Zieleinfahrt: Absperrgitter auf den letzten 250 m vor dem Ziel
+        if (g?.finish && gateAt !== null && grid && a.k % 2 === 0 && dHere <= gateAt && dHere > gateAt - 250 && a.z > 2 && a.z < 160) {
+          drawBarriers(ctx, a.x, a.y, a.w, f / a.z, a.k, fog);
         }
         // Bogen bei Orten (POIs)
         for (const p of r.pois) {
@@ -264,16 +276,26 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         }
         if (g && gateAt !== null && gateAt >= dHere - SEG && gateAt < dHere + SEG && a.z > 1) {
           // Band ueber die ganze Strasse (2 Segmente = 10 m) – bleibt auch nah am Fahrer gut sichtbar
-          trap(ctx, a.x, a.y, a.w, b0.x, b0.y, b0.w, mix(hex(g.color), fogRGB, fog * 0.6));
-          const cells = 8;
-          for (let i = 0; i < cells; i += 2) {
-            const l = -1 + (2 * i) / cells, r2 = l + 2 / cells;
-            ctx.fillStyle = "rgba(255,255,255,0.55)";
-            ctx.beginPath();
-            ctx.moveTo(a.x + l * a.w, a.y + 0.7); ctx.lineTo(a.x + r2 * a.w, a.y + 0.7);
-            ctx.lineTo(b0.x + r2 * b0.w, b0.y); ctx.lineTo(b0.x + l * b0.w, b0.y); ctx.closePath(); ctx.fill();
+          trap(ctx, a.x, a.y, a.w, b0.x, b0.y, b0.w, g.finish ? "#f4f4f4" : mix(hex(g.color), fogRGB, fog * 0.6));
+          const cells = g.finish ? 12 : 8;
+          // Ziel: Schachbrett in zwei Reihen; Tor: helle Streifen
+          for (let row = 0; row < (g.finish ? 2 : 1); row++) {
+            const y1 = g.finish ? a.y + (b0.y - a.y) * (row / 2) : a.y + 0.7, y2 = g.finish ? a.y + (b0.y - a.y) * ((row + 1) / 2) : b0.y;
+            const w1 = g.finish ? a.w + (b0.w - a.w) * (row / 2) : a.w, w2 = g.finish ? a.w + (b0.w - a.w) * ((row + 1) / 2) : b0.w;
+            const x1 = g.finish ? a.x + (b0.x - a.x) * (row / 2) : a.x, x2 = g.finish ? a.x + (b0.x - a.x) * ((row + 1) / 2) : b0.x;
+            for (let i = row % 2; i < cells; i += 2) {
+              const l = -1 + (2 * i) / cells, r2 = l + 2 / cells;
+              ctx.fillStyle = g.finish ? "#15171c" : "rgba(255,255,255,0.55)";
+              ctx.beginPath();
+              ctx.moveTo(x1 + l * w1, y1); ctx.lineTo(x1 + r2 * w1, y1);
+              ctx.lineTo(x2 + r2 * w2, y2); ctx.lineTo(x2 + l * w2, y2); ctx.closePath(); ctx.fill();
+            }
           }
-          if (grid && gateAt >= dHere && a.z > camBack + 0.5) drawGate(ctx, a.x, a.y, a.w, f / a.z, g.label, g.color, fog);
+          // Zielbogen bleibt auch ueber dem Fahrer sichtbar (er faehrt hindurch), Tore nur davor
+          if (grid && gateAt >= dHere && a.z > (g.finish ? camBack * 0.6 : camBack + 0.5)) {
+            if (g.finish) drawFinish(ctx, a.x, a.y, a.w, f / a.z, fog);
+            else drawGate(ctx, a.x, a.y, a.w, f / a.z, g.label, g.color, fog);
+          }
         }
       }
 
@@ -283,6 +305,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       if (s.wind > 0.02) drawWind(ctx, W, H, horizon, cx, D, s.wind);
 
       drawRider(ctx, cx, H - RIDER_FROM_BOTTOM, H * 0.32, s.crank, s.look, s.bike, s.color, s.moving, s.lean, theme.night ?? false, reduced ? 0 : s.climb);
+      if (s.celebrate && !reduced) drawConfetti(ctx, W, H, (now - s.celebrateAt) / 1000);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -557,6 +580,65 @@ function drawGate(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: nu
   }
   ctx.fillStyle = "#07101f"; ctx.font = `800 ${Math.max(7, 0.85 * s)}px sans-serif`; ctx.textAlign = "center";
   ctx.fillText(text, x, y - h - bh * 0.3, span * 1.9);
+  ctx.globalAlpha = 1;
+}
+
+/** Zielbogen: schwarz-weisse Pfosten, Schachbrett-Banner mit „ZIEL“ */
+function drawFinish(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: number, s: number, fog: number) {
+  const span = roadW * 1.25, h = 5.6 * s, post = Math.max(2, 0.6 * s), bh = 1.7 * s;
+  if (span < 6) return;
+  ctx.globalAlpha = 1 - fog * 0.6;
+  for (const px of [x - span, x + span]) {
+    const parts = 6;
+    for (let i = 0; i < parts; i++) { ctx.fillStyle = i % 2 ? "#15171c" : "#f4f4f4"; ctx.fillRect(px - post / 2, y - (h * (i + 1)) / parts, post, h / parts + 0.5); }
+  }
+  const left = x - span - post / 2, width = span * 2 + post, top = y - h - bh;
+  const cols = Math.max(8, Math.min(40, Math.round(width / Math.max(3, 0.7 * s)))), rows = 3;
+  const cw = width / cols, ch = bh / rows;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    ctx.fillStyle = (r + c) % 2 ? "#15171c" : "#f4f4f4";
+    ctx.fillRect(left + c * cw, top + r * ch, cw + 0.5, ch + 0.5);
+  }
+  // Schild in der Mitte
+  const fs = Math.max(8, 1.05 * s), tw = Math.min(width * 0.5, fs * 3.6);
+  ctx.fillStyle = "#d62f2f"; ctx.fillRect(x - tw / 2, top + bh * 0.12, tw, bh * 0.76);
+  ctx.fillStyle = "#ffffff"; ctx.font = `900 ${fs}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("ZIEL", x, top + bh / 2, tw * 0.9);
+  ctx.textBaseline = "alphabetic";
+  ctx.globalAlpha = 1;
+}
+
+/** Absperrgitter beidseits (Zieleinfahrt), mit farbigen Werbebannern */
+const BANNER_COLORS = ["#1f6feb", "#d62f2f", "#f2b705", "#2da44e"];
+function drawBarriers(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: number, s: number, k: number, fog: number) {
+  const h = 1.0 * s, w = 2.0 * s;
+  if (h < 1.5) return;
+  ctx.globalAlpha = 1 - fog * 0.7;
+  for (const side of [-1, 1]) {
+    const bx = x + side * roadW * 1.18;
+    ctx.fillStyle = BANNER_COLORS[(k / 2 + (side > 0 ? 1 : 0)) % BANNER_COLORS.length]!;
+    ctx.fillRect(bx - w / 2, y - h, w, h * 0.7);
+    ctx.fillStyle = "rgba(235,238,244,0.95)";
+    ctx.fillRect(bx - w / 2, y - h, w, Math.max(1, h * 0.1));
+    ctx.fillRect(bx - w / 2, y - h * 0.3, Math.max(1, w * 0.05), h * 0.3);
+    ctx.fillRect(bx + w / 2 - Math.max(1, w * 0.05), y - h * 0.3, Math.max(1, w * 0.05), h * 0.3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Konfetti nach der Zieleinfahrt (6 s, deterministisch) */
+const CONFETTI = Array.from({ length: 140 }, (_, i) => ({ x: hash(i * 5 + 1), d: hash(i * 5 + 2), v: 0.25 + hash(i * 5 + 3) * 0.35, sway: hash(i * 5 + 4) * Math.PI * 2, c: ["#f2b705", "#d62f2f", "#1f6feb", "#2da44e", "#ffffff", "#c86bfa"][i % 6]! }));
+function drawConfetti(ctx: CanvasRenderingContext2D, W: number, H: number, t: number) {
+  if (t < 0 || t > 6) return;
+  ctx.globalAlpha = t > 5 ? 6 - t : 1;
+  for (const p of CONFETTI) {
+    const y = (t - p.d * 1.2) * p.v * H;
+    if (y < -10 || y > H) continue;
+    const x = p.x * W + Math.sin(t * 3 + p.sway) * 18;
+    const rot = Math.cos(t * 6 + p.sway);
+    ctx.fillStyle = p.c;
+    ctx.fillRect(x, y, 7 * Math.abs(rot) + 2, 4);
+  }
   ctx.globalAlpha = 1;
 }
 

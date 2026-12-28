@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  activeBike, advanceVirtual, bikeSetup, trainerSimParams, wheelPowerSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
+  activeBike, advanceVirtual, bikeSetup, rollsDownhill, trainerSimParams, wheelPowerSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
   targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
   type RideRecord, type RideStreams, type Segment, type VirtualRoute, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
@@ -154,6 +154,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   /** Stand der virtuellen Strecke fuer den Takt – unabhaengig vom Rendern (zwei Halbtakte ohne Rendern dazwischen verlieren nichts) */
   const virtRef = useRef<VirtualState>(virtual);
   const setVirtual = useCallback((v: VirtualState) => { virtRef.current = v; setVirtualState(v); }, []);
+  /** Distanz zu Beginn der laufenden Sekunde: aufgezeichnet wird die tatsaechlich gefahrene Strecke je Sekunde (Summe = km im Bild) */
+  const secStartM = useRef(0);
   const [lastFinished, setLastFinished] = useState<RideRecord | null>(null);
   /** Uebersprungene Plan-Sekunden ("naechster Block") */
   const [planOffset, setPlanOffset] = useState(0);
@@ -194,6 +196,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (status === "idle" || status === "finished" || status === "paused") return;
     lastTick.current = Date.now();
     halfTick.current = 0;
+    secStartM.current = virtRef.current.distM; // Ausrollen in der Pause zaehlt nicht in die naechste Sekunde
     const dt = TICK_MS / 1000;
     const id = setInterval(() => {
       const now = Date.now();
@@ -208,6 +211,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
         if (pedal) {
           frozen.current ??= { workout: c.workout, route: c.route };
           setStatus("running"); setStartedAt((s) => s ?? now); setIdleSec(0);
+          halfTick.current = 0; secStartM.current = virtRef.current.distM;
         }
         return;
       }
@@ -219,15 +223,19 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
           v = advanceVirtual(v, l.power, dt, c.route, c.rider);
           if (++halfTick.current < TICKS_PER_SEC) continue;
           halfTick.current = 0; // volle Sekunde: aufzeichnen
+          // Tempo = in dieser Sekunde gefahrene Strecke (nicht der Momentwert am Sekundenende) → Summe passt zu Karte und Schildern
+          const covered = Math.max(0, v.distM - secStartM.current);
+          secStartM.current = v.distM;
           const ele = Math.round(routeAt(c.route, c.route.profile.ele, v.distM) * 10) / 10;
           const grade = Math.round(routeAt(c.route, c.route.profile.grade, v.distM) * 1000) / 10;
-          add.push({ power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(v.speedMs * 36) / 10, target: c.target ?? (c.simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT + add.length });
+          add.push({ power: l.power, hr: l.hr, cadence: l.cadence, speed: Math.round(covered * 36) / 10, target: c.target ?? (c.simMode ? null : l.targetPower ?? null), ele, grade, planT: c.planT + add.length });
         }
         setVirtual(v);
         if (!add.length) return;
         setSamples((s) => s.concat(add));
         const secs = add.length;
-        if (pedal) { if (c.idleSec) setIdleSec(0); }
+        // Bergab rollen ohne Treten ist Fahren (keine Auto-Pause mitten in der Abfahrt – Welt und km laufen sonst auseinander)
+        if (pedal || rollsDownhill(v.speedMs, routeAt(c.route, c.route.profile.grade, v.distM))) { if (c.idleSec) setIdleSec(0); }
         else if (c.idleSec + secs >= AUTO.pauseAfterSec) { setStatus("autoPaused"); setIdleSec(0); }
         else setIdleSec(c.idleSec + secs);
         return;
@@ -239,7 +247,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
         if (++halfTick.current >= TICKS_PER_SEC) { halfTick.current = 0; secs++; }
       }
       setVirtual(v);
-      if (pedal) { setStatus("running"); setIdleSec(0); return; }
+      if (pedal) { setStatus("running"); setIdleSec(0); halfTick.current = 0; secStartM.current = v.distM; return; }
       if (!secs) return;
       const next = c.idleSec + secs;
       if (c.status === "autoPaused" && next >= AUTO.askAfterSec) { setStatus("confirmEnd"); setIdleSec(0); return; }
@@ -336,7 +344,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
 
   const reset = useCallback(() => {
     frozen.current = null; simUsed.current = false; clearDraft();
-    setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); setPlanOffset(0);
+    setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); secStartM.current = 0; setPlanOffset(0);
   }, []);
 
   /** Haelt an – auch aus Auto-Pause/Nachfrage –, damit waehrend einer Rueckfrage nichts automatisch beendet und gespeichert wird. */

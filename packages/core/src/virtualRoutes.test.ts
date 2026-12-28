@@ -75,3 +75,50 @@ describe("Mini-Karte und Tore", () => {
     expect(gateDistance(1000, -1, 5)).toBe(1000);
   });
 });
+
+import { closeGeometry, legsEnd, type Leg } from "./virtualRoutes";
+describe("Geschlossene Runden (Karte = Welt)", () => {
+  it("jede eingebaute Strecke endet am Start, mit genau einer Umdrehung", () => {
+    for (const r of VIRTUAL_ROUTES) {
+      const p = r.profile, n = p.lat.length;
+      const k = Math.cos((p.lat[0]! * Math.PI) / 180) * 111320;
+      const gap = Math.hypot((p.lon[n - 1]! - p.lon[0]!) * k, (p.lat[n - 1]! - p.lat[0]!) * 111320);
+      expect(gap, r.id).toBeLessThan(50); // vorher bis zu 27 km
+      const turn = r.curve.reduce((a, b) => a + b, 0);
+      expect(Math.abs(Math.abs(turn) - 360), r.id).toBeLessThan(5);
+    }
+  });
+  it("Laenge, Steigungen und Kehren bleiben erhalten, die Korrektur ist sanft", () => {
+    const legs: Leg[] = [
+      { len: 1500, grade: 0.01, turn: 0 },
+      ...Array.from({ length: 6 }, (_, i): Leg[] => [{ len: 1000, grade: 0.07, turn: 0 }, { len: 50, grade: 0.05, turn: i % 2 ? -150 : 150 }]).flat(),
+      { len: 4000, grade: -0.05, turn: 30 }, { len: 2500, grade: 0.0, turn: 40 },
+    ];
+    const closed = closeGeometry(legs);
+    expect(closed.map((l) => [l.len, l.grade])).toEqual(legs.map((l) => [l.len, l.grade]));
+    const e = legsEnd(closed);
+    expect(Math.hypot(e.x, e.y)).toBeLessThan(1);
+    expect(e.turn).toBeCloseTo(360, 0);
+    // Kehren bleiben Kehren: Zusatz je 50-m-Kehre nur wenige Grad
+    closed.forEach((l, i) => { if (l.len === 50) expect(Math.abs(l.turn - legs[i]!.turn)).toBeLessThan(10); });
+  });
+  it("Karte: Fahrtrichtung passt zu den Kurven (Rechtskurve = im Uhrzeigersinn)", () => {
+    const r = VIRTUAL_ROUTES.find((x) => x.id === "hafensprint")!;
+    const o = routeOutline(r);
+    // Flaeche mit Vorzeichen (y nach unten): positiv = im Uhrzeigersinn, passend zu +360°
+    let area = 0;
+    for (let i = 0; i < o.pts.length - 1; i++) { const [x1, y1] = o.pts[i]!, [x2, y2] = o.pts[i + 1]!; area += x1 * y2 - x2 * y1; }
+    expect(area).toBeGreaterThan(0);
+  });
+});
+
+import { rollsDownhill } from "./virtualRoutes";
+describe("Rollen bergab", () => {
+  it("zaehlt in der Abfahrt als Fahren, flach oder langsam nicht", () => {
+    expect(rollsDownhill(50 / 3.6, -0.07)).toBe(true);
+    expect(rollsDownhill(12 / 3.6, -0.025)).toBe(true);
+    expect(rollsDownhill(30 / 3.6, -0.01)).toBe(false); // flach ausrollen → Auto-Pause wie bisher
+    expect(rollsDownhill(8 / 3.6, -0.08)).toBe(false);  // steht fast
+    expect(rollsDownhill(40 / 3.6, 0.03)).toBe(false);
+  });
+});

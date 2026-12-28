@@ -135,10 +135,16 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const nextWatts = next ? Math.round(((stepPercent(next.step) / 100) * ftp * ride.intensity) / 100) : null;
   const nextZone = nextWatts !== null ? powerZone(nextWatts, ftp) : null;
   const nextColor = nextZone ? ZONE_COLORS[nextZone] : "#8d99b3";
-  const gate = useMemo(() => (next && nextZone && current && status === "running"
-    ? { remainingSec: current.remaining, color: nextColor, label: `Z${nextZone} · ${nextWatts} W` } : null),
-  [next, nextZone, nextColor, nextWatts, current, status]);
-  const gateAt = gate ? gateDistance(virtual.distM, virtual.speedMs, gate.remainingSec) : null;
+  // Letzter Block: statt Tor der Zielbogen (Zieleinfahrt); nach dem Ziel bleibt er stehen
+  const lastBlock = !isFree && !!current && !next;
+  const finished = status === "finished" && !isFree;
+  const gate = useMemo(() => {
+    if (next && nextZone && current && status === "running") return { remainingSec: current.remaining, color: nextColor, label: `Z${nextZone} · ${nextWatts} W` };
+    if (lastBlock && current && status === "running") return { remainingSec: current.remaining, color: FINISH_COLOR, label: "ZIEL", finish: true };
+    if (finished) return { remainingSec: 0, color: FINISH_COLOR, label: "ZIEL", finish: true };
+    return null;
+  }, [next, nextZone, nextColor, nextWatts, current, status, lastBlock, finished]);
+  const gateAt = gate && status === "running" ? gateDistance(virtual.distM, virtual.speedMs, gate.remainingSec) : null;
   const blockProgress = current ? Math.min(1, current.inStep / Math.max(1, current.segment.step.durationSec)) : 0;
 
   // Sekundentakt nur, wenn es Mitfahrer (Distanz fortschreiben) oder Winken gibt
@@ -160,7 +166,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
       <section className="ride-center">
         <div className="world-wrap">
-          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} bike={bikeVis} gate={gate}
+          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} bike={bikeVis} gate={gate} celebrate={finished}
             moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
 
           <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3", ["--nz" as string]: nextColor }}>
@@ -205,11 +211,18 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
                   <span className="hud-sub">Z{nextZone} · {fmtDur(next.step.durationSec)}</span>
                 </div>
               )}
+              {lastBlock && (
+                <div className="hc-next hc-finish" title="Letzter Block – danach Ziel">
+                  <span className="hud-label">Danach</span>
+                  <b aria-hidden>🏁</b>
+                  <span className="hud-sub">Ziel</span>
+                </div>
+              )}
             </div>
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
-          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={nextColor} mates={mates} selected={selectedRider} onSelect={setSelectedRider} />
+          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} />
 
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
@@ -306,14 +319,17 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   );
 }
 
+/** Farbe fuer Zielbogen/Ziel-Markierung */
+const FINISH_COLOR = "#f4f4f4";
+
 export interface MapMate { id: string; name: string; color: string; posM: number; paused: boolean }
 
 /**
  * Mini-Karte oben rechts: Streckenverlauf, eigene Position, das naechste Tor in der Farbe der naechsten Zone und
  * Mitfahrer auf derselben Strecke (Name beim Darueberfahren bzw. wenn links ausgewaehlt).
  */
-export function MiniMap({ route, distM, gateAt, gateColor, mates = [], selected = null, onSelect }: {
-  route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string; mates?: MapMate[]; selected?: string | null; onSelect?: (id: string | null) => void;
+export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates = [], selected = null, onSelect }: {
+  route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string; finish?: boolean; mates?: MapMate[]; selected?: string | null; onSelect?: (id: string | null) => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const outline = useMemo(() => routeOutline(route), [route]);
@@ -323,6 +339,7 @@ export function MiniMap({ route, distM, gateAt, gateColor, mates = [], selected 
   const g = gateAt !== null && gateAt - distM < route.lengthM ? pos(gateAt) : null;
   const toGate = gateAt !== null ? gateAt - distM : null;
   const lapKm = (((distM % route.lengthM) + route.lengthM) % route.lengthM) / 1000;
+  const lap = Math.floor(Math.max(0, distM) / route.lengthM) + 1;
   const [sx, sy] = pos(0);
   return (
     <div className="minimap" aria-label={`Streckenkarte ${route.name}${mates.length ? ` · ${mates.length} Mitfahrer` : ""}`}>
@@ -331,7 +348,7 @@ export function MiniMap({ route, distM, gateAt, gateColor, mates = [], selected 
         <path d={path} className="mm-road" />
         <path d={path} className="mm-line" />
         <rect x={sx - 2.5} y={sy - 2.5} width={5} height={5} className="mm-start" />
-        {g && <circle cx={g[0]} cy={g[1]} r={4.2} className="mm-gate" style={{ stroke: gateColor }} />}
+        {g && <circle cx={g[0]} cy={g[1]} r={4.2} className={`mm-gate${finish ? " finish" : ""}`} style={{ stroke: gateColor }} />}
         {mates.map((m) => {
           const [x, y] = pos(m.posM);
           const on = m.id === selected || m.id === hover;
@@ -352,8 +369,8 @@ export function MiniMap({ route, distM, gateAt, gateColor, mates = [], selected 
       })}
       </div>
       <div className="mm-txt">
-        <span><b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
-        {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>Tor {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
+        <span>{lap > 1 && <span className="mm-lap">Runde {lap} · </span>}<b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
+        {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>{finish ? "🏁 Ziel" : "Tor"} {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
       </div>
     </div>
   );

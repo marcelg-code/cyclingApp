@@ -46,8 +46,9 @@ und Steigungsanzeige melden. In Kurven legt sich der Fahrer so weit, wie es Temp
 Leitpfosten alle 25 m und die Mittellinie ziehen vorbei, ab etwa 25 km/h kommen feine Fahrtwind-Streifen an den Rändern dazu
 (bei „Bewegung reduzieren“ im System aus).
 Oben die **Zielbox**: Zielleistung in der Zonenfarbe, Restzeit mit Balken, der sich von links nach rechts füllt, und was **danach** kommt.
-Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position und
-Abstand zum nächsten Tor. Belastungsblöcke mit Sternen und Intensität,
+Am Ende jedes Blocks steht ein **Tor in der Farbe des nächsten Blocks** auf der Strecke; oben rechts die **Minikarte** mit Position,
+Runde („Runde 2“) und Abstand zum nächsten Tor. Alle Strecken sind geschlossene Runden – Karte und Kurven im Bild passen zueinander,
+die km-Schilder zählen je Runde. Belastungsblöcke mit Sternen und Intensität,
 Bestwerte heute vs. 90 Tage (Klick auf den 90-Tage-Wert öffnet die Fahrt mit dem Bestwert; ein neuer Bestwert wird während der
 Fahrt sofort eingeblendet), große, aus der Entfernung lesbare Werte rechts, Verpflegungsplan. Zur Einnahmezeit erscheint ein Verpflegungs-Hinweis – quittieren mit
 **A** am Zwift-Controller, der Leertaste oder per Klick.
@@ -79,6 +80,12 @@ Liste aller Geräte: [GERAETE.md](GERAETE.md).
 Am Berg: Rampe, Wiegetritt und Höhenvorschau.
 
 ![Anstieg im Fahrbild](images/world-climb.jpg)
+
+Im letzten Block wartet die **Zieleinfahrt**: Zielbogen mit Zielflagge, Absperrgitter auf den letzten 250 m, „Danach: 🏁 Ziel“ in der Zielbox und
+„🏁 Ziel 110 m“ in der Minikarte. Wer genau zum Trainingsende über die Linie fährt, bekommt Konfetti:
+
+![Zieleinfahrt](images/ride-finish.jpg)
+![Im Ziel](images/ride-finish-done.jpg)
 
 Rechts oben steht im Training die **Restzeit** („Rest · von 1:00:00“), die gefahrene Zeit klein darüber; in der freien Fahrt die Fahrzeit.
 

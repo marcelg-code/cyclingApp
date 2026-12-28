@@ -1022,6 +1022,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .mm-txt { display: flex; justify-content: space-between; gap: 6px; font-size: .72rem; color: #c8d0e0; }
 .mm-txt b { font-family: var(--num); font-weight: 400; font-size: 1rem; color: var(--text); }
 .mm-gate-txt { font-weight: 700; }
+.mm-gate.finish { stroke-dasharray: 2 1.6; fill: rgba(8,14,28,.85); }
+.mm-lap { color: var(--muted); font-weight: 600; }
+.hc-next.hc-finish { border-top: 4px solid transparent; border-image: repeating-linear-gradient(90deg, #f4f4f4 0 8px, #15171c 8px 16px) 4; }
+.hc-next.hc-finish b { color: var(--text); font-size: clamp(1.4rem, 2.2vw, 2rem); }
 .mm-plot { position: relative; }
 .mm-mate circle:first-child { stroke: #07101f; stroke-width: 1.2; transition: r .15s; }
 .mm-mate.on circle:first-child { stroke: #fff; stroke-width: 1.6; }

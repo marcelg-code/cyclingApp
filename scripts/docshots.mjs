@@ -131,6 +131,22 @@ try {
     await page.waitForTimeout(2500);
     await clipShot("ride-wattlock", page.locator(".world-wrap"));
     await endRide();
+    // Zieleinfahrt: kurzes Training, die ersten beiden Bloecke ueberspringen (N 5 s halten), kurz vor Schluss aufnehmen
+    await page.getByLabel("Workout wählen").selectOption("rec-15");
+    await page.getByLabel("Strecke wählen").selectOption("seenrunde");
+    await page.getByRole("button", { name: /Training starten/ }).click();
+    await page.waitForTimeout(2500);
+    for (let i = 0; i < 2; i++) { await page.keyboard.down("n"); await page.waitForTimeout(5600); await page.keyboard.up("n"); await page.waitForTimeout(800); }
+    await page.locator(".hc-finish").waitFor({ timeout: 10000 });
+    const left = async () => ((await page.locator(".hud-time b").textContent()) ?? "0").split(":").map(Number).reduce((x, y) => x * 60 + y, 0);
+    while ((await left()) > 16) await page.waitForTimeout(1000);
+    await clipShot("ride-finish", page.locator(".world-wrap"));
+    await page.locator(".overlay.success").waitFor({ timeout: 60000 });
+    await page.waitForTimeout(900);
+    await clipShot("ride-finish-done", page.locator(".world-wrap"));
+    await page.locator(".overlay.success").getByRole("button", { name: "Ohne Speichern beenden" }).click();
+    await page.getByRole("button", { name: "Ja, verwerfen" }).click();
+    await page.waitForTimeout(600);
   }
 
   if (want("worlds")) {

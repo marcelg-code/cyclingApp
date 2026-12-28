@@ -46,4 +46,16 @@ describe("Minikarte mit Mitfahrern", () => {
     expect(container.querySelectorAll(".mm-mate")).toHaveLength(0);
     expect(screen.getByLabelText("Streckenkarte Kehrenberg")).toBeTruthy();
   });
+
+  it("ab der zweiten Runde „Runde 2“, im letzten Block Ziel statt Tor", () => {
+    const L = route.lengthM;
+    const { container, rerender } = render(<MiniMap route={route} distM={500} gateAt={900} gateColor="#4caf50" />);
+    expect(container.querySelector(".mm-lap")).toBeNull();
+    expect(container.querySelector(".mm-gate-txt")!.textContent).toBe("Tor 400 m");
+    rerender(<MiniMap route={route} distM={L + 1500} gateAt={L + 2700} gateColor="#f4f4f4" finish />);
+    expect(container.querySelector(".mm-lap")!.textContent).toBe("Runde 2 · ");
+    expect(container.querySelector(".mm-txt b")!.textContent).toBe("1,5");
+    expect(container.querySelector(".mm-gate-txt")!.textContent).toBe("🏁 Ziel 1,2 km");
+    expect(container.querySelector(".mm-gate.finish")).not.toBeNull();
+  });
 });

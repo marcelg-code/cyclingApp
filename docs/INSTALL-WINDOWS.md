@@ -60,7 +60,7 @@ Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 
 ## 4. Training fahren
 - Workout oder *Freies Fahren* und eine Strecke wählen → **▶ Training starten** (oder Leertaste) – die Aufzeichnung beginnt mit dem ersten Tritt.
-- Hörst du auf zu treten: nach 10 s Auto-Pause, nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
+- Hörst du auf zu treten: nach 10 s Auto-Pause (bergab rollen ab 2 % Gefälle und 10 km/h zählt als Fahren), nach weiteren 20 s die Nachfrage „Training beenden?“, nach weiteren 30 s wird
   automatisch beendet und **gespeichert**.
 - **Schwerer/leichter**: Zwift-Schalter bzw. ↑/↓ – im Workout ±1 % Intensität (Shift: ±5 %), in der freien Fahrt (Strecke) ein virtueller Gang.
   **Watt-Lock** in der freien Fahrt: Taste **L**, Knopf oder ↑+↓ 3 s halten; dann ±1 W je Schritt, gehalten ±5 W, Shift ±10 W. Bis der Trainer den neuen Wert bestätigt, steht in der Zielbox „Trainer übernimmt …“.

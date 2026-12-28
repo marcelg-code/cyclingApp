@@ -20,7 +20,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Hitze/Indoor, Kohlenhydrat-Periodisierung) mit Studien bis 2025; ⓘ an Trainings-Kollektionen und Plänen
 - **Home**: Tageszusammenfassung mit Empfehlung für heute (Klick zeigt den Aufbau des Trainings), **geplanter Einheit aus intervals.icu/TrainingPeaks**, Wochenziel (auf Zehntel, z. B. 6,5 h) mit Zeit je Leistungszone pro Tag – Klick auf einen Tag öffnet die Fahrt –, Level, Form (mit einer Nachkommastelle), letzten Fahrten, Erfolgen und Bestwerten
 - Fahr-Dashboard: virtuelle 3D-Welt mit **sechs Welten** (Seenland, Wald, Alpen, Küste, Canyon, Stadt bei Nacht) und **17 Kursen von 3 bis 60 km**
-  (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe;
+  (flach, wellig, Pass, Doppelpass, Kriterium) mit Kurven, physikalischem Tempo, Minikarte und Toren in der Zonenfarbe, Zieleinfahrt am Trainingsende;
   **Anstiege sind sichtbar** (Straße steigt als Rampe, jeder Abschnitt so steil wie seine echte Steigung, Wiegetritt, Höhenvorschau 2 km in Steigungsfarben), ruhiges Bild ohne Springen und ohne Nachhängen (Kilometerschilder und Steigung genau an der gefahrenen Stelle),
   **Tempo sichtbar** (Leitpfosten alle 25 m, Fahrbahnmarkierung, Fahrtwind-Streifen ab ~25 km/h),
   Schräglage physikalisch (tan φ = v²/(g·r)) – auch auf importierten GPS-Strecken (Höhenfehler am Start werden geglättet)

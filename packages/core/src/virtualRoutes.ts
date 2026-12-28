@@ -54,6 +54,73 @@ function closeLoop(legs: Leg[], lastLen: number, lastTurn = 0): Leg[] {
   return [...legs, { len: lastLen, grade: -net / lastLen, turn: lastTurn }];
 }
 
+/** Start aller erfundenen Strecken (Richtung in Grad, Kompass) */
+const START_HEADING = 80;
+
+/** Ende einer Abschnittsfolge in der Ebene (m; x Ost, y Nord) und Gesamtdrehung (Grad) – genau wie courseFromLegs, nur flach. */
+export function legsEnd(legs: Leg[], heading0 = START_HEADING): { x: number; y: number; turn: number } {
+  let x = 0, y = 0, h = heading0, turn = 0;
+  for (const leg of legs) {
+    const steps = Math.max(1, Math.round(leg.len / 5)), ds = leg.len / steps, dh = leg.turn / steps;
+    for (let s = 0; s < steps; s++) {
+      h += dh;
+      const rad = (h * Math.PI) / 180;
+      x += Math.sin(rad) * ds; y += Math.cos(rad) * ds;
+    }
+    turn += leg.turn;
+  }
+  return { x, y, turn };
+}
+
+/**
+ * Macht aus einer Abschnittsfolge eine geometrisch geschlossene Runde: Ende = Start, Gesamtdrehung genau ±360°.
+ * Dazu biegt jedes Viertel der Strecke gleichmaessig etwas nach und die Schlusskurve wird angepasst – mit der kleinsten
+ * Korrektur, die die Runde schliesst (Gauss-Newton mit minimaler Norm). Laengen, Steigungen und Kehren bleiben; Karte und
+ * Kurven in der Welt passen so zusammen (vorher endeten manche Runden bis zu 27 km neben dem Start und die Karte musste
+ * die Luecke ueber die ganze Runde verteilen).
+ */
+export function closeGeometry(legs: Leg[], heading0 = START_HEADING): Leg[] {
+  if (legs.length < 2) return legs;
+  const L = legs.reduce((a, l) => a + l.len, 0);
+  const designed = legs.reduce((a, l) => a + l.turn, 0);
+  const target = designed >= 0 ? 360 : -360;
+  const Q = 4;
+  let acc = 0;
+  const part = legs.map((l) => { const mid = acc + l.len / 2; acc += l.len; return Math.min(Q - 1, Math.floor((mid / L) * Q)); });
+  const partLen = Array.from({ length: Q }, (_, q) => legs.reduce((a, l, i) => a + (part[i] === q ? l.len : 0), 0) || 1);
+  // Unbekannte in Grad: Zusatzdrehung je Viertel (gleichmaessig ueber dessen Abschnitte verteilt) und in der Schlusskurve
+  const apply = (u: number[]): Leg[] => legs.map((l, i) => ({
+    ...l, turn: l.turn + (u[part[i]!]! * l.len) / partLen[part[i]!]! + (i === legs.length - 1 ? u[Q]! : 0),
+  }));
+  const residual = (u: number[]) => { const e = legsEnd(apply(u), heading0); return [e.x, e.y, ((e.turn - target) * L) / 360]; };
+  const norm = (r: number[]) => Math.hypot(...r);
+  let u = [...Array.from({ length: Q }, () => (target - designed) / Q), 0], r = residual(u);
+  for (let it = 0; it < 80 && norm(r) > 0.5; it++) {
+    // Jacobi-Matrix numerisch (3 × 5); Schritt mit minimaler Norm: du = −Jᵀ (J Jᵀ)⁻¹ r
+    const J = r.map(() => new Array<number>(u.length).fill(0));
+    u.forEach((_, j) => { const v = u.slice(); v[j]! += 0.01; residual(v).forEach((x, k) => { J[k]![j] = (x - r[k]!) / 0.01; }); });
+    const A = J.map((a) => J.map((b) => a.reduce((s, x, k) => s + x * b[k]!, 0)));
+    const det = A[0]![0]! * (A[1]![1]! * A[2]![2]! - A[1]![2]! * A[2]![1]!) - A[0]![1]! * (A[1]![0]! * A[2]![2]! - A[1]![2]! * A[2]![0]!) + A[0]![2]! * (A[1]![0]! * A[2]![1]! - A[1]![1]! * A[2]![0]!);
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-9) break;
+    const inv = [
+      [A[1]![1]! * A[2]![2]! - A[1]![2]! * A[2]![1]!, A[0]![2]! * A[2]![1]! - A[0]![1]! * A[2]![2]!, A[0]![1]! * A[1]![2]! - A[0]![2]! * A[1]![1]!],
+      [A[1]![2]! * A[2]![0]! - A[1]![0]! * A[2]![2]!, A[0]![0]! * A[2]![2]! - A[0]![2]! * A[2]![0]!, A[0]![2]! * A[1]![0]! - A[0]![0]! * A[1]![2]!],
+      [A[1]![0]! * A[2]![1]! - A[1]![1]! * A[2]![0]!, A[0]![1]! * A[2]![0]! - A[0]![0]! * A[2]![1]!, A[0]![0]! * A[1]![1]! - A[0]![1]! * A[1]![0]!],
+    ].map((row) => row.map((x) => x / det));
+    const y = inv.map((row) => row.reduce((s, x, k) => s + x * r[k]!, 0));
+    const step = u.map((_, j) => -J.reduce((s, row, k) => s + row[j]! * y[k]!, 0));
+    let lam = 1, next = u, rn = r;
+    for (let k = 0; k < 14; k++, lam /= 2) {
+      next = u.map((x, j) => x + lam * step[j]!);
+      rn = residual(next);
+      if (norm(rn) < norm(r)) break;
+    }
+    if (norm(rn) >= norm(r)) break;
+    u = next; r = rn;
+  }
+  return apply(u);
+}
+
 /**
  * Eingebaute Strecke, erst bei Bedarf gebaut: Name, Laenge und Hoehenmeter stehen sofort aus den Abschnitten fest,
  * Profil/Kurven/Anstiege entstehen beim ersten Zugriff (z. B. wenn die Strecke gefahren wird). Spart beim Start
@@ -61,7 +128,7 @@ function closeLoop(legs: Leg[], lastLen: number, lastTurn = 0): Leg[] {
  */
 function makeRoute(id: string, name: string, description: string, scenery: Scenery, legs: Leg[], pois: VirtualRoute["pois"] = []): VirtualRoute {
   let built: VirtualRoute | null = null;
-  const get = () => (built ??= buildVirtualRoute(id, name, description, scenery, courseFromLegs(legs), pois));
+  const get = () => (built ??= buildVirtualRoute(id, name, description, scenery, courseFromLegs(closeGeometry(legs)), pois));
   return {
     id, name, description, scenery,
     lengthM: legs.reduce((a, l) => a + l.len, 0),
@@ -327,6 +394,12 @@ export function advanceVirtual(s: VirtualState, powerW: number, dt: number, r: V
   }
   return { distM, speedMs };
 }
+
+/** Ab hier gilt Rollen ohne Treten als Fahren (keine Auto-Pause): bergab ab 2 % Gefaelle und mindestens 10 km/h. */
+export const COAST_MIN_SPEED_MS = 10 / 3.6;
+export const COAST_MAX_GRADE = -0.02;
+/** Rollt der Fahrer gerade bergab? Dann laeuft die Fahrt weiter, auch ohne Tritt (wie draussen in der Abfahrt). */
+export const rollsDownhill = (speedMs: number, grade: number) => speedMs >= COAST_MIN_SPEED_MS && grade <= COAST_MAX_GRADE;
 
 /** Grobe Zeitschaetzung fuer eine Runde bei konstanter Leistung (fuer die Streckenauswahl). */
 export function lapTimeEstimate(r: VirtualRoute, powerW: number, rider: RiderSetup): number {

@@ -25,7 +25,13 @@ export function fitCrc(bytes: Uint8Array, start = 0, end = bytes.length, crc = 0
 
 export const MANUFACTURERS: Record<number, string> = { 1: "Garmin", 32: "Wahoo", 255: "Entwicklung", 260: "Zwift", 289: "Hammerhead", 294: "Coros" };
 /** FIT sub_sport „virtual_activity“ (Zwift, Rouvy u. a.) und „indoor_cycling“ */
-export const FIT_SUB_SPORT = { indoorCycling: 6, virtualActivity: 58 } as const;
+export const FIT_SUB_SPORT = { indoorCycling: 6, road: 7, virtualActivity: 58 } as const;
+/** Art der Fahrt fuer den FIT-Export: Outdoor = Strasse, auf virtueller Strecke/aus Zwift = virtuell, sonst Indoor-Rad */
+export function fitSubSportFor(r: { source: string; route?: unknown; external?: { kind: string } }): number {
+  if (r.source === "outdoor") return FIT_SUB_SPORT.road;
+  if (r.route || r.external?.kind === "zwift") return FIT_SUB_SPORT.virtualActivity;
+  return FIT_SUB_SPORT.indoorCycling;
+}
 
 /** Ein Messpunkt (record) – auch ohne GPS, z. B. bei Indoor-Fahrten. */
 export interface FitSample {
@@ -223,6 +229,99 @@ export function encodeFitActivity(points: TrackPoint[], o: { manufacturer?: numb
     def(2, 18, [[5, 1, 0x00], [6, 1, 0x00]]);
     u8(2); u8(o.sport ?? 0xff); u8(o.subSport ?? 0xff);
   }
+  const out = new Uint8Array(14 + body.length + 2);
+  const dv = new DataView(out.buffer);
+  out[0] = 14; out[1] = 0x20; dv.setUint16(2, 2132, true); dv.setUint32(4, body.length, true);
+  out.set([0x2e, 0x46, 0x49, 0x54], 8);
+  dv.setUint16(12, fitCrc(out, 0, 12), true);
+  out.set(body, 14);
+  dv.setUint16(14 + body.length, fitCrc(out, 0, 14 + body.length), true);
+  return out;
+}
+
+/** Eine Fahrt als FIT-Aktivitaet (1 Hz, ohne GPS). Werte, die fehlen, werden als ungueltig geschrieben. */
+export interface FitRideInput {
+  startedAt: number;
+  /** 2 = Radfahren; sub_sport 6 = Indoor-Rad, 58 = virtuelle Aktivitaet, 7 = Strasse */
+  subSport?: number;
+  power?: ArrayLike<number>;
+  hr?: ArrayLike<number>;
+  cadence?: ArrayLike<number>;
+  /** km/h */
+  speedKmh?: ArrayLike<number>;
+  /** m */
+  ele?: ArrayLike<number>;
+  sec: number;
+  /** FTP zum Zeitpunkt der Fahrt (Schwellenleistung in der Session) */
+  ftp?: number;
+  np?: number; tss?: number; intensityFactor?: number;
+}
+
+/**
+ * Vollstaendige FIT-Aktivitaet: file_id, event (Start), records, event (Stop), lap, session, activity –
+ * so, wie Garmin Connect, Strava, TrainingPeaks und intervals.icu sie erwarten.
+ */
+export function encodeFitRide(r: FitRideInput): Uint8Array {
+  const body: number[] = [];
+  const u8 = (v: number) => body.push(v & 0xff);
+  const u16 = (v: number) => { u8(v); u8(v >> 8); };
+  const u32 = (v: number) => { u16(v & 0xffff); u16((v >>> 16) & 0xffff); };
+  type F = [num: number, size: 1 | 2 | 4, type: number];
+  const ENUM = 0x00, U8 = 0x02, U16 = 0x84, U32 = 0x86;
+  const def = (local: number, global: number, fields: F[]) => {
+    u8(0x40 | local); u8(0); u8(0); u16(global); u8(fields.length);
+    for (const [n, sz, t] of fields) { u8(n); u8(sz); u8(t); }
+  };
+  const put = (sz: 1 | 2 | 4, v: number | undefined) => {
+    const ok = v !== undefined && Number.isFinite(v);
+    if (sz === 1) u8(ok ? Math.max(0, Math.min(254, Math.round(v!))) : 0xff);
+    else if (sz === 2) u16(ok ? Math.max(0, Math.min(65534, Math.round(v!))) : 0xffff);
+    else u32(ok ? Math.max(0, Math.min(0xfffffffe, Math.round(v!))) : 0xffffffff);
+  };
+  const msg = (local: number, fields: F[], values: (number | undefined)[]) => { u8(local); fields.forEach(([, sz], i) => put(sz, values[i])); };
+  const ts = (ms: number) => Math.round(ms / 1000) - FIT_EPOCH_S;
+  const n = Math.max(0, Math.floor(r.sec));
+  const t0 = ts(r.startedAt), tEnd = t0 + Math.max(0, n - 1);
+  const at = (a: ArrayLike<number> | undefined, i: number) => (a && i < a.length ? a[i] : undefined);
+  const stats = (a: ArrayLike<number> | undefined, skipZero = false) => {
+    if (!a || !a.length) return { avg: undefined, max: undefined };
+    let s = 0, m = 0, c = 0;
+    for (let i = 0; i < Math.min(n, a.length); i++) { const v = a[i]!; if (skipZero && v <= 0) continue; s += v; c++; if (v > m) m = v; }
+    return c ? { avg: s / c, max: m } : { avg: undefined, max: undefined };
+  };
+
+  const fileId: F[] = [[0, 1, ENUM], [1, 2, U16], [2, 2, U16], [4, 4, U32]];
+  def(0, 0, fileId); msg(0, fileId, [4, 255, 0, t0]);
+  const event: F[] = [[253, 4, U32], [0, 1, ENUM], [1, 1, ENUM]];
+  def(1, 21, event); msg(1, event, [t0, 0, 0]); // Timer Start
+  const rec: F[] = [[253, 4, U32], [7, 2, U16], [3, 1, U8], [4, 1, U8], [6, 2, U16], [5, 4, U32], ...(r.ele ? [[2, 2, U16] as F] : [])];
+  def(2, 20, rec);
+  let dist = 0;
+  for (let i = 0; i < n; i++) {
+    const kmh = at(r.speedKmh, i);
+    if (kmh !== undefined) dist += kmh / 3.6;
+    const hr = at(r.hr, i), cad = at(r.cadence, i), e = at(r.ele, i);
+    msg(2, rec, [t0 + i, at(r.power, i), hr && hr > 0 ? hr : undefined, cad, kmh !== undefined ? (kmh / 3.6) * 1000 : undefined,
+      r.speedKmh ? dist * 100 : undefined, ...(r.ele ? [e !== undefined ? (e + 500) * 5 : undefined] : [])]);
+  }
+  msg(1, event, [tEnd, 0, 4]); // Timer Stop (alle)
+
+  const pw = stats(r.power), hr = stats(r.hr, true), cad = stats(r.cadence, true);
+  let work: number | undefined;
+  if (r.power) { work = 0; for (let i = 0; i < r.power.length; i++) work += r.power[i] ?? 0; }
+  const totals = [n * 1000, n * 1000, r.speedKmh ? dist * 100 : undefined] as const;
+  const lap: F[] = [[253, 4, U32], [2, 4, U32], [7, 4, U32], [8, 4, U32], [9, 4, U32], [19, 2, U16], [20, 2, U16], [15, 1, U8], [16, 1, U8], [17, 1, U8], [41, 4, U32], [0, 1, ENUM], [1, 1, ENUM], [25, 1, ENUM]];
+  def(3, 19, lap);
+  msg(3, lap, [tEnd, t0, ...totals, pw.avg, pw.max, hr.avg, hr.max, cad.avg, work, 9, 1, 2]);
+  const ses: F[] = [[253, 4, U32], [2, 4, U32], [7, 4, U32], [8, 4, U32], [9, 4, U32], [5, 1, ENUM], [6, 1, ENUM], [20, 2, U16], [21, 2, U16],
+    [16, 1, U8], [17, 1, U8], [18, 1, U8], [34, 2, U16], [35, 2, U16], [36, 2, U16], [45, 2, U16], [48, 4, U32], [25, 2, U16], [26, 2, U16], [0, 1, ENUM], [1, 1, ENUM]];
+  def(4, 18, ses);
+  msg(4, ses, [tEnd, t0, ...totals, 2, r.subSport ?? FIT_SUB_SPORT.indoorCycling, pw.avg, pw.max, hr.avg, hr.max, cad.avg,
+    r.np, r.tss !== undefined ? r.tss * 10 : undefined, r.intensityFactor !== undefined ? r.intensityFactor * 1000 : undefined, r.ftp, work, 0, 1, 8, 1]);
+  const act: F[] = [[253, 4, U32], [0, 4, U32], [1, 2, U16], [2, 1, ENUM], [3, 1, ENUM], [4, 1, ENUM]];
+  def(5, 34, act);
+  msg(5, act, [tEnd, n * 1000, 1, 0, 26, 1]);
+
   const out = new Uint8Array(14 + body.length + 2);
   const dv = new DataView(out.buffer);
   out[0] = 14; out[1] = 0x20; dv.setUint16(2, 2132, true); dv.setUint32(4, body.length, true);

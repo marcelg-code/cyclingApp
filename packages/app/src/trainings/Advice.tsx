@@ -1,7 +1,7 @@
 import { FIT_LABEL, FORM_LABELS, fmtForm, fmtPmc, formState, type AdviceFit, type FormContext, type WorkoutAdvice } from "@rideapp/core";
 import { InfoLink } from "../knowledge/InfoLink";
 
-const FIT_ICON: Record<AdviceFit, string> = { ideal: "★", good: "✓", caution: "!", avoid: "✕" };
+export const FIT_ICON: Record<AdviceFit, string> = { ideal: "★", good: "✓", caution: "!", avoid: "✕" };
 
 /** Kleines Etikett „passt heute?“ an jeder Trainingskarte */
 export function FitBadge({ advice }: { advice: WorkoutAdvice }) {

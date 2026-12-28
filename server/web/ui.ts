@@ -2,22 +2,23 @@
  * Reine Hilfen der Web-Ansicht (ohne DOM, per Unit-Test geprueft): Navigation, Wischgesten, Fahrten je Tag.
  */
 
-export type View = "feed" | "me" | "week" | "members";
+export type View = "home" | "me" | "feed" | "week" | "members";
 /** Eine Seite der Web-Ansicht – liegt im Browser-Verlauf (history.state), damit Zurueck-Taste/-Geste funktionieren */
 export interface Route { view: View; detail: { publicId: string; clientId: string } | null; info?: string | null }
 export interface NavState { r: Route; depth: number; y?: number }
 
-export const HOME: Route = { view: "me", detail: null };
+/** Start: Home (Dashboard); „Ich“ = deine Fahrten */
+export const HOME: Route = { view: "home", detail: null };
 const infoKey = (i: string | null | undefined) => (i === undefined ? "§zu" : i === null ? "§offen" : i);
 export const isRoot =(r: Route) => !r.detail && r.info === undefined;
 export const sameRoute = (a: Route, b: Route) =>
   a.view === b.view && infoKey(a.info) === infoKey(b.info) &&a.detail?.publicId === b.detail?.publicId && a.detail?.clientId === b.detail?.clientId;
 
-/** Eine Ebene hoeher: Wissen/Details schliessen, sonst zurueck zum Start („Ich“); null = schon ganz oben */
+/** Eine Ebene hoeher: Wissen/Details schliessen, sonst zurueck zum Start (Home); null = schon ganz oben */
 export function parentRoute(r: Route): Route | null {
   if (r.info !== undefined) return { view: r.view, detail: r.detail };
   if (r.detail) return { view: r.view, detail: null };
-  if (r.view !== "me") return HOME;
+  if (r.view !== HOME.view) return HOME;
   return null;
 }
 /** Zurueck moeglich (Wischen, Esc)? Auf dem Start-Bereich nicht – dort verlaesst der Browser die Seite selbst. */
@@ -26,14 +27,14 @@ export const canGoBack = (r: Route) => parentRoute(r) !== null;
 /** Wie ein Reiter-Wechsel in den Verlauf kommt: vom Start aus neu (Zurueck fuehrt zum Start), sonst ersetzen (der Verlauf waechst nicht) */
 export function tabMode(from: Route, to: View): "push" | "replace" | "root" | "top" {
   if (isRoot(from) && from.view === to) return "top";
-  if (to === "me") return "root";
-  return isRoot(from) && from.view === "me" ? "push" : "replace";
+  if (to === HOME.view) return "root";
+  return isRoot(from) && from.view === HOME.view ? "push" : "replace";
 }
 
 /** Prueft einen Verlaufs-Eintrag (kommt aus dem Browser, kann alt oder fremd sein) */
 export function readNav(x: unknown): NavState | null {
   const s = x as NavState | null;
-  const views: View[] = ["feed", "me", "week", "members"];
+  const views: View[] = ["home", "me", "feed", "week", "members"];
   if (!s || typeof s !== "object" || !s.r || !views.includes(s.r.view) || typeof s.depth !== "number" || s.depth < 0) return null;
   const d = s.r.detail;
   if (d !== null && (typeof d !== "object" || typeof d.publicId !== "string" || typeof d.clientId !== "string")) return null;

@@ -73,6 +73,17 @@ try {
     { const adv = page.getByRole("region", { name: "Für dich heute" }); await adv.waitFor(); await page.waitForTimeout(300);
       await adv.screenshot({ path: join(out, "training-advice.jpg"), type: "jpeg", quality: 84 }); done.push("training-advice"); }
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    // Weitere Filter + Sortierung: TSS 60–90, Wirkung Schwelle, nach IF absteigend
+    await page.getByRole("button", { name: /Weitere Filter/ }).click();
+    await page.getByRole("group", { name: "TSS" }).getByRole("button", { name: /60–90/ }).click();
+    await page.getByRole("group", { name: "Wirkung" }).getByRole("button", { name: /Schwelle/ }).click();
+    await page.getByLabel("Sortieren nach").selectOption("if");
+    await page.getByRole("button", { name: /Aufsteigend – umschalten/ }).click();
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: join(out, "trainings-filter.jpg"), type: "jpeg", quality: 84 }); done.push("trainings-filter");
+    await page.getByRole("button", { name: "Filter zurücksetzen" }).first().click();
+    await page.getByRole("button", { name: /Weitere Filter/ }).click();
     await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
     await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
     // Profil getrennt: Fahrerprofil (wer du bist) und Einstellungen (wie die App arbeitet)
@@ -138,8 +149,9 @@ try {
     await page.waitForTimeout(2500);
     for (let i = 0; i < 2; i++) { await page.keyboard.down("n"); await page.waitForTimeout(5600); await page.keyboard.up("n"); await page.waitForTimeout(800); }
     await page.locator(".hc-finish").waitFor({ timeout: 10000 });
-    const left = async () => ((await page.locator(".hud-time b").textContent()) ?? "0").split(":").map(Number).reduce((x, y) => x * 60 + y, 0);
-    while ((await left()) > 16) await page.waitForTimeout(1000);
+    const left = async () => ((await page.locator(".hud-time b").first().textContent({ timeout: 3000 }).catch(() => "0")) ?? "0").split(":").map(Number).reduce((x, y) => x * 60 + y, 0);
+    const t2 = Date.now();
+    while ((await left()) > 16 && Date.now() - t2 < 240000) await page.waitForTimeout(1000);
     await clipShot("ride-finish", page.locator(".world-wrap"));
     await page.locator(".overlay.success").waitFor({ timeout: 60000 });
     await page.waitForTimeout(900);

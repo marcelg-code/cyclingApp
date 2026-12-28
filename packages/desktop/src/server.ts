@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
+import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterCurves, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -728,6 +728,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       }
       // Live-Teilen ausgeschaltet: sofort vom Server nehmen (nicht erst nach 60 s)
       if (b.shareLive === false) await api("/v1/live", { method: "DELETE" }).catch(() => {});
+      // Verlaeufe ausgeschaltet (oder Details aus): alle Verlaeufe vom Server loeschen; aeltere Server kennen sie nicht (404)
+      const noCurves = (e: unknown) => { if (!(e instanceof CommunityError && e.status === 404)) throw e; };
+      if (b.shareCurves === false || b.shareDetails === false) { settings.community.shareCurves = false; await api("/v1/curves", { method: "DELETE" }).catch(noCurves); }
+      // nur der HF-Verlauf aus: Verlaeufe loeschen, die App laedt sie ohne HF neu hoch
+      else if (b.shareCurvesHr === false && settings.community.shareCurves) await api("/v1/curves", { method: "DELETE" }).catch(noCurves);
       // Fahrt-Details ausgeschaltet: alle vom Server loeschen (Fehler melden – sonst glaubt man sie geloescht)
       if (b.shareDetails === false) {
         await api("/v1/details", { method: "DELETE" });
@@ -793,6 +798,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       return send(res, 200, await api("/v1/details", { method: "PUT", body: { items: b.items.map((x) => filterDetail(x, settings.community)) } }));
     }
     if (path === "/api/community/details" && m === "GET") return send(res, 200, await api("/v1/details"));
+    // ---- Verlaeufe (Leistung/Kadenz/Tempo/Hoehe, HF nur mit eigener Freigabe) ----
+    const crv = /^\/api\/community\/curves\/([A-Za-z0-9-]{8,64})$/.exec(path);
+    if (crv && m === "PUT") {
+      if (!settings.community.shareDetails || !settings.community.shareCurves) throw new HttpError(409, "Verläufe am Handy sind ausgeschaltet");
+      const b = await readJson(req);
+      if (b.clientId !== crv[1]) throw new HttpError(400, "clientId passt nicht");
+      return send(res, 200, await api(`/v1/curves/${crv[1]}`, { method: "PUT", body: filterCurves(b, settings.community) }));
+    }
+    if (crv && m === "DELETE") return send(res, 200, await api(`/v1/curves/${crv[1]}`, { method: "DELETE" }));
+    if (path === "/api/community/curves" && m === "GET") return send(res, 200, await api("/v1/curves"));
     const det = /^\/api\/community\/details\/([A-Za-z0-9-]{8,64})$/.exec(path);
     if (det && m === "DELETE") return send(res, 200, await api(`/v1/details/${det[1]}`, { method: "DELETE" }));
     const ach = /^\/api\/community\/achievements\/([A-Za-z0-9:._-]{1,100})$/.exec(path);

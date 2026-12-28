@@ -5,23 +5,27 @@ const detail: Route = { view: "me", detail: { publicId: "p1", clientId: "c1" } }
 const feed: Route = { view: "feed", detail: null };
 
 describe("Web-Ansicht: Navigation", () => {
-  it("geht eine Ebene hoeher: Wissen → Seite darunter, Details → Liste, Reiter → Ich, Ich → nichts", () => {
+  it("geht eine Ebene hoeher: Wissen → Seite darunter, Details → Liste, Reiter → Home, Home → nichts", () => {
     expect(parentRoute({ ...detail, info: "tss" })).toEqual(detail);
     expect(parentRoute({ view: "week", detail: null, info: null })).toEqual({ view: "week", detail: null });
     expect(parentRoute(detail)).toEqual({ view: "me", detail: null });
     expect(parentRoute(feed)).toEqual(HOME);
+    expect(HOME.view).toBe("home");
+    expect(parentRoute({ view: "me", detail: null })).toEqual(HOME); // Ich ist ein Reiter wie die anderen
     expect(parentRoute(HOME)).toBeNull();
     expect(canGoBack(HOME)).toBe(false);
     expect(canGoBack(feed)).toBe(true);
   });
 
-  it("Reiter: vom Start neu in den Verlauf, sonst ersetzen; Ich = zum Anfang; gleicher Reiter = nach oben", () => {
+  it("Reiter: vom Start neu in den Verlauf, sonst ersetzen; Home = zum Anfang; gleicher Reiter = nach oben", () => {
     expect(tabMode(HOME, "feed")).toBe("push");
     expect(tabMode(feed, "week")).toBe("replace");
     expect(tabMode(detail, "feed")).toBe("replace");
-    expect(tabMode(feed, "me")).toBe("root");
-    expect(tabMode(detail, "me")).toBe("root");
-    expect(tabMode(HOME, "me")).toBe("top");
+    expect(tabMode(feed, "home")).toBe("root");
+    expect(tabMode(detail, "home")).toBe("root");
+    expect(tabMode(HOME, "home")).toBe("top");
+    expect(tabMode(HOME, "me")).toBe("push");
+    expect(tabMode({ view: "me", detail: null }, "feed")).toBe("replace");
     expect(tabMode(feed, "feed")).toBe("top");
     expect(tabMode({ view: "feed", detail: { publicId: "a", clientId: "b" } }, "feed")).toBe("replace");
   });
@@ -35,6 +39,7 @@ describe("Web-Ansicht: Navigation", () => {
 
   it("liest nur gueltige Verlaufs-Eintraege", () => {
     expect(readNav({ r: detail, depth: 1, y: 420 })).toEqual({ r: detail, depth: 1, y: 420 });
+    expect(readNav({ r: { view: "home", detail: null }, depth: 0 })).toEqual({ r: HOME, depth: 0 });
     expect(readNav({ r: { view: "me", detail: null, info: "tss" }, depth: 2 })).toEqual({ r: { view: "me", detail: null, info: "tss" }, depth: 2 });
     for (const bad of [null, "x", {}, { r: { view: "admin", detail: null }, depth: 0 }, { r: HOME, depth: -1 }, { r: { view: "me", detail: { publicId: 1 } }, depth: 0 },
       { r: { view: "me", detail: null, info: 5 }, depth: 0 }]) expect(readNav(bad)).toBeNull();

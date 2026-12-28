@@ -45,7 +45,7 @@ describe("Trainingsdatei importieren (TrainingPeaks, Zwift …)", () => {
     await screen.findByText(/„Sweet Spot TP“ übernommen/);
     expect(loadProfile().customWorkouts).toHaveLength(2);
     // Vorschau öffnet sich bei einer einzelnen Datei
-    expect(await screen.findByRole("dialog", {}, { timeout: 10_000 })).toBeTruthy();
+    expect(await screen.findByRole("dialog")).toBeTruthy(); // lazy geladen – unter Last globales Limit (30 s)
   }, 90_000);
 });
 

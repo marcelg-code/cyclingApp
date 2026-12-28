@@ -17,6 +17,8 @@ export interface WorkoutInfo {
   chillies: Chillies;
   /** Belastungs-Score, aus dem die Chilis abgeleitet werden */
   strain: number;
+  /** Arbeit in kJ je Watt FTP (× FTP = kJ des Trainings) */
+  kjPerFtpW: number;
   collections: string[];
 }
 
@@ -51,14 +53,14 @@ function computeInfo(w: Workout): WorkoutInfo {
   const n = pct.length;
   const IF = n ? normalizedPower(pct) / 100 : 0;
   const tss = (n / 3600) * IF * IF * 100;
-  let above = 0, peak = 0;
-  for (const p of pct) { if (p > 105) above++; peak = Math.max(peak, p); }
+  let above = 0, peak = 0, sum = 0;
+  for (const p of pct) { if (p > 105) above++; peak = Math.max(peak, p); sum += p; }
   const strain = strainScore(tss, IF, above, peak);
   const minutes = n / 60;
   const auto = n ? COLLECTIONS.filter((c) => c.auto?.(minutes)).map((c) => c.id) : [];
   return {
     durationSec: n, intensityFactor: IF, tss, secAbove105: above, peakPct: peak,
-    chillies: w.chillies ?? (n ? chilliesFromStrain(strain) : 1), strain,
+    chillies: w.chillies ?? (n ? chilliesFromStrain(strain) : 1), strain, kjPerFtpW: sum / 100 / 1000,
     collections: [...new Set([...auto, ...(w.collections ?? [])])],
   };
 }

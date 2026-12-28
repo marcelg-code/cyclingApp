@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Store } from "./store";
+import { CurveStore } from "./curves";
 import { startCommunityServer, type WebAssets } from "./app";
 
 /** Web-Ansicht (Handy/Browser), beim Bauen eingebettet (scripts/build.mjs) */
@@ -80,7 +81,7 @@ if (cmd === "invites") {
     first = store.createInvite(5, "Erster Start").code;
     await store.save();
   }
-  const s = await startCommunityServer({ store, adminToken: admin, port, host, trustProxy: env.COMMUNITY_TRUST_PROXY === "1", web, log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
+  const s = await startCommunityServer({ store, curves: new CurveStore(join(dataDir, "curves")), adminToken: admin, port, host, trustProxy: env.COMMUNITY_TRUST_PROXY === "1", web, log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`) });
   console.log(`RideApp Community läuft: http://${host}:${s.port}  (Daten: ${dataDir})`);
   console.log(`Mitglieder: ${Object.keys(store.data.members).length}`);
   if (web) console.log(`Web-Ansicht (nur lesen): http://${host}:${s.port}/  – Anmelden mit Code aus RideApp (Einstellungen → Community → Handy verbinden)`);

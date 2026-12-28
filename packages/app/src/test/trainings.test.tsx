@@ -42,6 +42,44 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   }, 60000);
 
+  it("Weitere Filter (TSS, Intensität, Herkunft …) und Sortierung nach jeder Kennzahl", async () => {
+    start();
+    await screen.findByText(/14\d Workouts/);
+    const cards = () => [...document.querySelectorAll(".wo-card")];
+    const total = cards().length;
+    const more = screen.getByRole("button", { name: /Weitere Filter/ });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(more);
+    const tss = screen.getByRole("group", { name: "TSS" });
+    const low = within(tss).getByRole("button", { name: /unter 30/ });
+    const n = Number(low.textContent!.match(/(\d+)$/)![1]);
+    fireEvent.click(low);
+    expect(cards().length).toBe(n);
+    expect(n).toBeLessThan(total);
+    for (const c of cards()) expect(Number(c.querySelector(".wo-meta")!.textContent!.match(/TSS (\d+)/)![1])).toBeLessThanOrEqual(30);
+    expect(more.textContent).toMatch(/1$/); // Zaehler der aktiven weiteren Filter
+    expect(screen.getByRole("status").textContent).toMatch(/TSS unter 30/);
+    // Herkunft „Mit Studie“ zusaetzlich (UND)
+    fireEvent.click(within(screen.getByRole("group", { name: "Herkunft" })).getByRole("button", { name: /Mit Studie/ }));
+    expect(cards().length).toBeLessThanOrEqual(n);
+    for (const c of cards()) expect(c.textContent).toMatch(/📚/);
+    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Filter zurücksetzen" }));
+    expect(cards().length).toBe(total);
+    // Sortieren: TSS absteigend → erste Karte hat den hoechsten TSS
+    fireEvent.change(screen.getByLabelText("Sortieren nach"), { target: { value: "tss" } });
+    const tssOf = () => cards().map((c) => Number(c.querySelector(".wo-meta")!.textContent!.match(/TSS (\d+)/)![1]));
+    const up = tssOf();
+    expect(up[0]).toBeLessThanOrEqual(up[up.length - 1]!);
+    fireEvent.click(screen.getByRole("button", { name: /Aufsteigend – umschalten/ }));
+    const down = tssOf();
+    expect(down[0]).toBe(Math.max(...up));
+    for (let i = 1; i < down.length; i++) expect(down[i]!).toBeLessThanOrEqual(down[i - 1]!);
+    // nach Name
+    fireEvent.change(screen.getByLabelText("Sortieren nach"), { target: { value: "name" } });
+    const names = cards().map((c) => c.querySelector("header strong")!.textContent!);
+    expect(names).toEqual([...names].sort(new Intl.Collator("de", { sensitivity: "base", numeric: true }).compare));
+  }, 60000);
+
   it("Filter: Dauer und Trainingsart lassen sich kombinieren; Zähler, Zusammenfassung, Zurücksetzen", async () => {
     start();
     await screen.findByText(/14\d Workouts/);

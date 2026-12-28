@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
+import { CURVE_ID, CurveStore, MAX_CURVES_PER_MEMBER, type StoredCurves } from "./curves";
 
 /**
  * RideApp-Community-API (v1). Wird nur von den lokalen RideApp-Diensten aufgerufen (Server zu Server) – kein CORS,
@@ -45,6 +46,8 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Web-Ansicht (Handy/Browser); ohne: nur die API */
   web?: WebAssets;
+  /** Verlaeufe der Fahrten (eigene Dateien); ohne: nur im Speicher */
+  curves?: CurveStore;
   /** Cookie mit Secure/__Host- (Standard: wie trustProxy, d. h. hinter dem HTTPS-Proxy) */
   secureCookie?: boolean;
   now?: () => number;
@@ -155,6 +158,34 @@ function parseDetail(v: unknown, now: number): RideDetail {
     zones, efforts, updatedAt: now,
   };
 }
+/** Verlaeufe: hoechstens 8 h je Fahrt, Bytes je Sekunde und Kanal (wie core/rideCurves.ts) */
+export const MAX_CURVE_SEC = 8 * 3600;
+export const CURVE_BYTES = { p: 2, c: 1, h: 1, s: 2, e: 2 } as const;
+type CurveKey = keyof typeof CURVE_BYTES;
+const CURVE_KEYS = Object.keys(CURVE_BYTES) as CurveKey[];
+/** 8 h Leistung + Kadenz + HF + Tempo + Hoehe als Base64 ≈ 307 KB, dazu etwas Luft */
+export const MAX_CURVES_BODY = 400 * 1024;
+const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** Verlaeufe einer Fahrt: nur bekannte Kanaele, Base64 mit exakt passender Laenge – kein GPS, nichts Unbekanntes. */
+export function parseCurves(v: unknown, now: number): StoredCurves {
+  if (!isObj(v)) throw new HttpError(400, "Verlauf ungueltig");
+  if (v.v !== 1) throw new HttpError(400, "Version ungueltig");
+  const clientId = String(v.clientId ?? "");
+  if (!CURVE_ID.test(clientId)) throw new HttpError(400, "clientId ungueltig");
+  const sec = num(v.sec, 1, MAX_CURVE_SEC, "sec")!;
+  if (!Number.isInteger(sec)) throw new HttpError(400, "sec ungueltig");
+  const out: StoredCurves = { clientId, startedAt: num(v.startedAt, 946_684_800_000, now + DAY, "startedAt")!, sec, shared: v.shared === true, sharedHr: v.sharedHr === true, updatedAt: now };
+  let any = false;
+  for (const k of CURVE_KEYS) {
+    if (v[k] === undefined || v[k] === null) continue;
+    const x = v[k];
+    if (typeof x !== "string" || !B64.test(x) || x.length !== 4 * Math.ceil((sec * CURVE_BYTES[k]) / 3)) throw new HttpError(400, `${k} ungueltig`);
+    out[k] = x; any = true;
+  }
+  if (!any) throw new HttpError(400, "Keine Verlaeufe");
+  if (!out.h) out.sharedHr = false;
+  return out;
+}
 /** Persoenliche Statistik: Groesse der Anfrage und Zahl der Tage begrenzt, nur bekannte Felder. */
 export const MAX_STATS_BODY = 1024 * 1024;
 export const MAX_STATS_DAYS = 5500;
@@ -243,6 +274,7 @@ async function readJson(req: IncomingMessage, max = MAX_BODY): Promise<Record<st
 
 export function createCommunityApp(o: AppOptions) {
   const { store } = o;
+  const curves = o.curves ?? new CurveStore(null);
   const now = o.now ?? Date.now;
   const log = o.log ?? (() => {});
   const limit = o.rateLimitPerMin ?? 240;
@@ -387,6 +419,18 @@ export function createCommunityApp(o: AppOptions) {
       if (!owner || !d || !store.canSeeDetail(me, owner, d.clientId)) throw new HttpError(404, "Keine Details zu dieser Fahrt");
       const { updatedAt: _u, ...detail } = d;
       return send(res, 200, { author: author(owner), isMe: owner.communityId === me.communityId, detail });
+    }
+    // Verlaeufe einer Fahrt: eigene immer (mit HF); fremde nur wie die Details UND vom Fahrer fuer Verbundene freigegeben, HF nur mit eigener Freigabe
+    const rc = /^\/web\/api\/rides\/([A-Za-z0-9_-]{6,30})\/([A-Za-z0-9-]{8,64})\/curves$/.exec(p);
+    if (rc) {
+      const owner = store.memberByPublic(rc[1]!);
+      const d = owner ? store.detail(owner, rc[2]!) : null;
+      if (!owner || !d || !store.canSeeDetail(me, owner, d.clientId)) throw new HttpError(404, "Keine Verlaeufe zu dieser Fahrt");
+      const own = owner.communityId === me.communityId;
+      const c = await curves.get(owner.communityId, d.clientId);
+      if (!c || (!own && !c.shared)) return send(res, 200, { curves: null, own });
+      const { updatedAt: _u, shared: _s, sharedHr, h, ...rest } = c;
+      return send(res, 200, { own, curves: { v: 1, ...rest, ...(h && (own || sharedHr) ? { h } : {}) } });
     }
     if (p === "/web/api/members") {
       const following = store.following(me);
@@ -564,6 +608,7 @@ export function createCommunityApp(o: AppOptions) {
       }
       if (m === "DELETE") {
         live.drop(target.communityId);
+        await curves.deleteAll(target.communityId);
         store.remove(target);
         await store.save(); log("Verwaltung: Mitglied entfernt.");
         return send(res, 200, { removed: true });
@@ -677,7 +722,7 @@ export function createCommunityApp(o: AppOptions) {
         await store.save();
         return send(res, 200, { ok: true });
       }
-      if (m === "DELETE") { live.drop(me.communityId); store.remove(me); await store.save(); log("Mitglied ausgetreten, Daten geloescht."); return send(res, 200, { deleted: true }); }
+      if (m === "DELETE") { live.drop(me.communityId); await curves.deleteAll(me.communityId); store.remove(me); await store.save(); log("Mitglied ausgetreten, Daten geloescht."); return send(res, 200, { deleted: true }); }
     }
     if (m === "POST" && p === "/v1/me/recovery") { const code = store.newRecovery(me); await store.save(); return send(res, 200, { recoveryCode: code }); }
 
@@ -714,11 +759,29 @@ export function createCommunityApp(o: AppOptions) {
         store.upsertDetails(me, items, t); await store.save();
         return send(res, 200, { ok: true, stored: items.length });
       }
-      if (m === "DELETE") { const n = store.deleteDetails(me); await store.save(); return send(res, 200, { deleted: n }); }
+      if (m === "DELETE") { const n = store.deleteDetails(me); await curves.deleteAll(me.communityId); await store.save(); return send(res, 200, { deleted: n }); }
       if (m === "GET") return send(res, 200, { ids: store.detailsOf(me).map((d) => d.clientId) });
     }
     const det = /^\/v1\/details\/([A-Za-z0-9-]{8,64})$/.exec(p);
-    if (det && m === "DELETE") { const n = store.deleteDetails(me, det[1]!); await store.save(); return send(res, 200, { deleted: n }); }
+    if (det && m === "DELETE") { const n = store.deleteDetails(me, det[1]!); await curves.delete(me.communityId, det[1]!); await store.save(); return send(res, 200, { deleted: n }); }
+    // Verlaeufe (privat, nur zu Fahrten mit Details): einzeln hochladen/loeschen, Liste, alle loeschen
+    if (p === "/v1/curves") {
+      if (m === "GET") { const have = new Set(await curves.ids(me.communityId)); return send(res, 200, { ids: store.detailsOf(me).map((d) => d.clientId).filter((id) => have.has(id)) }); }
+      if (m === "DELETE") return send(res, 200, { deleted: await curves.deleteAll(me.communityId) });
+    }
+    const cur = /^\/v1\/curves\/([A-Za-z0-9-]{8,64})$/.exec(p);
+    if (cur && m === "PUT") {
+      if (!store.policy(me).details) throw new HttpError(403, "Fahrt-Details sind in deinem Kreis nicht freigeschaltet");
+      const c = parseCurves(await readJson(req, MAX_CURVES_BODY), now());
+      if (c.clientId !== cur[1]) throw new HttpError(400, "clientId passt nicht");
+      if (!store.detail(me, c.clientId)) throw new HttpError(409, "Erst die Fahrt-Details hochladen");
+      await curves.put(me.communityId, c);
+      // nur Verlaeufe zu vorhandenen Details behalten, hoechstens die neuesten MAX_CURVES_PER_MEMBER
+      const keep = new Set([...store.detailsOf(me)].sort((a, b) => b.startedAt - a.startedAt).slice(0, MAX_CURVES_PER_MEMBER).map((d) => d.clientId));
+      await curves.prune(me.communityId, keep);
+      return send(res, 200, { ok: true, stored: keep.has(c.clientId) });
+    }
+    if (cur && m === "DELETE") return send(res, 200, { deleted: await curves.delete(me.communityId, cur[1]!) });
     const ach = /^\/v1\/achievements\/([A-Za-z0-9:._-]{1,100})$/.exec(p);
     if (ach && m === "PUT") { const added = store.upsertAchievement(me, parseAchievement(await readJson(req), ach[1]!, now())); await store.save(); return send(res, 200, { added }); }
 

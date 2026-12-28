@@ -12,8 +12,11 @@ export const REQUEST_ID = /^[A-Za-z0-9_-]{12}$/;
 export const CHECK_WORD = /^[0-9A-Z]{3}-[0-9A-Z]{3}$/;
 export const JOIN_MESSAGE_MAX = 140;
 export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean;
-  /** Fahrt-Details fuer die Web-Ansicht (privat; bei geteilten Fahrten auch fuer Verbundene) */ shareDetails: boolean }
-export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: false };
+  /** Fahrt-Details fuer die Web-Ansicht (privat; bei geteilten Fahrten auch fuer Verbundene) */ shareDetails: boolean;
+  /** Verlaeufe (Leistung, Kadenz, Tempo, Hoehe) fuer die Web-Ansicht hochladen – nur mit shareDetails */ shareCurves: boolean;
+  /** HF-Verlauf mit hochladen (eigene Freigabe) */ shareCurvesHr: boolean;
+  /** Verbundene duerfen die Verlaeufe geteilter Fahrten sehen (HF nur zusaetzlich mit shareHr) */ curvesConnected: boolean }
+export const DEFAULT_COMMUNITY_PREFS: CommunityPrefs = { shareRides: false, shareAchievements: false, shareHr: false, shareWkg: false, shareImported: false, shareLive: false, liveWatts: false, shareDetails: false, shareCurves: false, shareCurvesHr: false, curvesConnected: false };
 export const MAX_COMMUNITY_RESPONSE = 2 * 1024 * 1024;
 
 export class CommunityError extends Error { constructor(m: string, readonly status = 502) { super(m); } }
@@ -122,6 +125,22 @@ export function filterDetail(b: unknown, p: CommunityPrefs): Record<string, unkn
     return { sec: x.sec, watts: x.watts ?? null, best90: x.best90 ?? null };
   });
   if (p.shareHr) { if (o.avgHr !== undefined) out.avgHr = o.avgHr; if (o.maxHr !== undefined) out.maxHr = o.maxHr; }
+  return out;
+}
+
+/** Verlaeufe: Kanaele ohne HF (die HF nur mit eigener Freigabe), nie GPS */
+const CURVE_FIELDS = ["p", "c", "s", "e"] as const;
+/**
+ * Verlaeufe einer Fahrt – zweite Sicherung im Dienst: nur Leistung/Kadenz/Tempo/Hoehe, HF nur mit `shareCurvesHr`;
+ * wer sie sehen darf, legt der Dienst aus den Einstellungen fest (nicht die Seite). Laengen/Base64 prueft der Server.
+ */
+export function filterCurves(b: Record<string, unknown>, p: CommunityPrefs): Record<string, unknown> {
+  const out: Record<string, unknown> = { v: b.v, clientId: b.clientId, startedAt: b.startedAt, sec: b.sec };
+  for (const k of CURVE_FIELDS) if (typeof b[k] === "string") out[k] = b[k];
+  const hr = p.shareCurvesHr && typeof b.h === "string";
+  if (hr) out.h = b.h;
+  out.shared = p.curvesConnected;
+  out.sharedHr = p.curvesConnected && p.shareHr && hr;
   return out;
 }
 

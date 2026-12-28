@@ -1,12 +1,17 @@
 import { Suspense, memo, useCallback, useMemo, useRef, useState } from "react";
-import { COLLECTIONS, COLLECTION_TOPIC, TRAINING_FOCUS_LABEL, MAX_WORKOUT_FILE_CHARS, formContext, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, workoutAdvice, workoutInfo, type FuelPrefs, type RideRecord, type UserProfile, type VirtualRoute, type Workout, type WorkoutAdvice } from "@rideapp/core";
+import {
+  COLLECTIONS, COLLECTION_TOPIC, FIT_LABEL, FIT_ORDER, IF_BUCKETS, ORIGIN_LABEL, PEAK_BUCKETS, RECOVERY_BUCKETS, SORT_LABEL, TRAINING_FOCUS_LABEL, TSS_BUCKETS,
+  MAX_WORKOUT_FILE_CHARS, formContext, parseWorkoutFile, filterWorkouts, fuelPlanForWorkout, matchesExtra, sortWorkouts, workoutAdvice, workoutInfo,
+  type AdviceFit, type FuelPrefs, type QueryContext, type RideRecord, type SortDir, type SortKey, type TrainingFocus, type UserProfile, type VirtualRoute,
+  type Workout, type WorkoutAdvice, type WorkoutOrigin, type WorkoutQuery,
+} from "@rideapp/core";
 import { lazyScreen } from "../lazyScreen";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 import { InfoLink } from "../knowledge/InfoLink";
 import { upsertCustomWorkout } from "./workoutImport";
-import { FitBadge, FormLine } from "./Advice";
+import { FIT_ICON, FitBadge, FormLine } from "./Advice";
 
 interface Props {
   workouts: Workout[]; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; selectedId: string; onRide: (id: string) => void;
@@ -57,36 +62,46 @@ export function TrainingsScreen(props: Props) {
 }
 
 function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, onEdit, profile, onChange, rides }: Props & { onEdit: (id: string | null) => void }) {
-  // Zwei unabhaengige Filter: Dauer UND Trainingsart (kombinierbar), dazu Anstrengung und Suche
+  // Filter: Dauer UND Trainingsart (je eine Wahl), Anstrengung, Suche und weitere Gruppen (innen ODER, untereinander UND)
   const [dur, setDur] = useState<string>("all");
   const [type, setType] = useState<string>("all");
   const [chili, setChili] = useState<Set<number>>(new Set());
   const [q, setQ] = useState("");
+  const [extra, setExtra] = useState<Extra>(emptyExtra);
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "duration", dir: "asc" });
+  const [more, setMore] = useState(false);
   const all = useMemo(() => workouts.filter((w) => w.steps.length > 0), [workouts]);
 
   // Beratung: passt das Training zur heutigen Form, was bewirkt es? (alles lokal aus den eigenen Fahrten)
   const form = useMemo(() => formContext(rides, all), [rides, all]);
   const advice = useMemo(() => new Map(all.map((w) => [w.id, workoutAdvice(w, form)])), [all, form]);
-  const [fitting, setFitting] = useState(false);
+  const ctx = useMemo<QueryContext>(() => ({ advice: (w) => advice.get(w.id) }), [advice]);
   const isFitting = (w: Workout) => { const f = advice.get(w.id)?.fit; return f === "ideal" || f === "good"; };
-  const list = useMemo(() => {
-    const l = filterWorkouts(all, { duration: dur, type, chillies: chili, query: q });
-    if (!fitting) return l;
-    const order = { ideal: 0, good: 1, caution: 2, avoid: 3 };
-    return l.filter(isFitting).sort((a, b) => order[advice.get(a.id)!.fit] - order[advice.get(b.id)!.fit]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, dur, type, chili, q, fitting, advice]);
+  const fitting = extra.fit.size === 2 && extra.fit.has("ideal") && extra.fit.has("good");
+  const query: WorkoutQuery = useMemo(() => ({ duration: dur, type, chillies: chili, query: q, ...extra }), [dur, type, chili, q, extra]);
+  /** Treffer, wenn ein Teil der Auswahl anders waere (fuer die Zaehler an den Knoepfen) */
+  const count = (patch: Partial<WorkoutQuery>) => { const x = { ...query, ...patch }; return filterWorkouts(all, x).filter((w) => matchesExtra(w, x, ctx)).length; };
+  const list = useMemo(() => sortWorkouts(filterWorkouts(all, query).filter((w) => matchesExtra(w, query, ctx)), sort.key, sort.dir, ctx), [all, query, ctx, sort]);
+  const toggleFitting = () => {
+    if (fitting) { setExtra((e) => ({ ...e, fit: new Set() })); if (sort.key === "fit") setSort({ key: "duration", dir: "asc" }); }
+    else { setExtra((e) => ({ ...e, fit: new Set<AdviceFit>(["ideal", "good"]) })); setSort({ key: "fit", dir: "asc" }); }
+  };
+  const toggleExtra = <K extends keyof Extra>(k: K, id: string) => setExtra((e) => {
+    const x = new Set(e[k] as Set<string>); x.has(id) ? x.delete(id) : x.add(id);
+    return { ...e, [k]: x };
+  });
+  const extraCount = Object.values(extra).reduce((a, x) => a + x.size, 0);
 
   const typeCols = COLLECTIONS.filter((c) => !c.auto);
   const durCols = COLLECTIONS.filter((c) => c.auto);
-  // Zaehler je Knopf: wie viele Trainings mit der jeweils anderen Auswahl uebrig bleiben
-  const countDur = (id: string) => filterWorkouts(all, { duration: id, type }).length;
-  const countType = (id: string) => filterWorkouts(all, { duration: dur, type: id }).length;
+  // Zaehler je Knopf: wie viele Trainings mit der uebrigen Auswahl bleiben
+  const countDur = (id: string) => count({ duration: id });
+  const countType = (id: string) => count({ type: id });
   const toggleChili = (n: number) => setChili((s) => { const x = new Set(s); x.has(n) ? x.delete(n) : x.add(n); return x; });
   const free = workouts.find((w) => w.steps.length === 0);
   const mineCount = all.filter((w) => w.custom).length;
-  const filtered = dur !== "all" || type !== "all" || chili.size > 0 || q.trim() !== "" || fitting;
-  const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); setFitting(false); };
+  const filtered = dur !== "all" || type !== "all" || chili.size > 0 || q.trim() !== "" || extraCount > 0;
+  const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); setExtra(emptyExtra()); if (sort.key === "fit") setSort({ key: "duration", dir: "asc" }); };
   const label = (id: string) => { const c = COLLECTIONS.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : id === "mine" ? "⭐ Meine" : id; };
   const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
@@ -149,7 +164,7 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         <FormLine form={form} />
         <span className="muted small">· empfohlen: <b>{TRAINING_FOCUS_LABEL[form.suggested]}</b></span>
         <span className="spacer" />
-        <button className={`filter ${fitting ? "on" : ""}`} aria-pressed={fitting} onClick={() => setFitting(!fitting)}
+        <button className={`filter ${fitting ? "on" : ""}`} aria-pressed={fitting} onClick={toggleFitting}
           title="Nur Trainings, die heute zu deiner Form passen – die besten zuerst">✓ Passend zu meiner Form <span className="muted">{all.filter(isFitting).length}</span></button>
       </div>
 
@@ -173,6 +188,37 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         </div>
       </div>
 
+      <div className="wo-sortbar">
+        <button className={`btn sm more-filters ${more ? "on" : ""}`} aria-expanded={more} aria-controls="wo-more" onClick={() => setMore(!more)}>
+          {more ? "▾" : "▸"} Weitere Filter{extraCount > 0 && <span className="badge" aria-label={`${extraCount} aktiv`}>{extraCount}</span>}
+        </button>
+        <span className="muted small">TSS, Intensität, Spitze, Wirkung, passt heute, Erholung, Herkunft</span>
+        <span className="spacer" />
+        <label className="sort-pick">
+          <span className="muted small">Sortieren nach</span>
+          <select value={sort.key} onChange={(e) => setSort({ key: e.target.value as SortKey, dir: "asc" })} aria-label="Sortieren nach">
+            {(Object.keys(SORT_LABEL) as SortKey[]).map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+          </select>
+        </label>
+        <button className="btn sm sort-dir" onClick={() => setSort((x) => ({ ...x, dir: x.dir === "asc" ? "desc" : "asc" }))}
+          aria-label={sort.dir === "asc" ? "Aufsteigend – umschalten auf absteigend" : "Absteigend – umschalten auf aufsteigend"}
+          title={sort.dir === "asc" ? "Aufsteigend (klein → groß)" : "Absteigend (groß → klein)"}>{sort.dir === "asc" ? "↑ aufsteigend" : "↓ absteigend"}</button>
+      </div>
+      {more && (
+        <div className="more-groups" id="wo-more">
+          {EXTRA_GROUPS.map((g) => (
+            <div key={g.key} className="filters" role="group" aria-label={g.label}>
+              <span className="muted small filter-label">{g.label}{g.topic && <> <InfoLink topic={g.topic} label={g.label} /></>}:</span>
+              {g.items.map((it) => {
+                const on = (extra[g.key] as Set<string>).has(it.id);
+                const n = count({ [g.key]: new Set([it.id]) } as Partial<WorkoutQuery>);
+                return <button key={it.id} className={`filter ${on ? "on" : ""} ${n === 0 && !on ? "empty" : ""}`} aria-pressed={on} onClick={() => toggleExtra(g.key, it.id)}>{it.label} <span className="muted">{n}</span></button>;
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+
       {filtered && (
         <p className="filter-summary" role="status">
           <b>{list.length}</b> {list.length === 1 ? "Training" : "Trainings"}
@@ -180,7 +226,9 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
           {type !== "all" && <> · {label(type)} <span className="muted">– {COLLECTIONS.find((c) => c.id === type)?.description}</span>{COLLECTION_TOPIC[type] && <> <InfoLink topic={COLLECTION_TOPIC[type]!} label={`Theorie zu ${label(type)}`} /></>}</>}
           {chili.size > 0 && <> · Anstrengung {[...chili].sort().join(", ")}</>}
           {q.trim() && <> · „{q.trim()}“</>}
-          {fitting && <> · passend zur Form</>}
+          {EXTRA_GROUPS.filter((g) => extra[g.key].size > 0).map((g) => (
+            <span key={g.key}> · {g.label} {g.items.filter((it) => (extra[g.key] as Set<string>).has(it.id)).map((it) => it.label).join(", ")}</span>
+          ))}
           <button className="btn sm" onClick={resetFilters}>Filter zurücksetzen</button>
         </p>
       )}
@@ -205,6 +253,19 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   );
 }
 
+/** Weitere Filtergruppen (alle Kennzahlen, die Karte und Vorschau zeigen) */
+interface Extra { fit: Set<AdviceFit>; focus: Set<TrainingFocus>; tss: Set<string>; intensity: Set<string>; peak: Set<string>; recovery: Set<string>; origin: Set<WorkoutOrigin> }
+const emptyExtra = (): Extra => ({ fit: new Set(), focus: new Set(), tss: new Set(), intensity: new Set(), peak: new Set(), recovery: new Set(), origin: new Set() });
+const EXTRA_GROUPS: { key: keyof Extra; label: string; topic?: string; items: { id: string; label: string }[] }[] = [
+  { key: "fit", label: "Passt heute", topic: "tsb", items: FIT_ORDER.map((f) => ({ id: f, label: `${FIT_ICON[f]} ${FIT_LABEL[f]}` })) },
+  { key: "focus", label: "Wirkung", items: (Object.keys(TRAINING_FOCUS_LABEL) as TrainingFocus[]).map((f) => ({ id: f, label: TRAINING_FOCUS_LABEL[f] })) },
+  { key: "tss", label: "TSS", topic: "tss", items: TSS_BUCKETS },
+  { key: "intensity", label: "Intensität (IF)", topic: "if", items: IF_BUCKETS },
+  { key: "peak", label: "Spitze (% FTP)", topic: "power-zones", items: PEAK_BUCKETS },
+  { key: "recovery", label: "Erholt in", topic: "recovery", items: RECOVERY_BUCKETS },
+  { key: "origin", label: "Herkunft", items: (Object.keys(ORIGIN_LABEL) as WorkoutOrigin[]).map((o) => ({ id: o, label: ORIGIN_LABEL[o] })) },
+];
+
 type CardAction = "preview" | "ride" | "edit" | "copy" | "askDel" | "del" | "cancelDel";
 interface CardProps { w: Workout; selected: boolean; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; advice?: WorkoutAdvice; confirming: boolean; act: (kind: CardAction, id: string) => void }
 
@@ -225,6 +286,7 @@ const WorkoutCard = memo(function WorkoutCard({ w, selected, ftp, weightKg, fuel
         <span><b>{fmtHours(i.durationSec)}</b></span>
         <span>TSS <b>{Math.round(i.tss)}</b></span>
         <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
+        <span title="Arbeit bei deiner FTP">{Math.round(i.kjPerFtpW * ftp)} <b>kJ</b></span>
       </div>
       {w.description && <p className="small muted">{w.description}</p>}
       {w.science && <p className="small wo-science" title="Wissenschaftliche Einordnung">📚 {w.science}</p>}

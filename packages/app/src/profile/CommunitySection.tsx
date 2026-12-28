@@ -16,13 +16,16 @@ const SWITCHES: { k: keyof CommunityPrefs; label: string; hint: string }[] = [
   { k: "shareHr", label: "Herzfrequenz mitteilen", hint: "Ø HF ist ein Gesundheitswert – nur auf Wunsch." },
   { k: "shareWkg", label: "W/kg mitteilen", hint: "Zusammen mit Watt lässt sich daraus dein Gewicht berechnen." },
   { k: "shareImported", label: "Importierte Fahrten (z. B. Zwift) teilen", hint: "Sonst nur Fahrten mit RideApp und Outdoor-Fahrten." },
-  { k: "shareDetails", label: "Fahrt-Details und Statistik am Handy", hint: "Für die Web-Ansicht: deine Statistik (Level, Fahrzeit, km, Höhenmeter und Spaß-Einheiten je Tag, indoor/outdoor – nur für dich) und je Fahrt Kennzahlen, Zeit je Leistungszone und Bestleistung je Intervall (5 s – 60 min) im Vergleich zu den 90 Tagen davor – alle Fahrten der letzten 12 Monate, nur für dich. Bei geteilten Fahrten sehen auch Verbundene (gegenseitig gefolgt) die Details; aus NP und IF lässt sich deine FTP ableiten. Kein Gewicht, kein GPS, keine Rohdaten; HF nur mit Freigabe oben. Ausschalten löscht die Details auf dem Server." },
+  { k: "shareDetails", label: "Fahrt-Details und Statistik am Handy", hint: "Für die Web-Ansicht: deine Statistik (Level, Fahrzeit, km, Höhenmeter und Spaß-Einheiten je Tag, indoor/outdoor – nur für dich) und je Fahrt Kennzahlen, Zeit je Leistungszone und Bestleistung je Intervall (5 s – 60 min) im Vergleich zu den 90 Tagen davor – alle Fahrten der letzten 12 Monate, nur für dich. Bei geteilten Fahrten sehen auch Verbundene (gegenseitig gefolgt) die Details; aus NP und IF lässt sich deine FTP ableiten. Kein Gewicht, kein GPS; Verläufe nur mit dem Schalter darunter; HF nur mit Freigabe oben. Ausschalten löscht die Details auf dem Server." },
+  { k: "shareCurves", label: "Verläufe am Handy (Leistung, Trittfrequenz, Tempo)", hint: "Zusätzlich je Fahrt der Verlauf Sekunde für Sekunde (Leistung, Trittfrequenz, Tempo, Höhe) – fürs Diagramm und den FIT-Download am Handy. Nur für dich, außer du gibst ihn unten für Verbundene frei. Kein GPS. Ausschalten löscht alle Verläufe auf dem Server." },
+  { k: "shareCurvesHr", label: "Herzfrequenz-Verlauf mit hochladen", hint: "Gesundheitswert: der HF-Verlauf nur auf Wunsch. Für Verbundene zusätzlich nur mit „Herzfrequenz mitteilen“." },
+  { k: "curvesConnected", label: "Verbundene dürfen Verläufe sehen", hint: "Nur bei Fahrten, die du teilst, und nur für Mitglieder, mit denen du gegenseitig verbunden bist. Den FIT-Download gibt es nur für eigene Fahrten." },
   { k: "shareLive", label: "Gemeinsam fahren: live mit Verbundenen teilen", hint: "Während der Fahrt alle 15 s: km, Tempo, Fahrzeit und Name des Trainings/der Strecke – nur für Mitglieder, denen du folgst und die dir folgen. Nichts wird gespeichert, keine HF; Simulator-Fahrten nie. Dafür siehst du, wer von ihnen gerade fährt." },
   { k: "liveWatts", label: "Leistung live zeigen", hint: "Zusätzlich deine aktuelle Leistung (auf 5 W gerundet)." },
 ];
 
 /** Schalter, die erst mit einem anderen Sinn ergeben */
-const DEPENDS: Partial<Record<keyof CommunityPrefs, keyof CommunityPrefs>> = { shareHr: "shareRides", shareWkg: "shareRides", liveWatts: "shareLive" };
+const DEPENDS: Partial<Record<keyof CommunityPrefs, keyof CommunityPrefs>> = { shareHr: "shareRides", shareWkg: "shareRides", liveWatts: "shareLive", shareCurves: "shareDetails", shareCurvesHr: "shareCurves", curvesConnected: "shareCurves" };
 
 /** Einstellungen → Community: ID (nur fuer dich), was geteilt wird, Wiederherstellung, Austritt. */
 export function CommunitySection({ profile, onChange, onOpenCommunity }: { profile: UserProfile; onChange: (p: UserProfile) => void; onOpenCommunity?: () => void }) {

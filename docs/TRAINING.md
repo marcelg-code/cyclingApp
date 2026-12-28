@@ -23,6 +23,9 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - Weitere Tests: 5-min-Test (MAP), Critical-Power-Test (3 + 12 min), Sprinttest, FTP-Bestätigung.
 - **Anpassen** öffnet ein eingebautes Training als Vorlage im Baukasten.
 - **Filter kombinierbar**: eine Zeile für die **Dauer** (unter 30 min … über 90 min, ⭐ Meine) und eine für die **Art** (Grundlage, VO2max, Schwelle …), dazu Anstrengung (Chilis) und Suche. Die Zahl an jedem Knopf zeigt, wie viele Trainings mit der jeweils anderen Auswahl übrig bleiben; „Filter zurücksetzen“ hebt alles auf.
+- **Weitere Filter** (aufklappbar, mit Zähler der aktiven Gruppen): *Passt heute* (★/✓/!/✕), *Wirkung* (Grundlage, Schwelle, VO2max …), *TSS* (unter 40 / 40–60 / 60–90 / 90–120 / über 120), *Intensität (IF)*, *Spitze (% FTP)*, *Erholt in* (Stunden bis zur Erholung) und *Herkunft* (Bibliothek, Studien 📚, Baukasten, Datei, Plan). Innerhalb einer Gruppe gilt „oder“, zwischen den Gruppen „und“; jede Gruppe hat ein ⓘ zur Erklärung.
+- **Sortieren nach** Dauer, TSS, IF, Chilis, Spitze, Energie (kJ bei 100 % FTP), Erholung, Passung oder Name – auf- oder absteigend (Pfeil daneben). „Passend zu meiner Form“ sortiert automatisch nach Passung.
+- Logik in `core/workoutQuery.ts` (`queryWorkouts`, `matchesExtra`, `sortWorkouts`, Tests in `workoutQuery.test.ts`).
 
 ### Welches Training passt heute?
 

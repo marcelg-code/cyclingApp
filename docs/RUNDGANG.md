@@ -19,7 +19,9 @@ gewählten Kollektion direkt zur passenden Theorie, bei den **Plänen** zu Belas
 ![Wissen: Trainingslehre](images/wissen.jpg)
 
 ## Home
-Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, Wochen-Serie, **Empfehlung für heute** (aus Form und
+Der Start: Begrüßung, Level mit den nötigen Tropfen bis zum nächsten Level, **Wochen-Streak** (rechts oben: Wochen in Folge mit
+mindestens einer Fahrt, Rekord, „Noch 3 Tage: eine Fahrt hält die Serie“; darunter die letzten Wochen als Punkte Mo–So – weiß =
+gefahren, 🔥 links = Woche der Serie, heute blau umrandet; vier Wochen sichtbar, ältere per Scrollen, ein weißer Punkt öffnet die Fahrt), **Empfehlung für heute** (aus Form und
 den letzten Tagen – „Los geht's“ startet sie direkt, ein Klick aufs Training bzw. „Aufbau ›“ zeigt Profil, Blöcke und Verpflegung),
 Wochenziel in Minuten mit Zonen-Balken für die Woche und Säulen je Tag, nach Leistungszonen gestapelt (grau = ohne Leistungsdaten), **Wochen-Challenges**
 (drei Aufgaben, jede Woche neu und an deine letzten vier Wochen angepasst – alle drei geschafft gibt einen Erfolg), Form (Fitness/Ermüdung/Form),
@@ -130,13 +132,18 @@ Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINI
 
 **Workouts**: 149 Trainings in Kategorien mit Dauer, TSS, Verpflegung und Anstrengung in Chilis. 100 davon beruhen auf der
 Trainingswissenschaft (z. B. 30/15 nach Rønnestad, 4 × 8 nach Seiler, Ermüdungsresistenz) und tragen eine kurze Einordnung 📚.
-Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max). Jede Karte zeigt, ob das Training **zu deiner heutigen Form
+Dauer und Art lassen sich kombiniert filtern (z. B. 30–60 min + VO2max); unter **„Weitere Filter“** kommen alle Kennzahlen der
+Karten dazu – TSS, Intensität (IF), Spitze (% FTP), Wirkung, Erholungszeit, „Passt heute“ und Herkunft (Bibliothek, Studien,
+Baukasten, Datei, Plan) –, und **„Sortieren nach“** ordnet nach Dauer, TSS, IF, Chilis, Spitze, Energie (kJ), Erholung, Passung
+oder Name, auf- oder absteigend. Jede Karte zeigt, ob das Training **zu deiner heutigen Form
 passt** (★ ideal, ✓ passt, ! mit Vorsicht, ✕ heute eher nicht); „Passend zu meiner Form“ filtert danach. Ein Klick auf eine Karte öffnet die **Vorschau**: Ablauf Block
 für Block mit Watt zu deiner FTP, Zeit je Zone, Kennzahlen und Verpflegung – direkt fahren oder anpassen. Erholung gibt es in jedem
 Zeitrahmen von 15 min bis 2 h. In der Vorschau erklärt **„Für dich heute“** Wirkung, Nutzen und die Auswirkung auf deine Form
 (Form morgen, Fitness, Ermüdung, Erholungstage).
 
 ![Trainings](images/trainings.jpg)
+
+![Weitere Filter und Sortierung](images/trainings-filter.jpg)
 
 ![Für dich heute](images/training-advice.jpg)
 
@@ -160,7 +167,8 @@ der Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfüllung, F
 
 ## Tagebuch und Fahrt-Detail
 Alle Fahrten mit Kategorien, Zonen, Höhenmetern und TSS. Im Detail: Kennzahlen, Workout-Profil, Verlauf, Bestwerte dieser Fahrt
-im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teilen in die Community, TCX-Export.
+im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teilen in die Community, Export als **FIT** (Leistung, HF,
+Trittfrequenz, Tempo, Höhe sekundengenau, dazu NP/TSS/IF und FTP der Fahrt – für Garmin Connect, Strava, TrainingPeaks, intervals.icu) oder TCX.
 Direkt nach einer Fahrt zeigt die **Bilanz** oben verdiente Tropfen, Level-Fortschritt, Wochenziel, Challenges und die neuen Erfolge.
 
 ![Tagebuch](images/diary.jpg)
@@ -254,9 +262,10 @@ Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMU
 
 ![Community am Handy](images/community-web.jpg)
 
-Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** kommt der Reiter **Ich** dazu – er ist dann der Start: ganz oben
-**Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone, Mo–So als Säulen) und **Fitness & Form** (Verlauf von Fitness und Ermüdung,
-Form-Einordnung), darunter deine Fahrten mit Zonen-Balken, Suche, Filter und Sortierung. Einen Tag der Woche antippen öffnet
+Mit dem Häkchen **„Fahrt-Details und Statistik am Handy“** wird **Home** zum Dashboard: ganz oben der **Wochen-Streak**
+(Wochen in Folge, Punkte je Tag), dann **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone, Mo–So als Säulen) und **Fitness & Form** (Verlauf von Fitness und Ermüdung,
+Form-Einordnung), die letzten Fahrten und **Meine Statistik**. Der Reiter **Ich** enthält alle deine Fahrten mit Zonen-Balken,
+Suche, Filter und Sortierung sowie das Abmelden. Einen Tag der Woche antippen öffnet
 die Fahrt (bei mehreren Fahrten erst eine kurze Liste); zurück geht es durch **Wischen zur Seite** oder mit der Zurück-Taste des Handys –
 an dieselbe Stelle, ohne Neuladen.
 
@@ -271,7 +280,14 @@ in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, d
 
 ![Fahrt-Details am Handy](images/community-web-details.jpg)
 
-**Meine Statistik** (oben im Reiter **Ich**, nur für dich):
+Mit dem zusätzlichen Häkchen **„Verläufe am Handy“** zeigt jede eigene Fahrt ihre **Verläufe** – Leistung, Herzfrequenz (nur mit
+dem eigenen Häkchen „Herzfrequenz-Verlauf mit hochladen“) und Trittfrequenz untereinander mit gemeinsamer Zeitachse. Antippen zeigt
+die Werte zu diesem Zeitpunkt. **„FIT herunterladen“** baut die FIT-Datei direkt im Handy-Browser – zum Weitergeben an Garmin
+Connect, Strava oder TrainingPeaks. Verbundene sehen Verläufe nur, wenn du es erlaubst, und nur bei Fahrten, die du teilst.
+
+![Verläufe und FIT-Download am Handy](images/community-web-curves.jpg)
+
+**Meine Statistik** (im Reiter **Home**, nur für dich):
 
 ![Meine Statistik am Handy](images/community-web-stats.jpg)
 

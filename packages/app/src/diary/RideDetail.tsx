@@ -10,7 +10,7 @@ import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries"
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { StravaStatus } from "./StravaStatus";
-import { exportRideTcx } from "../backup";
+import { exportRideFit, exportRideTcx } from "../backup";
 import { routeFromRide } from "../db";
 import { CommunityShare } from "../community/CommunityShare";
 import { RideRecap } from "./RideRecap";
@@ -95,6 +95,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           <button className="btn primary" title="Die Strecke dieser Fahrt als virtuelle Welt indoor nachfahren (echtes Höhenprofil, Trainer folgt der Steigung)"
             onClick={() => void routeFromRide(ride).then((r) => onRideRoute(`user:${r.id}`)).catch((e) => setRouteErr((e as Error).message))}>Indoor nachfahren</button>
         )}
+        <button className="btn" onClick={() => void exportRideFit(ride)} title="FIT mit Leistung, HF, Trittfrequenz, Tempo und Höhe – für Garmin Connect, Strava, TrainingPeaks, intervals.icu …">FIT ⬇</button>
         <button className="btn" onClick={() => void exportRideTcx(ride)} title="TCX für Garmin Connect, TrainingPeaks, Intervals.icu …">TCX ⬇</button>
         <ConfirmButton label="Löschen" confirmLabel="Fahrt endgültig löschen" onConfirm={async () => { await unshareRide(ride); await deleteRide(ride.id); onBack(); }} />
         </div>

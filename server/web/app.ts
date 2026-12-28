@@ -1,6 +1,10 @@
 import { KNOWLEDGE_GROUPS, knowledgeTopic, searchKnowledge, topicLabel, type KnowledgeBlock, type KnowledgeTopic } from "../../packages/core/src/knowledge";
 import { FORM_LABELS, fmtForm, fmtPmc, formState, type FormState } from "../../packages/core/src/pmc";
 import { pmcFromDays, weekSummary } from "../../packages/core/src/statsSeries";
+import { downsample, unpackCurves, type RideCurves } from "../../packages/core/src/rideCurves";
+import { encodeFitRide, fitSubSportFor } from "../../packages/core/src/fit";
+import { weekStreakInfo } from "../../packages/core/src/streak";
+import { avgNonZero, bandPath, clock as rideClock, fitAxis, linePath, timeTicks } from "./charts";
 import { canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
@@ -111,7 +115,7 @@ function avatarEl(a: Author, size = 40): HTMLElement {
 const state = {
   me: null as Author | null,
   /** „Ich“ ist der Start-Bereich (Woche, Fitness & Form, Statistik, Fahrten) */
-  view: "me" as View,
+  view: HOME.view as View,
   scope: "all" as "all" | "following",
   board: "hours" as "hours" | "km" | "tss",
   loadedAt: 0,
@@ -226,7 +230,7 @@ function loginView(prefill = "", err?: string) {
 
 // ---------- Rahmen ----------
 function shell(content: Node) {
-  const tabs: [View, string, string][] = [["me", "Ich", "🚴"], ["feed", "Feed", "📰"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
+  const tabs: [View, string, string][] = [["home", "Home", "🏠"], ["me", "Ich", "🚴"], ["feed", "Feed", "📰"], ["week", "Woche", "🏆"], ["members", "Mitglieder", "👥"]];
   const nav = h("nav", { class: "tabs", "aria-label": "Bereiche" },
     ...tabs.map(([id, label, icon]) => on(h("button", { class: state.view === id ? "tab on" : "tab", "aria-current": state.view === id ? "page" : undefined, type: "button" },
       h("span", { "aria-hidden": "true" }, icon), h("span", {}, label)), "click", () => switchTab(id))));
@@ -237,7 +241,7 @@ function shell(content: Node) {
       h("span", { class: "spacer" }),
       on(h("button", { class: `btn ghost sm${state.info !== undefined ? " on" : ""}`, type: "button", "aria-label": "Wissen: Kennzahlen erklärt", title: "Wissen: Kennzahlen erklärt" }, "ⓘ"), "click", () => openInfo(null)),
       refreshBtn,
-      state.me ? on(h("button", { class: "me", type: "button", "aria-label": `${state.me.displayName} – zu „Ich“`, title: "Zu „Ich“" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)), "click", () => switchTab("me")) : null),
+      state.me ? on(h("button", { class: "me", type: "button", "aria-label": `${state.me.displayName} – zu „Ich“ (deine Fahrten)`, title: "Zu „Ich“" }, avatarEl(state.me, 30), h("span", { class: "me-name" }, state.me.displayName)), "click", () => switchTab("me")) : null),
     h("main", { class: "content" }, content),
     nav);
 }
@@ -473,30 +477,78 @@ function ridesSection(me: Author, rides: MyRide[]): HTMLElement {
   return h("section", { class: "my-rides" }, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten"), h("span", { class: "muted small" }, "nur für dich")), controls, h("div", { class: "filter-count" }, count), list);
 }
 
+const NO_DETAILS_HINT = "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich.";
+async function myData() {
+  return Promise.all([getCached<{ me: Author; rides: MyRide[] }>("/web/api/rides?all=1"), getCached<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
+}
+
+/** Home: Dashboard – Wochen-Streak, diese Woche, Fitness & Form, letzte Fahrten, Meine Statistik */
+async function homeView() {
+  loading(h("p", { class: "muted" }, "Lade …"));
+  const [first, st] = await myData();
+  if (!st.stats && !first.rides.length) {
+    shell(h("div", {}, h("section", {}, h("div", { class: "head" }, h("h2", {}, `Hallo ${first.me.displayName}!`)),
+      h("div", { class: "card empty" }, h("p", {}, "Noch keine Statistik."), h("p", { class: "muted small" }, NO_DETAILS_HINT)))));
+    return;
+  }
+  // Fahrt-Details da, Statistik (noch) nicht: z. B. RideApp vor v0.6.1 oder noch nicht abgeglichen
+  const statsCard = st.stats ? statsView(st.stats)
+    : h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
+        h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")));
+  const dash = st.stats ? h("div", { class: "home-grid" }, streakCard(st.stats), weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats)) : null;
+  const recent = first.rides.length ? h("section", { class: "recent" },
+    h("div", { class: "head" }, h("h2", {}, "Letzte Fahrten"), on(h("button", { class: "btn ghost sm", type: "button" }, "Alle Fahrten ›"), "click", () => switchTab("me"))),
+    h("div", { class: "list" }, ...first.rides.slice(0, 3).map((r) => myRideCard(first.me, r)))) : null;
+  shell(h("div", {}, dash, recent, statsCard));
+}
+
+/** Ich: deine Fahrten (Suche, Filter, Sortierung) und das Konto auf diesem Gerät */
 async function meView() {
   loading(h("p", { class: "muted" }, "Lade …"));
-  const [first, st] = await Promise.all([getCached<{ me: Author; rides: MyRide[] }>("/web/api/rides?all=1"), getCached<{ stats: Stats | null }>("/web/api/stats").catch(() => ({ stats: null }))]);
-  // Fahrt-Details da, Statistik (noch) nicht: z. B. RideApp vor v0.6.1 oder noch nicht abgeglichen
-  const statsCard = st.stats ? statsView(st.stats) : first.rides.length
-    ? h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
-        h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")))
-    : null;
-  const home = st.stats ? h("div", { class: "home-grid" }, weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats)) : null;
+  const [first] = await myData();
   const account = h("section", { class: "card account" },
     avatarEl(first.me, 36),
     h("div", { class: "grow" }, h("b", {}, first.me.displayName), h("span", { class: "muted small" }, "Auf diesem Gerät angemeldet (nur lesen)")),
     on(h("button", { class: "btn ghost sm", type: "button" }, "Abmelden"), "click", logout));
   if (!first.rides.length) {
-    shell(h("div", {}, home, statsCard, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
-      h("div", { class: "card empty" },
-        h("p", {}, "Noch keine Fahrt-Details."),
-        h("p", { class: "muted small" }, "In RideApp am Rechner: Profil → Einstellungen → Community → „Fahrt-Details und Statistik am Handy“ einschalten. Dann erscheinen hier deine Statistik und deine Fahrten der letzten 12 Monate – nur für dich."))), account));
+    shell(h("div", {}, h("section", {}, h("div", { class: "head" }, h("h2", {}, "Meine Fahrten")),
+      h("div", { class: "card empty" }, h("p", {}, "Noch keine Fahrt-Details."), h("p", { class: "muted small" }, NO_DETAILS_HINT))), account));
     return;
   }
-  shell(h("div", {}, home, statsCard, ridesSection(first.me, first.rides), account));
+  shell(h("div", {}, ridesSection(first.me, first.rides), account));
 }
 
-// ---------- Ich: Woche (Zeit je Zone, Mo–So) ----------
+// ---------- Home: Wochen-Streak (aus den Tagessummen) ----------
+function streakCard(s: Stats): HTMLElement {
+  const now = Date.now();
+  // je Fahrt ein Zeitpunkt mittags am Tag der Fahrt (Tagessummen enthalten die Anzahl)
+  const times: number[] = [];
+  for (const d of s.days) { const t = new Date(`${d.d}T12:00:00`).getTime(); for (let i = 0; i < d.n; i++) times.push(t); }
+  const k = weekStreakInfo(times, now, 12);
+  const todayIdx = (new Date(now).getDay() + 6) % 7;
+  const status = k.thisWeekDone ? ["ok", "Diese Woche gesichert ✓"] : k.current > 0
+    ? ["warn", k.daysLeft === 1 ? "Heute noch fahren, sonst endet die Serie" : `Noch ${k.daysLeft} Tage: eine Fahrt hält die Serie`]
+    : ["", "Eine Fahrt diese Woche startet eine neue Serie"];
+  const rows = k.weeks.map((w) => {
+    const kw = Number(w.week.slice(-2));
+    const n = w.days.reduce((a, b) => a + b, 0);
+    return h("div", { class: `st-row${w.current ? " cur" : ""}`, role: "row", "aria-label": `${w.current ? "Diese Woche" : `KW ${kw}`}: ${n ? `${n} Fahrt${n === 1 ? "" : "en"}` : "keine Fahrt"}${w.inStreak ? " – Teil der Serie" : ""}` },
+      h("span", { class: `st-fl${w.inStreak ? " on" : w.active ? " past" : ""}`, role: "rowheader" }, w.active ? "🔥" : h("small", {}, String(kw))),
+      ...w.days.map((c, i) => h("span", { role: "cell", class: `st-dot${c ? " done" : ""}${w.current && i > todayIdx ? " future" : ""}${w.current && i === todayIdx ? " today" : ""}` })));
+  });
+  const scroll = h("div", { class: "st-scroll", tabindex: "0", "aria-label": "Wochen, nach oben scrollen für ältere" }, ...rows);
+  requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
+  return h("section", { class: "card home-card streak-card", "aria-label": "Wochen-Streak" },
+    h("div", { class: "head" }, h("h2", {}, "Wochen-Streak"), k.best > 0 ? h("span", { class: "muted small" }, `Rekord ${k.best} Woche${k.best === 1 ? "" : "n"}`) : null),
+    h("div", { class: "st-hero" }, h("span", { class: `st-flame${k.current > 0 ? " on" : ""}`, "aria-hidden": "true" }, "🔥"),
+      h("div", {}, h("b", { class: "st-num" }, String(k.current)), " ", h("span", { class: "st-unit" }, `${k.current === 1 ? "Woche" : "Wochen"} in Folge`),
+        h("span", { class: `st-status ${status[0]}`, role: "status" }, status[1]!))),
+    h("div", { class: "st-grid", role: "table", "aria-label": "Fahrten der letzten 12 Wochen – neueste unten" },
+      h("div", { class: "st-row st-headrow", role: "row" }, h("span", { role: "columnheader" }), ...WEEKDAYS.map((d, i) => h("span", { role: "columnheader", class: `st-day${i === todayIdx ? " today" : ""}` }, d))),
+      scroll));
+}
+
+// ---------- Home: Woche (Zeit je Zone, Mo–So) ----------
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const svgNs = "http://www.w3.org/2000/svg";
 function sv<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, ...children: (Node | string)[]): SVGElementTagNameMap[K] {
@@ -709,7 +761,7 @@ let gesturesReady = false;
 /** Hier beginnt keine Wischgeste: Eingaben, der Fitness-Verlauf (Tippen/Ziehen fuer Tageswerte), waagrecht scrollbare Bereiche */
 function blocksSwipe(t: EventTarget | null): boolean {
   for (let el = t instanceof Element ? t : null; el && el !== document.body; el = el.parentElement) {
-    if (el.matches("input, select, textarea, .pmc-chart")) return true;
+    if (el.matches("input, select, textarea, .pmc-chart, .ride-chart")) return true;
     if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
   }
   return false;
@@ -852,11 +904,123 @@ async function detailView() {
   shell(h("section", { class: "detail" }, back, head,
     h("dl", { class: "facts" }, ...facts.map(([k, v]) => h("div", {}, h("dt", {}, k, FACT_INFO[k] ? infoLink(FACT_INFO[k]!, k) : null), h("dd", {}, v)))),
     d.powerEstimated ? h("p", { class: "notice warn small" }, "Leistung aus dem Physikmodell geschätzt (kein Leistungsmesser).") : null,
+    curvesCard(ref, r.isMe, d),
     efforts.length ? h("div", { class: "card" },
       h("div", { class: "head" }, h("h3", {}, "Leistung vs. 90-Tage-Best"), prs ? h("span", { class: "chip pr" }, `⭐ ${prs} neu`) : null),
       h("p", { class: "muted small" }, "Beste Leistung dieser Fahrt je Intervall im Vergleich zur Bestleistung der 90 Tage davor (Indoor-Fahrten)."),
       curve) : null,
     total > 1 ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen"), stack, zoneList) : null));
+}
+
+// ---------- Verlaeufe einer Fahrt (Leistung, HF, Trittfrequenz) und FIT-Download ----------
+interface CurvesResp { own: boolean; curves: RideCurves | null }
+interface Channel { label: string; unit: string; cls: string; values: number[]; minSpan: number; band: boolean; gaps: boolean }
+
+/** Karte „Verläufe“: laedt nach, damit die Details sofort stehen; ohne Verlaeufe bei Fremden unsichtbar */
+function curvesCard(ref: { publicId: string; clientId: string }, isMe: boolean, d: RideDetail): HTMLElement {
+  const box = h("div", { class: "card curves-card" }, h("h3", {}, "Verläufe"), h("p", { class: "muted small" }, "Lade …"));
+  void getCached<CurvesResp>(`/web/api/rides/${encodeURIComponent(ref.publicId)}/${encodeURIComponent(ref.clientId)}/curves`)
+    .then((c) => drawCurves(box, c, isMe, d))
+    .catch(() => { if (isMe) box.replaceChildren(h("h3", {}, "Verläufe"), h("p", { class: "muted small" }, "Verläufe konnten nicht geladen werden.")); else box.remove(); });
+  return box;
+}
+
+const fileDate = (t: number) => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const safeFile = (s: string) => s.replace(/[^A-Za-z0-9ÄÖÜäöüß _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Fahrt";
+
+/** FIT-Datei im Browser bauen und herunterladen (nichts geht an einen anderen Dienst) */
+function downloadFit(c: RideCurves, d: RideDetail) {
+  const u = unpackCurves(c);
+  const bytes = encodeFitRide({
+    startedAt: c.startedAt, sec: c.sec, subSport: fitSubSportFor({ source: d.kind === "outdoor" ? "outdoor" : "live", ...(d.kind === "import" && d.app === "Zwift" ? { external: { kind: "zwift" } } : {}) }),
+    ...(u.power ? { power: u.power } : {}), ...(u.hr ? { hr: u.hr } : {}), ...(u.cadence ? { cadence: u.cadence } : {}),
+    ...(u.speedKmh ? { speedKmh: u.speedKmh } : {}), ...(u.ele ? { ele: u.ele } : {}),
+    ...(d.np > 0 ? { np: Math.round(d.np) } : {}), ...(d.tss > 0 ? { tss: d.tss } : {}), ...(d.if > 0 ? { intensityFactor: d.if } : {}),
+  });
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/vnd.ant.fit" }));
+  const a = h("a", { href: url, download: `RideApp-${fileDate(d.startedAt)}-${safeFile(d.name)}.fit`, rel: "noopener" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function drawCurves(box: HTMLElement, res: CurvesResp, isMe: boolean, d: RideDetail) {
+  const c = res.curves;
+  if (!c) {
+    if (!isMe) { box.remove(); return; }
+    box.replaceChildren(h("h3", {}, "Verläufe"), h("p", { class: "muted small" },
+      "Für diese Fahrt liegen keine Verläufe vor. In der Desktop-App unter Profil → Einstellungen → Community „Verläufe am Handy“ einschalten – dann kommen Leistung, Trittfrequenz (und auf Wunsch HF) mit, dazu der FIT-Download."));
+    return;
+  }
+  const u = unpackCurves(c);
+  const n = c.sec;
+  const all: Channel[] = [
+    { label: "Leistung", unit: "W", cls: "c-power", values: u.power ?? [], minSpan: 40, band: true, gaps: false },
+    { label: "Herzfrequenz", unit: "bpm", cls: "c-hr", values: u.hr ?? [], minSpan: 20, band: false, gaps: true },
+    // Kadenz 0 = Rollen: als Luecke, sonst zieht sie die Achse auf 0
+    { label: "Trittfrequenz", unit: "U/min", cls: "c-cad", values: u.cadence ?? [], minSpan: 15, band: false, gaps: true },
+  ];
+  const channels = all.filter((ch) => ch.values.some((v) => v > 0));
+  const W = 360, L = 30, R = 6, T = 6;
+  const x = (t: number) => L + (n > 1 ? t / (n - 1) : 0) * (W - L - R);
+  const ticks = timeTicks(n);
+  const charts = channels.map((ch, idx) => {
+    const lastChart = idx === channels.length - 1;
+    const H = lastChart ? 104 : 88, B = lastChart ? 16 : 4;
+    const ds = downsample(ch.values, 240);
+    // Achse auf den Wertebereich zuschneiden (ohne Nullen bei HF/Kadenz = kein Sensor bzw. Rollen), damit die Kurve das Feld fuellt
+    const pts = ds.filter((p) => !ch.gaps || p.avg > 0);
+    const ax = fitAxis(Math.min(...pts.map((p) => (ch.band ? p.min : p.avg))), Math.max(...pts.map((p) => (ch.band ? p.max : p.avg))), ch.minSpan);
+    const y = (v: number) => T + (1 - (Math.max(ax.min, v) - ax.min) / (ax.max - ax.min)) * (H - T - B);
+    const grid: SVGElement[] = [];
+    // Gitterlinien alle, Beschriftung bei vielen Linien nur jede zweite (bleibt lesbar)
+    ax.ticks.forEach((v, j) => {
+      grid.push(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "grid" }));
+      if (ax.ticks.length <= 5 || j % 2 === 0) grid.push(sv("text", { x: L - 4, y: y(v) + 3, class: "axis", "text-anchor": "end" }, num(v)));
+    });
+    for (const t of ticks) {
+      grid.push(sv("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, class: "grid v" }));
+      if (lastChart) grid.push(sv("text", { x: x(t), y: H - 4, class: "axis", "text-anchor": "middle" }, rideClock(t)));
+    }
+    const line = linePath(ds.map((p) => ({ t: p.t, v: ch.gaps && p.avg <= 0 ? null : p.avg })), x, y);
+    const avg = ch.gaps ? avgNonZero(ch.values) : ch.values.reduce((a, b) => a + b, 0) / ch.values.length;
+    const max = Math.max(...ch.values);
+    const cursor = sv("line", { x1: 0, x2: 0, y1: T, y2: H - B, class: "cursor", visibility: "hidden" });
+    const dot = sv("circle", { r: 3.5, class: "dot", visibility: "hidden" });
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: `ride-chart ${ch.cls}`, role: "img", "aria-label": `${ch.label}: Ø ${num(avg)} ${ch.unit}, max. ${num(max)} ${ch.unit} über ${rideClock(n)}` },
+      ...grid, ch.band ? sv("path", { d: bandPath(ds, x, y), class: "band" }) : sv("g"), sv("path", { d: line, class: "line" }), cursor, dot);
+    const summary = `Ø ${num(avg)} · max. ${num(max)} ${ch.unit}`;
+    const val = h("span", { class: "rc-val muted small" }, summary);
+    const el = h("div", { class: "rc" }, h("div", { class: "rc-head" }, h("span", { class: `key ${ch.cls}` }), h("b", {}, ch.label), val), svg);
+    return { ch, svg, cursor, dot, val, summary, y, el };
+  });
+  const time = h("span", { class: "muted small", "aria-live": "polite" }, `Dauer ${rideClock(n)} · tippen oder darüberfahren`);
+  const pick = (e: PointerEvent) => {
+    const r = (e.currentTarget as SVGElement).getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    const t = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+    time.textContent = `bei ${rideClock(t)}`;
+    for (const k of charts) {
+      // 5-s-Mittel um den Zeitpunkt (wie im Fahrbild), HF/Kadenz ohne Nullen
+      const win = k.ch.values.slice(Math.max(0, t - 2), t + 3);
+      const v = k.ch.gaps ? avgNonZero(win) : win.reduce((a, b) => a + b, 0) / win.length;
+      for (const el of [k.cursor, k.dot]) el.setAttribute("visibility", "visible");
+      k.cursor.setAttribute("x1", String(x(t))); k.cursor.setAttribute("x2", String(x(t)));
+      k.dot.setAttribute("cx", String(x(t))); k.dot.setAttribute("cy", String(k.y(v)));
+      k.val.textContent = v > 0 || !k.ch.gaps ? `${num(v)} ${k.ch.unit}` : "–";
+    }
+  };
+  const leave = () => {
+    time.textContent = `Dauer ${rideClock(n)} · tippen oder darüberfahren`;
+    for (const k of charts) { k.cursor.setAttribute("visibility", "hidden"); k.dot.setAttribute("visibility", "hidden"); k.val.textContent = k.summary; }
+  };
+  for (const k of charts) { k.svg.addEventListener("pointermove", pick); k.svg.addEventListener("pointerdown", pick); k.svg.addEventListener("pointerleave", leave); }
+  const fit = res.own ? on(h("button", { class: "btn sm", type: "button", title: "FIT-Datei mit Leistung, HF, Trittfrequenz, Tempo und Höhe – für Garmin Connect, Strava, TrainingPeaks, intervals.icu" }, "FIT herunterladen"),
+    "click", () => downloadFit(c, d)) : null;
+  box.replaceChildren(
+    h("div", { class: "head" }, h("h3", {}, "Verläufe"), fit),
+    time,
+    ...(charts.length ? charts.map((k) => k.el) : [h("p", { class: "muted small" }, "Keine Messwerte im Verlauf.")]),
+    ...(isMe && !u.hr ? [h("p", { class: "muted small" }, "Ohne Herzfrequenz – den HF-Verlauf lädst du nur auf Wunsch hoch (Desktop-App, Einstellungen → Community).")] : []));
 }
 
 // ---------- Wissen: Kennzahlen erklaert (Inhalte aus core/knowledge.ts, wie in der Desktop-App) ----------
@@ -919,6 +1083,7 @@ async function show() {
     if (state.info !== undefined) infoView();
     else if (state.detail) await detailView();
     else if (state.view === "feed") await feedView();
+    else if (state.view === "home") await homeView();
     else if (state.view === "me") await meView();
     else if (state.view === "week") await weekView();
     else await membersView();

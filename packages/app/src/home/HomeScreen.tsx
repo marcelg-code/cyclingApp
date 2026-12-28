@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   currentFtp,
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  KIND_LABEL, currentWeek, formContext, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, workoutInfo,
+  KIND_LABEL, currentWeek, formContext, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, weekStreakInfo, workoutInfo,
   type RideRecord, type UserProfile, type Workout, fmtForm, fmtPmc } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
@@ -13,6 +13,7 @@ import { db, type StoredAchievement } from "../db";
 import { useAvatarProgress } from "../profile/AvatarBuilder";
 import { desktopApi, isDesktop, type FeedItem } from "../desktop/api";
 import { PlannedToday } from "./PlannedToday";
+import { WeekStreak, streakRides } from "./WeekStreak";
 
 export type HomeTarget = "ride" | "trainings" | "diary" | "period" | "community" | "outdoor";
 interface Props {
@@ -51,15 +52,6 @@ const greeting = (h: number) => (h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
-/** Wie viele Wochen in Folge (bis einschliesslich dieser bzw. letzter Woche) mindestens eine Fahrt? */
-export function weekStreak(rides: RideRecord[], now = Date.now()): number {
-  const weeks = new Set(rides.filter((r) => r.source !== "demo" || rides.every((x) => x.source === "demo")).map((r) => isoWeek(r.startedAt)));
-  let n = 0, t = now;
-  if (!weeks.has(isoWeek(t))) t -= 7 * DAY; // diese Woche noch offen – Serie zaehlt ab letzter Woche
-  while (weeks.has(isoWeek(t))) { n++; t -= 7 * DAY; }
-  return n;
-}
-
 function Ring({ value, label, sub, color = "#3da5ff" }: { value: number; label: string; sub?: string; color?: string }) {
   const r = 28, c = 2 * Math.PI * r;
   return (
@@ -95,7 +87,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const pw = planned ? workouts.find((w) => w.id === planned.session.workoutId) : undefined;
   const pwInfo = pw ? workoutInfo(pw) : null;
   const pmc = useMemo(() => pmcSeries(rides, 1, now).at(-1), [rides, now]);
-  const streak = useMemo(() => weekStreak(rides, now), [rides, now]);
+  const streak = useMemo(() => weekStreakInfo(streakRides(rides).map((r) => r.startedAt), now, 1).current, [rides, now]);
   const challenges = useMemo(() => weeklyChallenges(rides, now), [rides, now]);
   const chDone = challenges.filter((c) => c.done).length;
   const bests = useMemo(() => bestEffortsLastDays(rides, 90, now, [5, 60, 300, 1200]), [rides, now]);
@@ -263,6 +255,7 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
           </div>
         </div>
         <div className="home-side">
+          <WeekStreak rides={rides} now={now} onOpenRide={onOpenRide} />
           <section className="panel home-week">
             <div className="hs-head"><span className="dev-sub">Diese Woche</span><button className="link-btn small" onClick={() => onTab("period")}>Auswertung ↗</button></div>
             <div className="hw-main">

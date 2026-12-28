@@ -78,7 +78,10 @@ Servers). Feed (Alle/Gefolgt), **Woche** (km, Stunden, Fahrten, Höhenmeter, Pod
 Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch als Symbol auf dem Startbildschirm
 (*Zum Home-Bildschirm*). Nur lesen: Teilen, Folgen, Einstellungen und „Gemeinsam fahren“ bleiben in der Desktop-App.
 
-**Start: Reiter „Ich“** – nach dem Anmelden öffnet die Web-Ansicht deinen Bereich (nur für dich):
+**Start: Reiter „Home“** (Dashboard, nur für dich) – nach dem Anmelden:
+- **Wochen-Streak:** wie viele Wochen in Folge du mindestens einmal gefahren bist, dein Rekord und ob die Serie diese Woche schon
+  gesichert ist („Noch 3 Tage: eine Fahrt hält die Serie“). Darunter die Wochen als Punkte Mo–So (weiß = gefahren, 🔥 = Woche der
+  Serie); vier Wochen sind sichtbar, ältere (bis 12) per Scrollen nach oben.
 - **Diese Woche:** Fahrzeit gegen dein Wochenziel aus dem Profil (Stunden, km oder TSS), darunter ein Balken nach Leistungszonen
   (grau = Zeit ohne Leistungsdaten, z. B. Outdoor ohne Leistungsmesser), km und TSS, und Mo–So als Säulen nach Zonen gestapelt;
   ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück. **Tag antippen** öffnet die Fahrt; an Tagen mit mehreren Fahrten
@@ -86,11 +89,16 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
 - **Fitness & Form:** Fitness (CTL) und Ermüdung (ATL) als Verlauf über 6 Wochen, 3 Monate oder 1 Jahr, dazu die Form (TSB) mit
   Einordnung nach Friel (Sehr frisch, Frisch, Neutral, Produktiv, Hohes Risiko) – dieselbe Rechnung wie in der Auswertung der App
   (`core/statsSeries.ts` `pmcFromDays`, per Test gegen `pmcSeries` geprüft). Tippen zeigt die Werte eines Tages.
+- **Letzte Fahrten** (die drei neuesten, „Alle Fahrten ›“ führt zu „Ich“) und **Meine Statistik** (siehe unten).
+
+**Reiter „Ich“** – deine Fahrten und das Konto auf diesem Gerät:
 - **Meine Fahrten:** jede Kachel mit einem Zonen-Balken (Zeit in Z1–Z7), dazu Suche nach Name, Filter nach Indoor/Outdoor,
   Trainingsart, Dauer und Belastung (TSS) sowie Sortierung nach Datum, Dauer, TSS, IF, Strecke oder Ø Leistung. Filter bleiben
   beim Öffnen einer Fahrt erhalten.
 
-![Start am Handy: Woche, Fitness & Form, Fahrten mit Filter](images/community-web-home.jpg)
+![Home am Handy: Wochen-Streak, Woche, Fitness & Form, letzte Fahrten](images/community-web-home.jpg)
+
+![Home mit Wochen-Streak, „Ich“ mit allen Fahrten und Konto](images/community-web-streak.jpg)
 
 **Fahrt-Details und Statistik (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details und Statistik am Handy“**
 einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
@@ -104,7 +112,19 @@ teilst („Details ›“ im Feed). Alle anderen bekommen „nicht gefunden“. 
 und Demo-Fahrten. Hinweis: Aus NP und IF lässt sich deine FTP ungefähr ablesen – deshalb nur für Verbundene. **Ausschalten löscht
 alle Details auf dem Server**, Austreten ebenso; Details älter als 400 Tage löscht der Server selbst (max. 600 je Mitglied).
 
-**Meine Statistik** (oben im Reiter „Ich“, nur für dich): Level mit Fortschritt zum nächsten, und für **Gesamt / 90 Tage / 7 Tage**
+**Verläufe und FIT-Download** – mit dem Häkchen **„Verläufe am Handy“** (nur zusammen mit den Fahrt-Details, Standard: aus) lädt
+RideApp zu den Fahrten mit Details zusätzlich den Verlauf Sekunde für Sekunde hoch: Leistung, Trittfrequenz, Tempo und Höhe;
+die **Herzfrequenz nur mit dem eigenen Häkchen „Herzfrequenz-Verlauf mit hochladen“**. Am Handy zeigt die Fahrt dann drei Diagramme
+(Leistung, HF, Trittfrequenz) mit gemeinsamer Zeitachse; Antippen zeigt die Werte an dieser Stelle. **„FIT herunterladen“** gibt es
+nur bei eigenen Fahrten – die Datei entsteht im Browser des Handys aus den Verläufen (Leistung, HF, Kadenz, Tempo, Höhe, NP/TSS/IF;
+ohne FTP und ohne GPS). Verbundene sehen Verläufe nur mit **„Verbundene dürfen Verläufe sehen“** und nur bei geteilten Fahrten,
+die HF dabei zusätzlich nur mit „Herzfrequenz mitteilen“. Gespeichert werden sie je Fahrt in eigenen Dateien (höchstens 8 h je
+Fahrt, die neuesten 400 Fahrten, nur zu vorhandenen Details); **Ausschalten löscht alle Verläufe auf dem Server**, ebenso das
+Abschalten des HF-Verlaufs (RideApp lädt sie dann ohne HF neu), das Löschen der Details und der Austritt.
+
+![Verläufe und FIT-Download am Handy](images/community-web-curves.jpg)
+
+**Meine Statistik** (im Reiter „Home“, nur für dich): Level mit Fortschritt zum nächsten, und für **Gesamt / 90 Tage / 7 Tage**
 je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine Spaß-Einheiten (z. B. 🥨 Brezn) und wie oft du
 deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
 Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS und Sekunden je Leistungszone – keine einzelnen Fahrten, keine HF, kein Gewicht)
@@ -119,7 +139,7 @@ die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahr
 
 **Zurück:** in Fahrt-Details, im Wissen und in Feed/Woche/Mitglieder **zur Seite wischen** (nach links oder rechts – die Seite folgt
 dem Finger) oder die Zurück-Taste bzw. -Geste des Handys benutzen (Android-Zurück, iOS-Randgeste, Alt+← bzw. Esc am Rechner).
-Die Ansichten liegen im Browser-Verlauf: Zurück führt immer eine Ebene höher (Details → Liste → „Ich“), Reiter-Wechsel stapeln sich
+Die Ansichten liegen im Browser-Verlauf: Zurück führt immer eine Ebene höher (Details → Liste → „Home“), Reiter-Wechsel stapeln sich
 nicht, und du landest an derselben Stelle der Liste – ohne Neuladen. Erneut auf den aktiven Reiter tippen = nach oben; Neu laden
 behält die geöffnete Seite. Feed-Kacheln mit Details sind ganz antippbar. **Abmelden** steht unten im Reiter „Ich“.
 
@@ -319,8 +339,8 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 `POST /v1/join` · `POST /v1/join-requests` · `GET|DELETE /v1/join-requests/:id` (Header `X-Request-Secret`) · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` (`?peek=1`: wer/wo ohne Werte) · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `GET|DELETE /v1/curves` · `PUT|DELETE /v1/curves/:clientId` (Verläufe 1 Hz als Base64, max. 8 h, Anfrage max. 400 kB; nur zu vorhandenen Details) · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
 `POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·
-`GET /web/api/rides/:publicId/:clientId` (Detail; eigene oder verbunden + geteilt, sonst 404) · `GET /web/api/stats` (nur eigene). Code: `server/web/`, Tests: `server/test/web.test.ts`.
+`GET /web/api/rides/:publicId/:clientId` (Detail; eigene oder verbunden + geteilt, sonst 404) · `GET /web/api/rides/:publicId/:clientId/curves` (Verläufe; eigene mit HF, fremde nur wie Details + freigegeben, HF nur mit HF-Freigabe) · `GET /web/api/stats` (nur eigene). Code: `server/web/`, Tests: `server/test/web.test.ts`.

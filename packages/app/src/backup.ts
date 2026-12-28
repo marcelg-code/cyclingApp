@@ -1,4 +1,4 @@
-import { isValidTrack, rideToTcx, sanitizeUserRoute, type RideRecord, type UserProfile, type UserRoute } from "@rideapp/core";
+import { encodeFitRide, fitSubSportFor, isValidTrack, rideToTcx, sanitizeUserRoute, type RideRecord, type UserProfile, type UserRoute } from "@rideapp/core";
 import { db, getStreams, type StoredStreams } from "./db";
 
 /**
@@ -135,4 +135,26 @@ export async function exportRideTcx(r: RideRecord) {
   const d = new Date(r.startedAt);
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   downloadFile(`RideApp-${date}-${safeName(r.name)}.tcx`, rideToTcx({ streams: s, startedAt: r.startedAt, includeHr: true, notes: r.name }), "application/vnd.garmin.tcx+xml");
+}
+
+/** Dateiname fuer Exporte: RideApp-JJJJ-MM-TT-Name.endung */
+export function exportName(r: Pick<RideRecord, "startedAt" | "name">, ext: string) {
+  const d = new Date(r.startedAt);
+  return `RideApp-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${safeName(r.name)}.${ext}`;
+}
+
+/** FIT-Datei einer Fahrt bauen (1 Hz: Leistung, HF, Trittfrequenz, Tempo, Hoehe; Zusammenfassung mit NP/TSS/IF und FTP der Fahrt) */
+export function rideFit(r: RideRecord, s: { power: ArrayLike<number>; hr: ArrayLike<number>; cadence: ArrayLike<number>; speed: ArrayLike<number>; ele?: ArrayLike<number> }): Uint8Array {
+  return encodeFitRide({
+    startedAt: r.startedAt, sec: s.power.length, subSport: fitSubSportFor(r), power: s.power, hr: s.hr, cadence: s.cadence, speedKmh: s.speed,
+    ...(s.ele && s.ele.length === s.power.length ? { ele: s.ele } : {}),
+    ftp: r.snapshot.ftp, np: Math.round(r.summary.np), tss: r.summary.tss, intensityFactor: r.summary.intensityFactor,
+  });
+}
+
+/** Einzelne Fahrt als FIT (Garmin Connect, Strava, TrainingPeaks, intervals.icu …) */
+export async function exportRideFit(r: RideRecord) {
+  const s = await getStreams(r.id);
+  if (!s) throw new Error("Rohdaten fehlen");
+  downloadFile(exportName(r, "fit"), rideFit(r, s), "application/vnd.ant.fit");
 }

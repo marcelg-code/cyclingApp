@@ -1,5 +1,5 @@
-import { DETAIL_MAX_AGE_MS, achievementTimeline, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
-import { db, type StoredAchievement } from "../db";
+import { DETAIL_MAX_AGE_MS, achievementTimeline, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { db, getStreams, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
 /**
@@ -64,6 +64,7 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
     if (st.settings.shareDetails) {
       await syncStats(rides, profile, st).catch(() => { /* naechster Lauf */ });
       await syncDetails(rides, st).catch(() => { /* naechster Lauf */ });
+      if (st.settings.shareCurves) await syncCurves(st).catch(() => { /* naechster Lauf */ });
     }
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(COMMUNITY_EVENT));
     return { rides: nRides, achievements: nAch };
@@ -105,6 +106,36 @@ export async function syncDetails(rides: RideRecord[], st: CommunityStatus): Pro
     const at = Date.now();
     for (const x of chunk) await db.rides.update(x.r.id, { uploads: { ...(x.r.uploads ?? {}), details: { at, sig: x.sig } } });
     n += chunk.length;
+  }
+  return n;
+}
+
+/** Hoechstens so viele Verlaeufe je Abgleich (Rest beim naechsten Lauf) – schont Anfragen-Begrenzung und Leitung */
+export const CURVES_PER_SYNC = 40;
+/** Stand der Freigaben, mit dem ein Verlauf hochgeladen wurde (aendert er sich, wird neu hochgeladen) */
+export const curveSig = (p: CommunityStatus["settings"]) => `${p.shareCurvesHr ? "h" : "-"}${p.curvesConnected ? "c" : "-"}${p.shareHr ? "s" : "-"}`;
+
+/**
+ * Verlaeufe (1 Hz) zu den Fahrten mit Details hochladen: Leistung, Kadenz, Tempo, Hoehe, HF nur mit eigener Freigabe.
+ * Nur was auf dem Server fehlt oder mit anderen Freigaben hochgeladen wurde; neueste zuerst, je Lauf begrenzt.
+ */
+export async function syncCurves(st: CommunityStatus): Promise<number> {
+  if (!st.joined || !st.settings.shareDetails || !st.settings.shareCurves) return 0;
+  const withDetails = new Set((await desktopApi.communityDetailIds()).ids);
+  const onServer = new Set((await desktopApi.communityCurveIds()).ids);
+  const sig = curveSig(st.settings);
+  const todo = (await db.rides.toArray())
+    .filter((r) => withDetails.has(r.id) && !(onServer.has(r.id) && r.uploads?.curves?.sig === sig))
+    .sort((a, b) => b.startedAt - a.startedAt).slice(0, CURVES_PER_SYNC);
+  let n = 0;
+  for (const r of todo) {
+    const s = await getStreams(r.id);
+    const c = s && packCurves(r.id, r.startedAt, s, { power: true, cadence: true, hr: !!st.settings.shareCurvesHr });
+    if (!c) continue;
+    await desktopApi.communityPutCurves(c);
+    const cur = await db.rides.get(r.id);
+    if (cur) await db.rides.update(r.id, { uploads: { ...(cur.uploads ?? {}), curves: { at: Date.now(), sig } } });
+    n++;
   }
   return n;
 }

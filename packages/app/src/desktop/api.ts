@@ -30,7 +30,8 @@ export interface IntervalsActivity { id: string; name: string; startedAt: number
 export interface ZwiftFileInfo { name: string; size: number; mtime: number }
 
 // ---------- Community ----------
-export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean; shareDetails?: boolean }
+export interface CommunityPrefs { shareRides: boolean; shareAchievements: boolean; shareHr: boolean; shareWkg: boolean; shareImported: boolean; shareLive: boolean; liveWatts: boolean; shareDetails?: boolean;
+  /** Verlaeufe am Handy (Leistung, Kadenz, Tempo, Hoehe) */ shareCurves?: boolean; /** HF-Verlauf mit hochladen */ shareCurvesHr?: boolean; /** Verbundene sehen Verlaeufe geteilter Fahrten */ curvesConnected?: boolean }
 /** Am Handy/im Browser ansehen: einmaliger Kopplungscode und verbundene Geraete (nur lesen) */
 export interface WebPairing { code: string; expiresAt: number; ttlSec: number; url: string }
 export interface WebSessionInfo { id: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
@@ -192,6 +193,9 @@ export const desktopApi = {
   /** Fahrt-Details fuers Handy (privat; geteilte auch fuer Verbundene) – hoechstens 25 je Aufruf */
   communityPutDetails: (items: RideDetail[]) => call<{ ok: true; stored: number }>("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) }),
   communityDetailIds: () => call<{ ids: string[] }>("/api/community/details"),
+  /** Verlaeufe einer Fahrt (Base64, 1 Hz) – der Dienst entfernt die HF ohne Freigabe und legt die Sichtbarkeit fest */
+  communityPutCurves: (c: import("@rideapp/core").RideCurves) => call<{ ok: true; stored: boolean }>(`/api/community/curves/${encodeURIComponent(c.clientId)}`, { method: "PUT", body: JSON.stringify(c) }),
+  communityCurveIds: () => call<{ ids: string[] }>("/api/community/curves"),
   communityPutStats: (s: PersonalStats) => call<{ ok: true }>("/api/community/stats", { method: "PUT", body: JSON.stringify(s) }),
   communityDeleteDetail: (clientId: string) => call<{ deleted: number }>(`/api/community/details/${encodeURIComponent(clientId)}`, { method: "DELETE" }),
   communityWebPair: () => call<WebPairing>("/api/community/web/pair", { method: "POST", body: "{}" }),

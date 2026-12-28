@@ -7,6 +7,7 @@ import { startServer, type RunningServer } from "../src/server";
 import { CommunityClient, normalizeCommunityUrl } from "../src/community";
 import { Store } from "../../../server/src/store";
 import { startCommunityServer } from "../../../server/src/app";
+import { CurveStore } from "../../../server/src/curves";
 import type { StaticSource } from "../src/static";
 
 const staticSource: StaticSource = { async get() { return null; } };
@@ -15,13 +16,14 @@ const activity = { startedAt: Date.now() - 3600_000, name: "Sweet Spot", categor
 
 describe("Community ueber den lokalen Dienst", () => {
   let srv: RunningServer, cs: Awaited<ReturnType<typeof startCommunityServer>>, store: Store, dir: string, base: string;
+  const curves = new CurveStore(null);
   const api = (path: string, init: RequestInit = {}) => fetch(`${srv.origin}${path}`, { ...init, headers: { "X-RideApp-Session": srv.token, "Content-Type": "application/json", ...(init.headers ?? {}) } });
   const invite = async () => (await (await fetch(`${base}/v1/admin/invites`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN }, body: "{}" })).json()).code as string;
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "rideapp-comm-"));
     store = new Store(null);
-    cs = await startCommunityServer({ store, adminToken: ADMIN, port: 0, rateLimitPerMin: 1000 });
+    cs = await startCommunityServer({ store, curves, adminToken: ADMIN, port: 0, rateLimitPerMin: 1000 });
     base = `http://127.0.0.1:${cs.port}`;
     srv = await startServer({ port: 0, dataDir: dir, staticSource, protector: new AesFileKeyProtector(join(dir, "k.key")), community: new CommunityClient() });
   });
@@ -95,6 +97,42 @@ describe("Community ueber den lokalen Dienst", () => {
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false }) });
     expect(Object.keys(store.data.details)).toEqual([]);
     expect((await put([d])).status).toBe(409);
+  });
+
+  it("Verläufe: nur mit Details + eigener Freigabe, HF nur mit HF-Häkchen, Sichtbarkeit legt der Dienst fest, Ausschalten löscht", async () => {
+    const sec = 30, b64 = (bytes: number) => Buffer.alloc(sec * bytes, 9).toString("base64");
+    const d = { clientId: "ride-crv-0001", startedAt: Date.now() - 3600_000, name: "Verlauf", category: "sweetspot", kind: "indoor", durationSec: sec, distanceKm: 0.3,
+      gainM: 0, workKj: 6, avgPower: 200, maxPower: 300, np: 210, if: 0.8, tss: 1, avgSpeed: 30, zones: [0, 30, 0, 0, 0, 0, 0], efforts: [] };
+    const c = { v: 1, clientId: "ride-crv-0001", startedAt: d.startedAt, sec, p: b64(2), c: b64(1), s: b64(2), e: b64(2), h: b64(1), lat: b64(4), shared: true, sharedHr: true };
+    const put = (body: unknown = c) => api("/api/community/curves/ride-crv-0001", { method: "PUT", body: JSON.stringify(body) });
+    const me = () => Object.keys(store.data.members).find((id) => store.detailsOf(store.data.members[id]!).length > 0)!;
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: true, shareHr: false }) });
+    await api("/api/community/details", { method: "PUT", body: JSON.stringify({ items: [d] }) });
+    expect((await put()).status).toBe(409); // Standard: aus
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurves: true }) });
+    expect((await put()).status).toBe(200);
+    let saved = (await curves.get(me(), "ride-crv-0001"))!;
+    // ohne HF-Haekchen keine HF, kein GPS; die Seite kann sich nicht selbst fuer Verbundene freigeben
+    expect(saved).toMatchObject({ shared: false, sharedHr: false });
+    expect(saved.h).toBeUndefined();
+    expect(JSON.stringify(saved)).not.toContain("lat");
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurvesHr: true, curvesConnected: true }) });
+    await put();
+    saved = (await curves.get(me(), "ride-crv-0001"))!;
+    expect(saved).toMatchObject({ shared: true, sharedHr: false, h: b64(1) }); // HF fuer Verbundene erst mit „HF teilen“
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: true }) });
+    await put();
+    expect((await curves.get(me(), "ride-crv-0001"))!.sharedHr).toBe(true);
+    expect((await (await api("/api/community/curves")).json()).ids).toEqual(["ride-crv-0001"]);
+    expect((await api("/api/community/curves/ride-anders-0001", { method: "PUT", body: JSON.stringify(c) })).status).toBe(400);
+    // HF-Verlauf aus -> Verlaeufe geloescht (App laedt ohne HF neu); Verlaeufe aus -> geloescht und gesperrt
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurvesHr: false }) });
+    expect(await curves.ids(me())).toEqual([]);
+    await put();
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurves: false }) });
+    expect(await curves.ids(me())).toEqual([]);
+    expect((await put()).status).toBe(409);
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false, shareHr: false, curvesConnected: false }) });
   });
 
   it("Persönliche Statistik: nur nach Freigabe, Dienst verwirft Fremdfelder, Ausschalten löscht auf dem Server", async () => {

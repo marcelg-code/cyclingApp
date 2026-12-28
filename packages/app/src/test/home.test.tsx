@@ -181,3 +181,21 @@ describe("Berge als Höhen-Einheit", () => {
     expect(await screen.findByText(/Everest hochgefahren/)).toBeTruthy();
   });
 });
+
+describe("Home: Wochen-Streak", () => {
+  it("zeigt die Serie, Wochen als Punkte (weiß = gefahren), 🔥 bei Wochen der Serie; Punkt öffnet die Fahrt", async () => {
+    const r1 = await addRide(0, 1);
+    await addRide(7, 2); await addRide(14, 3);
+    render(<App manager={new DeviceManager()} />);
+    const card = await screen.findByRole("region", { name: "Wochen-Streak" });
+    await waitFor(() => expect(card.querySelector(".st-num")!.textContent).toBe("3"));
+    expect(within(card).getByRole("status").textContent).toMatch(/gesichert/);
+    expect(card.querySelectorAll(".st-scroll .st-row")).toHaveLength(12);
+    expect(card.querySelectorAll(".st-dot.done")).toHaveLength(3);
+    expect(card.querySelectorAll(".st-fl.on")).toHaveLength(3);
+    expect(within(card).getByRole("row", { name: /^Diese Woche: 1 Fahrt – Teil der Serie$/ })).toBeTruthy();
+    fireEvent.click(within(card).getAllByRole("button", { name: /Fahrt öffnen$/ }).at(-1)!);
+    expect(await screen.findByText("Bestwerte dieser Fahrt")).toBeTruthy();
+    expect(r1.id).toBeTruthy();
+  });
+});

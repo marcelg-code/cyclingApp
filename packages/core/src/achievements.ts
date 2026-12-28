@@ -1,5 +1,7 @@
 import { countsForBests, isRealRide, type RideRecord } from "./aggregate";
 import { levelFor } from "./gamification";
+import { isoWeek } from "./calendar";
+export { isoWeek };
 import { weeklyChallenges } from "./challenges";
 
 /**
@@ -41,14 +43,6 @@ const fmtDur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.rou
 const fmtInt = (n: number) => Math.round(n).toLocaleString("de-DE");
 
 /** ISO-Kalenderwoche (Montag–Sonntag, Ortszeit) als "2026-W51". */
-export function isoWeek(at: number): string {
-  const d = new Date(at);
-  const day = (d.getDay() + 6) % 7; // Mo = 0
-  const thursday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day + 3);
-  const firstThursday = new Date(thursday.getFullYear(), 0, 4);
-  const week = 1 + Math.round(((thursday.getTime() - firstThursday.getTime()) / DAY - 3 + ((firstThursday.getDay() + 6) % 7)) / 7);
-  return `${thursday.getFullYear()}-W${String(week).padStart(2, "0")}`;
-}
 
 export const weeklyGoalValue = (r: RideRecord, g: WeeklyGoal) =>
   g.metric === "hours" ? r.summary.durationSec / 3600 : g.metric === "km" ? r.summary.distanceKm : r.summary.tss;

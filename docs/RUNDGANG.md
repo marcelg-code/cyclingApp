@@ -89,6 +89,13 @@ Im letzten Block wartet die **Zieleinfahrt**: Zielbogen mit Zielflagge, Absperrg
 ![Zieleinfahrt](images/ride-finish.jpg)
 ![Im Ziel](images/ride-finish-done.jpg)
 
+Eigene **A→B-Strecken** (aus GPX/FIT, Planung oder Outdoor-Fahrt) fährst du indoor hin und zurück. Den **Wendepunkt** siehst du
+kommen: Schilder „↶ Wende 500 m / 200 m“ am Rand, ab 500 m der Hinweis „↶ Wendepunkt in … m“, dann Banner, blaues Wende-Schild und
+Pylonen auf der rechten Fahrbahn – die Straße macht eine Kehre nach links. Danach „↩ Rückweg · noch … km bis zum Start“, in der
+Minikarte ist die Wende als ↶ markiert und der Punkt läuft den Weg zurück. Am Start wendet die Straße wieder in die Startrichtung.
+
+![Wendepunkt einer A→B-Strecke](images/ride-turnaround.jpg)
+
 Rechts oben steht im Training die **Restzeit** („Rest · von 1:00:00“), die gefahrene Zeit klein darüber; in der freien Fahrt die Fahrzeit.
 
 Links: **Gemeinsam fahren** – verbundene Mitglieder, die gerade fahren, mit ihrer Strecke (📍). Schon vor dem Start siehst du, wer

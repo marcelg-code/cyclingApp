@@ -123,14 +123,15 @@ export function pickScenery(distanceM: number, gainM: number, maxEle: number): S
 export function virtualFromUserRoute(r: UserRoute): VirtualRoute {
   const pts = routePoints(r);
   const loop = isLoop(r);
-  const course = loop ? pts : [...pts, ...pts.slice(0, -1).reverse()];
   let maxEle = -Infinity;
   for (const t of r.track) if (t[2] > maxEle) maxEle = t[2]; // Schleife statt Math.max(...): lange Spuren sprengen sonst den Stack
   const scenery = r.scenery ?? pickScenery(r.distanceM, r.gainM, maxEle);
-  const pois: VirtualRoute["pois"] = loop ? [] : [{ atM: r.distanceM, name: "Wendepunkt – zurück zum Start", kind: "banner" }];
+  const pois: VirtualRoute["pois"] = loop ? [] : [{ atM: r.distanceM, name: "Wendepunkt", kind: "turnaround" }];
   const desc = `${r.origin === "planned" ? "Geplante Tour" : r.origin === "ride" ? "Deine Outdoor-Fahrt" : "Aus Datei"} · ${loop ? "Rundkurs" : "Hin & zurück"}`
     + `${r.synthetic ? " · Kurven nachgebildet" : ""}`;
-  return buildVirtualRoute(`user:${r.id}`, r.name, desc, scenery, course, pois, true);
+  const v = buildVirtualRoute(`user:${r.id}`, r.name, desc, scenery, pts, pois, true, loop ? "loop" : "outAndBack");
+  // Wendepunkt genau dort, wo die Welt wendet (Spurlaenge und Rasterlaenge weichen um wenige Meter ab)
+  return v.turnaroundM === undefined ? v : { ...v, pois: v.pois.map((p) => (p.kind === "turnaround" ? { ...p, atM: v.turnaroundM! } : p)) };
 }
 
 /**

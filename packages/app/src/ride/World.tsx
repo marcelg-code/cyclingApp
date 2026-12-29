@@ -264,12 +264,22 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         if (grid && Math.floor(lapHere / 1000) !== Math.floor(lapPrev / 1000) && lapHere >= 1000 && a.z > 5) {
           drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, `${Math.floor(lapHere / 1000)} km`, fog);
         }
+        // Hin & zurueck: Vorwarnung 500/200 m, Wendemarke (Pylonen + Wende-Schild), danach „Zurück zum Start“
+        if (grid && r.turnaroundM !== undefined && a.z > 2) {
+          const T = r.turnaroundM;
+          const passes = (m: number) => lapPrev < m && lapHere >= m;
+          for (const before of [500, 200]) if (passes(T - before) && a.z > 5) drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, `↶ Wende ${before} m`, fog);
+          // Marke kurz vor der Wende: die Kehre beginnt (geglaettet) schon ~20 m vorher, dort steht sie noch auf gerader Strasse
+          if (passes(T - TURN_MARK_BEFORE) && a.z > camBack * 0.6) drawTurnaround(ctx, a.x, a.y, a.w, f / a.z, fog);
+          if (passes(T + 150) && a.z > 5) drawSign(ctx, a.x + a.w * 1.5, a.y, f / a.z, "Zurück zum Start", fog);
+        }
         // Zieleinfahrt: Absperrgitter auf den letzten 250 m vor dem Ziel
         if (g?.finish && gateAt !== null && grid && a.k % 2 === 0 && dHere <= gateAt && dHere > gateAt - 250 && a.z > 2 && a.z < 160) {
           drawBarriers(ctx, a.x, a.y, a.w, f / a.z, a.k, fog);
         }
         // Bogen bei Orten (POIs)
         for (const p of r.pois) {
+          if (p.kind === "turnaround") continue;
           const lap = Math.floor(dHere / r.lengthM) * r.lengthM;
           const at = lap + p.atM;
           if (grid && at >= dHere && at < dHere + SEG && a.z > 6) drawArch(ctx, a.x, a.y, a.w, f / a.z, p.name, p.kind, fog);
@@ -315,6 +325,8 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
   return <canvas ref={canvas} className="world-canvas" role="img" aria-label={`Virtuelle Strecke ${route.name}`} />;
 }
 
+/** Wendemarke so viele Meter vor dem Wendepunkt (Beginn der Kehre) */
+const TURN_MARK_BEFORE = 30;
 /** Leitpfosten: alle POST_EVERY Segmente (25 m). */
 const POST_EVERY = 5;
 /** Weiss-schwarze Leitpfosten mit Reflektor links (weiss) und rechts (orange), knapp neben dem Bankett. */
@@ -552,6 +564,42 @@ function drawArch(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: nu
   ctx.fillRect(x - span, y - h - 1.4 * s, span * 2, 1.4 * s);
   ctx.fillStyle = "#07101f"; ctx.font = `800 ${Math.max(7, 0.9 * s)}px sans-serif`; ctx.textAlign = "center";
   ctx.fillText(text.toUpperCase(), x, y - h - 0.38 * s, span * 1.9);
+  ctx.globalAlpha = 1;
+}
+/**
+ * Wendepunkt: Pylonen sperren die rechte Fahrbahnhaelfte, in der Mitte ein blaues Schild mit Wende-Pfeil (links herum)
+ * und ein Banner „WENDEPUNKT“ – schon von Weitem als Wende erkennbar.
+ */
+function drawTurnaround(ctx: CanvasRenderingContext2D, x: number, y: number, roadW: number, s: number, fog: number) {
+  if (roadW < 6) return;
+  ctx.globalAlpha = 1 - fog * 0.6;
+  // Pylonen von der Mitte bis an den rechten Rand
+  const cones = 5, ch = 0.8 * s, cw = 0.5 * s;
+  for (let i = 0; i <= cones; i++) {
+    const cx = x + (i / cones) * roadW * 1.05;
+    ctx.fillStyle = "#ff6a00";
+    ctx.beginPath(); ctx.moveTo(cx, y - ch); ctx.lineTo(cx + cw / 2, y); ctx.lineTo(cx - cw / 2, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#f4f4f4"; ctx.fillRect(cx - cw * 0.22, y - ch * 0.55, cw * 0.44, ch * 0.16);
+  }
+  // Schild auf Pfosten rechts der Mitte
+  const px = x + roadW * 0.5, r = 1.15 * s, cy = y - 3.2 * s;
+  ctx.fillStyle = "#cfd5e2"; ctx.fillRect(px - 0.06 * s, cy, 0.12 * s, y - cy);
+  ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(px, cy, r * 1.08, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#1f5fd6"; ctx.beginPath(); ctx.arc(px, cy, r, 0, Math.PI * 2); ctx.fill();
+  // Wende-Pfeil: hoch, Bogen nach links, runter mit Spitze
+  ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(1.5, r * 0.22); ctx.lineCap = "round";
+  const a = r * 0.3;
+  ctx.beginPath(); ctx.moveTo(px + a, cy + r * 0.55); ctx.lineTo(px + a, cy - r * 0.05); ctx.arc(px, cy - r * 0.05, a, 0, Math.PI, true); ctx.lineTo(px - a, cy + r * 0.3); ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.moveTo(px - a - r * 0.25, cy + r * 0.25); ctx.lineTo(px - a + r * 0.25, cy + r * 0.25); ctx.lineTo(px - a, cy + r * 0.6); ctx.closePath(); ctx.fill();
+  // Banner ueber der Strasse
+  const span = roadW * 1.25, h = 6 * s, post = Math.max(1, 0.35 * s);
+  ctx.fillStyle = "#e8ecf5";
+  ctx.fillRect(x - span - post / 2, y - h, post, h);
+  ctx.fillRect(x + span - post / 2, y - h, post, h);
+  ctx.fillStyle = "#1f5fd6"; ctx.fillRect(x - span, y - h - 1.4 * s, span * 2, 1.4 * s);
+  ctx.fillStyle = "#ffffff"; ctx.font = `800 ${Math.max(7, 0.9 * s)}px sans-serif`; ctx.textAlign = "center";
+  ctx.fillText("↶ WENDEPUNKT", x, y - h - 0.38 * s, span * 1.9);
   ctx.globalAlpha = 1;
 }
 /** Tor fuer den Blockwechsel: zwei Pfosten und ein Banner in der Farbe der naechsten Zone. */

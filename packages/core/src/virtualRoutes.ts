@@ -26,7 +26,9 @@ export interface VirtualRoute {
   gainM: number;
   climbs: Climb[];
   /** Orte entlang der Strecke (Banner/Bogen in der Welt) */
-  pois: { atM: number; name: string; kind: "banner" | "summit" | "sprint" }[];
+  pois: { atM: number; name: string; kind: "banner" | "summit" | "sprint" | "turnaround" }[];
+  /** Hin & zurueck: Distanz des Wendepunkts (m ab Start); fehlt bei Rundkursen */
+  turnaroundM?: number;
   /** Richtungsaenderung je Rasterschritt (Grad) fuer die Kurvendarstellung */
   curve: number[];
 }
@@ -144,13 +146,37 @@ function makeRoute(id: string, name: string, description: string, scenery: Scene
  * Virtuelle Strecke aus beliebigen Punkten (erfundene Abschnitte oder echte GPS-Spur).
  * smoothCurves glaettet die Richtungsaenderungen echter GPS-Spuren, damit die Strasse in der Welt ruhig verlaeuft.
  */
-export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves = false): VirtualRoute {
-  const profile = smoothCurves ? despikeProfile(buildProfile(points, 10)) : buildProfile(points, 10);
-  let curve = profile.heading.map((h, i) => {
+/** Hoechste Richtungsaenderung je Rasterschritt (Grad), auch fuer Kehren und Wenden */
+export const MAX_STEP_TURN = 40;
+
+/**
+ * Wie eine eigene Strecke als Runde gefahren wird. `outAndBack`: die Punkte sind der Hinweg; gebaut wird Hin + Zurueck
+ * mit Wende am Ende (links herum, wie beim Wenden auf der Strasse) und Wende zurueck in die Startrichtung am Start.
+ * `loop`: Rundkurs; die Schlusskurve vom Ziel in die Startrichtung gehoert zur Runde.
+ */
+export type LapKind = "loop" | "outAndBack";
+
+export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves = false, lap?: LapKind): VirtualRoute {
+  const course = lap === "outAndBack" ? [...points, ...points.slice(0, -1).reverse()] : points;
+  const profile = smoothCurves ? despikeProfile(buildProfile(course, 10)) : buildProfile(course, 10);
+  const n = profile.dist.length;
+  let heading = profile.heading;
+  let turnaroundM: number | undefined;
+  if (lap === "outAndBack") {
+    // Rueckweg = Gegenrichtung des Hinwegs an der gespiegelten Stelle. Die Richtung aus der doppelten Spur zu nehmen
+    // verzerrt die Kehre (Positionen werden ueber den Wendepunkt hinweg gemittelt, Richtung zwischen fast gleichen Punkten).
+    const out = buildProfile(points, 10);
+    const L = out.totalDist, m = out.heading.length;
+    turnaroundM = L;
+    const outAt = (d: number) => out.heading[Math.max(0, Math.min(m - 1, Math.round(d / out.step)))]!;
+    heading = profile.dist.map((d) => (d <= L ? outAt(d) : (outAt(2 * L - d) + 180) % 360));
+  }
+  const norm = (d: number) => (d > 180 ? d - 360 : d < -180 ? d + 360 : d);
+  let curve = heading.map((h, i) => {
     if (i === 0) return 0;
-    let d = h - profile.heading[i - 1]!;
-    if (d > 180) d -= 360;
-    if (d < -180) d += 360;
+    let d = norm(h - heading[i - 1]!);
+    // die Wende immer links herum (sonst entscheidet Rauschen ueber ±180°)
+    if (turnaroundM !== undefined && profile.dist[i - 1]! <= turnaroundM && profile.dist[i]! > turnaroundM && d > 0) d -= 360;
     return d;
   });
   if (smoothCurves) {
@@ -162,10 +188,22 @@ export function buildVirtualRoute(id: string, name: string, description: string,
     // Nur echte Ausreisser begrenzen (> 40° je 10 m); den Rest ueber die Nachbarn verteilen, damit der
     // Gesamtwinkel einer Kehre erhalten bleibt (vorher abgeschnitten → Strasse bog zu wenig ab)
     for (let i = 0; i < curve.length; i++) {
-      const over = curve[i]! - Math.max(-40, Math.min(40, curve[i]!));
+      const over = curve[i]! - Math.max(-MAX_STEP_TURN, Math.min(MAX_STEP_TURN, curve[i]!));
       if (over === 0) continue;
       curve[i] = curve[i]! - over;
       if (i + 1 < curve.length) curve[i + 1] = curve[i + 1]! + over;
+    }
+  }
+  if (lap && n > 6) {
+    // Uebergang Ziel → Start: die Drehung in die Startrichtung gehoert zur Runde (sonst geht die Strasse in der Welt
+    // am Start geradeaus weiter). Hin & zurueck: zweite Wende, wieder links herum. Verteilt auf die letzten Meter.
+    let close = norm(heading[0]! - heading[n - 1]!);
+    if (lap === "outAndBack" && close > 0) close -= 360;
+    const k = Math.min(n - 2, Math.max(5, Math.ceil(Math.abs(close) / 30)));
+    for (let i = n - k; i < n; i++) curve[i] = curve[i]! + close / k;
+    for (let i = n - 1; i > 1; i--) {
+      const over = curve[i]! - Math.max(-MAX_STEP_TURN, Math.min(MAX_STEP_TURN, curve[i]!));
+      if (over !== 0) { curve[i] = curve[i]! - over; curve[i - 1] = curve[i - 1]! + over; }
     }
   }
   const climbs = detectClimbs(profile);
@@ -176,6 +214,7 @@ export function buildVirtualRoute(id: string, name: string, description: string,
   return {
     id, name, description, scenery, profile, lengthM: profile.totalDist, gainM: profile.gain, climbs, curve,
     pois: [...pois, ...climbPois].sort((a, b) => a.atM - b.atM),
+    ...(turnaroundM !== undefined ? { turnaroundM } : {}),
   };
 }
 
@@ -410,6 +449,23 @@ export function lapTimeEstimate(r: VirtualRoute, powerW: number, rider: RiderSet
 }
 
 export const gravityConst = G;
+
+/** Ab dieser Entfernung kuendigt das Fahrbild die Wende an (m) */
+export const TURNAROUND_NOTICE_M = 500;
+
+/**
+ * Hin & zurueck: wo der Fahrer gerade ist. `toTurnM` = Meter bis zur Wende (Hinweg), `sinceTurnM` = Meter seit der
+ * Wende (Rueckweg), `toStartM` = Meter bis zurueck am Start. null bei Rundkursen.
+ */
+export function outAndBackState(r: Pick<VirtualRoute, "lengthM" | "turnaroundM">, distM: number):
+  { phase: "out" | "back"; toTurnM: number; sinceTurnM: number; toStartM: number } | null {
+  const T = r.turnaroundM;
+  if (T === undefined || !(r.lengthM > 0)) return null;
+  const d = ((distM % r.lengthM) + r.lengthM) % r.lengthM;
+  return d < T
+    ? { phase: "out", toTurnM: T - d, sinceTurnM: 0, toStartM: r.lengthM - d }
+    : { phase: "back", toTurnM: 0, sinceTurnM: d - T, toStartM: r.lengthM - d };
+}
 
 /**
  * Umriss der Strecke fuer die Mini-Karte: Punkte in einem Einheitsquadrat (0..1, Seitenverhaeltnis bleibt, Nord oben).

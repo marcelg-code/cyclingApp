@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_RIDER, effectiveLook, gateDistance, livePosM, ridersOnRoute, routeOutline,
+  DEFAULT_RIDER, effectiveLook, gateDistance, livePosM, outAndBackState, ridersOnRoute, routeOutline, TURNAROUND_NOTICE_M,
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
@@ -224,6 +224,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
           <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} />
 
+          <TurnaroundNotice route={route} distM={virtual.distM} />
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
           {ride.trainerSync === "error" && (
@@ -341,6 +342,8 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
   const lapKm = (((distM % route.lengthM) + route.lengthM) % route.lengthM) / 1000;
   const lap = Math.floor(Math.max(0, distM) / route.lengthM) + 1;
   const [sx, sy] = pos(0);
+  const oab = outAndBackState(route, distM);
+  const turn = route.turnaroundM !== undefined ? pos(route.turnaroundM) : null;
   return (
     <div className="minimap" aria-label={`Streckenkarte ${route.name}${mates.length ? ` · ${mates.length} Mitfahrer` : ""}`}>
       <div className="mm-plot">
@@ -348,6 +351,7 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
         <path d={path} className="mm-road" />
         <path d={path} className="mm-line" />
         <rect x={sx - 2.5} y={sy - 2.5} width={5} height={5} className="mm-start" />
+        {turn && <g className="mm-turn"><circle cx={turn[0]} cy={turn[1]} r={4} /><text x={turn[0]} y={turn[1] + 2.4} textAnchor="middle">↶</text><title>Wendepunkt</title></g>}
         {g && <circle cx={g[0]} cy={g[1]} r={4.2} className={`mm-gate${finish ? " finish" : ""}`} style={{ stroke: gateColor }} />}
         {mates.map((m) => {
           const [x, y] = pos(m.posM);
@@ -369,11 +373,24 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
       })}
       </div>
       <div className="mm-txt">
-        <span>{lap > 1 && <span className="mm-lap">Runde {lap} · </span>}<b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
+        <span>{lap > 1 && <span className="mm-lap">Runde {lap} · </span>}{oab?.phase === "back" && <span className="mm-lap">Rückweg · </span>}<b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
         {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>{finish ? "🏁 Ziel" : "Tor"} {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
       </div>
     </div>
   );
+}
+
+/**
+ * Hin & zurueck: Hinweis im Fahrbild vor der Wende (ab 500 m), an der Wende und kurz danach (Rueckweg, km bis zum Start).
+ */
+export function TurnaroundNotice({ route, distM }: { route: VirtualRoute; distM: number }) {
+  const st = outAndBackState(route, distM);
+  if (!st) return null;
+  let text: string | null = null;
+  if (st.phase === "out" && st.toTurnM <= 40) text = "↶ Jetzt wenden – zurück zum Start";
+  else if (st.phase === "out" && st.toTurnM <= TURNAROUND_NOTICE_M) text = `↶ Wendepunkt in ${Math.max(10, Math.round(st.toTurnM / 10) * 10)} m`;
+  else if (st.phase === "back" && st.sinceTurnM <= 300) text = `↩ Rückweg · noch ${fmtNum(st.toStartM / 1000, 1)} km bis zum Start`;
+  return text ? <div className="hud-turn" role="status">{text}</div> : null;
 }
 
 function PowerTile({ watts, zone, wkg, stale }: { watts: number; zone: PowerZone; wkg: number; stale?: boolean }) {

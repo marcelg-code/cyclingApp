@@ -38,7 +38,11 @@ beim ersten Öffnen nachträglich (`db.ts` `backfillRouteSources`).
 - **Im Strecken-Modus** (freie Fahrt, Taste M / Controller Y) stellt der KICKR die echte Steigung ein (plus virtueller Gang, mit Roll- und
   Luftwiderstand des aktiven Rads); im ERG-Modus bestimmt die Leistung das virtuelle Tempo. Die Luftdichte folgt der Höhe der Strecke –
   auf einem Alpenpass fährt es sich in der Ebene etwas leichter (siehe [PHYSICS.md](PHYSICS.md)).
-- **A→B-Strecken** werden indoor als Hin- und Rückweg gefahren (Wendepunkt markiert), Rundkurse laufen als Runde.
+- **A→B-Strecken** werden indoor als Hin- und Rückweg gefahren, Rundkurse laufen als Runde. Der Rückweg ist exakt die Gegenrichtung
+  des Hinwegs (Richtung je 10 m gespiegelt, `core/virtualRoutes.ts` `buildVirtualRoute(…, "outAndBack")`), die Wende ist eine Kehre nach
+  links über ~50 m (höchstens 40° je 10 m), am Start wendet die Straße zurück in die Startrichtung; bei Rundkursen gehört die Schlusskurve
+  vom Ziel in die Startrichtung zur Runde. Im Fahrbild: Schilder 500/200 m, Wendemarke (Banner, Wende-Schild, Pylonen), Hinweis
+  „Wendepunkt in … m“ / „Rückweg“ (`outAndBackState`), ↶ in der Minikarte.
 - Ältere Outdoor-Fahrten ohne gespeicherte GPS-Spur (vor dieser Version importiert) werden aus Strecke und Höhe nachgebildet –
   Höhenprofil echt, Kurven nachgebildet (gekennzeichnet). Neu importierte Fahrten speichern die Spur (alle ~15 m).
 

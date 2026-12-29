@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { courseFromLegs } from "./virtualRoutes";
 import { decodeFit, encodeFitCourse } from "./fit";
 import { parseGpx, toGpx } from "./gpx";
-import { advanceVirtual, routeAt } from "./virtualRoutes";
+import { advanceVirtual, outAndBackState, routeAt, routeOutline } from "./virtualRoutes";
 import { gpxCreator, importActivityFile } from "./activityImport";
 import { isLoop, makeRouteSource, makeUserRoute, pickScenery, routeSourceLabel, sanitizeUserRoute, routePoints, simplifyTrack, trackFromElevation, virtualFromUserRoute } from "./userRoutes";
 
@@ -39,6 +39,60 @@ describe("Eigene Strecken", () => {
     const lp = makeUserRoute({ id: "r2", name: "Runde", origin: "file", points: loop });
     expect(isLoop(lp)).toBe(true);
     expect(virtualFromUserRoute(lp).description).toMatch(/Rundkurs/);
+  });
+
+  /** Fahrtrichtung, wie die Welt sie aus den Kurven aufsummiert (Grad, 0–360) */
+  const worldHeading = (v: ReturnType<typeof virtualFromUserRoute>, d: number) => {
+    const n = Math.round(d / v.profile.step);
+    let h = v.profile.heading[0]!;
+    for (let i = 1; i <= n; i++) h += v.curve[i]!;
+    return ((h % 360) + 360) % 360;
+  };
+  const angleDiff = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  const totalTurn = (v: ReturnType<typeof virtualFromUserRoute>) => v.curve.reduce((a, b) => a + b, 0);
+
+  it("A→B: Rueckweg genau in Gegenrichtung, Kehre am Wendepunkt und am Start vollstaendig", () => {
+    const v = virtualFromUserRoute(makeUserRoute({ id: "r1", name: "Zum Pass", origin: "planned", points: aToB }));
+    const L = v.lengthM / 2;
+    // Hinweg folgt der Spur
+    for (const d of [1000, 4000, 7000]) expect(angleDiff(worldHeading(v, d), v.profile.heading[Math.round(d / 10)]!)).toBeLessThan(3);
+    // Rueckweg: an jeder Stelle die Gegenrichtung des Hinwegs
+    for (const d of [500, 1000, 4000, 7000]) expect(angleDiff(worldHeading(v, 2 * L - d), worldHeading(v, d) + 180)).toBeLessThan(3);
+    // Kehre am Wendepunkt nach spaetestens 80 m fertig
+    expect(angleDiff(worldHeading(v, L + 80), worldHeading(v, L - 80) + 180)).toBeLessThan(5);
+    // eine Runde = Hin, Wende, Zurueck, Wende: zusammen eine volle Drehung (Start wieder in Startrichtung)
+    expect(Math.abs(Math.abs(totalTurn(v)) - 360)).toBeLessThan(2);
+    // keine Kehre ruckartig: hoechstens 40° je 10 m
+    expect(Math.max(...v.curve.map(Math.abs))).toBeLessThanOrEqual(40.001);
+  });
+
+  it("Wendepunkt: Markierung genau an der Wende, Hinweg/Rueckweg fuer Anzeige und Karte", () => {
+    const v = virtualFromUserRoute(makeUserRoute({ id: "r1", name: "Zum Pass", origin: "planned", points: aToB }));
+    const T = v.turnaroundM!;
+    expect(T).toBeCloseTo(v.lengthM / 2, -1);
+    expect(v.pois.find((p) => p.kind === "turnaround")?.atM).toBe(T);
+    const out = outAndBackState(v, 1000)!;
+    expect(out.phase).toBe("out");
+    expect(out.toTurnM).toBeCloseTo(T - 1000);
+    expect(out.toStartM).toBeCloseTo(v.lengthM - 1000);
+    const back = outAndBackState(v, T + 300)!;
+    expect(back.phase).toBe("back");
+    expect(back.sinceTurnM).toBeCloseTo(300);
+    expect(outAndBackState(v, v.lengthM + 10)!.phase).toBe("out"); // zweite Runde
+    // Karte: Punkt laeuft auf dem Rueckweg zurueck (gleiche Stelle wie auf dem Hinweg)
+    const o = routeOutline(v);
+    const a = o.at(2000), b = o.at(2 * T - 2000);
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(0.01);
+    expect(outAndBackState(virtualFromUserRoute(makeUserRoute({ id: "r2", name: "Runde", origin: "file", points: loop })), 500)).toBeNull();
+  });
+
+  it("Rundkurs: Schlusskurve zum Start ist in der Runde enthalten", () => {
+    const side = { len: 1500, grade: 0, turn: 0 }, corner = { len: 20, grade: 0, turn: 90 };
+    const sq = courseFromLegs([side, corner, side, corner, side, corner, side], { lat: 47.9, lon: 8.0, ele: 300, heading: 0 });
+    const v = virtualFromUserRoute(makeUserRoute({ id: "r3", name: "Quadrat", origin: "file", points: sq }));
+    expect(v.description).toMatch(/Rundkurs/);
+    // 3 Ecken in der Spur + 1 Ecke beim Uebergang Ziel → Start = 360°
+    expect(Math.abs(totalTurn(v) - 360)).toBeLessThan(3);
   });
 
   it("Physik laeuft auf der virtuellen Strecke (Anstieg langsamer als flach)", () => {

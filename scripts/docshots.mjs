@@ -104,6 +104,26 @@ try {
   }
 
   // ---- Fahren mit Simulator ----
+  if (want("ride")) {
+    // erfundene A→B-Strecke (800 m, keine echte Spur) fuer das Bild vom Wendepunkt
+    await page.evaluate(async () => {
+      const track = []; let lat = 47.9, lon = 8.0, h = 90;
+      for (let d = 0; d <= 800; d += 10) {
+        track.push([lat, lon, 400]);
+        if (d >= 500) h -= 1.5;
+        const r = (h * Math.PI) / 180;
+        lat += (10 * Math.cos(r)) / 111_320; lon += (10 * Math.sin(r)) / (111_320 * Math.cos((47.9 * Math.PI) / 180));
+      }
+      const now = Date.now();
+      const route = { id: "docs-wende", name: "Zum Bootssteg", createdAt: now, updatedAt: now, origin: "file", track, distanceM: 800, gainM: 0, scenery: "lake" };
+      await new Promise((ok, bad) => {
+        const q = indexedDB.open("rideapp");
+        q.onsuccess = () => { const tx = q.result.transaction("routes", "readwrite"); tx.objectStore("routes").put(route); tx.oncomplete = () => { q.result.close(); ok(); }; tx.onerror = bad; };
+        q.onerror = bad;
+      });
+    });
+    await page.reload(); await page.waitForTimeout(1500); await dismiss();
+  }
   await nav("Fahren");
   await page.getByRole("button", { name: /^Verbindungen öffnen/ }).click();
   const menu = page.getByRole("dialog", { name: "Verbindungen" });
@@ -141,6 +161,16 @@ try {
     await page.keyboard.press("l");
     await page.waitForTimeout(2500);
     await clipShot("ride-wattlock", page.locator(".world-wrap"));
+    await endRide();
+    // Wendepunkt einer A→B-Strecke: Hinweis im Fahrbild, Wendemarke mit Schild und Pylonen
+    await page.getByLabel("Workout wählen").selectOption("free");
+    await page.getByLabel("Strecke wählen").selectOption("user:docs-wende");
+    await page.getByRole("button", { name: /Training starten/ }).click();
+    const turnText = async () => ((await page.locator(".hud-turn").count()) ? ((await page.locator(".hud-turn").textContent()) ?? "") : "");
+    const t3 = Date.now();
+    // ~100 m vor der Wende: Banner, Schild und Pylonen ganz im Bild (ganz nah verdeckt die Zielbox das Banner)
+    while (!/Wendepunkt in (110|100|90|80) m/.test(await turnText()) && Date.now() - t3 < 240000) await page.waitForTimeout(200);
+    await clipShot("ride-turnaround", page.locator(".world-wrap"));
     await endRide();
     // Zieleinfahrt: kurzes Training, die ersten beiden Bloecke ueberspringen (N 5 s halten), kurz vor Schluss aufnehmen
     await page.getByLabel("Workout wählen").selectOption("rec-15");

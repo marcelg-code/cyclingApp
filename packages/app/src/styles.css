@@ -1018,6 +1018,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .mm-road { fill: none; stroke: rgba(0,0,0,.45); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
 .mm-line { fill: none; stroke: #c8d0e0; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .mm-start { fill: #f5f7fb; stroke: #07101f; stroke-width: 1; }
+.mm-turn circle { fill: #1f5fd6; stroke: #fff; stroke-width: 1; }
+.mm-turn text { fill: #fff; font-size: 6px; font-weight: 800; }
+.hud-turn { position: absolute; left: 50%; top: 116px; /* unter der Zielbox, ueber dem Horizont: verdeckt die Wendemarke nicht */ transform: translateX(-50%); padding: 8px 18px; border-radius: 99px; background: rgba(15,40,100,.9);
+  border: 2px solid #5b9bff; color: #fff; font-weight: 700; font-size: 1.05rem; pointer-events: none; animation: pop .25s ease-out; white-space: nowrap; }
 .mm-me { fill: #3da5ff; stroke: #fff; stroke-width: 1.6; }
 .mm-gate { fill: rgba(8,14,28,.6); stroke-width: 2.6; }
 .mm-txt { display: flex; justify-content: space-between; gap: 6px; font-size: .72rem; color: #c8d0e0; }

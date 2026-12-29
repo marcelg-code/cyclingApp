@@ -54,6 +54,7 @@ TypeScript, pnpm-Monorepo, Vite, React, Vitest. Persistenz: IndexedDB (Dexie). C
 Device Hub (KICKR, Garmin-Uhr, Tastatur) · Free Ride ERG per Tastatur · Profil (Gewicht, FTP, W/kg) · Recorder · Historie · Dashboard A (Umfang/Leistung) und B (Zeit pro Wattzone).
 
 ## Später
+Backlog: bessere Fahrt-Visualisierung mit Gebäuden u. a. aus realen Daten (z. B. OSM-Gebäude entlang eigener Strecken, nur über den lokalen Dienst).
 Multiplayer (Gruppen-Dashboard ✅ über „Gemeinsam fahren“, dann gemeinsames Workout, dann virtuelle Strecke über WebSocket-Räume). Erledigt: FIT-Export (Tagebuch + Handy), Workout-Builder, CTL/ATL/TSB, FTP-Test, FIT-Import, GPX + Physik-Modell, SIM-Modus, Trainingsdatei-Import (ZWO/MRC/ERG), geplante Einheiten (intervals.icu/TrainingPeaks).
 
 ## Reihenfolge

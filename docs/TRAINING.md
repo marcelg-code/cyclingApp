@@ -132,11 +132,17 @@ Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt i
 
 ![Zusammenfassung nach der Fahrt](images/ride-summary.jpg)
 
-- **Zusammenfassung als Fenster** direkt nach dem Speichern: Zeit, km, TSS und kJ groß; Ø Leistung, NP, IF, Herzfrequenz, Trittfrequenz,
-  Höhenmeter; **Highlights** (neue Bestwerte, beste Werte seit 90 Tagen, meiste Belastung/längste Fahrt seit 30 Tagen, präzise gefahren);
-  **Verlauf** als Säulen je Abschnitt in der Zonenfarbe mit dem Ziel als Linie; Zeit in Zonen; **Plan gegen Ist** (Belastungen und Rest je
-  Ø Leistung gegen Ø Ziel); **Form morgen** (TSB nach dieser Fahrt, Fitness-Zuwachs) und die Bilanz (Tropfen, Level, Wochenziel,
-  Challenges). Dahinter liegt die ausführliche Analyse im Tagebuch. Logik: `core/rideReview.ts`, Fenster: `app/diary/RideSummaryDialog.tsx`.
+- **Zusammenfassung als Fenster** direkt nach dem Speichern. Oben steht ein Kopf in der Farbe der Trainingsart: Ring mit dem Anteil im
+  Zielkorridor, Status („Training geschafft ✓“, „FTP-Test ausgewertet“ …) und groß Zeit, km, TSS und kJ. Darunter folgen:
+  - **Highlights**: neue Bestwerte gesammelt in einer Plakette mit Wert und Steigerung je Zeitfenster, dazu die besten Werte seit 90 Tagen,
+    die meiste Belastung bzw. längste Fahrt seit 30 Tagen und „präzise gefahren“.
+  - **Verlauf** als Fläche, deren Farbe der Leistungszone folgt. Das Ziel ist eine weiße Linie, die FTP eine gestrichelte. Mit der Maus
+    zeigt er Zeit, Watt und Ziel.
+  - **Karten**: Leistung (Ø, NP, IF, Max, HF, Kadenz, Tempo), Zeit in Zonen als Balken, **Plan gegen Ist** (Belastungen und Rest, je Ø
+    Leistung gegen Ø Ziel auf einer Skala) und **Form morgen** (TSB auf der Form-Skala, heute früh als Kreis, Fitness-Zuwachs).
+  - **Bilanz** unten: Tropfen, Level-Balken, Challenges und der Sprung zur ausführlichen Analyse im Tagebuch.
+
+  Logik: `core/rideReview.ts`, Fenster: `app/diary/RideSummaryDialog.tsx`.
 - **FTP nach einem FTP-Test:** Nach Rampentest (75 % der besten Minute), 20-min-Test (95 %) oder 2 × 8 min (90 % vom Mittel beider Blöcke)
   zeigt das Fenster die neue FTP mit Unterschied zur bisherigen und **„FTP übernehmen“**. Übernommen gilt sie ab heute (neuer Eintrag im
   FTP-Verlauf, Zonen und Trainings passen sich an); die Testfahrt selbst behält ihre FTP. Unplausible Werte (±50 %, zu kurz gefahren)

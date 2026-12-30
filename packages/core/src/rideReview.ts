@@ -84,7 +84,11 @@ export function planVsActual(power: ArrayLike<number>, target: ArrayLike<number 
   return { work: out(acc.work), easy: out(acc.easy) };
 }
 
-export interface Highlight { icon: string; text: string; kind: "pr" | "best90" | "volume" | "precision" }
+export interface Highlight {
+  icon: string; text: string; kind: "pr" | "best90" | "volume" | "precision";
+  /** Bei Bestwerten: Zeitfenster (z. B. "5 min"), Watt und Steigerung gegenueber dem bisherigen Wert (0 = erster Wert). */
+  effort?: { label: string; watts: number; gain: number };
+}
 const HIGHLIGHT_WINDOWS = [5, 60, 300, 1200, 3600];
 const winLabel = (s: number) => (s < 60 ? `${s} s` : `${s / 60} min`);
 
@@ -102,8 +106,9 @@ export function rideHighlights(ride: RideRecord, rides: readonly RideRecord[]): 
       const v = ride.summary.bestEfforts[w];
       if (v == null) continue;
       const a = all[w]?.watts ?? 0, b = d90[w]?.watts ?? 0;
-      if (Math.round(v) >= Math.round(a) + 1) out.push({ icon: "🏆", kind: "pr", text: a ? `Neuer Bestwert ${winLabel(w)}: ${Math.round(v)} W (+${Math.round(v - a)} W)` : `Erster Bestwert ${winLabel(w)}: ${Math.round(v)} W` });
-      else if (b && Math.round(v) >= Math.round(b) + 1) out.push({ icon: "📈", kind: "best90", text: `Beste ${winLabel(w)} seit 90 Tagen: ${Math.round(v)} W` });
+      const effort = (prev: number) => ({ label: winLabel(w), watts: Math.round(v), gain: prev ? Math.round(v - prev) : 0 });
+      if (Math.round(v) >= Math.round(a) + 1) out.push({ icon: "🏆", kind: "pr", effort: effort(a), text: a ? `Neuer Bestwert ${winLabel(w)}: ${Math.round(v)} W (+${Math.round(v - a)} W)` : `Erster Bestwert ${winLabel(w)}: ${Math.round(v)} W` });
+      else if (b && Math.round(v) >= Math.round(b) + 1) out.push({ icon: "📈", kind: "best90", effort: effort(b), text: `Beste ${winLabel(w)} seit 90 Tagen: ${Math.round(v)} W` });
     }
   }
   const month = others.filter((r) => r.startedAt < ride.startedAt && r.startedAt >= ride.startedAt - 30 * DAY && r.source !== "demo");

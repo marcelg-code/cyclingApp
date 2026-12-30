@@ -60,6 +60,10 @@ describe("Highlights", () => {
       "Neuer Bestwert 1 min: 460 W (+10 W)", "Beste 5 min seit 90 Tagen: 315 W",
       "Meiste Belastung seit 30 Tagen: TSS 95", "Längste Fahrt seit 30 Tagen", "Präzise gefahren: 94 % im Zielkorridor",
     ]);
+    const full = rideHighlights(r, [...hist, r]);
+    expect(full[0]!.effort).toEqual({ label: "1 min", watts: 460, gain: 10 });
+    expect(full[1]!.effort).toEqual({ label: "5 min", watts: 315, gain: 5 });
+    expect(full[2]!.effort).toBeUndefined();
   });
   it("Outdoor zählt nicht für Bestwerte; Gleichstand ist kein Bestwert", () => {
     expect(rideHighlights(ride("o", 0, { bests: { 60: 999 }, source: "outdoor" }), hist).some((x) => x.kind === "pr")).toBe(false);

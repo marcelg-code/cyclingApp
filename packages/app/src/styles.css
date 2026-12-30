@@ -1018,6 +1018,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .mm-road { fill: none; stroke: rgba(0,0,0,.45); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
 .mm-line { fill: none; stroke: #c8d0e0; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .mm-start { fill: #f5f7fb; stroke: #07101f; stroke-width: 1; }
+.mm-lm { font-size: 6.5px; pointer-events: auto; cursor: default; }
+.hud-turn.hud-landmark { background: rgba(10, 16, 30, 0.8); border-color: rgba(255, 255, 255, 0.3); font-weight: 600; }
 .mm-turn circle { fill: #1f5fd6; stroke: #fff; stroke-width: 1; }
 .mm-turn text { fill: #fff; font-size: 6px; font-weight: 800; }
 .hud-turn { position: absolute; left: 50%; top: 116px; /* unter der Zielbox, ueber dem Horizont: verdeckt die Wendemarke nicht */ transform: translateX(-50%); padding: 8px 18px; border-radius: 99px; background: rgba(15,40,100,.9);
@@ -1183,6 +1185,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .world-city .elev-spark { background: linear-gradient(#050816, #1c2550); } .world-city .elev-spark path { fill: #4a4f6a; }
 .world-alpine .elev-spark path { fill: #7b8a7a; }
 .world-forest .elev-spark path { fill: #2f7a3c; }
+.ri-env { color: var(--muted); margin-top: 4px; line-height: 1.5; }
+.ri-env-label { color: var(--text); font-weight: 600; }
+.ri-env-hl { color: var(--text); }
+.ri-env .bad-text { color: var(--bad); }
+.ri-env .btn.link { margin-left: 8px; padding: 1px 8px; }
 .ri-world { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); margin-top: 4px; }
 .ri-world select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 

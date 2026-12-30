@@ -190,9 +190,9 @@ export const MAX_QUERY_POINTS = 3000;
 
 /**
  * Linie fuer die Abfrage der Wege: ohne die ersten/letzten 500 m (Wohnort bleibt privat),
- * vereinfacht (Douglas-Peucker, Abweichung < 8 m, notfalls groeber bis max. 3000 Punkte), auf ~1 m gerundet.
+ * vereinfacht (Douglas-Peucker, Abweichung < tolM, Standard 8 m, notfalls groeber bis max. 3000 Punkte), auf ~1 m gerundet.
  */
-export function surfaceQueryLine(points: readonly TrackPoint[], trimM = PRIVACY_TRIM_M): LatLon[] {
+export function surfaceQueryLine(points: readonly TrackPoint[], trimM = PRIVACY_TRIM_M, tolM = 8): LatLon[] {
   if (points.length < 2) return [];
   const d = cumulativeDistance(points as TrackPoint[]);
   const total = d[d.length - 1]!;
@@ -201,7 +201,7 @@ export function surfaceQueryLine(points: readonly TrackPoint[], trimM = PRIVACY_
   if (inner.length < 2) return [];
   const lat0 = inner[0]!.lat, kx = 111_320 * Math.cos((lat0 * Math.PI) / 180), ky = 110_540;
   const xy = inner.map((p) => [(p.lon - inner[0]!.lon) * kx, (p.lat - lat0) * ky] as const);
-  let tol = 8, keep = douglasPeucker(xy, tol);
+  let tol = tolM, keep = douglasPeucker(xy, tol);
   while (keep.length > MAX_QUERY_POINTS) { tol *= 2; keep = douglasPeucker(xy, tol); }
   const r5 = (v: number) => Math.round(v * 1e5) / 1e5;
   return keep.map((i) => [r5(inner[i]!.lat), r5(inner[i]!.lon)]);

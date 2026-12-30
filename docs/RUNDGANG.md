@@ -96,6 +96,14 @@ Minikarte ist die Wende als ↶ markiert und der Punkt läuft den Weg zurück. A
 
 ![Wendepunkt einer A→B-Strecke](images/ride-turnaround.jpg)
 
+**Echte Umgebung** bei eigenen Strecken: Die Desktop-App holt Gebäude, Kirchen, Burgen, Denkmäler, Brunnen, Parks, Wald, Felder,
+Wasser, Brücken, Windräder und Türme aus OpenStreetMap und zeichnet sie einfach, aber erkennbar an ihre echte Stelle – mit Namensschildern
+und dem Hinweis „⛪ St. Martin · rechts in 70 m“. Start und Ziel (je 500 m) bleiben privat. Die Bilder zeigen eine erfundene Ortschaft:
+
+| Durchs Dorf | Felder, Burg und Windräder |
+|---|---|
+| ![Echte Umgebung: Dorf mit Kirche und Brunnen](images/ride-surroundings.jpg) | ![Echte Umgebung: Burg und Windrad](images/ride-landmarks.jpg) |
+
 Rechts oben steht im Training die **Restzeit** („Rest · von 1:00:00“), die gefahrene Zeit klein darüber; in der freien Fahrt die Fahrzeit.
 
 Links: **Gemeinsam fahren** – verbundene Mitglieder, die gerade fahren, mit ihrer Strecke (📍). Schon vor dem Start siehst du, wer
@@ -228,6 +236,9 @@ Unten zeigt der Balken, wie viel Asphalt, Pflaster, Schotter oder Naturweg die T
 „GPX von Komoot“ oder „FIT-Datei von Wahoo“ – daneben „bei Wahoo“, wenn die Strecke schon an den Radcomputer geschickt wurde.
 
 ![Meine Strecken mit Herkunft](images/my-routes.jpg)
+
+Darunter steht je Strecke, was die **echte Umgebung** enthält („🏘️ Echte Umgebung: 🏠 312 Gebäude · ⛪ 9 Wahrzeichen · Wald 38 % ·
+unterwegs: …“) – neue Strecken laden sie automatisch, „Laden“/„Aktualisieren“ holt sie neu.
 
 ## Outdoor: Analyse mit Wetter und Untergrund
 Datum und Startzeit wählen – Temperatur, Luftdruck und Wind kommen von Open-Meteo (Vorhersage oder Archiv) und bleiben anpassbar.

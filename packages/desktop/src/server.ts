@@ -13,7 +13,7 @@ import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStor
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
 import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterCurves, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
-import { SurfaceService, WeatherService } from "./outdoorServices";
+import { SurfaceService, SurroundingsService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
@@ -62,6 +62,7 @@ export interface ServerOptions {
   /** fuer Tests: Wetter (Open-Meteo) und Untergrund (Overpass) mit Mock-Servern */
   weather?: WeatherService;
   surface?: SurfaceService;
+  surroundings?: SurroundingsService;
   /** fuer Tests: intervals.icu-Client und Zwift-Standardorte */
   intervals?: IntervalsClient;
   zwiftDirs?: string[];
@@ -119,6 +120,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const planner = o.planner ?? new RoutePlanner();
   const weather = o.weather ?? new WeatherService();
   const surface = o.surface ?? new SurfaceService();
+  const surroundings = o.surroundings ?? new SurroundingsService();
   const backups = new BackupStore(o.backupDir ?? join(o.dataDir, "backups"), o.protector);
   const intervals = o.intervals ?? new IntervalsClient();
   const intervalsSecrets = new SecretStore<IntervalsSecrets & { name?: string }>(join(o.dataDir, "intervals.secrets.json"), o.protector);
@@ -283,6 +285,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const ways = await surface.ways(b.line);
       log(`Untergrund geladen (${Array.isArray(b.line) ? b.line.length : 0} Punkte, ${ways.length} Wege).`);
       return send(res, 200, { ways });
+    }
+
+    // Outdoor: Umgebung fuer die virtuelle Welt (Gebaeude, Wahrzeichen, Flaechen) entlang der gekuerzten Linie; keine Koordinaten ins Log
+    if (m === "POST" && path === "/api/outdoor/surroundings") {
+      const b = await readJson(req);
+      const features = await surroundings.features(b.line);
+      log(`Umgebung geladen (${Array.isArray(b.line) ? b.line.length : 0} Punkte, ${features.length} Objekte).`);
+      return send(res, 200, { features });
     }
 
     if (m === "GET" && path === "/api/status") return send(res, 200, await status());

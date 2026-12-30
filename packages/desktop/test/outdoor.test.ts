@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AesFileKeyProtector } from "../src/secrets";
 import { startServer, type RunningServer } from "../src/server";
-import { SurfaceService, WeatherService, validDay } from "../src/outdoorServices";
+import { SurfaceService, SurroundingsService, WeatherService, cleanTag, validDay } from "../src/outdoorServices";
 import { USER_AGENT } from "../src/mapServices";
 import type { StaticSource } from "../src/static";
 
@@ -31,6 +31,26 @@ async function startMock() {
     if (url.pathname === "/forecast" || url.pathname === "/archive") {
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ hourly: hourly(url.searchParams.get("start_date")!) }));
+    }
+    if (url.pathname === "/overpass-env") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({
+        elements: [
+          { type: "node", id: 10, lat: 48.0001, lon: 8.0002, tags: { amenity: "place_of_worship", religion: "christian", name: "St.\u202e Martin\u0007", phone: "+49 123", "addr:street": "Kirchweg" } },
+          { type: "node", id: 11, lat: 48.0, lon: 8.0, tags: { "contact:email": "x@example.com", name: "Nur Name" } },
+          { type: "node", id: 12, lat: 200, lon: 8, tags: { natural: "tree" } },
+          { type: "way", id: 20, tags: { building: "house", "building:levels": "2", height: "<b>", "building:colour": "#ABCDEF", operator: "Firma" }, geometry: [{ lat: 48.0001234567, lon: 8.0001 }, { lat: 48.0002, lon: 8.0001 }, { lat: 48.0002, lon: 8.0002 }, { lat: 48.0001234567, lon: 8.0001 }] },
+          { type: "way", id: 20, tags: { building: "house" }, geometry: [{ lat: 48, lon: 8 }, { lat: 48.1, lon: 8 }] },
+          { type: "way", id: 21, tags: { building: "yes" }, geometry: [{ lat: 48, lon: 8 }] },
+          { type: "relation", id: 30, tags: { landuse: "forest", type: "multipolygon", name: "Hardt" }, members: [
+            { type: "way", ref: 1, role: "outer", geometry: [{ lat: 48, lon: 8 }, { lat: 48.01, lon: 8 }, { lat: 48.01, lon: 8.01 }] },
+            { type: "way", ref: 2, role: "outer", geometry: [{ lat: 48.01, lon: 8.01 }, { lat: 48, lon: 8 }] },
+            { type: "node", ref: 3, role: "label", lat: 48, lon: 8 },
+          ] },
+          { type: "relation", id: 31, tags: { landuse: "forest" } },
+          { type: "area", id: 40, tags: { landuse: "forest" } },
+        ],
+      }));
     }
     if (url.pathname === "/redirect") { res.writeHead(302, { Location: "https://example.com/" }); return res.end(); }
     if (url.pathname === "/overpass") {
@@ -64,6 +84,7 @@ describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
       port: 0, dataDir: dir, staticSource, protector: new AesFileKeyProtector(join(dir, "k.key")),
       weather: new WeatherService(fetch, { forecast: `${mock.base}/forecast`, archive: `${mock.base}/archive` }, true, () => NOW),
       surface: new SurfaceService(fetch, `${mock.base}/overpass`, true, 10),
+      surroundings: new SurroundingsService(fetch, `${mock.base}/overpass-env`, true, 10),
     });
   });
   afterAll(async () => { await srv.close(); await mock.close(); await rm(dir, { recursive: true, force: true }); });
@@ -135,7 +156,53 @@ describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
     expect((await api("/api/outdoor/surface", { line: Array.from({ length: 3001 }, (_, i) => [48, 8 + i / 1e4]) })).status).toBe(400);
   });
 
+  it("Umgebung: nur mit Token/gleicher Herkunft, Eingaben geprüft", async () => {
+    const n = mock.calls.length;
+    expect((await fetch(`${srv.origin}/api/outdoor/surroundings`, { method: "POST", body: JSON.stringify({ line: [[48, 8], [48, 8.1]] }), headers: { "Content-Type": "application/json" } })).status).toBe(401);
+    expect((await api("/api/outdoor/surroundings", { line: [[48, 8], [48, 8.1]] }, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await api("/api/outdoor/surroundings", { line: [[48, 8]] })).status).toBe(400);
+    expect((await api("/api/outdoor/surroundings", { line: [[48, 8], [91, 8]] })).status).toBe(400);
+    expect((await api("/api/outdoor/surroundings", { line: Array.from({ length: 3001 }, (_, i) => [48, 8 + i / 1e4]) })).status).toBe(400);
+    expect(mock.calls.length).toBe(n);
+  });
+
+  it("Umgebung: Overpass-Abfrage, nur erlaubte Tags, Namen bereinigt, Geometrie geprüft", async () => {
+    const r = await api("/api/outdoor/surroundings", { line: [[48.0, 8.0], [48.0, 8.02]] });
+    expect(r.status).toBe(200);
+    const { features } = await r.json() as { features: { id: number; type: string; tags: Record<string, string>; pt?: number[]; geom?: number[][]; rings?: number[][][] }[] };
+    expect(features.map((f) => `${f.type}${f.id}`)).toEqual(["node10", "way20", "relation30"]);
+    expect(features[0]).toEqual({ id: 10, type: "node", tags: { amenity: "place_of_worship", religion: "christian", name: "St. Martin" }, pt: [48.0001, 8.0002] });
+    expect(features[1]!.tags).toEqual({ building: "house", "building:levels": "2", "building:colour": "#ABCDEF" }); // height ungueltig, operator weg
+    expect(features[1]!.geom![0]).toEqual([48.000123, 8.0001]);
+    expect(features[2]!.rings).toHaveLength(2);
+    expect(features[2]!.tags).toEqual({ landuse: "forest", name: "Hardt" });
+    const c = mock.calls.filter((x) => x.path === "/overpass-env").at(-1)!;
+    expect(c.ua).toBe(USER_AGENT);
+    const q = new URLSearchParams(c.body).get("data")!;
+    expect(q).toContain("is_in(48,8)->.inside");
+    expect(q).toContain('wr(around:60,48,8,48,8.02)["building"]');
+    expect(q).toContain('nwr(around:650,48,8,48,8.02)["generator:source"="wind"]');
+    expect(q).toContain("rel.all;out geom qt;");
+    expect(SurroundingsService.query([[48, 8], [48.1, 8.1]])).toBe(q.replace(/48,8,48,8\.02/g, "48,8,48.1,8.1").replace("is_in(48,8)", "is_in(48,8)"));
+    // Cache
+    const k = mock.calls.length;
+    await api("/api/outdoor/surroundings", { line: [[48.0, 8.0], [48.0, 8.02]] });
+    expect(mock.calls.length).toBe(k);
+  });
+
+  it("Umgebung: Tag-Werte", () => {
+    expect(cleanTag("name", "  Burg\u200b Hohen\u0000stein ")).toBe("Burg Hohenstein");
+    expect(cleanTag("name", "x".repeat(80))).toHaveLength(60);
+    expect(cleanTag("height", "12.5 m")).toBe("12.5 m");
+    expect(cleanTag("height", "12;DROP")).toBeNull();
+    expect(cleanTag("building:colour", "light grey")).toBe("light grey");
+    expect(cleanTag("building:colour", "url(x)")).toBeNull();
+    expect(cleanTag("building", "<script>")).toBeNull();
+    expect(cleanTag("building", 5)).toBeNull();
+  });
+
   it("nur erlaubte Hosts, keine Umleitungen", async () => {
+    await expect(new SurroundingsService(fetch, "https://evil.example/api/interpreter").features([[48, 8], [48, 8.1]])).rejects.toThrow(/Host nicht erlaubt/);
     await expect(new WeatherService(fetch, { forecast: "https://evil.example/forecast", archive: "https://evil.example/a" }, false, () => NOW).get(48, 8, "2026-07-11", "2026-07-11")).rejects.toThrow(/Host nicht erlaubt/);
     await expect(new SurfaceService(fetch, "http://overpass-api.de/api/interpreter").ways([[48, 8], [48, 8.1]])).rejects.toThrow(/Host nicht erlaubt/);
     await expect(new WeatherService(fetch, { forecast: `${mock.base}/redirect`, archive: `${mock.base}/redirect` }, true, () => NOW).get(48, 8, "2026-07-11", "2026-07-11")).rejects.toThrow(/nicht erreichbar/);

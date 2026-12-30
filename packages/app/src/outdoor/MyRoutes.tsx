@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { SCENERY_LABEL, isLoop, routeSourceLabel, type Scenery, type UserRoute } from "@rideapp/core";
+import { COVER_LABEL, SCENERY_LABEL, isLoop, routeSourceLabel, type Scenery, type UserRoute } from "@rideapp/core";
 import { backfillRouteSources, deleteRoute, renameRoute, setRouteScenery } from "../db";
 import { useUserRoutes } from "../useLive";
 import { desktopApi, isDesktop, type WahooStatus } from "../desktop/api";
 import { exportRouteFit, exportRouteGpx, sendRouteToWahoo } from "./routeActions";
 import { fmtNum } from "../theme";
+import { loadSurroundings, useSurroundingsState } from "./surroundings";
 
 const ORIGIN: Record<UserRoute["origin"], string> = { planned: "Geplant", ride: "Outdoor-Fahrt", file: "Datei" };
 
@@ -23,6 +24,38 @@ export function TrackPreview({ track, w = 120, h = 72 }: { track: UserRoute["tra
       <path d={d} fill="none" stroke="#3da5ff" strokeWidth={2} strokeLinejoin="round" />
       {pts[0] && <circle cx={ox + (pts[0][1] * k - minX) * s} cy={h - oy - (pts[0][0] - minY) * s} r={3} fill="#33d17a" />}
     </svg>
+  );
+}
+
+/**
+ * Echte Umgebung einer Strecke: Stand, Zahlen, bekannteste Orte; Laden/Aktualisieren ueber den lokalen Dienst.
+ * Neue Strecken laden sie automatisch; aeltere auf Knopfdruck.
+ */
+export function SurroundingsLine({ r }: { r: UserRoute }) {
+  const st = useSurroundingsState(r.id);
+  const info = r.surroundings;
+  const desk = isDesktop();
+  if (r.synthetic || (!desk && !info)) return null;
+  const n = (v: number, one: string, many: string) => `${fmtNum(v, 0)} ${v === 1 ? one : many}`;
+  const parts = info ? [
+    info.buildings ? `🏠 ${n(info.buildings, "Gebäude", "Gebäude")}` : null,
+    info.landmarks ? `⛪ ${n(info.landmarks, "Wahrzeichen", "Wahrzeichen")}` : null,
+    info.bridges ? `🌉 ${n(info.bridges, "Brücke", "Brücken")}` : null,
+    info.trees ? `🌳 ${n(info.trees, "Baum", "Bäume")}` : null,
+    ...info.cover.slice(0, 3).map((c) => `${COVER_LABEL[c.cls]} ${c.pct} %`),
+  ].filter(Boolean) : [];
+  return (
+    <div className="ri-env small" title="Aus OpenStreetMap über den lokalen Dienst. Gesendet wird nur die Streckenlinie ohne Start und Ziel (je 500 m) – dort zeigt die Welt die gewählte Landschaft.">
+      <span className="ri-env-label">🏘️ Echte Umgebung:</span>{" "}
+      {st?.busy ? <span className="muted">wird geladen …</span>
+        : info ? (parts.length ? <span>{parts.join(" · ")}</span> : <span className="muted">nichts gefunden (Start/Ziel je 500 m bleiben privat)</span>)
+        : st?.error ? <span className="bad-text">{st.error}</span>
+        : <span className="muted">noch nicht geladen</span>}
+      {info && info.highlights.length > 0 && !st?.busy && <span className="ri-env-hl"> · unterwegs: {info.highlights.join(", ")}</span>}
+      {desk && !st?.busy && (
+        <button className="btn sm link" onClick={() => void loadSurroundings(r).catch(() => {})}>{info ? "Aktualisieren" : "Laden"}</button>
+      )}
+    </div>
   );
 }
 
@@ -73,6 +106,7 @@ export function MyRoutes({ onRide, onEdit, onAnalyse }: { onRide: (routeId: stri
                   : <span className="chip">{ORIGIN[r.origin]}</span>}
                 {r.synthetic && <span className="chip" title="Für diese Fahrt lag keine GPS-Spur vor – Höhenprofil echt, Kurven nachgebildet">Kurven nachgebildet</span>}
                 {r.wahoo && <span className="chip ok" title={new Date(r.wahoo.at).toLocaleString("de-DE")}>bei Wahoo</span>}</small>
+              <SurroundingsLine r={r} />
               <label className="ri-world small">Welt{" "}
                 <select value={r.scenery ?? ""} onChange={(e) => void setRouteScenery(r.id, (e.target.value || undefined) as Scenery | undefined)} aria-label={`Welt für ${r.name}`}>
                   <option value="">Automatisch (passend zum Gelände)</option>

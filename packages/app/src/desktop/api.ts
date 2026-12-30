@@ -1,4 +1,4 @@
-import type { LiveUpdate, OsmWay, PersonalStats, RideDetail, WeatherHour } from "@rideapp/core";
+import type { LiveUpdate, OsmFeature, OsmWay, PersonalStats, RideDetail, WeatherHour } from "@rideapp/core";
 /**
  * Client fuer den lokalen RideApp-Dienst (nur in der Desktop-App vorhanden).
  * Der Browser kennt nur ein Sitzungs-Token fuer 127.0.0.1 – Strava-Secret und -Tokens bleiben im Dienst.
@@ -154,6 +154,9 @@ export const desktopApi = {
   /** OSM-Wege entlang der Linie (ohne Start/Ziel, siehe surfaceQueryLine) */
   outdoorSurface: (line: [number, number][]) =>
     call<{ ways: OsmWay[] }>("/api/outdoor/surface", { method: "POST", body: JSON.stringify({ line }) }),
+  /** Gebaeude, Wahrzeichen, Flaechen entlang der Linie fuer die virtuelle Welt (ohne Start/Ziel, siehe surroundingsQueryLine) */
+  outdoorSurroundings: (line: [number, number][]) =>
+    call<{ features: OsmFeature[] }>("/api/outdoor/surroundings", { method: "POST", body: JSON.stringify({ line }) }),
   communityStatus: () => call<CommunityStatus>("/api/community/status"),
   communityJoin: (b: { url: string; invite: string; displayName: string; avatar?: CommunityAvatar }) =>
     call<CommunityStatus & { recoveryCode: string }>("/api/community/join", { method: "POST", body: JSON.stringify(b) }),

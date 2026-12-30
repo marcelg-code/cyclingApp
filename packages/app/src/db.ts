@@ -2,7 +2,7 @@ import Dexie, { type Table } from "dexie";
 import {
   sanitizeWorkouts,
   WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type Achievement, type IndoorRideFile, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
+  type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
 export interface StoredStreams {
@@ -30,6 +30,8 @@ class RideDb extends Dexie {
   routes!: Table<UserRoute, string>;
   tracks!: Table<StoredTrack, string>;
   achievements!: Table<StoredAchievement, string>;
+  /** Echte Umgebung je eigener Strecke (aus OpenStreetMap, jederzeit neu ladbar – nicht in der Sicherung) */
+  surroundings!: Table<RouteSurroundings, string>;
   constructor() {
     super("rideapp");
     this.version(1).stores({ rides: "id, startedAt, category, source", streams: "rideId" });
@@ -42,6 +44,8 @@ class RideDb extends Dexie {
     this.version(4).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at" });
     // v5: Erfolge je Fahrt abfragbar (Bilanz nach der Fahrt)
     this.version(5).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at, rideId" });
+    // v6: echte Umgebung eigener Strecken (Gebaeude, Wahrzeichen, Flaechen)
+    this.version(6).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId", achievements: "key, at, rideId", surroundings: "routeId" });
   }
 }
 
@@ -118,7 +122,7 @@ export async function deleteRide(id: string) {
 
 // ---------- Eigene Strecken ----------
 export const saveRoute = (r: UserRoute) => db.routes.put({ ...r, updatedAt: Date.now() });
-export const deleteRoute = (id: string) => db.routes.delete(id);
+export const deleteRoute = (id: string) => db.transaction("rw", db.routes, db.surroundings, async () => { await db.routes.delete(id); await db.surroundings.delete(id); });
 /** Welt einer eigenen Strecke waehlen (leer = automatisch passend zum Gelaende). */
 export const setRouteScenery = (id: string, scenery: Scenery | undefined) => db.routes.update(id, { scenery, updatedAt: Date.now() });
 export const renameRoute = (id: string, name: string) => db.routes.update(id, { name: name.trim().slice(0, 80) || "Meine Strecke", updatedAt: Date.now() });

@@ -3,6 +3,7 @@ import { db, newId, saveRoute } from "../db";
 import { downloadFile } from "../backup";
 import { bytesToB64 } from "../fileBytes";
 import { desktopApi } from "../desktop/api";
+import { autoLoadSurroundings } from "./surroundings";
 
 const fileName = (r: UserRoute, ext: string) => `${r.name.replace(/[^A-Za-z0-9ÄÖÜäöüß _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "Strecke"}.${ext}`;
 
@@ -12,6 +13,7 @@ export async function saveAsRoute(o: { name: string; origin: RouteOrigin; points
   const r = makeUserRoute({ id: o.id ?? newId(), name: o.name, origin: o.origin, points: o.points, waypoints: o.waypoints, roundTrip: o.roundTrip, surfaces: o.surfaces, source: o.source });
   const merged: UserRoute = prev ? { ...r, createdAt: prev.createdAt } : r; // beim Bearbeiten: Wahoo-Verknuepfung verfaellt (Strecke geaendert)
   await saveRoute(merged);
+  autoLoadSurroundings(merged); // neue/geaenderte Spur: echte Umgebung im Hintergrund laden
   return merged;
 }
 

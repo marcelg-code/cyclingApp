@@ -87,7 +87,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter; Punkte umordnen und dazwischen einfügen; erlaubte Untergründe wählen, z. B. nur Asphalt),
-  Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren** (A→B-Strecken hin und zurück mit sichtbarem Wendepunkt im Fahrbild und in der Minikarte)
+  Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren** (A→B-Strecken hin und zurück mit sichtbarem Wendepunkt im Fahrbild und in der Minikarte) mit **echter Umgebung** aus OpenStreetMap: Gebäude, Kirchen, Burgen, Denkmäler, Brunnen, Parks, Wald, Wasser, Brücken und Windräder an ihrer echten Stelle, mit Namen und Hinweis „⛪ St. Martin · rechts in 70 m“ (Start/Ziel je 500 m bleiben privat)
   (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren; **Herkunft je Strecke** (z. B. „Fahrt mit Wahoo · ELEMNT BOLT“, „GPX von Komoot“) ([docs/OUTDOOR.md](docs/OUTDOOR.md))
 
 ## Für Nutzer: Installation unter Windows

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type PlacedSurroundings, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { hash, hex, mix } from "./worldColors";
+import { bucketRows, clearRows, coverClassAt, coverGround, coverObjects, drawLabels, drawRow, type SurroundCtx } from "./worldSurroundings";
 
 /**
  * Pseudo-3D-Welt: Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke (Geometrie aus core/worldView).
@@ -8,6 +10,8 @@ import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, l
  * - Strasse vom Fahrer aus aufsummiert (roadAhead): Fahrer steht immer auf der Strassenmitte, Bild aendert sich stetig
  * - Hoehen ueberhoeht (visualHeight/visualSlope): jeder Abschnitt hat die scheinbare Steigung seiner echten Steigung; am Berg Wiegetritt
  * - Schraeglage physikalisch (leanAngle, tan φ = v²κ/g)
+ * - Eigene Strecken mit echter Umgebung (OpenStreetMap): Gebaeude, Wahrzeichen, Baeume, Bruecken, Flaechen links/rechts
+ *   (worldSurroundings.ts); Himmel, Strasse und Horizont bleiben aus der gewaehlten Welt
  * Gezeichnet wird von hinten nach vorne (Maleralgorithmus), Nebel blendet die Ferne aus.
  */
 interface Props {
@@ -26,6 +30,8 @@ interface Props {
   gate?: { remainingSec: number; color: string; label: string; finish?: boolean } | null;
   /** Ziel erreicht: Konfetti (nicht bei reduzierter Bewegung) */
   celebrate?: boolean;
+  /** Echte Umgebung der Strecke (auf die Runde gelegt) */
+  surroundings?: PlacedSurroundings | null;
 }
 
 /** Hoechster Richtungswinkel, der gezeichnet wird – Kehren laufen seitlich aus dem Bild statt rueckwaerts. */
@@ -39,30 +45,6 @@ const ROAD = 4.2;       // halbe Strassenbreite m
 const CAM_H = 3.0;      // Kamerahoehe ueber dem Boden unter dem Fahrer m (etwas erhoeht: Kurven sind frueher zu sehen)
 const RIDER_FROM_BOTTOM = 8; // Fahrer steht so viele px ueber dem unteren Rand – genau dort liegt die Strasse unter ihm
 
-type RGB = [number, number, number];
-// Farben werden pro Frame hundertfach gebraucht: geparst und gemischt nur einmal (Nebel in 64 Stufen – unsichtbarer Unterschied)
-const hexCache = new Map<string, RGB>();
-const hex = (h: string): RGB => {
-  let c = hexCache.get(h);
-  if (!c) { c = [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; hexCache.set(h, c); }
-  return c;
-};
-// Cache je Farbobjekt (hex() liefert immer dasselbe Array) – keine Schluessel-Strings pro Aufruf
-const mixCache = new WeakMap<RGB, WeakMap<RGB, string[]>>();
-const mix = (a: RGB, b: RGB, t: number) => {
-  const q = Math.round(Math.max(0, Math.min(1, t)) * 64);
-  let byB = mixCache.get(a);
-  if (!byB) { byB = new WeakMap(); mixCache.set(a, byB); }
-  let arr = byB.get(b);
-  if (!arr) { arr = []; byB.set(b, arr); }
-  let c = arr[q];
-  if (!c) {
-    const u = q / 64;
-    c = arr[q] = `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)},${Math.round(a[1] + (b[1] - a[1]) * u)},${Math.round(a[2] + (b[2] - a[2]) * u)})`;
-  }
-  return c;
-};
-const hash = (k: number) => { let x = (k * 2654435761) >>> 0; x ^= x >>> 13; x = Math.imul(x, 1274126177) >>> 0; return (x >>> 0) / 4294967296; };
 
 type Obj = "tree" | "conifer" | "palm" | "cactus" | "building";
 type Far = "hills" | "snowy" | "islands" | "mesa" | "skyline";
@@ -99,12 +81,12 @@ const STARS = [0.45, 0.7, 0.95].map((a, k) => ({
   pts: Array.from({ length: 24 }, (_, i) => [hash(k * 100 + i * 3 + 1), hash(k * 100 + i * 3 + 2) * 0.9] as const),
 }));
 
-export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate, celebrate }: Props) {
+export function World({ route, distM, speedMs, cadence, color, moving, look, bike, gate, celebrate, surroundings }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const state = useRef({
     follow: new DistanceFollower(), speedMs, cadence, color, moving, route, crank: 0, bgShift: 0, lean: 0, climb: 0, pitch: 0, wind: 0,
     look: look ?? DEFAULT_RIDER, bike: bike ?? DEFAULT_BIKE, gate: gate ?? null, gateD: null as number | null, gateLabel: "",
-    celebrate: false, celebrateAt: 0,
+    celebrate: false, celebrateAt: 0, sur: surroundings ?? null,
   });
 
   // Neue Messung (Takt 0,5 s): nur dann den Zeitanker setzen – andere Aenderungen (Trittfrequenz, Farbe, HF …) duerfen
@@ -121,7 +103,8 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
     s.look = look ?? DEFAULT_RIDER; s.bike = bike ?? DEFAULT_BIKE; s.gate = gate ?? null;
     if (celebrate && !s.celebrate) s.celebrateAt = performance.now();
     s.celebrate = !!celebrate;
-  }, [cadence, color, moving, look, bike, gate, celebrate]);
+    s.sur = surroundings ?? null;
+  }, [cadence, color, moving, look, bike, gate, celebrate, surroundings]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -216,6 +199,11 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
       } else { s.gateD = null; }
 
       const fogRGB = hex(theme.fog);
+      // Echte Umgebung: Objekte im Sichtbereich je Segmentreihe
+      const sur = s.sur;
+      const rows = sur ? bucketRows(sur, pts, SEG) : null;
+      const clear = rows ? clearRows(rows) : null;
+      const sc: SurroundCtx = { ctx, f, fog: 0, fogRGB, night: theme.night ?? false, now, reduced, W, road: ROAD, labels: [], labelTop: Math.min(H * 0.4, 170) };
       // Ferne Segmente sind oft < 0,5 px hoch: zu einem Streifen zusammenfassen statt je 5 unsichtbare Flaechen zu fuellen
       let far: P | null = null;
       for (let n = pts.length - 2; n >= 0; n--) {
@@ -230,8 +218,11 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
         // Seitenstreifen (Gras/Wasser/Fels/Sand/Gehweg)
         const si = stripe ? 0 : 1;
         if (!merge) {
-          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(hex(theme.left[si]), fogRGB, fog), W, true);
-          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(hex(theme.right[si]), fogRGB, fog), W, false);
+          // Boden links/rechts: echte Flaeche (Wald, Wasser, Feld …) oder Landschaft der Welt (unbekannt: beidseits Land)
+          const gl = sur ? coverGround(sur, a.d, -1, si as 0 | 1, theme.night ?? false) ?? hex(theme.left[si]) : hex(theme.left[si]);
+          const gr = sur ? coverGround(sur, a.d, 1, si as 0 | 1, theme.night ?? false) ?? hex(theme.left[si]) : hex(theme.right[si]);
+          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(gl, fogRGB, fog), W, true);
+          quad(ctx, 0, a.g, a.x, b.g, b.x, mix(gr, fogRGB, fog), W, false);
           // Bergauf: Boeschung von der Strasse hinunter zum Gelaende, Bankett auf Strassenhoehe
           if (a.g - a.y > 0.5 || b.g - b.y > 0.5) {
             const wall = mix(hex(theme.bank), fogRGB, fog);
@@ -246,7 +237,21 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
 
         // Objekte am Rand (deterministisch je Segment)
         const h = hash(a.k);
-        if (grid && h < theme.density && a.z > 6) {
+        const rowItems = rows?.[n];
+        sc.fog = fog;
+        if (sur) {
+          // Bewuchs nach echter Flaeche; nicht neben Gebaeuden nah an der Strasse und nicht vor benannten Wahrzeichen (Lichtung)
+          if (grid && a.z > 4) {
+            for (const side of [-1, 1] as const) {
+              if (clear && (clear[n]! & (side < 0 ? 1 : 2))) continue;
+              const cls = coverClassAt(sur, a.d, side);
+              if (cls === "none") {
+                if (h < theme.density * 0.5 && hash(a.k + 7) < 0.5 === (side < 0)) drawObject(ctx, theme.obj, a.x + (ROAD + 3 + hash(a.k + 3) * 10) * side * (f / a.z), a.g, f / a.z, mix(hex(theme.objColor), fogRGB, fog), hash(a.k + 11), fog, side);
+              } else coverObjects(sc, cls, side, a, a.k);
+            }
+          }
+          if (rowItems) drawRow(sc, rowItems, n, pts, D);
+        } else if (grid && h < theme.density && a.z > 6) {
           const side = hash(a.k + 7) < 0.5 ? -1 : 1;
           if (!(theme.leftOnly && side === 1)) {
             const off = (ROAD + 3 + hash(a.k + 3) * 10) * side;
@@ -308,6 +313,8 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
           }
         }
       }
+
+      if (sur) drawLabels(sc);
 
       // Fahrtwind: feine Streifen an den Bildraendern, Dichte und Laenge nach Tempo (ab ~25 km/h, nicht bei reduzierter Bewegung)
       const windTarget = reduced || !s.moving ? 0 : Math.max(0, Math.min(1, (v - 7) / 7));

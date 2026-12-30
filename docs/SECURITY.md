@@ -37,6 +37,7 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Routing** (`brouter.de`) | beim Planen einer Tour | Koordinaten deiner Wegpunkte, Profil/Untergrund-Auswahl | BRouter-Betreiber | Fahrten, Name |
 | **Wetter** (Open-Meteo) | beim Analysieren/Planen mit Datum | Ort auf ~1 km gerundet, Datum | Open-Meteo | genaue Strecke, Uhrzeit, Name |
 | **Untergrund** (Overpass/OSM) | beim Analysieren/Planen | vereinfachte Linie **ohne** die ersten/letzten 500 m (Start/Ziel bleiben privat) | Overpass-Betreiber | Start, Ziel, Name |
+| **Echte Umgebung** (Overpass/OSM) | einmal beim Speichern einer eigenen Strecke (oder „Laden“ in Meine Strecken) | dieselbe vereinfachte Linie ohne Start/Ziel (je 500 m) | Overpass-Betreiber | Start, Ziel, Name, Zeiten |
 | **Community: Profil** | beim Beitreten und bei Änderungen | Anzeigename, Avatar (Farbe/Emoji/Initialen/gezeichneter Fahrer – **nie ein Foto**), Level, Beitrittsdatum | alle Mitglieder | Community-ID (nur du), E-Mail, Gewicht, Alter |
 | **Community: Fahrten** | nur mit Häkchen „Fahrten teilen“ (Standard: aus); neue automatisch, ältere einzeln | Zusammenfassung: Datum, Name, Kategorie, Art (Indoor/Outdoor/Import), Dauer, km, Hm, Ø W, NP, TSS, Tropfen; Ø HF und W/kg nur mit eigenem Häkchen | alle Mitglieder (Feed, Woche, auch am Handy) | Rohdaten, GPS-Spur, Gewicht, FTP; Simulator-/Demo-Fahrten; Importe ohne eigenes Häkchen |
 | **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
@@ -103,6 +104,12 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
   Untergrund: die App sendet eine vereinfachte Linie **ohne die ersten/letzten 500 m** (Start/Ziel privat), max. 3000 Punkte; vom
   Server werden nur `surface`/`highway`/`tracktype` mit geprüftem Wertebereich und gültige Koordinaten übernommen (keine Namen,
   Adressen). Ins Log kommen keine Koordinaten. Tests: `packages/desktop/test/outdoor.test.ts`.
+- Echte Umgebung (Route `/api/outdoor/surroundings`, Session-Token + Origin-Prüfung, gleiche Linienprüfung, gleicher Host
+  `overpass-api.de`): übernommen werden nur Merkmale aus einer festen Liste (`SURROUND_TAG_KEYS`: Gebäude, Höhe, Dach, Farben,
+  Wahrzeichen-Arten, Flächen, `name`), Werte geprüft (Zahlen, Farben, Wertemuster), Namen ohne Steuer-/Bidi-/Nullbreite-Zeichen und
+  max. 60 Zeichen; keine Adressen, keine Personen-/Kontaktmerkmale. Höchstens 80 000 Objekte / 3 Mio. Punkte, Antwort max. 40 MB, Cache der
+  letzten 5 Linien, eine Abfrage gleichzeitig. Gespeichert nur lokal (IndexedDB), im Log nur Anzahlen. Namen werden im Fahrbild als
+  Canvas-Text gezeichnet (kein HTML) – keine Einschleusung möglich.
 - Erlaubte Untergründe beim Routing: der Dienst lädt `profiles2/<profil>.brf` und `lookups.dat` von `brouter.de` (gleicher Host,
   Größenlimits), baut daraus ein Profil (nur die Auswahl, keine Koordinaten, nur dem Server bekannte Werte) und lädt es per
   `POST /brouter/profile` hoch; akzeptiert wird nur eine ID der Form `custom_<Ziffern>`. Eingabe `surfaces` geprüft (bekannte Klassen).

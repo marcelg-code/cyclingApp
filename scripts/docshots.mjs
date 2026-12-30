@@ -122,6 +122,26 @@ try {
         q.onerror = bad;
       });
     });
+    // erfundene Dorf-Strecke (2,3 km) mit erfundener Umgebung (Dorf, Kirche, Bach, Windraeder, Burg, Wald, See – keine echten Orte)
+    const dorf = await page.evaluate(async () => {
+      const track = []; let lat = 47.9, lon = 8.0, h = 80;
+      for (let d = 0; d <= 2300; d += 10) {
+        track.push([lat, lon, 400 + Math.sin(d / 400) * 8]);
+        h += d < 600 ? 0.25 : d < 1400 ? -0.35 : 0.2;
+        const r = (h * Math.PI) / 180;
+        lat += (10 * Math.cos(r)) / 111_320; lon += (10 * Math.sin(r)) / (111_320 * Math.cos((47.9 * Math.PI) / 180));
+      }
+      const now = Date.now();
+      const route = { id: "docs-dorf", name: "Durchs Dorf zum See", createdAt: now, updatedAt: now, origin: "file", track, distanceM: 2300, gainM: 20, scenery: "lake" };
+      await new Promise((ok, bad) => {
+        const q = indexedDB.open("rideapp");
+        q.onsuccess = () => { const tx = q.result.transaction("routes", "readwrite"); tx.objectStore("routes").put(route); tx.oncomplete = () => { q.result.close(); ok(); }; tx.onerror = bad; };
+        q.onerror = bad;
+      });
+      const m = await import("/src/outdoor/surroundings.ts");
+      return m.installDemoSurroundings("docs-dorf");
+    });
+    if (!dorf) throw new Error("Demo-Umgebung nicht angelegt");
     await page.reload(); await page.waitForTimeout(1500); await dismiss();
   }
   await nav("Fahren");
@@ -171,6 +191,17 @@ try {
     // ~100 m vor der Wende: Banner, Schild und Pylonen ganz im Bild (ganz nah verdeckt die Zielbox das Banner)
     while (!/Wendepunkt in (110|100|90|80) m/.test(await turnText()) && Date.now() - t3 < 240000) await page.waitForTimeout(200);
     await clipShot("ride-turnaround", page.locator(".world-wrap"));
+    await endRide();
+    // Echte Umgebung (hier erfunden): Dorf mit Kirche und Brunnen, dann Felder mit Burg und Windraedern
+    await page.getByLabel("Workout wählen").selectOption("free");
+    await page.getByLabel("Strecke wählen").selectOption("user:docs-dorf");
+    await page.getByRole("button", { name: /Training starten/ }).click();
+    const mapKm = async () => Number(((await page.locator(".mm-txt b").first().textContent()) ?? "0").replace(",", "."));
+    const t4 = Date.now();
+    while ((await mapKm()) < 0.17 && Date.now() - t4 < 240000) await page.waitForTimeout(200);
+    await clipShot("ride-surroundings", page.locator(".world-wrap"));
+    while ((await mapKm()) < 0.62 && Date.now() - t4 < 420000) await page.waitForTimeout(200);
+    await clipShot("ride-landmarks", page.locator(".world-wrap"));
     await endRide();
     // Zieleinfahrt: kurzes Training, die ersten beiden Bloecke ueberspringen (N 5 s halten), kurz vor Schluss aufnehmen
     await page.getByLabel("Workout wählen").selectOption("rec-15");

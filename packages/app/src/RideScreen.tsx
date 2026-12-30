@@ -4,7 +4,8 @@ import {
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
-import { SCENERY_LABEL, elevationAhead, type VirtualRoute } from "@rideapp/core";
+import { COVER_ICON, LANDMARK_INFO, SCENERY_LABEL, elevationAhead, nextHighlight, type PlacedItem, type PlacedSurroundings, type VirtualRoute } from "@rideapp/core";
+import { usePlacedSurroundings } from "./outdoor/surroundings";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
 import { World } from "./ride/World";
@@ -116,6 +117,8 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const onTarget = diff !== null && Math.abs(diff) <= Math.max(10, (shownTarget ?? 0) * 0.05);
   const countdown = current && current.remaining <= 5 && current.next && status === "running" ? current.remaining : null;
   const grade = routeAt(route, route.profile.grade, virtual.distM) * 100;
+  // echte Umgebung eigener Strecken (Gebaeude, Wahrzeichen, Flaechen) – fehlt bei eingebauten Strecken
+  const surroundings = usePlacedSurroundings(route);
   /** Freie Fahrt mit festen Watt (Watt-Lock) */
   const wattLock = isFree && !ride.simMode;
 
@@ -166,7 +169,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
 
       <section className="ride-center">
         <div className="world-wrap">
-          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} bike={bikeVis} gate={gate} celebrate={finished}
+          <World route={route} distM={virtual.distM} speedMs={virtual.speedMs} cadence={live.cadence} color={color} look={look} bike={bikeVis} gate={gate} celebrate={finished} surroundings={surroundings}
             moving={status === "running" || status === "autoPaused" || status === "confirmEnd"} />
 
           <div className="hud-top" style={{ ["--tz" as string]: targetZone ? ZONE_COLORS[targetZone] : "#8d99b3", ["--nz" as string]: nextColor }}>
@@ -222,9 +225,9 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
-          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} />
+          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} landmarks={surroundings?.highlights} />
 
-          <TurnaroundNotice route={route} distM={virtual.distM} />
+          {turnaroundText(route, virtual.distM) ? <TurnaroundNotice route={route} distM={virtual.distM} /> : <LandmarkNotice surroundings={surroundings} distM={virtual.distM} />}
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
           {ride.trainerSync === "error" && (
@@ -329,8 +332,10 @@ export interface MapMate { id: string; name: string; color: string; posM: number
  * Mini-Karte oben rechts: Streckenverlauf, eigene Position, das naechste Tor in der Farbe der naechsten Zone und
  * Mitfahrer auf derselben Strecke (Name beim Darueberfahren bzw. wenn links ausgewaehlt).
  */
-export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates = [], selected = null, onSelect }: {
+export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates = [], selected = null, onSelect, landmarks }: {
   route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string; finish?: boolean; mates?: MapMate[]; selected?: string | null; onSelect?: (id: string | null) => void;
+  /** benannte Wahrzeichen der echten Umgebung (Symbol in der Karte) */
+  landmarks?: readonly PlacedItem[];
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const outline = useMemo(() => routeOutline(route), [route]);
@@ -344,6 +349,7 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
   const [sx, sy] = pos(0);
   const oab = outAndBackState(route, distM);
   const turn = route.turnaroundM !== undefined ? pos(route.turnaroundM) : null;
+  const marks = useMemo(() => mapLandmarks(landmarks, route.turnaroundM), [landmarks, route.turnaroundM]);
   return (
     <div className="minimap" aria-label={`Streckenkarte ${route.name}${mates.length ? ` · ${mates.length} Mitfahrer` : ""}`}>
       <div className="mm-plot">
@@ -351,6 +357,10 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
         <path d={path} className="mm-road" />
         <path d={path} className="mm-line" />
         <rect x={sx - 2.5} y={sy - 2.5} width={5} height={5} className="mm-start" />
+        {marks.map((m, i) => {
+          const [x, y] = pos((m.x0 + m.x1) / 2);
+          return <text key={i} x={x} y={y + 2.2} className="mm-lm" textAnchor="middle"><title>{m.name}</title>{iconOf(m)}</text>;
+        })}
         {turn && <g className="mm-turn"><circle cx={turn[0]} cy={turn[1]} r={4} /><text x={turn[0]} y={turn[1] + 2.4} textAnchor="middle">↶</text><title>Wendepunkt</title></g>}
         {g && <circle cx={g[0]} cy={g[1]} r={4.2} className={`mm-gate${finish ? " finish" : ""}`} style={{ stroke: gateColor }} />}
         {mates.map((m) => {
@@ -384,13 +394,37 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
  * Hin & zurueck: Hinweis im Fahrbild vor der Wende (ab 500 m), an der Wende und kurz danach (Rueckweg, km bis zum Start).
  */
 export function TurnaroundNotice({ route, distM }: { route: VirtualRoute; distM: number }) {
+  const text = turnaroundText(route, distM);
+  return text ? <div className="hud-turn" role="status">{text}</div> : null;
+}
+export function turnaroundText(route: VirtualRoute, distM: number): string | null {
   const st = outAndBackState(route, distM);
   if (!st) return null;
-  let text: string | null = null;
-  if (st.phase === "out" && st.toTurnM <= 40) text = "↶ Jetzt wenden – zurück zum Start";
-  else if (st.phase === "out" && st.toTurnM <= TURNAROUND_NOTICE_M) text = `↶ Wendepunkt in ${Math.max(10, Math.round(st.toTurnM / 10) * 10)} m`;
-  else if (st.phase === "back" && st.sinceTurnM <= 300) text = `↩ Rückweg · noch ${fmtNum(st.toStartM / 1000, 1)} km bis zum Start`;
-  return text ? <div className="hud-turn" role="status">{text}</div> : null;
+  if (st.phase === "out" && st.toTurnM <= 40) return "↶ Jetzt wenden – zurück zum Start";
+  if (st.phase === "out" && st.toTurnM <= TURNAROUND_NOTICE_M) return `↶ Wendepunkt in ${Math.max(10, Math.round(st.toTurnM / 10) * 10)} m`;
+  if (st.phase === "back" && st.sinceTurnM <= 300) return `↩ Rückweg · noch ${fmtNum(st.toStartM / 1000, 1)} km bis zum Start`;
+  return null;
+}
+
+/** Symbol eines Wahrzeichens (Flaechen-Schild: Art der Flaeche) */
+export const iconOf = (it: Pick<PlacedItem, "kind" | "cover">) =>
+  it.kind === "sign" ? (it.cover && COVER_ICON[it.cover]) || "📍" : it.kind in LANDMARK_INFO ? LANDMARK_INFO[it.kind as keyof typeof LANDMARK_INFO].icon : "📍";
+
+/** Wahrzeichen fuer die Minikarte: nur Hinweg (der Rueckweg liegt auf derselben Linie), wichtigste zuerst, max. 24 */
+function mapLandmarks(items: readonly PlacedItem[] | undefined, turnM: number | undefined): PlacedItem[] {
+  if (!items) return [];
+  return items.filter((i) => i.rank >= 3 && i.kind !== "sign" && (turnM === undefined || i.x0 < turnM))
+    .sort((a, b) => (b.top ?? b.h) - (a.top ?? a.h)).slice(0, 24);
+}
+
+/** Echte Umgebung: naechstes benanntes Wahrzeichen voraus („⛪ St. Martin · rechts in 180 m“) */
+export function LandmarkNotice({ surroundings, distM }: { surroundings: PlacedSurroundings | null; distM: number }) {
+  if (!surroundings) return null;
+  const n = nextHighlight(surroundings, distM, 300);
+  if (!n) return null;
+  const m = Math.max(10, Math.round(n.distM / 10) * 10);
+  const what = n.it.kind === "bridge" ? `Brücke · ${n.it.name}` : n.it.name;
+  return <div className="hud-turn hud-landmark" role="status">{iconOf(n.it)} {what} · {n.side ? `${n.side} in ${m} m` : `in ${m} m`}</div>;
 }
 
 function PowerTile({ watts, zone, wkg, stale }: { watts: number; zone: PowerZone; wkg: number; stale?: boolean }) {

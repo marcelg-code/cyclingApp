@@ -28,6 +28,8 @@ export * from "./zwiftImport";
 export * from "./userRoutes";
 export * from "./waypoints";
 export * from "./surface";
+export * from "./surroundings";
+export * from "./surroundingsDemo";
 export * from "./outdoorWeather";
 export * from "./achievements";
 export * from "./community";

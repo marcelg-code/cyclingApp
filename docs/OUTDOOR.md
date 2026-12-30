@@ -43,8 +43,42 @@ beim ersten Öffnen nachträglich (`db.ts` `backfillRouteSources`).
   links über ~50 m (höchstens 40° je 10 m), am Start wendet die Straße zurück in die Startrichtung; bei Rundkursen gehört die Schlusskurve
   vom Ziel in die Startrichtung zur Runde. Im Fahrbild: Schilder 500/200 m, Wendemarke (Banner, Wende-Schild, Pylonen), Hinweis
   „Wendepunkt in … m“ / „Rückweg“ (`outAndBackState`), ↶ in der Minikarte.
+- **Echte Umgebung** – siehe nächster Abschnitt: Gebäude, Kirchen, Denkmäler, Parks, Wald, Wasser entlang der Strecke.
 - Ältere Outdoor-Fahrten ohne gespeicherte GPS-Spur (vor dieser Version importiert) werden aus Strecke und Höhe nachgebildet –
   Höhenprofil echt, Kurven nachgebildet (gekennzeichnet). Neu importierte Fahrten speichern die Spur (alle ~15 m).
+
+## Echte Umgebung (Gebäude, Wahrzeichen, Parks)
+
+Neue eigene Strecken (gespeichert aus Datei/Planer oder „Indoor nachfahren“) bekommen in der Desktop-App automatisch ihre **echte
+Umgebung aus OpenStreetMap**. Die Welt bleibt bewusst einfach gezeichnet, aber man erkennt, wo man ist:
+
+| Was | Woher (OSM) | Im Fahrbild |
+|---|---|---|
+| Gebäude bis 60 m neben der Strecke | `building`, Höhe aus `height`/`building:levels`, Dachform, Farben | Häuserzeilen mit Fenstern (nachts beleuchtet), Satteldach, Giebel |
+| Kirchen, Kapellen | `amenity=place_of_worship` + `religion=christian`, `building=church/chapel` | Kirchenschiff mit Turm (Höhe aus OSM, sonst 45 m), Kapelle mit Dachreiter |
+| Burgen, Schlösser, Ruinen, Stadttore | `historic=castle/ruins/city_gate`, `building=castle` | Zinnen, Ecktürme, gezackte Ruine; ein Tor über der Straße wird zum Torbogen |
+| Denkmäler, Skulpturen, Brunnen, Kreuze, Bildstöcke, Maibaum | `historic=monument/memorial`, `tourism=artwork`, `amenity=fountain`, `man_made=cross` … | eigene Figur + Name |
+| Türme, Windräder, Fernsehtürme, Wassertürme, Schornsteine, Leuchttürme, Windmühlen | `man_made=*`, `generator:source=wind`, `tower:type=communication` | weithin sichtbar (bis 650 m abseits), Windräder drehen sich |
+| Aussichtspunkte, Sehenswürdigkeiten | `tourism=viewpoint/attraction` | braunes Hinweisschild |
+| Flächen links/rechts | `landuse`, `natural`, `leisure`, `water`, `waterway` (auch wenn die Strecke mitten durch einen Wald führt) | Boden und Bewuchs: Wald (Laub/Nadel), Park, Wiese, Acker, Obst, Weinberg, Friedhof, Wasser, Sport, Wohn-/Gewerbegebiet |
+| Bäche/Flüsse unter der Strecke | `waterway` | Brücke mit Geländer und Namensschild |
+| benannte Flächen | `name` | Ortsschild-artige Tafel am Rand („Kurpark“, „Stadtwald“) |
+
+- **Unterwegs:** Hinweis „⛪ St. Martin · rechts in 170 m“ über dem Fahrbild (endet, sobald das Objekt seitlich aus dem Bild ist),
+  bis zu fünf Namensschilder ohne Überlappung, wichtige Wahrzeichen in der Minikarte. Vor benannten Wahrzeichen bleibt eine Lichtung, damit
+  z. B. ein Aussichtsturm im Wald sichtbar ist. A→B-Strecken: auf dem Rückweg kommt alles in umgekehrter Reihenfolge auf der anderen Seite.
+- **Meine Strecken** zeigt je Strecke „🏘️ Echte Umgebung: 🏠 312 Gebäude · ⛪ 9 Wahrzeichen · Wald 38 % … · unterwegs: …“ mit
+  Laden/Aktualisieren; Fehler (z. B. Overpass überlastet) stehen dort.
+- **Auswahl, was zählt:** Stolpersteine, Gedenktafeln, namenlose Gedenksteine, Wandbilder, Dachantennen und kleine Masten werden weggelassen;
+  kleine Objekte höchstens eines je Seite und 25 m; doppelte Einträge (Punkt + Gebäude derselben Kirche) nur einmal.
+- **Datenschutz wie beim Untergrund:** gesendet wird nur die vereinfachte Linie ohne die ersten/letzten **500 m** – rund um Start und Ziel
+  zeigt die Welt die gewählte Landschaft. Ergebnis nur lokal (IndexedDB-Tabelle `surroundings`, Dexie v6), nicht in der Sicherung (wird bei
+  Bedarf neu geladen), beim Löschen der Strecke mit gelöscht.
+- **Technik:** Overpass-Abfrage je ≤ 400 Punkte (Gebäude 60 m, Wahrzeichen 300 m, Windräder/Fernsehtürme 650 m, Flächen 45 m + umgebende
+  Fläche am ersten Punkt), der Dienst übernimmt nur erlaubte Merkmale (`SURROUND_TAG_KEYS`, Namen ohne Steuerzeichen, max. 60 Zeichen).
+  core rechnet alles in Strecken-Koordinaten um (s = Meter entlang, d = seitlich; `buildSurroundings`), Flächen alle 10 m in 12 und 30 m
+  Abstand. 30 km mit 6000 Gebäuden < 3 s (Test); München-Altstadt-Probe: 472 Objekte, Umrechnen 15 ms.
+- Strecken ohne GPS-Spur (nachgebildet) und die Browser-Version ohne Dienst bekommen keine echte Umgebung.
 
 ## Tour planen
 1. **Outdoor → Tour planen.** Klick in die Karte setzt Pins (S = Start, Z = Ziel), Ziehen verschiebt, Rechtsklick oder × entfernt.
@@ -151,6 +185,8 @@ ohne Barometer. Mit Leistungsmesser lässt sich die Schätzung kalibrieren (z. B
 - `ActivitySource` – Schnittstelle für Radcomputer/Cloud-Dienste (`listSince`, `fetchFile`)
 - `estimateRidePower`, `simulateRoute` (Option `crrAt` = Crr je Distanz), `buildProfile`, `detectClimbs` – Analyse
 - `classifyWay`, `matchSurfaces`, `fillPrivateEnds`, `surfaceShares`, `crrAlong`, `surfaceQueryLine` – Untergrund (`core/surface.ts`)
+- `buildSurroundings`, `placeSurroundings`, `surroundingsInfo`, `nextHighlight`, `TrackFrame`, `classifyOsm`, `demoOsmFeatures` – echte Umgebung
+  (`core/surroundings.ts`, `core/surroundingsDemo.ts`); App: `outdoor/surroundings.ts`, Zeichnen `ride/worldSurroundings.ts`
 - `weatherForWindow`, `weatherDays`, `parseLocalStart` – Wetter (`core/outdoorWeather.ts`); Dienst: `desktop/outdoorServices.ts`
 - `moveWaypoint`, `insertWaypoint`, `insertIndexOnTrack` – Wegpunkte im Planer (`core/waypoints.ts`)
 

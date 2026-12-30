@@ -3,6 +3,7 @@ import type { TrackPoint } from "./gpx";
 import { destination, haversine } from "./physics";
 import { SCENERY_LABEL, buildVirtualRoute, type Scenery, type VirtualRoute } from "./virtualRoutes";
 import { surfaceChoice, type SurfaceClass } from "./surface";
+import type { SurroundingsInfo } from "./surroundings";
 
 /**
  * Eigene Strecken: aus Outdoor-Fahrten, GPX/FIT-Dateien oder der Tourenplanung.
@@ -70,6 +71,8 @@ export interface UserRoute {
   synthetic?: boolean;
   /** Gewaehlte Welt (sonst automatisch passend zum Gelaende) */
   scenery?: Scenery;
+  /** Echte Umgebung geladen (Kurzfassung; die Objekte liegen in einer eigenen Tabelle, nicht in der Sicherung) */
+  surroundings?: SurroundingsInfo;
 }
 
 export const ROUTE_STEP_M = 15;

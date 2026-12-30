@@ -117,6 +117,8 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
   const onTarget = diff !== null && Math.abs(diff) <= Math.max(10, (shownTarget ?? 0) * 0.05);
   const countdown = current && current.remaining <= 5 && current.next && status === "running" ? current.remaining : null;
   const grade = routeAt(route, route.profile.grade, virtual.distM) * 100;
+  /** Meldung in der Mitte des Fahrbilds aktiv (Countdown, Bestwert, Trainer-Warnung, Halte-Ring, Rueckfrage) – dann kein Wende-Hinweis */
+  const centerBusy = countdown !== null || !!flash || ride.trainerSync === "error" || !!hold || confirmDiscard;
   // echte Umgebung eigener Strecken (Gebaeude, Wahrzeichen, Flaechen) – fehlt bei eingebauten Strecken
   const surroundings = usePlacedSurroundings(route);
   /** Freie Fahrt mit festen Watt (Watt-Lock) */
@@ -222,12 +224,16 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
                 </div>
               )}
             </div>
+            {/* Wende-Hinweis direkt unter der Zielbox und nie breiter als sie: verdeckt weder Steigung noch Karte; Meldungen in der Mitte haben Vorrang */}
+            {!centerBusy && <TurnaroundNotice route={route} distM={virtual.distM} />}
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
-          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} landmarks={surroundings?.highlights} where={whereText(surroundings, virtual.distM)} />
-
-          {turnaroundText(route, virtual.distM) ? <TurnaroundNotice route={route} distM={virtual.distM} /> : <LandmarkNotice surroundings={surroundings} distM={virtual.distM} />}
+          {/* rechte Spalte im Fahrbild: Karte, darunter Hinweise zu Objekten der Umgebung */}
+          <div className="hud-right">
+            <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} landmarks={surroundings?.highlights} where={whereText(surroundings, virtual.distM)} />
+            <LandmarkNotice surroundings={surroundings} distM={virtual.distM} />
+          </div>
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
           {flash && <div className="hud-flash" role="status">{flash.text}</div>}
           {ride.trainerSync === "error" && (
@@ -435,7 +441,12 @@ export function LandmarkNotice({ surroundings, distM }: { surroundings: PlacedSu
   if (!n) return null;
   const m = Math.max(10, Math.round(n.distM / 10) * 10);
   const what = n.it.kind === "bridge" ? `Brücke · ${n.it.name}` : n.it.name;
-  return <div className="hud-turn hud-landmark" role="status">{iconOf(n.it)} {what} · {n.side ? `${n.side} in ${m} m` : `in ${m} m`}</div>;
+  return (
+    <div className="hud-landmark" role="status">
+      <span className="hl-icon" aria-hidden>{iconOf(n.it)}</span>
+      <span className="hl-text"><b>{what}</b>{" "}<small>{n.side ? `${n.side} in ${m} m` : `in ${m} m`}</small></span>
+    </div>
+  );
 }
 
 function PowerTile({ watts, zone, wkg, stale }: { watts: number; zone: PowerZone; wkg: number; stale?: boolean }) {

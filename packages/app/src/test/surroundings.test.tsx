@@ -103,7 +103,7 @@ describe("Echte Umgebung eigener Strecken", () => {
     const placed = placeSurroundings(v, buildSurroundings(r.id, r.track, demoOsmFeatures(r.track)));
     const church = placed.highlights.find((i) => i.name === "St. Martin")!;
     const { rerender } = render(<LandmarkNotice surroundings={placed} distM={church.x0 - 120} />);
-    expect(screen.getByRole("status").textContent).toMatch(/St\. Martin · rechts in \d+ m/);
+    expect(screen.getByRole("status").textContent).toMatch(/St\. Martin\s*rechts in \d+ m/);
     rerender(<LandmarkNotice surroundings={null} distM={0} />);
     expect(screen.queryByRole("status")).toBeNull();
     cleanup();

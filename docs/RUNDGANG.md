@@ -97,7 +97,7 @@ Zeit in Zonen, Plan gegen Ist, Form morgen und die Bilanz. Nach einem **FTP-Test
 ![Zusammenfassung nach der Fahrt](images/ride-summary.jpg)
 
 Eigene **A→B-Strecken** (aus GPX/FIT, Planung oder Outdoor-Fahrt) fährst du indoor hin und zurück. Den **Wendepunkt** siehst du
-kommen: Schilder „↶ Wende 500 m / 200 m“ am Rand, ab 500 m der Hinweis „↶ Wendepunkt in … m“, dann Banner, blaues Wende-Schild und
+kommen: Schilder „↶ Wende 500 m / 200 m“ am Rand, ab 500 m der Hinweis „↶ Wendepunkt in … m“ direkt unter der Zielbox (er verdeckt keine anderen Anzeigen), dann Banner, blaues Wende-Schild und
 Pylonen auf der rechten Fahrbahn – die Straße macht eine Kehre nach links. Danach „↩ Rückweg · noch … km bis zum Start“, in der
 Minikarte ist die Wende als ↶ markiert und der Punkt läuft den Weg zurück. Am Start wendet die Straße wieder in die Startrichtung.
 
@@ -105,7 +105,7 @@ Minikarte ist die Wende als ↶ markiert und der Punkt läuft den Weg zurück. A
 
 **Echte Umgebung** bei eigenen Strecken: Die Desktop-App holt Gebäude, Kirchen, Burgen, Denkmäler, Brunnen, Parks, Wald, Felder,
 Wasser, Brücken, Windräder und Türme aus OpenStreetMap und zeichnet sie einfach, aber erkennbar an ihre echte Stelle – mit Namensschildern
-und dem Hinweis „⛪ St. Martin · rechts in 70 m“. Start und Ziel (je 500 m) bleiben privat. Die Bilder zeigen eine erfundene Ortschaft:
+und dem Hinweis „⛪ St. Martin · rechts in 70 m“ rechts unter der Minikarte. Start und Ziel (je 500 m) bleiben privat. Die Bilder zeigen eine erfundene Ortschaft:
 
 | Durchs Dorf | Felder, Burg und Windräder |
 |---|---|

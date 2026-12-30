@@ -42,7 +42,7 @@ beim ersten Öffnen nachträglich (`db.ts` `backfillRouteSources`).
   des Hinwegs (Richtung je 10 m gespiegelt, `core/virtualRoutes.ts` `buildVirtualRoute(…, "outAndBack")`), die Wende ist eine Kehre nach
   links über ~50 m (höchstens 40° je 10 m), am Start wendet die Straße zurück in die Startrichtung; bei Rundkursen gehört die Schlusskurve
   vom Ziel in die Startrichtung zur Runde. Im Fahrbild: Schilder 500/200 m, Wendemarke (Banner, Wende-Schild, Pylonen), Hinweis
-  „Wendepunkt in … m“ / „Rückweg“ (`outAndBackState`), ↶ in der Minikarte.
+  „Wendepunkt in … m“ / „Rückweg“ direkt unter der Zielbox, nie breiter als sie (`outAndBackState`), ↶ in der Minikarte.
 - **Geplante Routen 1:1:** Strecken aus dem Planer (und GPX-Dateien ohne Zeitstempel, also Routen statt aufgezeichneter Fahrten) werden
   ohne Glättung übernommen: Punkte alle 10 m, keine gemittelte Position, keine gemittelten Kurven – jede Kehre und jedes Abbiegen wie
   geplant (`UserRoute.exact`, `isExactRoute`, `buildVirtualRoute(…, "exact")`). Nur die Höhe wird von Ausreißern befreit, und Kurven
@@ -72,7 +72,7 @@ Umgebung aus OpenStreetMap**. Die Welt bleibt bewusst einfach gezeichnet, aber m
 | Bäche/Flüsse unter der Strecke | `waterway` | Brücke mit Geländer und Namensschild |
 | benannte Flächen | `name` | Ortsschild-artige Tafel am Rand („Kurpark“, „Stadtwald“) |
 
-- **Unterwegs:** Hinweis „⛪ St. Martin · rechts in 170 m“ über dem Fahrbild (endet, sobald das Objekt seitlich aus dem Bild ist),
+- **Unterwegs:** Hinweis „⛪ St. Martin · rechts in 170 m“ rechts unter der Minikarte (endet, sobald das Objekt seitlich aus dem Bild ist),
   bis zu fünf Namensschilder ohne Überlappung, wichtige Wahrzeichen in der Minikarte. Vor benannten Wahrzeichen bleibt eine Lichtung, damit
   z. B. ein Aussichtsturm im Wald sichtbar ist. A→B-Strecken: auf dem Rückweg kommt alles in umgekehrter Reihenfolge auf der anderen Seite.
 - **Meine Strecken** zeigt je Strecke „🏘️ Echte Umgebung: 🏠 312 Gebäude · ⛪ 9 Wahrzeichen · Wald 38 % … · unterwegs: …“ mit

@@ -67,6 +67,8 @@ export interface UserRoute {
   wahoo?: { id: string; at: number };
   /** Herkunft (Dienst/App, Geraet, Format) */
   source?: RouteSource;
+  /** Geplante Route (Planer, GPX/FIT ohne Zeitstempel): Strassenverlauf 1:1, nur die Hoehe geglaettet */
+  exact?: boolean;
   /** true, wenn keine GPS-Spur vorlag und Kurven nachgebildet wurden */
   synthetic?: boolean;
   /** Gewaehlte Welt (sonst automatisch passend zum Gelaende) */
@@ -76,14 +78,16 @@ export interface UserRoute {
 }
 
 export const ROUTE_STEP_M = 15;
+/** Geplante Routen: feiner abgetastet und ungeglaettet (Ecken weichen hoechstens ~3 m ab) */
+export const EXACT_STEP_M = 10;
 /** Weiter als das auseinander: A→B-Strecke (wird virtuell als Hin- und Rueckweg gefahren). */
 export const LOOP_GAP_M = 300;
 
-/** Spur gleichmaessig vereinfachen (geglaettete Positionen/Hoehe alle ~15 m). */
-export function simplifyTrack(points: TrackPoint[], step = ROUTE_STEP_M): { track: UserRoute["track"]; distanceM: number; gainM: number } {
+/** Spur gleichmaessig vereinfachen (geglaettete Positionen/Hoehe alle ~15 m; exact: Positionen 1:1 alle 10 m). */
+export function simplifyTrack(points: TrackPoint[], step = ROUTE_STEP_M, exact = false): { track: UserRoute["track"]; distanceM: number; gainM: number } {
   const valid = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   if (valid.length < 2) throw new Error("Die Strecke hat zu wenige GPS-Punkte");
-  const p = buildProfile(valid, step);
+  const p = buildProfile(valid, exact ? Math.min(step, EXACT_STEP_M) : step, { exact });
   if (p.totalDist < 200) throw new Error("Die Strecke ist kürzer als 200 m");
   const r = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
   return {
@@ -94,14 +98,27 @@ export function simplifyTrack(points: TrackPoint[], step = ROUTE_STEP_M): { trac
 
 export function makeUserRoute(o: { id: string; name: string; origin: RouteOrigin; points: TrackPoint[]; waypoints?: [number, number][]; roundTrip?: boolean; surfaces?: SurfaceClass[]; rideId?: string; synthetic?: boolean; source?: RouteSource; now?: number }): UserRoute {
   const surfaces = surfaceChoice(o.surfaces);
-  const s = simplifyTrack(o.points);
+  const exact = !o.synthetic && plannedGeometry(o.origin, o.points);
+  const s = simplifyTrack(o.points, ROUTE_STEP_M, exact);
   const now = o.now ?? Date.now();
   return {
     id: o.id, name: o.name.trim().slice(0, 80) || "Meine Strecke", createdAt: now, updatedAt: now, origin: o.origin, ...s,
     ...(o.waypoints ? { waypoints: o.waypoints } : {}), ...(o.roundTrip ? { roundTrip: true } : {}), ...(surfaces ? { surfaces } : {}),
     ...(o.rideId ? { rideId: o.rideId } : {}), ...(o.synthetic ? { synthetic: true } : {}), ...(o.source ? { source: o.source } : {}),
+    ...(exact ? { exact: true } : {}),
   };
 }
+
+/**
+ * Geplante Geometrie (Strassenverlauf aus einem Routenplaner, kein GPS-Rauschen): aus dem Planer, oder eine Datei ohne
+ * Zeitstempel (GPX/FIT-Kurs aus Komoot, BRouter, Strava-Route …). Aufgezeichnete Fahrten haben Zeitstempel.
+ */
+export function plannedGeometry(origin: RouteOrigin, points: readonly TrackPoint[]): boolean {
+  if (origin === "planned") return true;
+  return origin === "file" && points.length > 1 && !points.some((p) => p.time !== undefined);
+}
+/** Strassenverlauf 1:1 fahren? (aeltere geplante Touren ohne Kennzeichen ebenso) */
+export const isExactRoute = (r: Pick<UserRoute, "exact" | "origin" | "synthetic">) => !r.synthetic && (r.exact ?? r.origin === "planned");
 
 export const routePoints = (r: Pick<UserRoute, "track">): TrackPoint[] => r.track.map(([lat, lon, ele]) => ({ lat, lon, ele }));
 
@@ -131,8 +148,8 @@ export function virtualFromUserRoute(r: UserRoute): VirtualRoute {
   const scenery = r.scenery ?? pickScenery(r.distanceM, r.gainM, maxEle);
   const pois: VirtualRoute["pois"] = loop ? [] : [{ atM: r.distanceM, name: "Wendepunkt", kind: "turnaround" }];
   const desc = `${r.origin === "planned" ? "Geplante Tour" : r.origin === "ride" ? "Deine Outdoor-Fahrt" : "Aus Datei"} · ${loop ? "Rundkurs" : "Hin & zurück"}`
-    + `${r.synthetic ? " · Kurven nachgebildet" : ""}`;
-  const v = buildVirtualRoute(`user:${r.id}`, r.name, desc, scenery, pts, pois, true, loop ? "loop" : "outAndBack");
+    + `${r.synthetic ? " · Kurven nachgebildet" : isExactRoute(r) ? " · Straßenverlauf 1:1" : ""}`;
+  const v = buildVirtualRoute(`user:${r.id}`, r.name, desc, scenery, pts, pois, isExactRoute(r) ? "exact" : true, loop ? "loop" : "outAndBack");
   // Wendepunkt genau dort, wo die Welt wendet (Spurlaenge und Rasterlaenge weichen um wenige Meter ab)
   return v.turnaroundM === undefined ? v : { ...v, pois: v.pois.map((p) => (p.kind === "turnaround" ? { ...p, atM: v.turnaroundM! } : p)) };
 }
@@ -179,6 +196,7 @@ export function sanitizeUserRoute(r: unknown): UserRoute | null {
     id: o.id, name: o.name.slice(0, 80), origin: o.origin as RouteOrigin, track: o.track,
     createdAt: num(o.createdAt, Date.now()), updatedAt: num(o.updatedAt, Date.now()), distanceM: num(o.distanceM), gainM: num(o.gainM),
     ...(wp ? { waypoints: wp } : {}), ...(o.roundTrip === true ? { roundTrip: true } : {}), ...(o.synthetic === true ? { synthetic: true } : {}),
+    ...(o.exact === true ? { exact: true } : {}),
     ...(Array.isArray(o.surfaces) && surfaceChoice(o.surfaces) ? { surfaces: surfaceChoice(o.surfaces) } : {}),
     ...(typeof o.rideId === "string" && /^[A-Za-z0-9-]{8,64}$/.test(o.rideId) ? { rideId: o.rideId } : {}),
     ...(typeof o.scenery === "string" && o.scenery in SCENERY_LABEL ? { scenery: o.scenery as Scenery } : {}),

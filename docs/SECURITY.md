@@ -37,10 +37,11 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | **Routing** (`brouter.de`) | beim Planen einer Tour | Koordinaten deiner Wegpunkte, Profil/Untergrund-Auswahl | BRouter-Betreiber | Fahrten, Name |
 | **Wetter** (Open-Meteo) | beim Analysieren/Planen mit Datum | Ort auf ~1 km gerundet, Datum | Open-Meteo | genaue Strecke, Uhrzeit, Name |
 | **Untergrund** (Overpass/OSM) | beim Analysieren/Planen | vereinfachte Linie **ohne** die ersten/letzten 500 m (Start/Ziel bleiben privat) | Overpass-Betreiber | Start, Ziel, Name |
-| **Echte Umgebung** (Overpass/OSM) | einmal beim Speichern einer eigenen Strecke (oder „Laden“ in Meine Strecken) | dieselbe vereinfachte Linie ohne Start/Ziel (je 500 m) | Overpass-Betreiber | Start, Ziel, Name, Zeiten |
+| **Echte Umgebung** (Overpass/OSM) | einmal beim Speichern einer eigenen Strecke (oder „Laden“ in Meine Strecken) | dieselbe vereinfachte Linie ohne Start/Ziel (je 500 m); daraus auch Ortsnamen für die Ortsschilder | Overpass-Betreiber | Start, Ziel, Name, Zeiten |
 | **Community: Profil** | beim Beitreten und bei Änderungen | Anzeigename, Avatar (Farbe/Emoji/Initialen/gezeichneter Fahrer – **nie ein Foto**), Level, Beitrittsdatum | alle Mitglieder | Community-ID (nur du), E-Mail, Gewicht, Alter |
 | **Community: Fahrten** | nur mit Häkchen „Fahrten teilen“ (Standard: aus); neue automatisch, ältere einzeln | Zusammenfassung: Datum, Name, Kategorie, Art (Indoor/Outdoor/Import), Dauer, km, Hm, Ø W, NP, TSS, Tropfen; Ø HF und W/kg nur mit eigenem Häkchen | alle Mitglieder (Feed, Woche, auch am Handy) | Rohdaten, GPS-Spur, Gewicht, FTP; Simulator-/Demo-Fahrten; Importe ohne eigenes Häkchen |
 | **Community: Erfolge** | nur mit Häkchen „Erfolge teilen“ (Standard: aus) | frische Erfolge (≤ 7 Tage): Titel, Symbol, kurzer Text | alle Mitglieder | ältere Erfolge, Werte dahinter |
+| **Community: Trainings** | nur mit Haken je eigenem Training („Mit Verbundenen teilen“, Standard: aus) | Name, Beschreibung, Kollektion, Ablauf in % FTP (Dauer, Ziel, Kadenz) | nur **verbundene** Mitglieder (gegenseitig gefolgt) | Watt, FTP, Fahrten, Profil; Haken weg nimmt es vom Server |
 | **Community: Folgen** | wenn du jemandem folgst | wem du folgst | nur du; folgt ihr euch gegenseitig, seht ihr beide „verbunden“ | – |
 | **Gemeinsam fahren** | nur mit Häkchen (Standard: aus), pro Fahrt abschaltbar | alle 15 s: km (0,1), km/h, Fahrzeit (10 s), Modus, Pause, Name des Trainings, ID der eingebauten Strecke (eigene Strecken nur als „Eigene Strecke“); Watt (auf 5 W) nur mit eigenem Häkchen | nur **verbundene** Mitglieder (gegenseitig gefolgt), die selbst Live eingeschaltet haben; Werte erst, wenn sie selbst fahren (vorher nur Name/Strecke/Modus) | HF, Gewicht, W/kg, GPS, Koordinaten eigener Strecken; Simulator-Fahrten; wird nicht gespeichert |
 | **Beitrittsanfrage** | nur auf Klick „Beitritt anfragen“ | Anzeigename, Avatar, optionale Nachricht (≤ 140 Zeichen) | nur der Verwalter (mit Prüfwort) | E-Mail, Daten; nach 7 Tagen, Ablehnen oder Abholen gelöscht |
@@ -109,7 +110,12 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
   Wahrzeichen-Arten, Flächen, `name`), Werte geprüft (Zahlen, Farben, Wertemuster), Namen ohne Steuer-/Bidi-/Nullbreite-Zeichen und
   max. 60 Zeichen; keine Adressen, keine Personen-/Kontaktmerkmale. Höchstens 80 000 Objekte / 3 Mio. Punkte, Antwort max. 40 MB, Cache der
   letzten 5 Linien, eine Abfrage gleichzeitig. Gespeichert nur lokal (IndexedDB), im Log nur Anzahlen. Namen werden im Fahrbild als
-  Canvas-Text gezeichnet (kein HTML) – keine Einschleusung möglich.
+  Canvas-Text gezeichnet (kein HTML) – keine Einschleusung möglich. Ortspunkte (`place`) nur mit erlaubtem Wert (city/town/village/hamlet/
+  suburb/quarter/borough) und Namen.
+- Geteilte Trainings (Route `/api/community/workouts`, Session-Token + Origin-Prüfung): der Dienst übernimmt nur eigene Trainings
+  (`my-…`) mit Name, Beschreibung, Kollektionen und Schritten (Dauer, % FTP, Kadenz, Bezeichnung) – alles andere fällt weg (`filterWorkouts`);
+  der Server prüft Bereiche wie die App (max. 30 Trainings, 60 Schritte, 6 h, Ziel 0–300 %), zeigt sie nur Verbundenen mit Freischaltung
+  „feed“ und löscht sie beim Austreten. Tests: `packages/desktop/test/community.test.ts`, `server/test/workouts.test.ts`.
 - Erlaubte Untergründe beim Routing: der Dienst lädt `profiles2/<profil>.brf` und `lookups.dat` von `brouter.de` (gleicher Host,
   Größenlimits), baut daraus ein Profil (nur die Auswahl, keine Koordinaten, nur dem Server bekannte Werte) und lädt es per
   `POST /brouter/profile` hoch; akzeptiert wird nur eine ID der Form `custom_<Ziffern>`. Eingabe `surfaces` geprüft (bekannte Klassen).

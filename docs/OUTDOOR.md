@@ -43,6 +43,14 @@ beim ersten Öffnen nachträglich (`db.ts` `backfillRouteSources`).
   links über ~50 m (höchstens 40° je 10 m), am Start wendet die Straße zurück in die Startrichtung; bei Rundkursen gehört die Schlusskurve
   vom Ziel in die Startrichtung zur Runde. Im Fahrbild: Schilder 500/200 m, Wendemarke (Banner, Wende-Schild, Pylonen), Hinweis
   „Wendepunkt in … m“ / „Rückweg“ (`outAndBackState`), ↶ in der Minikarte.
+- **Geplante Routen 1:1:** Strecken aus dem Planer (und GPX-Dateien ohne Zeitstempel, also Routen statt aufgezeichneter Fahrten) werden
+  ohne Glättung übernommen: Punkte alle 10 m, keine gemittelte Position, keine gemittelten Kurven – jede Kehre und jedes Abbiegen wie
+  geplant (`UserRoute.exact`, `isExactRoute`, `buildVirtualRoute(…, "exact")`). Nur die Höhe wird von Ausreißern befreit, und Kurven
+  bleiben auf höchstens 40° je 10 m begrenzt. In Meine Strecken steht dann „Straßenverlauf 1:1“. Aufgezeichnete Fahrten werden weiter
+  leicht geglättet (GPS-Zittern).
+- **Ortsschilder:** Fährt die Strecke durch Orte, stehen am Ortseingang gelbe Ortsschilder mit dem Namen, am Ausgang das durchgestrichene
+  Schild mit dem nächsten Ort und der Entfernung („Seehausen 1,5 km“). Die Minikarte zeigt immer, wo du bist: „📍 Lindenau · Oberdorf“
+  bzw. „→ Seehausen 420 m“. Siehe nächster Abschnitt.
 - **Echte Umgebung** – siehe nächster Abschnitt: Gebäude, Kirchen, Denkmäler, Parks, Wald, Wasser entlang der Strecke.
 - Ältere Outdoor-Fahrten ohne gespeicherte GPS-Spur (vor dieser Version importiert) werden aus Strecke und Höhe nachgebildet –
   Höhenprofil echt, Kurven nachgebildet (gekennzeichnet). Neu importierte Fahrten speichern die Spur (alle ~15 m).
@@ -79,6 +87,29 @@ Umgebung aus OpenStreetMap**. Die Welt bleibt bewusst einfach gezeichnet, aber m
   core rechnet alles in Strecken-Koordinaten um (s = Meter entlang, d = seitlich; `buildSurroundings`), Flächen alle 10 m in 12 und 30 m
   Abstand. 30 km mit 6000 Gebäuden < 3 s (Test); München-Altstadt-Probe: 472 Objekte, Umrechnen 15 ms.
 - Strecken ohne GPS-Spur (nachgebildet) und die Browser-Version ohne Dienst bekommen keine echte Umgebung.
+
+### Orte und Ortsschilder
+
+- **Woher:** OSM-Ortspunkte (`place=city/town` bis 6 km, `village/hamlet/suburb/quarter/borough` bis 2,5 km neben der Linie) und die
+  Bebauung entlang der Strecke (mindestens 4 Gebäude in ±60 m oder Wohngebiet am Rand). Lücken bis 200 m werden geschlossen, Stücke unter
+  120 m fallen weg. Jeder bebaute Abschnitt gehört zum nächsten Ort (Städte zählen stärker als Weiler), Stadtteile erscheinen als Zusatz.
+- **Im Fahrbild:** Ortsschild am Ortseingang rechts, am Ortsausgang durchgestrichen mit dem nächsten Ort und km; auf dem Rückweg einer
+  A→B-Strecke in umgekehrter Reihenfolge. Rund um den privaten Start/Ziel (500 m) steht kein Schild.
+- **Meine Strecken:** Zeile „🪧 Orte: Lindenau → Seehausen …“. Strecken von vor dieser Version bekommen die Orte beim nächsten
+  Fahren oder per „Ortsschilder laden“ automatisch nachgeladen.
+- **Code:** `core/surroundings.ts` (`townZones`, `townAt`, Gegenstände `townsign`), Fahrbild `app/ride/worldSurroundings.ts` (`townSign`),
+  Minikarte `RideScreen.tsx` (`whereText`). Probe mit einer geplanten 8-km-Strecke am See: 5 Orte erkannt, 215 Gebäude, 24 Wahrzeichen,
+  Umgebung in ≈ 1 s geladen, keine Seitenfehler, keine externen Anfragen der Seite.
+
+### Sondermodelle bekannter Bauwerke
+
+Basis-Objekte (Haus, Kirche, Baum, Windrad, Turm …) passen überall. Für ein paar weltbekannte Bauwerke gibt es zusätzlich **eigene
+Modelle**, getrennt vom Basis-Satz in einem eigenen Repertoire (`core/specialLandmarks.ts`, Zeichnung `app/ride/specialModels.ts`, wird nur
+geladen, wenn eines davon an der Strecke liegt): Ulmer Münster, Kölner Dom, Freiburger Münster, Frauenkirche München, Frauenkirche Dresden,
+Michel Hamburg, Fernsehturm Stuttgart, Fernsehturm Berlin, Olympiaturm München, Stuttgart Hauptbahnhof (Turm mit Stern), Brandenburger Tor,
+Schloss Neuschwanstein. Erkannt werden sie an ihrer Lage (öffentliche Koordinaten) und am OSM-Namen bzw. der Art; fehlt das Bauwerk in
+den OSM-Daten, wird es ergänzt, wenn es von der Strecke aus sichtbar ist. Sie gelten als Wahrzeichen (Hinweis doppelt so früh, bis 600 m
+vorher). Neue Modelle: Eintrag in `SPECIAL_LANDMARKS` + Zeichenfunktion in `MODELS`.
 
 ## Tour planen
 1. **Outdoor → Tour planen.** Klick in die Karte setzt Pins (S = Start, Z = Ziel), Ziehen verschiebt, Rechtsklick oder × entfernt.

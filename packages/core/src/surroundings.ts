@@ -6,6 +6,7 @@
  * Wahrzeichen (Kirchen, Burgen, Tuerme, Windraeder, Denkmaeler, Brunnen …), Baeume, Bruecken und Flaechen
  * (Wald, Park, Wasser, Felder …) links und rechts der Strasse.
  */
+import { specialsNear, type SpecialModel } from "./specialLandmarks";
 import type { TrackPoint } from "./gpx";
 import { surfaceQueryLine } from "./surface";
 import type { VirtualRoute } from "./virtualRoutes";
@@ -32,7 +33,9 @@ export type LandmarkKind =
   | "church" | "chapel" | "castle" | "gate" | "ruins" | "tower" | "commtower" | "watertower" | "chimney" | "lighthouse"
   | "windmill" | "windturbine" | "monument" | "obelisk" | "statue" | "sculpture" | "fountain" | "cross" | "shrine"
   | "viewpoint" | "attraction" | "maypole";
-export type ItemKind = "building" | LandmarkKind | "tree" | "bridge" | "sign";
+export type ItemKind = "building" | LandmarkKind | "tree" | "bridge" | "sign" | "townsign";
+/** Orte aus OSM (`place`): Ortsschilder fuer Stadt/Kleinstadt/Dorf/Weiler, Stadtteile nur fuer die Anzeige „wo bin ich“ */
+export type PlaceKind = "city" | "town" | "village" | "hamlet" | "suburb";
 export type BuildingStyle = "house" | "apartments" | "commercial" | "industrial" | "farm" | "public" | "shed";
 
 /** Bezeichnung und Symbol (Hinweis im Fahrbild, Minikarte, Liste) */
@@ -45,6 +48,7 @@ export const LANDMARK_INFO: Record<Exclude<ItemKind, "building" | "tree">, { lab
   sculpture: { label: "Skulptur", icon: "🎨" }, fountain: { label: "Brunnen", icon: "⛲" }, cross: { label: "Wegkreuz", icon: "✝️" },
   shrine: { label: "Bildstock", icon: "✝️" }, viewpoint: { label: "Aussichtspunkt", icon: "🔭" }, attraction: { label: "Sehenswürdigkeit", icon: "⭐" },
   maypole: { label: "Maibaum", icon: "🎏" }, bridge: { label: "Brücke", icon: "🌉" }, sign: { label: "Ort", icon: "📍" },
+  townsign: { label: "Ortsschild", icon: "🪧" },
 };
 /** Symbol fuer Flaechen-Schilder */
 export const COVER_ICON: Partial<Record<CoverClass, string>> = { water: "🌊", forest: "🌲", park: "🌳", cemetery: "🕊️", sports: "🏟️", vineyard: "🍇", orchard: "🍎" };
@@ -159,6 +163,18 @@ export function coverClass(t: Readonly<Record<string, string>>): CoverClass | nu
   return null;
 }
 
+/** Ort aus `place` (null = kein Ort fuer Ortsschilder, z. B. Einzelhof) */
+export function placeKind(t: Readonly<Record<string, string>>): PlaceKind | null {
+  switch (t.place) {
+    case "city": return "city";
+    case "town": return "town";
+    case "village": return "village";
+    case "hamlet": return "hamlet";
+    case "suburb": case "quarter": case "borough": return "suburb";
+    default: return null;
+  }
+}
+
 /** Einordnung eines OSM-Objekts (null = fuer die Welt ohne Bedeutung). */
 export function classifyOsm(t: Readonly<Record<string, string>>): Class | null {
   const lm = landmarkKind(t);
@@ -221,14 +237,31 @@ export interface SurroundItem {
   cover?: CoverClass;
   /** Baum: Nadelbaum */
   conifer?: boolean;
+  /** Sondermodell (bekanntes Bauwerk mit eigener Figur, siehe specialLandmarks.ts) */
+  special?: SpecialModel;
+  /** Ortsschild: Ortsende (durchgestrichen) statt Ortseingang; darueber der naechste Ort mit Entfernung */
+  exit?: boolean;
+  next?: string;
+  nextKm?: number;
   /** fester Zufallswert 0..1 (Farbe, Fenster) aus der OSM-ID */
   seed: number;
   /** Bedeutung: 3 = Wahrzeichen (Hinweis, Minikarte), 2 = sehenswert, 1 = klein, 0 = Kulisse */
   rank: number;
 }
 
+/** Ortsbereich entlang der Spur (bebaut, dem naechsten Ort zugeordnet) */
+export interface TownZone {
+  s0: number; s1: number;
+  name: string; kind: Exclude<PlaceKind, "suburb">;
+  /** reicht bis zum Start bzw. Ziel (dort fehlen Daten, privat) – dort kein Schild */
+  openStart?: boolean; openEnd?: boolean;
+}
+/** Stadtteil (fuer „wo bin ich“ in grossen Orten), s = naechste Stelle der Spur */
+export interface SuburbPoint { s: number; name: string }
+
 export interface RouteSurroundings {
-  v: 1;
+  /** 2 = mit Orten (Ortsschilder); 1 = aeltere Daten ohne Orte */
+  v: 1 | 2;
   routeId: string;
   /** Kennung der Spur, fuer die gerechnet wurde (andere Spur → neu laden) */
   trackSig: string;
@@ -241,6 +274,9 @@ export interface RouteSurroundings {
   coverR: string;
   /** nach s0 sortiert */
   items: SurroundItem[];
+  /** Ortsbereiche (nach s0 sortiert) und Stadtteile – fehlen bei v1 */
+  towns?: TownZone[];
+  suburbs?: SuburbPoint[];
   fetchedAt: number;
 }
 
@@ -255,6 +291,8 @@ export interface SurroundingsInfo {
   cover: { cls: CoverClass; pct: number }[];
   /** bekannteste Namen unterwegs (max. 6) */
   highlights: string[];
+  /** Orte unterwegs in Fahrtrichtung (max. 12); fehlt = alte Daten ohne Orte */
+  towns?: string[];
 }
 
 export const SURROUND_STEP = 10;
@@ -283,6 +321,7 @@ const LM_RANK: Record<LandmarkKind, number> = {
   church: 3, chapel: 2, castle: 3, gate: 3, ruins: 3, tower: 3, commtower: 3, watertower: 3, chimney: 2, lighthouse: 3, windmill: 3, windturbine: 2,
   monument: 2, obelisk: 2, statue: 2, sculpture: 2, fountain: 2, cross: 1, shrine: 1, viewpoint: 2, attraction: 2, maypole: 3,
 };
+const MINOR_NAME = /aussegnung|leichenhalle|trauerhalle|friedhofs(kapelle|halle)|totenkapelle/i;
 const SMALL = new Set<LandmarkKind>(["monument", "obelisk", "statue", "sculpture", "fountain", "cross", "shrine", "viewpoint", "attraction"]);
 const MAX_ITEMS = 60_000;
 const MAX_TREES = 20_000;
@@ -517,7 +556,7 @@ const gateOverRoad = (dmin: number, dmax: number) => (dmin < -1 && dmax > 1) || 
  * OSM-Objekte → Umgebung der Strecke. track = gespeicherte Spur [lat, lon, ele] (Hinweg).
  * Deterministisch (gleiche Eingabe → gleiches Ergebnis), ohne Zufall.
  */
-export function buildSurroundings(routeId: string, track: readonly (readonly number[])[], features: readonly OsmFeature[], now = Date.now()): RouteSurroundings {
+export function buildSurroundings(routeId: string, track: readonly (readonly number[])[], features: readonly OsmFeature[], now = Date.now(), privateM = 0): RouteSurroundings {
   const frame = new TrackFrame(track);
   const L = frame.lengthM;
   const step = SURROUND_STEP;
@@ -536,8 +575,15 @@ export function buildSurroundings(routeId: string, track: readonly (readonly num
     }
   };
 
+  const places: { kind: PlaceKind; name: string; x: number; y: number }[] = [];
   for (const f of features) {
     if (items.length >= MAX_ITEMS) break;
+    const pk = f.pt ? placeKind(f.tags) : null;
+    if (pk) {
+      const nm = cleanName(f.tags.name);
+      if (nm && places.length < 2000) { const [x, y] = frame.xy(f.pt![0], f.pt![1]); places.push({ kind: pk, name: nm, x, y }); }
+      continue;
+    }
     const c = classifyOsm(f.tags);
     if (!c) continue;
     const seed = seedOf(f.id);
@@ -652,6 +698,9 @@ export function buildSurroundings(routeId: string, track: readonly (readonly num
     taken.push({ s, side }); keep.add(it);
   }
   out = out.filter((i) => !SMALL.has(i.kind as LandmarkKind) || keep.has(i));
+  applySpecials(frame, track, out);
+  // Friedhofs-/Aussegnungshallen sind als Kapelle eingetragen, aber kein Wahrzeichen (kein Hinweis, kein Namensschild)
+  for (const i of out) if (i.name && MINOR_NAME.test(i.name)) i.rank = Math.min(i.rank, 1);
 
   // Bruecken: Gewaesser kreuzt die Spur (gleiche Stelle nur einmal)
   const bridgeAt: number[] = [];
@@ -695,7 +744,136 @@ export function buildSurroundings(routeId: string, track: readonly (readonly num
   }
 
   out.sort((a, b) => a.s0 - b.s0);
-  return { v: 1, routeId, trackSig: trackSig(track), lengthM: Math.round(L * 10) / 10, step, coverL: coverL.join(""), coverR: coverR.join(""), items: out, fetchedAt: now };
+  const towns = townZones(frame, out, coverL, coverR, places, step, n, privateM);
+  const suburbs: SuburbPoint[] = [];
+  for (const pl of places) {
+    if (pl.kind !== "suburb") continue;
+    const best = frame.passes(pl.x, pl.y, 1500).sort((a, b) => a.dist - b.dist)[0];
+    if (best) suburbs.push({ s: r1(best.s), name: pl.name });
+  }
+  suburbs.sort((a, b) => a.s - b.s);
+  return {
+    v: 2, routeId, trackSig: trackSig(track), lengthM: Math.round(L * 10) / 10, step, coverL: coverL.join(""), coverR: coverR.join(""), items: out,
+    towns, suburbs, fetchedAt: now,
+  };
+}
+
+/**
+ * Bekannte Bauwerke als Sondermodell: das naechste passende OSM-Objekt im Umkreis bekommt die Figur (Masse aus dem Repertoire);
+ * fehlt es in den Daten (z. B. ausserhalb der Abfrage), wird es ergaenzt, solange es von der Strecke aus zu sehen ist.
+ */
+function applySpecials(frame: TrackFrame, track: readonly (readonly number[])[], items: SurroundItem[]) {
+  for (const sp of specialsNear(track)) {
+    const [px, py] = frame.xy(sp.lat, sp.lon);
+    for (const p of frame.passes(px, py, sp.visibleM)) {
+      let best: SurroundItem | null = null, bestD = Infinity;
+      for (const it of items) {
+        if (it.special || it.s1 < p.s - sp.radiusM - 150 || it.s0 > p.s + sp.radiusM + 150) continue;
+        const kindOk = (sp.kinds as readonly string[]).includes(it.kind) && (it.kind !== "building" || !sp.match || (!!it.name && sp.match.test(it.name)));
+        if (!kindOk) continue;
+        const dd = Math.hypot((it.s0 + it.s1) / 2 - p.s, (it.d0 + it.d1) / 2 - p.d);
+        if (dd <= sp.radiusM + Math.abs(it.s1 - it.s0) / 2 && dd < bestD) { bestD = dd; best = it; }
+      }
+      const kind: ItemKind = sp.kinds[0] === "building" ? "tower" : sp.kinds[0]!;
+      const side = p.d >= 0 ? 1 : -1;
+      if (best) {
+        const mid = (best.s0 + best.s1) / 2, near = Math.max(9, Math.min(Math.abs(best.d0), Math.abs(best.d1)));
+        Object.assign(best, { kind: best.kind === "building" ? kind : best.kind, special: sp.id, name: sp.name, h: sp.h, top: sp.top, rank: 3,
+          s0: r1(mid - sp.len / 2), s1: r1(mid + sp.len / 2), d0: r1(Math.sign(best.d0 || side) * near), d1: r1(Math.sign(best.d0 || side) * (near + sp.depth)) });
+      } else {
+        const near = Math.max(9, Math.abs(p.d) - sp.depth / 2);
+        items.push({ kind, special: sp.id, name: sp.name, s0: r1(p.s - sp.len / 2), s1: r1(p.s + sp.len / 2), d0: r1(side * near), d1: r1(side * (near + sp.depth)), h: sp.h, top: sp.top, seed: 0.5, rank: 3 });
+      }
+    }
+  }
+  items.sort((a, b) => a.s0 - b.s0);
+}
+
+/** Gewicht (groessere Orte reichen weiter) und groesste Entfernung vom Ortspunkt (m) */
+const PLACE_REACH: Record<Exclude<PlaceKind, "suburb">, { w: number; max: number }> = {
+  city: { w: 3, max: 9000 }, town: { w: 2, max: 5000 }, village: { w: 1.2, max: 2500 }, hamlet: { w: 0.7, max: 900 },
+};
+/** Bebaut: so viele Gebaeude im Umkreis von ±60 m entlang der Strasse (oder Wohngebiet daneben) */
+const BUILT_MIN_BUILDINGS = 4;
+/** Luecken bis hierhin gehoeren noch zum Ort, kuerzere Stuecke zaehlen nicht als Ort (Raster-Schritte a 10 m) */
+const BUILT_GAP = 20, BUILT_MIN_RUN = 12, TOWN_MIN_PART = 15;
+
+/**
+ * Ortsbereiche wie bei echten Ortstafeln: wo die Strasse durch bebautes Gebiet fuehrt, beginnt ein Ort. Jeder bebaute
+ * Abschnitt gehoert zum naechsten Ort (gewichtet: eine Stadt reicht weiter als ein Weiler); grenzen zwei Orte aneinander,
+ * wechselt dort das Schild. Bereiche, die bis in den privaten Start/Ziel-Bereich reichen, gehen bis zum Start/Ziel.
+ */
+function townZones(frame: TrackFrame, items: readonly SurroundItem[], coverL: readonly string[], coverR: readonly string[], places: readonly { kind: PlaceKind; name: string; x: number; y: number }[], step: number, n: number, privateM: number): TownZone[] {
+  const towns = places.filter((p): p is typeof p & { kind: Exclude<PlaceKind, "suburb"> } => p.kind !== "suburb");
+  if (!towns.length || n < 2) return [];
+  // Gebaeude je Rasterschritt → gleitende Summe ±60 m
+  const per = new Int32Array(n);
+  for (const it of items) {
+    if (it.kind !== "building" && it.kind !== "church" && it.kind !== "chapel") continue;
+    const i = Math.floor((it.s0 + it.s1) / 2 / step);
+    if (i >= 0 && i < n) per[i]!++;
+  }
+  const W = Math.round(60 / step);
+  const pre = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i]! + per[i]!;
+  const residential = String.fromCharCode(97 + COVER_CLASSES.indexOf("residential"));
+  const built = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const cnt = pre[Math.min(n, i + W + 1)]! - pre[Math.max(0, i - W)]!;
+    built[i] = cnt >= BUILT_MIN_BUILDINGS || coverL[i] === residential || coverR[i] === residential ? 1 : 0;
+  }
+  // kurze Luecken fuellen, kurze Stuecke verwerfen
+  const runs = (val: number) => { const r: [number, number][] = []; for (let i = 0; i < n;) { if (built[i] !== val) { i++; continue; } let j = i; while (j + 1 < n && built[j + 1] === val) j++; r.push([i, j]); i = j + 1; } return r; };
+  for (const [a, b] of runs(0)) if (a > 0 && b < n - 1 && b - a + 1 <= BUILT_GAP) built.fill(1, a, b + 1);
+  for (const [a, b] of runs(1)) if (b - a + 1 < BUILT_MIN_RUN) built.fill(0, a, b + 1);
+  // je bebautem Schritt: naechster Ort (gewichtet)
+  const owner = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    if (!built[i]) continue;
+    const P = frame.at((i + 0.5) * step);
+    let best = -1, bestV = Infinity;
+    for (let k = 0; k < towns.length; k++) {
+      const t = towns[k]!, r = PLACE_REACH[t.kind], dd = Math.hypot(t.x - P.x, t.y - P.y);
+      if (dd > r.max) continue;
+      const v = dd / r.w;
+      if (v < bestV) { bestV = v; best = k; }
+    }
+    owner[i] = best;
+  }
+  // Abschnitte gleichen Orts; zu kurze Stuecke dem laengeren Nachbarn geben
+  type Part = { a: number; b: number; o: number };
+  let parts: Part[] = [];
+  for (let i = 0; i < n;) {
+    if (!built[i]) { i++; continue; }
+    let j = i; while (j + 1 < n && built[j + 1] && owner[j + 1] === owner[i]) j++;
+    parts.push({ a: i, b: j, o: owner[i]! }); i = j + 1;
+  }
+  for (let k = 0; k < parts.length; k++) {
+    const p = parts[k]!;
+    if (p.b - p.a + 1 >= TOWN_MIN_PART) continue;
+    const prev = parts[k - 1], next = parts[k + 1];
+    const adjPrev = prev && prev.b + 1 === p.a ? prev : undefined, adjNext = next && next.a === p.b + 1 ? next : undefined;
+    const to = adjPrev && adjNext ? (adjPrev.b - adjPrev.a >= adjNext.b - adjNext.a ? adjPrev : adjNext) : adjPrev ?? adjNext;
+    if (to) p.o = to.o;
+  }
+  // gleiche Orte zusammenfassen (direkt anschliessend oder mit Luecke bis 500 m)
+  const merged: Part[] = [];
+  for (const p of parts) {
+    if (p.o < 0) continue;
+    const last = merged[merged.length - 1];
+    if (last && last.o === p.o && p.a - last.b <= 50) last.b = p.b; else merged.push({ ...p });
+  }
+  parts = merged;
+  // ohne privaten Bereich (Daten bis zum Start) beginnt ein Ort am Start nur, wenn er wirklich dort beginnt
+  const L = frame.lengthM, edge = privateM > 0 ? privateM + 3 * step : step;
+  return parts.map((p) => {
+    const t = towns[p.o]!;
+    let s0 = p.a * step, s1 = Math.min(L, (p.b + 1) * step);
+    const openStart = s0 <= edge, openEnd = s1 >= L - edge;
+    if (openStart) s0 = 0;
+    if (openEnd) s1 = Math.round(L * 10) / 10;
+    return { s0: r1(s0), s1: r1(s1), name: t.name, kind: t.kind, ...(openStart ? { openStart: true } : {}), ...(openEnd ? { openEnd: true } : {}) };
+  });
 }
 
 /** Zusammenfassung fuer die Streckenliste */
@@ -705,7 +883,7 @@ export function surroundingsInfo(s: RouteSurroundings): SurroundingsInfo {
     if (i.kind === "building") buildings++;
     else if (i.kind === "tree") trees++;
     else if (i.kind === "bridge") bridges++;
-    else if (i.kind !== "sign") landmarks++;
+    else if (i.kind !== "sign" && i.kind !== "townsign") landmarks++;
   }
   const counts = new Map<CoverClass, number>();
   let total = 0;
@@ -721,7 +899,9 @@ export function surroundingsInfo(s: RouteSurroundings): SurroundingsInfo {
     if (names.length >= 6) break;
     if (!names.includes(i.name!)) names.push(i.name!);
   }
-  return { at: s.fetchedAt, buildings, landmarks, trees, bridges, cover: total ? cover : [], highlights: names };
+  const towns: string[] = [];
+  for (const t of s.towns ?? []) if (towns.length < 12 && towns[towns.length - 1] !== t.name) towns.push(t.name);
+  return { at: s.fetchedAt, buildings, landmarks, trees, bridges, cover: total ? cover : [], highlights: names, ...(s.v >= 2 ? { towns } : {}) };
 }
 
 // ---------------------------------------------------------------- Auf die virtuelle Strecke legen
@@ -740,7 +920,15 @@ export interface PlacedSurroundings {
   /** benannte Wahrzeichen (Rang ≥ 2) und Bruecken mit Namen – Hinweis im Fahrbild, Minikarte */
   highlights: PlacedItem[];
   lengthM: number;
+  /** Ortsbereiche in Fahrtrichtung (Weltdistanz einer Runde, nach x0 sortiert) */
+  towns: PlacedTown[];
+  /** Stadtteile (Weltdistanz) */
+  suburbs: { x: number; name: string }[];
 }
+export interface PlacedTown { x0: number; x1: number; name: string; kind: TownZone["kind"] }
+
+/** Ortsschilder stehen rechts, knapp neben der Strasse (m) */
+export const TOWN_SIGN_D = 7.5;
 
 /**
  * Umgebung auf die virtuelle Runde legen. Rundkurs: s → x proportional. Hin & zurueck: Hinweg wie Rundkurs bis zum
@@ -779,8 +967,63 @@ export function placeSurroundings(v: Pick<VirtualRoute, "lengthM" | "turnaroundM
     coverL[i] = code(flip ? s.coverR : s.coverL, j);
     coverR[i] = code(flip ? s.coverL : s.coverR, j);
   }
+  // Orte in Fahrtrichtung: Rueckweg gespiegelt; was durch den Wendepunkt bzw. ueber Start/Ziel weitergeht, ist ein Ort
+  const towns: (PlacedTown & { open0: boolean; open1: boolean })[] = [];
+  const zones = s.towns ?? [];
+  if (T === undefined) {
+    const k = V / L;
+    for (const z of zones) towns.push({ x0: z.s0 * k, x1: z.s1 * k, name: z.name, kind: z.kind, open0: !!z.openStart, open1: !!z.openEnd });
+  } else {
+    const ko = T / L, kb = (V - T) / L;
+    for (const z of zones) towns.push({ x0: z.s0 * ko, x1: z.s1 * ko, name: z.name, kind: z.kind, open0: !!z.openStart, open1: !!z.openEnd });
+    for (const z of [...zones].reverse()) towns.push({ x0: T + (L - z.s1) * kb, x1: T + (L - z.s0) * kb, name: z.name, kind: z.kind, open0: !!z.openEnd, open1: !!z.openStart });
+    // Ort am Wendepunkt: Hin- und Rueckweg zu einem Bereich verbinden
+    const iOut = zones.length - 1, iBack = zones.length;
+    const a = towns[iOut], b = towns[iBack];
+    if (a && b && a.open1 && b.open0 && a.name === b.name) { a.x1 = b.x1; a.open1 = b.open1; towns.splice(iBack, 1); }
+  }
+  // Schilder: Ortseingang am Anfang, Ortsende (mit naechstem Ort) am Ende – nicht im privaten Bereich um Start/Ziel
+  const signs: PlacedItem[] = [];
+  towns.forEach((t, i) => {
+    const seed = ((i * 7919) % 1000) / 1000;
+    if (!t.open0) signs.push({ kind: "townsign", x0: t.x0, x1: t.x0 + 1, d0: TOWN_SIGN_D, d1: TOWN_SIGN_D + 1, h: 2.4, name: t.name, seed, rank: 1 });
+    if (!t.open1) {
+      // naechster Ort in Fahrtrichtung (bei Rundkursen ggf. in der naechsten Runde)
+      const nx = towns[i + 1] ?? (T === undefined && towns[0] !== t ? towns[0] : undefined);
+      const dist = nx ? (nx.x0 >= t.x1 ? nx.x0 - t.x1 : nx.x0 + V - t.x1) : 0;
+      // direkt anschliessender Ort: Name ohne km (wie zwei Ortstafeln Ruecken an Ruecken)
+      const next = nx && nx.name !== t.name ? { next: nx.name, ...(dist >= 100 ? { nextKm: Math.round(dist / 100) / 10 } : {}) } : {};
+      signs.push({ kind: "townsign", x0: t.x1, x1: t.x1 + 1, d0: TOWN_SIGN_D, d1: TOWN_SIGN_D + 1, h: 2.4, name: t.name, exit: true, ...next, seed, rank: 1 });
+    }
+  });
+  if (signs.length) { items.push(...signs); items.sort((a, b) => a.x0 - b.x0); }
+  const suburbs: { x: number; name: string }[] = [];
+  for (const b of s.suburbs ?? []) {
+    if (T === undefined) suburbs.push({ x: b.s * (V / L), name: b.name });
+    else { suburbs.push({ x: b.s * (T / L), name: b.name }); suburbs.push({ x: T + (L - b.s) * ((V - T) / L), name: b.name }); }
+  }
+  suburbs.sort((a, b) => a.x - b.x);
   const highlights = items.filter((i) => i.name && i.rank >= 2);
-  return { items, maxSpan, step, coverL, coverR, highlights, lengthM: V };
+  return { items, maxSpan, step, coverL, coverR, highlights, lengthM: V, towns: towns.map(({ open0: _a, open1: _b, ...t }) => t), suburbs };
+}
+
+/**
+ * Wo bin ich? Im Ort: Name (in Staedten mit Stadtteil); sonst der naechste Ort voraus mit Entfernung.
+ * null = keine Orte bekannt.
+ */
+export function townAt(p: PlacedSurroundings, D: number): { in: string; part?: string } | { next: string; distM: number } | null {
+  const V = p.lengthM, ts = p.towns;
+  if (!ts.length || !(V > 0)) return null;
+  const x = ((D % V) + V) % V;
+  const here = ts.find((t) => t.x0 <= x && x < t.x1);
+  if (here) {
+    let part: string | undefined, bd = 1200;
+    if (here.kind === "city" || here.kind === "town") for (const b of p.suburbs) { const dd = Math.abs(b.x - x); if (dd < bd && b.name !== here.name) { bd = dd; part = b.name; } }
+    return part ? { in: here.name, part } : { in: here.name };
+  }
+  const ahead = ts.find((t) => t.x0 > x) ?? ts[0]!;
+  const dist = ahead.x0 > x ? ahead.x0 - x : ahead.x0 + V - x;
+  return { next: ahead.name, distM: dist };
 }
 
 /** Objekte, die zwischen from und to (Weltdistanz, auch ueber Rundengrenzen) liegen; x0/x1 bereits verschoben. */
@@ -812,10 +1055,11 @@ export function coverAt(p: PlacedSurroundings, x: number, side: -1 | 1): CoverCl
 /** Naechstes benanntes Wahrzeichen voraus (bis `ahead` m) – fuer den Hinweis im Fahrbild */
 export function nextHighlight(p: PlacedSurroundings, D: number, ahead = 300): { it: PlacedItem; distM: number; side: "links" | "rechts" | null } | null {
   let best: { it: PlacedItem; distM: number } | null = null;
-  for (const { it, x0, x1 } of itemsInWindow(p, D, D + ahead)) {
+  // Sondermodelle (Münster, Fernsehturm …) sieht man von weit her → doppelt so früh ankündigen
+  for (const { it, x0, x1 } of itemsInWindow(p, D, D + ahead * 2)) {
     if (!it.name || it.rank < 2) continue;
     const dist = (x0 + x1) / 2 - D;
-    if (dist < 15 || dist > ahead) continue;
+    if (dist < 15 || dist > (it.special ? ahead * 2 : ahead)) continue;
     // schon seitlich aus dem Blickfeld (weit abseits, z. B. Burg 170 m neben der Strasse) → kein Hinweis mehr
     const side = it.d0 * it.d1 > 0 ? Math.min(Math.abs(it.d0), Math.abs(it.d1)) : 0;
     if (side > dist * 1.4) continue;

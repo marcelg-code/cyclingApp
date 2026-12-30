@@ -1,4 +1,4 @@
-import { DETAIL_MAX_AGE_MS, achievementTimeline, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, getStreams, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -61,6 +61,7 @@ export function syncCommunity(profile: UserProfile): Promise<{ rides: number; ac
         try { await desktopApi.communityShareAchievement(s); await db.achievements.update(a.key, { sharedAt: now }); nAch++; } catch { /* naechster Lauf */ }
       }
     }
+    await syncWorkouts(profile, st).catch(() => { /* naechster Lauf */ });
     if (st.settings.shareDetails) {
       await syncStats(rides, profile, st).catch(() => { /* naechster Lauf */ });
       await syncDetails(rides, st).catch(() => { /* naechster Lauf */ });
@@ -181,4 +182,28 @@ export async function unshareRide(r: RideRecord): Promise<void> {
   try { await desktopApi.communityUnshareActivity(r.id); } catch { /* offline: bleibt geteilt */ }
   const { community: _c, ...rest } = r.uploads;
   await db.rides.update(r.id, { uploads: rest }).catch(() => {});
+}
+
+const WORKOUTS_SIG_KEY = "rideapp.sharedWorkouts.v1";
+/**
+ * Geteilte eigene Trainings abgleichen: nur die mit Haken „Mit Verbundenen teilen“, nur Name/Beschreibung/Kollektion/Schritte (% FTP).
+ * Nur bei Aenderung (Pruefsumme je Community-Adresse); keine geteilten mehr → auf dem Server zuruecknehmen.
+ */
+export async function syncWorkouts(profile: UserProfile, st: CommunityStatus): Promise<number | null> {
+  if (!st.joined) return null;
+  const list = shareableWorkouts(sanitizeWorkouts(profile.customWorkouts));
+  const sig = `${st.url ?? ""}|${detailSig(list)}`;
+  let last: string | null = null;
+  try { last = localStorage.getItem(WORKOUTS_SIG_KEY); } catch { /* neu */ }
+  if (last === sig) return null;
+  if (list.length) await desktopApi.communityPutWorkouts(list);
+  else if (last !== null) await desktopApi.communityDeleteWorkouts();
+  try { localStorage.setItem(WORKOUTS_SIG_KEY, sig); } catch { /* egal */ }
+  return list.length;
+}
+/** Nach dem Setzen/Entfernen eines Teilen-Hakens sofort abgleichen (ohne auf den naechsten Lauf zu warten) */
+export async function shareWorkoutsNow(profile: UserProfile): Promise<number | null> {
+  if (!isDesktop()) return null;
+  const st = await desktopApi.communityStatus();
+  return syncWorkouts(profile, st);
 }

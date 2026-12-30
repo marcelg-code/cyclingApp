@@ -620,6 +620,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .map-row select { padding: 4px 6px; font-size: .78rem; border-radius: 6px; width: 100%; min-width: 0; }
 .dev-panel.wide { overflow-x: hidden; }
 .wo-fuel { margin: 0; color: #c8d0e0; }
+.wo-author { margin: 0; color: #9fd8ff; }
+.wo-share { display: flex; align-items: center; gap: .4rem; color: #c8d0e0; cursor: pointer; }
 .record .toolbar { justify-content: space-between; }
 .cred-form.one { grid-template-columns: 1fr; }
 .wahoo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 280px; overflow: auto; }
@@ -1029,6 +1031,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .mm-txt { display: flex; justify-content: space-between; gap: 6px; font-size: .72rem; color: #c8d0e0; }
 .mm-txt b { font-family: var(--num); font-weight: 400; font-size: 1rem; color: var(--text); }
 .mm-gate-txt { font-weight: 700; }
+.mm-txt { flex-wrap: wrap; }
+/* Ort (echte Umgebung): eigene Zeile ueber den km, gelb wie die Ortstafel */
+.mm-where { flex-basis: 100%; order: -1; color: #ffd54a; font-weight: 700; font-size: .74rem; line-height: 1.2; overflow-wrap: anywhere; }
 .mm-gate.finish { stroke-dasharray: 2 1.6; fill: rgba(8,14,28,.85); }
 .mm-lap { color: var(--muted); font-weight: 600; }
 .hc-next.hc-finish { border-top: 4px solid transparent; border-image: repeating-linear-gradient(90deg, #f4f4f4 0 8px, #15171c 8px 16px) 4; }
@@ -1504,3 +1509,42 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .st-dot.today.done { box-shadow: 0 0 0 2px #3da5ff, 0 0 6px #ffffff55; }
 @media (prefers-reduced-motion: reduce) { .st-dot.done:hover { transform: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- Zusammenfassung nach der Fahrt ---------- */
+.rs-dialog { width: min(980px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; display: grid; gap: 16px; box-shadow: 0 24px 70px #000b;
+  background: linear-gradient(180deg, #14213b 0%, var(--panel) 220px); }
+.rs-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.rs-hero h2 { margin: 2px 0 4px; font-size: 1.6rem; }
+.rs-kicker { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #9fd8ff; font-weight: 700; }
+.rs-big { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.rs-big div { background: #0b1426aa; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; }
+.rs-big b { font-family: var(--num); font-size: 2rem; line-height: 1.1; }
+.rs-big b i { font-style: normal; font-size: 1rem; color: var(--muted); }
+.rs-big small { color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.rs-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.rs-facts div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.rs-facts dt { font-size: .75rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.rs-facts dd { margin: 2px 0 0; font-family: var(--num); font-size: 1.2rem; }
+.rs-facts small { color: var(--muted); font-size: .74rem; }
+.rs-ftp { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid #3da5ff66; background: #3da5ff14; }
+.rs-ftp.up { border-color: #33d17a88; background: #33d17a14; }
+.rs-ftp.down { border-color: #ffb02e88; background: #ffb02e12; }
+.rs-ftp > div:first-child { display: grid; gap: 2px; }
+.rs-ftp-val { font-family: var(--num); font-size: 1.6rem; }
+.rs-highlights { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rs-highlights li { padding: 6px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: .9rem; }
+.rs-highlights li.pr { border-color: #ffd54a88; background: #ffd54a14; }
+.rs-chart h3, .rs-cols h3 { margin: 0 0 8px; font-size: 1rem; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.rs-story { width: 100%; height: 160px; display: block; }
+.rs-story .rs-ftpline { stroke: #ffffff40; stroke-dasharray: 4 4; stroke-width: 1; }
+.rs-axis-row { display: flex; justify-content: space-between; margin-top: 2px; }
+.rs-story .rs-target { fill: none; stroke: #eef2fb; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rs-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+.rs-side { display: grid; gap: 14px; align-content: start; }
+.rs-plan p, .rs-form p { margin: 0 0 4px; }
+.rs-plan .good { color: #33d17a; font-weight: 700; }
+.rs-plan .warn { color: #ffb02e; font-weight: 700; }
+.rs-form-val { font-family: var(--num); font-size: 1.5rem; }
+.rs-actions { align-items: center; }
+@media (max-width: 760px) { .rs-big { grid-template-columns: repeat(2, 1fr); } .rs-cols { grid-template-columns: 1fr; } }

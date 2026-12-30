@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { COVER_LABEL, SCENERY_LABEL, isLoop, routeSourceLabel, type Scenery, type UserRoute } from "@rideapp/core";
+import { COVER_LABEL, SCENERY_LABEL, isExactRoute, isLoop, routeSourceLabel, type Scenery, type UserRoute } from "@rideapp/core";
 import { backfillRouteSources, deleteRoute, renameRoute, setRouteScenery } from "../db";
 import { useUserRoutes } from "../useLive";
 import { desktopApi, isDesktop, type WahooStatus } from "../desktop/api";
@@ -52,8 +52,9 @@ export function SurroundingsLine({ r }: { r: UserRoute }) {
         : st?.error ? <span className="bad-text">{st.error}</span>
         : <span className="muted">noch nicht geladen</span>}
       {info && info.highlights.length > 0 && !st?.busy && <span className="ri-env-hl"> · unterwegs: {info.highlights.join(", ")}</span>}
+      {info?.towns && info.towns.length > 0 && !st?.busy && <span className="ri-env-hl"> · 🪧 Orte: {info.towns.join(" → ")}</span>}
       {desk && !st?.busy && (
-        <button className="btn sm link" onClick={() => void loadSurroundings(r).catch(() => {})}>{info ? "Aktualisieren" : "Laden"}</button>
+        <button className="btn sm link" onClick={() => void loadSurroundings(r).catch(() => {})}>{info ? (info.towns === undefined ? "Ortsschilder laden" : "Aktualisieren") : "Laden"}</button>
       )}
     </div>
   );
@@ -101,7 +102,7 @@ export function MyRoutes({ onRide, onEdit, onAnalyse }: { onRide: (routeId: stri
                   <button className="btn sm primary" type="submit">OK</button>
                 </form>
               ) : <b>{r.name}</b>}
-              <small>{fmtNum(r.distanceM / 1000, 1)} km · ↑ {r.gainM} Hm · {isLoop(r) ? "Rundkurs" : "A → B (indoor hin & zurück)"} · {routeSourceLabel(r)
+              <small>{fmtNum(r.distanceM / 1000, 1)} km · ↑ {r.gainM} Hm · {isLoop(r) ? "Rundkurs" : "A → B (indoor hin & zurück)"}{isExactRoute(r) && <span className="chip" title="Geplante Route: die Welt folgt dem Straßenverlauf ohne Glättung">Straßenverlauf 1:1</span>} · {routeSourceLabel(r)
                   ? <span className="chip src" title="Herkunft der Strecke">{routeSourceLabel(r)}</span>
                   : <span className="chip">{ORIGIN[r.origin]}</span>}
                 {r.synthetic && <span className="chip" title="Für diese Fahrt lag keine GPS-Spur vor – Höhenprofil echt, Kurven nachgebildet">Kurven nachgebildet</span>}

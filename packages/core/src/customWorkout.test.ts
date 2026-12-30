@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILDER_PRESETS, CUSTOM_LIMITS, WORKOUT_LIBRARY, builderSteps, moveItem, workoutInfo, sanitizeWorkout, sanitizeWorkouts, targetPowerAt, workoutDuration, type Workout } from "./index";
+import { BUILDER_PRESETS, CUSTOM_LIMITS, WORKOUT_LIBRARY, builderSteps, moveItem, workoutInfo, sanitizeWorkout, sanitizeWorkouts, shareableWorkouts, communityWorkouts, communityWorkoutId, workoutOrigins, MAX_SHARED_WORKOUTS, targetPowerAt, workoutDuration, type Workout } from "./index";
 
 const mine = (o: Partial<Workout> = {}): Workout => ({ version: 1, id: "my-abcd1234", name: "Test", custom: true, steps: BUILDER_PRESETS.map((p) => p.step), ...o });
 
@@ -48,5 +48,29 @@ describe("Workout-Baukasten", () => {
     expect(sanitizeWorkout(mine({ steps: [{ type: "repeat", times: 50, steps: [{ type: "steady", durationSec: 3600, percentFtp: 50 }] }] }))).toBeNull();
     expect(sanitizeWorkouts([mine(), mine(), null, "x", mine({ id: "my-zzzz9999" })]).map((x) => x.id)).toEqual(["my-abcd1234", "my-zzzz9999"]);
     expect(sanitizeWorkouts("x")).toEqual([]);
+  });
+});
+
+describe("Eigene Trainings in der Community", () => {
+  const mine = (id: string, shared: boolean): Workout => ({ version: 1, id, name: `Mein ${id}`, custom: true, ...(shared ? { shared: true } : {}), description: "Kurz & hart", collections: ["vo2max"], steps: [{ type: "steady", durationSec: 300, percentFtp: 110, label: "Hart" }] });
+  it("teilt nur markierte eigene Trainings, nur die noetigen Felder", () => {
+    const list = [mine("my-a1b2", true), mine("my-c3d4", false), { ...mine("lib-x", true), custom: false }];
+    const out = shareableWorkouts(list);
+    expect(out).toEqual([{ id: "my-a1b2", name: "Mein my-a1b2", description: "Kurz & hart", collections: ["vo2max"], steps: list[0]!.steps }]);
+    expect(sanitizeWorkout({ ...mine("my-e5f6", true) })!.shared).toBe(true); // bleibt beim Speichern erhalten
+    expect(shareableWorkouts(Array.from({ length: 40 }, (_, i) => mine(`my-w${1000 + i}`, true)))).toHaveLength(MAX_SHARED_WORKOUTS);
+  });
+  it("Trainings Verbundener: geprueft, eigene ID je Mitglied, Autor, nicht bearbeitbar", () => {
+    const got = communityWorkouts([
+      { author: { publicId: "Pub_123", displayName: "Anna\u0007" }, workouts: [mine("my-a1b2", true), { id: "evil", steps: [] }, { ...mine("my-big1", true), steps: [{ type: "steady", durationSec: 99999, percentFtp: 999 }] }] },
+      { author: { publicId: "../x", displayName: "Böse" }, workouts: [mine("my-a1b2", true)] },
+      { author: { publicId: "Pub_456", displayName: "Ben" }, workouts: [mine("my-a1b2", true), mine("my-a1b2", true)] },
+    ]);
+    expect(got.map((w) => [w.id, w.author])).toEqual([[communityWorkoutId("Pub_123", "my-a1b2"), "Anna"], ["c-Pub_123-big1", "Anna"], ["c-Pub_456-a1b2", "Ben"]]);
+    expect(got[0]!.custom).toBeUndefined();
+    expect(got[0]!.shared).toBeUndefined();
+    expect(got[1]!.steps[0]).toMatchObject({ durationSec: CUSTOM_LIMITS.maxSec, percentFtp: CUSTOM_LIMITS.maxPct }); // Grenzen
+    expect(workoutOrigins(got[0]!)).toEqual(["community"]);
+    expect(communityWorkouts("x")).toEqual([]);
   });
 });

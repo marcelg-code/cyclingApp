@@ -53,5 +53,32 @@ describe("Simulation: Zieleinfahrt und km", () => {
     const rec = (await db.rides.toArray())[0]!;
     // gespeicherte Distanz = was die Karte zeigte (vorher lag die Summe der Momentwerte daneben)
     expect(Math.abs(rec.summary.distanceKm - shown)).toBeLessThanOrEqual(0.1);
+    // Zusammenfassung als Fenster: Workout bis ins Ziel gefahren
+    const dlg = await screen.findByRole("dialog", { name: "Zusammenfassung der Fahrt" }, { timeout: 10000 });
+    expect(dlg.textContent).toMatch(/Training geschafft/);
+  });
+
+  it("nach dem Workout frei weiterfahren: gleiche Fahrt, länger, Workout bleibt gespeichert", { timeout: 60_000 }, async () => {
+    const m = new DeviceManager();
+    const trainer = new SimTrainer();
+    m.add(trainer);
+    render(<App manager={m} initialTab="ride" />);
+    await act(async () => { await trainer.connect(); });
+    fireEvent.change(screen.getByLabelText("Workout wählen"), { target: { value: "rec-15" } });
+    trainer.setPedaling(true);
+    fireEvent.click(screen.getByText("▶ Training starten"));
+    await tick(925);
+    expect(document.querySelector(".overlay")!.textContent).toMatch(/Workout geschafft/);
+    fireEvent.click(screen.getByRole("button", { name: /Frei weiterfahren/ }));
+    expect(document.querySelector(".overlay.success")).toBeNull();
+    await tick(120);
+    // weiter aufgezeichnet, keine Rückfrage
+    expect(document.querySelector(".overlay.success")).toBeNull();
+    trainer.setPedaling(false);
+    await tick(70); // Auto-Pause → Nachfrage → automatisch gespeichert
+    await vi.waitFor(async () => expect(await db.rides.count()).toBe(1), { timeout: 5000 });
+    const rec = (await db.rides.toArray())[0]!;
+    expect(rec.workoutId).toBe("rec-15");
+    expect(rec.summary.durationSec).toBeGreaterThanOrEqual(900 + 115);
   });
 });

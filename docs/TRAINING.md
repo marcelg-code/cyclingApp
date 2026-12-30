@@ -120,6 +120,31 @@ Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt i
 - Grenzen: höchstens 60 Bausteine, 6 h und 200 eigene Workouts. Beim Laden und Einspielen wird jedes Workout geprüft
   (`core/customWorkout.ts`): nur bekannte Felder, Werte begrenzt, keine tiefe Verschachtelung.
 
+### Eigene Trainings mit Verbundenen teilen
+- An jedem eigenen Training steht der Haken **„👥 Mit Verbundenen teilen“**. Geteilt werden nur Name, Beschreibung, Kollektion und der
+  Ablauf in % FTP – keine Watt, keine Fahrten, kein Profil. Sichtbar ist es nur für **gegenseitig verbundene** Mitglieder der Community.
+- Trainings der Verbundenen stehen in der Liste mit „👥 von Anna“ (Knopf **„👥 Von Verbundenen“** bzw. Filter Herkunft). Man kann sie
+  fahren oder per **Anpassen** als eigene Kopie in den Baukasten übernehmen; bearbeiten und löschen kann nur der Autor.
+- Haken weg = auf dem Server zurückgenommen. Höchstens 30 geteilte Trainings je Mitglied (`core/customWorkout.ts` `shareableWorkouts`,
+  `communityWorkouts`; Server prüft jeden Schritt wie die App).
+
+## Nach dem Training
+
+![Zusammenfassung nach der Fahrt](images/ride-summary.jpg)
+
+- **Zusammenfassung als Fenster** direkt nach dem Speichern: Zeit, km, TSS und kJ groß; Ø Leistung, NP, IF, Herzfrequenz, Trittfrequenz,
+  Höhenmeter; **Highlights** (neue Bestwerte, beste Werte seit 90 Tagen, meiste Belastung/längste Fahrt seit 30 Tagen, präzise gefahren);
+  **Verlauf** als Säulen je Abschnitt in der Zonenfarbe mit dem Ziel als Linie; Zeit in Zonen; **Plan gegen Ist** (Belastungen und Rest je
+  Ø Leistung gegen Ø Ziel); **Form morgen** (TSB nach dieser Fahrt, Fitness-Zuwachs) und die Bilanz (Tropfen, Level, Wochenziel,
+  Challenges). Dahinter liegt die ausführliche Analyse im Tagebuch. Logik: `core/rideReview.ts`, Fenster: `app/diary/RideSummaryDialog.tsx`.
+- **FTP nach einem FTP-Test:** Nach Rampentest (75 % der besten Minute), 20-min-Test (95 %) oder 2 × 8 min (90 % vom Mittel beider Blöcke)
+  zeigt das Fenster die neue FTP mit Unterschied zur bisherigen und **„FTP übernehmen“**. Übernommen gilt sie ab heute (neuer Eintrag im
+  FTP-Verlauf, Zonen und Trainings passen sich an); die Testfahrt selbst behält ihre FTP. Unplausible Werte (±50 %, zu kurz gefahren)
+  und Simulator-Fahrten bekommen keinen Vorschlag.
+- **Frei weiterfahren:** Ist das Workout geschafft, bietet das Fahrbild neben „Speichern & analysieren“ **„🚴 Frei weiterfahren“**
+  (auch Leertaste/A am Controller). Es bleibt dieselbe Fahrt; ab dann gilt die freie Fahrt (Strecke mit Gängen, Watt-Lock per Modus-Taste),
+  Ende wie gewohnt per Pause oder automatisch.
+
 ## Trainings aus TrainingPeaks, intervals.icu, Zwift & Co.
 
 Trainings aus anderen Apps kannst du auf zwei Wegen fahren.

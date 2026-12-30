@@ -21,7 +21,8 @@ import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { isDesktop } from "./desktop/api";
 import { upsertCustomWorkout } from "./trainings/workoutImport";
-import { refreshAchievements, syncCommunity } from "./community/sync";
+import { refreshAchievements, shareWorkoutsNow, syncCommunity } from "./community/sync";
+import { useCommunityWorkouts } from "./community/useCommunityWorkouts";
 import type { StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
 
@@ -39,6 +40,7 @@ const DiaryScreen = lazyScreen(() => import("./diary/DiaryScreen").then((m) => m
 const PeriodScreen = lazyScreen(() => import("./diary/PeriodScreen").then((m) => m.PeriodScreen));
 const OutdoorScreen = lazyScreen(() => import("./outdoor/OutdoorScreen").then((m) => m.OutdoorScreen));
 const GarageScreen = lazyScreen(() => import("./garage/GarageScreen").then((m) => m.GarageScreen));
+const RideSummaryDialog = lazyScreen(() => import("./diary/RideSummaryDialog").then((m) => m.RideSummaryDialog));
 const HomeScreen = lazyScreen(() => import("./home/HomeScreen").then((m) => m.HomeScreen));
 const CommunityScreen = lazyScreen(() => import("./community/CommunityScreen").then((m) => m.CommunityScreen));
 const KnowledgeScreen = lazyScreen(() => import("./knowledge/KnowledgeScreen").then((m) => m.KnowledgeScreen));
@@ -98,8 +100,18 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
 
   // Eigene Workouts aus dem Baukasten (geprueft) + mitgelieferte Kollektion
   const customWorkouts = useMemo(() => sanitizeWorkouts(profile.customWorkouts), [profile.customWorkouts]);
-  const workouts = useMemo(() => (customWorkouts.length ? [...WORKOUTS, ...customWorkouts] : WORKOUTS), [customWorkouts]);
-  const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v) || /^my-[A-Za-z0-9-]{4,64}$/.test(v));
+  // Trainings gegenseitig Verbundener (nur fahren/anpassen)
+  const sharedWithMe = useCommunityWorkouts();
+  const workouts = useMemo(() => (customWorkouts.length || sharedWithMe.length ? [...WORKOUTS, ...customWorkouts, ...sharedWithMe] : WORKOUTS), [customWorkouts, sharedWithMe]);
+  const [workoutId, setWorkoutId] = usePersisted("rideapp.workout", WORKOUTS[0]!.id, (v) => WORKOUTS.some((w) => w.id === v) || /^my-[A-Za-z0-9-]{4,64}$/.test(v) || /^c-[A-Za-z0-9_-]{4,40}-[A-Za-z0-9-]{4,64}$/.test(v));
+  // Teilen-Haken oder geteiltes Training geaendert → gleich abgleichen (nur Geteiltes zaehlt, siehe shareableWorkouts)
+  const sharedKey = useMemo(() => JSON.stringify(customWorkouts.filter((w) => w.shared)), [customWorkouts]);
+  const firstShared = useRef(true);
+  useEffect(() => {
+    if (firstShared.current) { firstShared.current = false; return; } // beim Start erledigt das syncCommunity
+    const t = setTimeout(() => void shareWorkoutsNow(profileRef.current).catch(() => {}), 800);
+    return () => clearTimeout(t);
+  }, [sharedKey]);
   const [routeId, setRouteId] = usePersisted("rideapp.route", VIRTUAL_ROUTES[0]!.id, (v) => typeof v === "string" && v.length > 0);
   const userRoutes = useUserRoutes();
   const routes = useAllRoutes(userRoutes);
@@ -246,7 +258,11 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rides, ridesReady, workouts, dayKey]);
 
-  const onFinished = (rec: RideRecord) => { setOpenRide(rec.id); setTab("diary"); void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
+  // Nach dem Speichern: Zusammenfassung als Fenster ueber der Detailansicht im Tagebuch
+  const [summaryId, setSummaryId] = useState<string | null>(null);
+  const [summaryDone, setSummaryDone] = useState(false);
+  const summaryRide = summaryId ? rides.find((r) => r.id === summaryId) ?? null : null;
+  const onFinished = (rec: RideRecord, info?: { completed: boolean }) => { setOpenRide(rec.id); setTab("diary"); if (rec.source === "live") { setSummaryId(rec.id); setSummaryDone(!!info?.completed); } void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter
   const recording = ride.status !== "idle" && ride.status !== "finished";
   /** Eigene Strecke indoor fahren: auswaehlen und zum Fahren wechseln (waehrend einer Fahrt bleibt die Strecke). */
@@ -298,7 +314,12 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onOpenImport={() => { setOpenRide(null); setDiaryImport(true); setTab("diary"); }} />}
         </Suspense>
       </main>
-      {(newAch.length > 0 || newJerseys.length > 0) && (
+      {summaryRide && (
+        <Suspense fallback={null}>
+          <RideSummaryDialog ride={summaryRide} completed={summaryDone} rides={rides} profile={profile} onUpdateProfile={updateProfile} onClose={() => setSummaryId(null)} />
+        </Suspense>
+      )}
+      {!summaryRide && (newAch.length > 0 || newJerseys.length > 0) && (
         <Celebration items={newAch} jerseys={newJerseys} profile={profile} onWear={wearJersey}
           onShowAll={() => { setNewAch([]); setNewJerseys([]); setProfileSection("record"); setTab("profile"); }}
           onClose={() => { setNewAch([]); setNewJerseys([]); }} />

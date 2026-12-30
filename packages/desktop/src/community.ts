@@ -169,6 +169,33 @@ export function filterStats(b: Record<string, unknown>): Record<string, unknown>
     ...(g ? { goal: { metric: g.metric, value: g.value } } : {}) };
 }
 
+/**
+ * Geteilte eigene Trainings – zweite Sicherung im Dienst: nur eigene (`my-…`), nur Name, Beschreibung, Kollektionen und Schritte
+ * (Dauer, % FTP, Kadenz, Bezeichnung). Keine Watt, kein Profil; Bereiche prueft der Server.
+ */
+export const MAX_SHARED_WORKOUTS = 30;
+const SHARED_WORKOUT_ID = /^my-[A-Za-z0-9-]{4,64}$/;
+function filterStep(v: unknown, depth: number): Record<string, unknown> {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const extra = { ...(o.label !== undefined ? { label: o.label } : {}), ...(o.cadence !== undefined ? { cadence: o.cadence } : {}) };
+  if (o.type === "steady") return { type: "steady", durationSec: o.durationSec, percentFtp: o.percentFtp, ...extra };
+  if (o.type === "ramp") return { type: "ramp", durationSec: o.durationSec, fromPercent: o.fromPercent, toPercent: o.toPercent, ...extra };
+  if (o.type === "repeat" && depth === 0 && Array.isArray(o.steps)) return { type: "repeat", times: o.times, steps: o.steps.slice(0, 6).map((x) => filterStep(x, 1)) };
+  throw new CommunityError("Ungueltiger Trainingsschritt", 400);
+}
+export function filterWorkouts(b: Record<string, unknown>): { workouts: Record<string, unknown>[] } {
+  if (!Array.isArray(b.workouts) || b.workouts.length > MAX_SHARED_WORKOUTS) throw new CommunityError(`workouts: hoechstens ${MAX_SHARED_WORKOUTS} Trainings`, 400);
+  return {
+    workouts: b.workouts.map((x) => {
+      const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+      if (typeof o.id !== "string" || !SHARED_WORKOUT_ID.test(o.id)) throw new CommunityError("Nur eigene Trainings können geteilt werden", 400);
+      if (!Array.isArray(o.steps) || o.steps.length > 60) throw new CommunityError("Ungueltige Trainingsschritte", 400);
+      return { id: o.id, name: o.name, ...(o.description !== undefined ? { description: o.description } : {}), ...(Array.isArray(o.collections) ? { collections: o.collections.slice(0, 3) } : {}),
+        steps: o.steps.map((s) => filterStep(s, 0)) };
+    }),
+  };
+}
+
 const LIVE_MODES = new Set(["workout", "route", "free"]);
 /** Kennung einer eingebauten Strecke – eigene GPS-Strecken haben keine (die App sendet sie nie) */
 const LIVE_ROUTE = /^[a-z0-9][a-z0-9-]{0,39}$/;

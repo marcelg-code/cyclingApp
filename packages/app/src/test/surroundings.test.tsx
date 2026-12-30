@@ -7,7 +7,7 @@ import {
 import { db, deleteRoute } from "../db";
 import { loadSurroundings, saveSurroundings } from "../outdoor/surroundings";
 import { SurroundingsLine } from "../outdoor/MyRoutes";
-import { LandmarkNotice, MiniMap } from "../RideScreen";
+import { LandmarkNotice, MiniMap, whereText } from "../RideScreen";
 
 /** Echte Umgebung: laden ueber den lokalen Dienst (gemockt), speichern, anzeigen; erfundene Ortschaft statt echter Orte. */
 const pts = courseFromLegs([{ len: 1200, grade: 0, turn: 0 }, { len: 1300, grade: 0.01, turn: 30 }], { lat: 47.9, lon: 8.0, ele: 300, heading: 90 });
@@ -52,6 +52,8 @@ describe("Echte Umgebung eigener Strecken", () => {
     const line = screen.getByText(/Echte Umgebung/).parentElement!;
     expect(line.textContent).toMatch(/Gebäude/);
     expect(line.textContent).toMatch(/unterwegs:.*St\. Martin/);
+    expect(rec.surroundings?.towns).toContain("Lindenau");
+    expect(line.textContent).toMatch(/Orte: .*Lindenau/);
     expect(screen.getByRole("button", { name: "Aktualisieren" })).toBeTruthy();
   });
 
@@ -71,6 +73,16 @@ describe("Echte Umgebung eigener Strecken", () => {
     render(<SurroundingsLine r={r} />);
     await expect(loadSurroundings(r)).rejects.toThrow();
     await waitFor(() => expect(screen.getByText(/Echte Umgebung/).parentElement!.textContent).toMatch(/Overpass nicht erreichbar/));
+  });
+
+  it("alte Daten ohne Orte: Knopf „Ortsschilder laden“", () => {
+    const r = route();
+    const info = { at: 1, buildings: 3, landmarks: 1, trees: 0, bridges: 0, cover: [], highlights: [] };
+    const meta = document.createElement("meta");
+    meta.name = "rideapp-session"; meta.content = "test-token";
+    document.head.appendChild(meta);
+    render(<SurroundingsLine r={{ ...r, surroundings: info }} />);
+    expect(screen.getByRole("button", { name: "Ortsschilder laden" })).toBeTruthy();
   });
 
   it("speichert nur zur passenden Spur; Loeschen der Strecke loescht die Umgebung", async () => {
@@ -100,5 +112,15 @@ describe("Echte Umgebung eigener Strecken", () => {
     expect(marks.length).toBeGreaterThan(0);
     expect(marks.length).toBeLessThanOrEqual(24);
     expect(marks.map((m) => m.querySelector("title")?.textContent)).toContain("St. Martin");
+    // wo bin ich: im Ort bzw. naechster Ort voraus
+    const t = placed.towns;
+    expect(t.length).toBeGreaterThan(0);
+    const first = t[0]!;
+    expect(whereText(placed, (first.x0 + first.x1) / 2)).toBe(`📍\u00a0${first.name}`);
+    expect(whereText(placed, first.x1 + 50)).toMatch(/^→\u00a0\S+ /);
+    expect(whereText(null, 0)).toBeNull();
+    cleanup();
+    const { container: c2 } = render(<MiniMap route={v} distM={(first.x0 + first.x1) / 2} gateAt={null} gateColor="#fff" where={whereText(placed, (first.x0 + first.x1) / 2)} />);
+    expect(c2.querySelector(".mm-where")?.textContent).toBe(`📍\u00a0${first.name}`);
   });
 });

@@ -186,3 +186,41 @@ describe("Herkunft eigener Strecken", () => {
     expect(act.source).toMatchObject({ app: "Garmin", format: "gpx" });
   });
 });
+
+describe("Geplante Routen: Straßenverlauf 1:1", () => {
+  // L-förmige Route wie aus dem Planer: 600 m nach Osten, dann rechtwinklig 600 m nach Norden (Eckpunkte, kein Rauschen)
+  const k = 111_320 * Math.cos((48 * Math.PI) / 180);
+  const corner = { lat: 48, lon: 8 + 600 / k };
+  const planned = [{ lat: 48, lon: 8, ele: 300 }, { ...corner, ele: 300 }, { lat: 48 + 600 / 110_540, lon: corner.lon, ele: 300 }];
+  /** groesster Abstand der gespeicherten Spur von der Ecke (m) */
+  const cornerGap = (track: number[][]) => Math.min(...track.map(([la, lo]) => Math.hypot((la! - corner.lat) * 110_540, (lo! - corner.lon) * k)));
+
+  it("Planer und Datei ohne Zeitstempel: exakt, alle 10 m; aufgezeichnete Fahrt: geglaettet", () => {
+    const p = makeUserRoute({ id: "plan-0001", name: "Plan", origin: "planned", points: planned });
+    expect(p.exact).toBe(true);
+    expect(p.track.length).toBeGreaterThan(115); // 1200 m / 10 m
+    expect(cornerGap(p.track)).toBeLessThan(1);
+    const f = makeUserRoute({ id: "file-0001", name: "Komoot", origin: "file", points: planned });
+    expect(f.exact).toBe(true);
+    const rec = makeUserRoute({ id: "file-0002", name: "Aufzeichnung", origin: "file", points: planned.map((q, i) => ({ ...q, time: i * 60_000 })) });
+    expect(rec.exact).toBeUndefined();
+    expect(cornerGap(rec.track)).toBeGreaterThan(2); // Mittelung schneidet die Ecke an
+    expect(makeUserRoute({ id: "ride-0001", name: "Fahrt", origin: "ride", points: planned }).exact).toBeUndefined();
+    expect(sanitizeUserRoute(JSON.parse(JSON.stringify(p)))!.exact).toBe(true);
+  });
+
+  it("Welt: Abzweigung als scharfe Ecke (90° auf wenigen Metern), Gesamtwinkel exakt", () => {
+    const v = virtualFromUserRoute(makeUserRoute({ id: "plan-0002", name: "Plan", origin: "planned", points: planned }));
+    expect(v.description).toMatch(/Straßenverlauf 1:1/);
+    const T = v.turnaroundM!;
+    const out = v.curve.slice(0, Math.floor(T / 10) - 3);
+    const peak = Math.max(...out.map(Math.abs));
+    const sum = out.reduce((a, b) => a + b, 0);
+    expect(Math.abs(sum + 90)).toBeLessThan(3); // nach Norden = 90° links
+    expect(peak).toBeGreaterThan(30); // nicht ueber 50 m verschmiert
+    // dieselbe Strecke als aufgezeichnete Fahrt: weicher
+    const soft = virtualFromUserRoute(makeUserRoute({ id: "file-0003", name: "Aufz.", origin: "file", points: planned.map((q, i) => ({ ...q, time: i * 60_000 })) }));
+    const softPeak = Math.max(...soft.curve.slice(0, Math.floor(soft.turnaroundM! / 10) - 3).map(Math.abs));
+    expect(softPeak).toBeLessThan(peak);
+  });
+});

@@ -4,7 +4,7 @@ import type { LatLon } from "./waypoints";
 /**
  * Erfundene Umgebung entlang einer beliebigen Spur (keine echten Orte) – fuer Tests und Doku-Bilder:
  * Dorf mit Kirche, Rathaus, Brunnen und Maibaum, Kurpark, Bach mit Bruecke, Felder mit Windraedern und Burg,
- * Wald mit Kapelle und Aussichtsturm, See mit Aussichtspunkt, Fernsehturm. Teile hinter dem Streckenende fallen weg.
+ * Wald mit Kapelle und Aussichtsturm, See mit Aussichtspunkt, Fernsehturm, Orte Lindenau (Dorf) und Seehausen (Weiler). Teile hinter dem Streckenende fallen weg.
  */
 export function demoOsmFeatures(track: readonly (readonly number[])[]): OsmFeature[] {
   const f = new TrackFrame(track);
@@ -45,6 +45,9 @@ export function demoOsmFeatures(track: readonly (readonly number[])[]): OsmFeatu
   node({ tourism: "artwork", artwork_type: "statue", name: "Radler-Denkmal" }, 420, 9);
   for (let s = 60; s < 440; s += 40) node({ natural: "tree" }, s, s % 80 ? -7.5 : 7.5);
 
+  node({ place: "village", name: "Lindenau" }, 250, -60);
+  node({ place: "town", name: "Bergstadt" }, 900, 4200); // weit weg: zu weit fuer ein Ortsschild
+
   // Kurpark links, Bach mit Bruecke
   way({ leisure: "park", name: "Kurpark" }, 470, 625, -6, -160);
   for (let s = 480; s < 615; s += 22) node({ natural: "tree" }, s, -12 - rand() * 20);
@@ -73,6 +76,10 @@ export function demoOsmFeatures(track: readonly (readonly number[])[]): OsmFeatu
   way({ natural: "water", name: "Mühlweiher" }, 1700, 2000, 8, 260);
   way({ landuse: "meadow" }, 1650, 2200, -6, -300);
   node({ tourism: "viewpoint", name: "Seeblick" }, 1850, -8);
+  // Weiler am Seeende: ein paar Hoefe links
+  way({ landuse: "residential" }, 2010, 2190, -6, -120);
+  for (let s = 2010; s < 2190; s += 20 + rand() * 8) way({ building: rand() < 0.5 ? "farm" : "house" }, s, s + 13, -10, -22);
+  node({ place: "hamlet", name: "Seehausen" }, 2100, -90);
   node({ man_made: "tower", "tower:type": "communication", name: "Fernsehturm", height: "160" }, 2150, 420);
   return out;
 }

@@ -200,6 +200,9 @@ try {
     const t4 = Date.now();
     while ((await mapKm()) < 0.17 && Date.now() - t4 < 240000) await page.waitForTimeout(200);
     await clipShot("ride-surroundings", page.locator(".world-wrap"));
+    // Ortsausgang: durchgestrichenes Ortsschild mit dem naechsten Ort, Minikarte „→ Seehausen …“
+    while ((await mapKm()) < 0.42 && Date.now() - t4 < 300000) await page.waitForTimeout(200);
+    await clipShot("ride-townsign", page.locator(".world-wrap"));
     while ((await mapKm()) < 0.62 && Date.now() - t4 < 420000) await page.waitForTimeout(200);
     await clipShot("ride-landmarks", page.locator(".world-wrap"));
     await endRide();
@@ -217,8 +220,14 @@ try {
     await page.locator(".overlay.success").waitFor({ timeout: 60000 });
     await page.waitForTimeout(900);
     await clipShot("ride-finish-done", page.locator(".world-wrap"));
-    await page.locator(".overlay.success").getByRole("button", { name: "Ohne Speichern beenden" }).click();
-    await page.getByRole("button", { name: "Ja, verwerfen" }).click();
+    // Speichern → Zusammenfassung als Fenster
+    await page.locator(".overlay.success").getByRole("button", { name: "Speichern & analysieren" }).click();
+    const sum = page.getByRole("dialog", { name: "Zusammenfassung der Fahrt" });
+    await sum.waitFor({ timeout: 15000 }); await page.waitForTimeout(1500);
+    await sum.screenshot({ path: join(out, "ride-summary.jpg"), type: "jpeg", quality: 86 }); done.push("ride-summary");
+    await sum.getByRole("button", { name: "Zusammenfassung schließen" }).click();
+    await page.waitForTimeout(600); await dismiss();
+    await page.getByRole("navigation").getByText("Fahren", { exact: true }).click();
     await page.waitForTimeout(600);
   }
 

@@ -39,6 +39,8 @@ async function startMock() {
           { type: "node", id: 10, lat: 48.0001, lon: 8.0002, tags: { amenity: "place_of_worship", religion: "christian", name: "St.\u202e Martin\u0007", phone: "+49 123", "addr:street": "Kirchweg" } },
           { type: "node", id: 11, lat: 48.0, lon: 8.0, tags: { "contact:email": "x@example.com", name: "Nur Name" } },
           { type: "node", id: 12, lat: 200, lon: 8, tags: { natural: "tree" } },
+          { type: "node", id: 13, lat: 48.01, lon: 8.01, tags: { place: "village", name: "Lindenau", population: "812", "contact:website": "x" } },
+          { type: "node", id: 14, lat: 48.01, lon: 8.01, tags: { place: "isolated_dwelling", name: "Einzelhof" } },
           { type: "way", id: 20, tags: { building: "house", "building:levels": "2", height: "<b>", "building:colour": "#ABCDEF", operator: "Firma" }, geometry: [{ lat: 48.0001234567, lon: 8.0001 }, { lat: 48.0002, lon: 8.0001 }, { lat: 48.0002, lon: 8.0002 }, { lat: 48.0001234567, lon: 8.0001 }] },
           { type: "way", id: 20, tags: { building: "house" }, geometry: [{ lat: 48, lon: 8 }, { lat: 48.1, lon: 8 }] },
           { type: "way", id: 21, tags: { building: "yes" }, geometry: [{ lat: 48, lon: 8 }] },
@@ -170,7 +172,8 @@ describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
     const r = await api("/api/outdoor/surroundings", { line: [[48.0, 8.0], [48.0, 8.02]] });
     expect(r.status).toBe(200);
     const { features } = await r.json() as { features: { id: number; type: string; tags: Record<string, string>; pt?: number[]; geom?: number[][]; rings?: number[][][] }[] };
-    expect(features.map((f) => `${f.type}${f.id}`)).toEqual(["node10", "way20", "relation30"]);
+    expect(features.map((f) => `${f.type}${f.id}`)).toEqual(["node10", "node13", "way20", "relation30"]);
+    expect(features.splice(1, 1)[0]!.tags).toEqual({ place: "village", name: "Lindenau" }); // Einzelhof (kein Ort) und Zusatzangaben weg
     expect(features[0]).toEqual({ id: 10, type: "node", tags: { amenity: "place_of_worship", religion: "christian", name: "St. Martin" }, pt: [48.0001, 8.0002] });
     expect(features[1]!.tags).toEqual({ building: "house", "building:levels": "2", "building:colour": "#ABCDEF" }); // height ungueltig, operator weg
     expect(features[1]!.geom![0]).toEqual([48.000123, 8.0001]);
@@ -183,6 +186,8 @@ describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
     expect(q).toContain('wr(around:60,48,8,48,8.02)["building"]');
     expect(q).toContain('nwr(around:650,48,8,48,8.02)["generator:source"="wind"]');
     expect(q).toContain("rel.all;out geom qt;");
+    expect(q).toContain('node(around:2500,48,8,48,8.02)["place"~"^(village|hamlet|suburb|quarter|borough)$"]["name"]');
+    expect(q).toContain('node(around:6000,48,8,48,8.02)["place"~"^(city|town)$"]["name"]');
     expect(SurroundingsService.query([[48, 8], [48.1, 8.1]])).toBe(q.replace(/48,8,48,8\.02/g, "48,8,48.1,8.1").replace("is_in(48,8)", "is_in(48,8)"));
     // Cache
     const k = mock.calls.length;
@@ -198,6 +203,8 @@ describe("Outdoor: Wetter und Untergrund (lokaler Dienst)", () => {
     expect(cleanTag("building:colour", "light grey")).toBe("light grey");
     expect(cleanTag("building:colour", "url(x)")).toBeNull();
     expect(cleanTag("building", "<script>")).toBeNull();
+    expect(cleanTag("place", "town")).toBe("town");
+    expect(cleanTag("place", "farm")).toBeNull();
     expect(cleanTag("building", 5)).toBeNull();
   });
 

@@ -11,6 +11,7 @@ import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 import { InfoLink } from "../knowledge/InfoLink";
 import { upsertCustomWorkout } from "./workoutImport";
+import { isDesktop } from "../desktop/api";
 import { FIT_ICON, FitBadge, FormLine } from "./Advice";
 
 interface Props {
@@ -55,7 +56,7 @@ export function TrainingsScreen(props: Props) {
         {view === "plans" && <PlansPanel profile={profile} rides={props.rides} workouts={workouts} ftp={ftp} onChange={onChange} onRide={props.onRide} />}
         {view === "routes" && <RoutesPanel routes={props.routes} routeId={props.routeId} onRide={props.onRideRoute} />}
         {view === "builder" && <WorkoutBuilder key={editId ?? "new"} profile={profile} ftp={ftp} editId={editId} onChange={onChange}
-          onRide={props.onRide} onDone={() => setView("workouts")} />}
+          onRide={props.onRide} onDone={() => setView("workouts")} workouts={workouts} />}
       </Suspense>
     </div>
   );
@@ -104,18 +105,27 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const resetFilters = () => { setDur("all"); setType("all"); setChili(new Set()); setQ(""); setExtra(emptyExtra()); if (sort.key === "fit") setSort({ key: "duration", dir: "asc" }); };
   const label = (id: string) => { const c = COLLECTIONS.find((x) => x.id === id); return c ? `${c.icon} ${c.name}` : id === "mine" ? "⭐ Meine" : id; };
   const removeCustom = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).filter((w) => w.id !== id) });
+  /** Teilen-Haken: nur eigene Trainings, sichtbar nur fuer gegenseitig Verbundene (Abgleich in App.tsx) */
+  const toggleShare = (id: string) => onChange({ ...profile, customWorkouts: (profile.customWorkouts ?? []).map((w) => {
+    if (w.id !== id) return w;
+    if (w.shared) { const { shared: _s, ...rest } = w; return rest; }
+    return { ...w, shared: true };
+  }) });
+  const sharedCount = all.filter((w) => w.custom && w.shared).length;
+  const fromConnected = all.filter((w) => w.author).length;
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const previewW = preview ? all.find((w) => w.id === preview) : undefined;
   // Karten sind memoisiert: Aktionen ueber einen stabilen Rueckruf, der immer die aktuellen Handler nutzt
-  const handlers = useRef({ onRide, onEdit, removeCustom });
-  handlers.current = { onRide, onEdit, removeCustom };
+  const handlers = useRef({ onRide, onEdit, removeCustom, toggleShare });
+  handlers.current = { onRide, onEdit, removeCustom, toggleShare };
   const act = useCallback((kind: CardAction, id: string) => {
     const h = handlers.current;
     if (kind === "preview") setPreview(id);
     else if (kind === "ride") h.onRide(id);
     else if (kind === "edit") h.onEdit(id);
     else if (kind === "copy") h.onEdit(`copy:${id}`);
+    else if (kind === "share") h.toggleShare(id);
     else if (kind === "askDel") setConfirmDel(id);
     else if (kind === "cancelDel") setConfirmDel(null);
     else { h.removeCustom(id); setConfirmDel(null); }
@@ -145,6 +155,10 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
       <div className="toolbar">
         <h2>Trainings</h2>
         <span className="muted">{all.length} Workouts · in % deiner FTP ({ftp} W)</span>
+        {fromConnected > 0 && (
+          <button className={`btn sm${extra.origin.has("community") ? " primary" : ""}`} aria-pressed={extra.origin.has("community")} onClick={() => toggleExtra("origin", "community")}
+            title="Trainings, die gegenseitig verbundene Mitglieder teilen">👥 Von Verbundenen ({fromConnected})</button>
+        )}
         <span className="spacer" />
         <input className="search" type="search" placeholder="Suchen…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Trainings durchsuchen" />
         {free && <button className="btn" onClick={() => onRide(free.id)}>Freies Fahren</button>}
@@ -233,6 +247,9 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
         </p>
       )}
       {dur === "mine" && mineCount === 0 && <p className="muted">Noch keine eigenen Workouts – im Baukasten per Drag &amp; Drop zusammenstellen.</p>}
+      {dur === "mine" && mineCount > 0 && isDesktop() && (
+        <p className="muted small">👥 {sharedCount ? `${sharedCount} von ${mineCount} geteilt – sichtbar nur für gegenseitig Verbundene.` : "Eigene Trainings lassen sich per Haken mit gegenseitig Verbundenen teilen."}</p>
+      )}
 
       <div className="wo-grid">
         {list.map((w) => (
@@ -266,7 +283,7 @@ const EXTRA_GROUPS: { key: keyof Extra; label: string; topic?: string; items: { 
   { key: "origin", label: "Herkunft", items: (Object.keys(ORIGIN_LABEL) as WorkoutOrigin[]).map((o) => ({ id: o, label: ORIGIN_LABEL[o] })) },
 ];
 
-type CardAction = "preview" | "ride" | "edit" | "copy" | "askDel" | "del" | "cancelDel";
+type CardAction = "preview" | "ride" | "edit" | "copy" | "share" | "askDel" | "del" | "cancelDel";
 interface CardProps { w: Workout; selected: boolean; ftp: number; weightKg: number; fuelPrefs?: FuelPrefs; advice?: WorkoutAdvice; confirming: boolean; act: (kind: CardAction, id: string) => void }
 
 /** Eine Trainings-Karte – memoisiert, damit Vorschau, Hinweise und Filter-Eingaben nicht alle ~150 Karten neu zeichnen */
@@ -288,6 +305,7 @@ const WorkoutCard = memo(function WorkoutCard({ w, selected, ftp, weightKg, fuel
         <span>IF <b>{fmtNum(i.intensityFactor, 2)}</b></span>
         <span title="Arbeit bei deiner FTP">{Math.round(i.kjPerFtpW * ftp)} <b>kJ</b></span>
       </div>
+      {w.author && <p className="small wo-author" title="Training eines verbundenen Mitglieds – fahren oder als Vorlage anpassen">👥 von <b>{w.author}</b></p>}
       {w.description && <p className="small muted">{w.description}</p>}
       {w.science && <p className="small wo-science" title="Wissenschaftliche Einordnung">📚 {w.science}</p>}
       <p className="small wo-fuel" title="Verpflegung während des Trainings">🍌 {fuelPlanForWorkout(w, { ftp, weightKg, prefs: fuelPrefs }).headline}</p>
@@ -303,6 +321,11 @@ const WorkoutCard = memo(function WorkoutCard({ w, selected, ftp, weightKg, fuel
         {!w.custom && <button className="btn" onClick={() => act("copy", w.id)} title="Als Vorlage im Baukasten öffnen">Anpassen</button>}
         <button className="btn ghost" onClick={() => act("preview", w.id)}>Vorschau</button>
       </div>
+      {w.custom && isDesktop() && (
+        <label className="wo-share small" title="Nur gegenseitig verbundene Mitglieder sehen es – Name, Beschreibung und Ablauf in % FTP, keine Watt und keine Fahrten">
+          <input type="checkbox" checked={!!w.shared} onChange={() => act("share", w.id)} /> 👥 Mit Verbundenen teilen
+        </label>
+      )}
     </article>
   );
 }, (a, b) => a.w === b.w && a.selected === b.selected && a.ftp === b.ftp && a.weightKg === b.weightKg && a.fuelPrefs === b.fuelPrefs

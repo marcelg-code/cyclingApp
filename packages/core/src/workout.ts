@@ -19,6 +19,10 @@ export interface Workout {
   science?: string;
   /** Eigenes Workout aus dem Baukasten */
   custom?: boolean;
+  /** Eigenes Workout: mit Verbundenen in der Community teilen */
+  shared?: boolean;
+  /** Training eines verbundenen Mitglieds (Anzeigename) – nur lesen, fahren, uebernehmen */
+  author?: string;
   steps: WorkoutStep[];
 }
 

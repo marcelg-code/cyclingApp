@@ -20,8 +20,18 @@ const FAR_Z = 220;
 const LABEL_Z: [number, number] = [9, 230];
 const MAX_LABELS = 5;
 
-const isBox = (it: PlacedItem) =>
-  it.kind === "building" || it.kind === "church" || it.kind === "chapel" || it.kind === "castle" || it.kind === "ruins" || (it.kind === "gate" && it.d1 !== 0);
+/** Sondermodelle (bekannte Bauwerke): eigene Figuren, erst bei Bedarf geladen – bis dahin als Basis-Objekt gezeichnet */
+let specials: typeof import("./specialModels") | null = null;
+let specialsLoading = false;
+export function loadSpecialsFor(sur: PlacedSurroundings | null | undefined) {
+  if (specials || specialsLoading || !sur?.highlights.some((i) => i.special)) return;
+  specialsLoading = true;
+  void import("./specialModels").then((m) => { specials = m; }).catch(() => { specialsLoading = false; });
+}
+const isSpecial = (it: PlacedItem) => !!it.special && !!specials;
+
+const isBox = (it: PlacedItem) => !isSpecial(it) && (
+  it.kind === "building" || it.kind === "church" || it.kind === "chapel" || it.kind === "castle" || it.kind === "ruins" || (it.kind === "gate" && it.d1 !== 0));
 
 /** Objekte im Sichtbereich, je Segmentreihe einsortiert (Reihe n = Segment zwischen pts[n] und pts[n+1]) */
 export function bucketRows(sur: PlacedSurroundings, pts: readonly RowPt[], seg: number): (Vis[] | undefined)[] | null {
@@ -331,6 +341,45 @@ function board(c: Ctx, x: number, y: number, s: number, text: string, bg: string
   ctx.textBaseline = "alphabetic"; ctx.globalAlpha = 1;
 }
 
+/**
+ * Ortstafel (gelb, schwarzer Rand) auf zwei Pfosten. Ortsende: Name rot durchgestrichen, darueber der naechste Ort mit km.
+ * Etwas groesser als in echt, damit der Name schon von weitem lesbar ist.
+ */
+function townSign(c: Ctx, x: number, y: number, s: number, it: PlacedItem) {
+  if (s < 0.5 || x < -200 || x > c.W + 200) return;
+  const { ctx } = c;
+  const k = s * 1.6;
+  const w = 2.6 * k, hName = 1.15 * k, hNext = it.exit && it.next ? 0.7 * k : 0, post = 1.4 * k, H = hName + hNext;
+  const top = y - post - H, lw = Math.max(1, 0.06 * k);
+  ctx.globalAlpha = 1 - c.fog * 0.8;
+  ctx.fillStyle = "#8f98a3";
+  const pw = Math.max(1, 0.09 * k);
+  ctx.fillRect(x - w * 0.3 - pw / 2, y - post, pw, post); ctx.fillRect(x + w * 0.3 - pw / 2, y - post, pw, post);
+  ctx.fillStyle = "#f5c400"; ctx.fillRect(x - w / 2, top, w, H);
+  ctx.strokeStyle = "#151515"; ctx.lineWidth = lw;
+  ctx.strokeRect(x - w / 2 + lw * 1.5, top + lw * 1.5, w - lw * 3, H - lw * 3);
+  if (hNext) { ctx.beginPath(); ctx.moveTo(x - w / 2 + lw * 1.5, top + hNext); ctx.lineTo(x + w / 2 - lw * 1.5, top + hNext); ctx.stroke(); }
+  const fs = Math.min(hName * 0.46, (w * 1.7) / Math.max(4, (it.name ?? "").length));
+  if (fs >= 5) {
+    ctx.fillStyle = "#151515"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `800 ${fs}px sans-serif`;
+    ctx.fillText(it.name ?? "", x, top + hNext + hName / 2, w * 0.86);
+    if (hNext && fs >= 6) {
+      ctx.font = `700 ${Math.min(hNext * 0.5, fs * 0.8)}px sans-serif`;
+      const km = it.nextKm !== undefined ? `  ${String(it.nextKm).replace(".", ",")} km` : "";
+      ctx.fillText(`${it.next}${km}`, x, top + hNext / 2, w * 0.86);
+    }
+    ctx.textBaseline = "alphabetic";
+  }
+  if (it.exit) {
+    // roter Schraegstrich ueber dem Namen
+    ctx.strokeStyle = "#d0101e"; ctx.lineWidth = Math.max(1.5, 0.13 * k); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - w * 0.42, top + H - hName * 0.12); ctx.lineTo(x + w * 0.42, top + hNext + hName * 0.12); ctx.stroke();
+    ctx.lineCap = "butt";
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** Name ueber einem Wahrzeichen (Rang ≥ 2) vormerken – nur in mittlerer Entfernung und im Bild */
 function label(c: Ctx, it: PlacedItem, a: RowPt, x: number, yTop: number) {
   if (!it.name || it.rank < 2 || a.z < LABEL_Z[0] || a.z > LABEL_Z[1] || x < 20 || x > c.W - 20) return;
@@ -370,10 +419,16 @@ export function drawLabels(c: Ctx) {
 function drawPoint(c: Ctx, it: PlacedItem, a: RowPt) {
   const { ctx, f } = c;
   const s = f / a.z, L = (it.d0 + it.d1) / 2, x = a.x + L * s, y = a.g, H = it.h * s;
+  if (it.special && specials) {
+    if (x < -800 || x > c.W + 800) return;
+    const api = { ctx, paint: (col: string, k = 0) => paint(c, col, k), night: c.night, now: c.now, reduced: c.reduced, label: (yTop: number) => label(c, it, a, x, yTop) };
+    if (specials.drawSpecial(api, it, x, y, s)) return;
+  }
   if (x < -300 || x > c.W + 300) return;
   switch (it.kind) {
     case "tree": return tree(c, x, y, s, it.h, it.conifer ?? false, it.seed);
     case "sign": return board(c, a.x + it.d0 * s, a.y, s, it.name ?? "", SIGN_COLOR[it.cover ?? "park"] ?? "#2e7d32", "#ffffff", 2.0);
+    case "townsign": return townSign(c, a.x + it.d0 * s, a.y, s, it);
     case "attraction": case "viewpoint":
       return board(c, x, y, s, `${it.kind === "viewpoint" ? "⛰ " : "★ "}${it.name ?? (it.kind === "viewpoint" ? "Aussicht" : "")}`, "#7a4a2a", "#ffffff", 2.0);
     case "windturbine": return windTurbine(c, x, y, s, it);

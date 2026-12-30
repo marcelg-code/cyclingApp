@@ -1,6 +1,6 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
-  buildSurroundings, demoOsmFeatures, placeSurroundings, routePoints, surroundingsInfo, surroundingsQueryLine, trackSig,
+  PRIVACY_TRIM_M, buildSurroundings, demoOsmFeatures, placeSurroundings, routePoints, surroundingsInfo, surroundingsQueryLine, trackSig,
   type PlacedSurroundings, type RouteSurroundings, type UserRoute, type VirtualRoute,
 } from "@rideapp/core";
 import { db } from "../db";
@@ -52,7 +52,7 @@ export function loadSurroundings(r: UserRoute): Promise<void> {
       const features = line.length >= 2 ? (await desktopApi.outdoorSurroundings(line)).features : [];
       // Umrechnen dauert bei langen Strecken einen Moment: erst das Bild weiterlaufen lassen
       await new Promise((res) => setTimeout(res, 0));
-      await saveSurroundings(r, buildSurroundings(r.id, r.track, features));
+      await saveSurroundings(r, buildSurroundings(r.id, r.track, features, Date.now(), PRIVACY_TRIM_M));
       setState(r.id, null);
     } catch (e) {
       setState(r.id, { busy: false, error: (e as Error).message || "Umgebung konnte nicht geladen werden" });
@@ -63,9 +63,12 @@ export function loadSurroundings(r: UserRoute): Promise<void> {
   return job;
 }
 
-/** Neue Strecken: Umgebung im Hintergrund laden (nur mit lokalem Dienst; Fehler zeigt „Meine Strecken“) */
+/** Umgebung fehlt oder ist aelter (ohne Orte/Ortsschilder) → neu laden */
+export const needsSurroundings = (r: Pick<UserRoute, "surroundings" | "synthetic">) => !r.synthetic && (!r.surroundings || r.surroundings.towns === undefined);
+
+/** Neue Strecken (und aeltere Daten ohne Orte): Umgebung im Hintergrund laden (nur mit lokalem Dienst; Fehler zeigt „Meine Strecken“) */
 export function autoLoadSurroundings(r: UserRoute) {
-  if (!isDesktop() || r.surroundings || r.synthetic) return;
+  if (!isDesktop() || !needsSurroundings(r) || states.get(r.id)?.error) return;
   void loadSurroundings(r).catch(() => {});
 }
 
@@ -84,5 +87,10 @@ export function usePlacedSurroundings(route: VirtualRoute): PlacedSurroundings |
     const [r, s] = await Promise.all([db.routes.get(id), db.surroundings.get(id)]);
     return r && s && s.trackSig === trackSig(r.track) ? s : null;
   }, [id], null);
+  // gewaehlte Strecke ohne (aktuelle) Umgebung: im Hintergrund nachladen – die Welt aktualisiert sich von selbst
+  useEffect(() => {
+    if (!id || !isDesktop()) return;
+    void db.routes.get(id).then((r) => { if (r) autoLoadSurroundings(r); }).catch(() => {});
+  }, [id]);
   return useMemo(() => (rec && rec.routeId === id ? placeSurroundings(route, rec) : null), [rec, route, id]);
 }

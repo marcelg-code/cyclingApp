@@ -141,7 +141,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "Eine Stunde voll fahren wäre die direkte Messung – sehr hart und selten sinnvoll.",
       ] },
     ],
-    inApp: "Die FTP steht im Profil mit Verlauf (Datum je Wert). Jede Fahrt speichert die FTP zum Fahrtzeitpunkt, damit alte Auswertungen stimmen. Workouts sind in % FTP angelegt – die Watt passen sich automatisch an. Liegt dein 20-min-Bestwert über 103 % der FTP, ordnet RideApp die Fahrt als FTP-Test ein.",
+    inApp: "Die FTP steht im Profil mit Verlauf (Datum je Wert). Jede Fahrt speichert die FTP zum Fahrtzeitpunkt, damit alte Auswertungen stimmen. Workouts sind in % FTP angelegt – die Watt passen sich automatisch an. Liegt dein 20-min-Bestwert über 103 % der FTP, ordnet RideApp die Fahrt als FTP-Test ein. Nach einem Test der Kollektion „FTP-Tests“ zeigt die Zusammenfassung die neue FTP (Faktoren wie oben) mit „FTP übernehmen“ – sie gilt ab heute, die Testfahrt behält ihre alte FTP.",
     sources: [ALLEN_COGGAN], related: ["wkg", "power-zones", "if", "bests"],
   },
   {

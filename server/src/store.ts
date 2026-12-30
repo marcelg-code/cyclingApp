@@ -95,7 +95,17 @@ export interface Data {
   joinRequests?: Record<string, JoinRequest>;
   /** Verwalter hat Anfragen abgeschaltet */
   requestsClosed?: boolean;
+  /** Geteilte eigene Trainings je Mitglied (nur fuer Verbundene sichtbar) */
+  workouts?: Record<string, SharedWorkout[]>;
 }
+
+/** Eigenes Training zum Teilen: nur Name, Beschreibung, Kollektionen und Schritte in % FTP (keine Watt, keine Person). */
+export type SharedStep =
+  | { type: "steady"; durationSec: number; percentFtp: number; label?: string; cadence?: number }
+  | { type: "ramp"; durationSec: number; fromPercent: number; toPercent: number; label?: string; cadence?: number }
+  | { type: "repeat"; times: number; steps: SharedStep[] };
+export interface SharedWorkout { id: string; name: string; description?: string; collections?: string[]; steps: SharedStep[] }
+export const MAX_SHARED_WORKOUTS = 30;
 
 /** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
 export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
@@ -380,6 +390,7 @@ export class Store {
     delete this.data.achievements[m.communityId];
     delete this.data.details[m.communityId];
     if (this.data.stats) delete this.data.stats[m.communityId];
+    if (this.data.workouts) delete this.data.workouts[m.communityId];
     this.data.follows = this.data.follows.filter(([a, b]) => a !== m.communityId && b !== m.communityId);
     this.revokeWeb(m);
     this.byToken.delete(m.tokenHash); this.byPublic.delete(m.publicId);
@@ -588,6 +599,20 @@ export class Store {
   setStats(m: Member, s: PersonalStats) { (this.data.stats ??= {})[m.communityId] = s; }
   statsOf(m: Member): PersonalStats | null { return this.data.stats?.[m.communityId] ?? null; }
   deleteStats(m: Member): boolean { const had = !!this.data.stats?.[m.communityId]; if (had) delete this.data.stats![m.communityId]; return had; }
+
+  // ---------- Geteilte Trainings (nur Verbundene) ----------
+  setWorkouts(m: Member, list: SharedWorkout[]) {
+    if (list.length) (this.data.workouts ??= {})[m.communityId] = list.slice(0, MAX_SHARED_WORKOUTS);
+    else if (this.data.workouts) delete this.data.workouts[m.communityId];
+  }
+  workoutsOf(m: Member): SharedWorkout[] { return this.data.workouts?.[m.communityId] ?? []; }
+  /** Trainings der Verbundenen – nur wenn beide die Community sehen duerfen (Freischaltung „feed“) */
+  connectedWorkouts(me: Member): { member: Member; workouts: SharedWorkout[] }[] {
+    if (!this.policy(me).feed) return [];
+    return [...this.connected(me)].map((id) => this.data.members[id]!)
+      .filter((m) => this.policy(m).feed && this.workoutsOf(m).length > 0)
+      .map((m) => ({ member: m, workouts: this.workoutsOf(m) }));
+  }
 
   // ---------- Fahrt-Details (privat) ----------
   upsertDetails(m: Member, items: RideDetail[], now: number) {

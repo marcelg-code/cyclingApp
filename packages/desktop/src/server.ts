@@ -11,7 +11,7 @@ import {
 import type { StaticSource } from "./static";
 import { BackupError, BackupStore, ID_RE, validateRideEntry } from "./backupStore";
 import { MAX_ROUTE_FIT_BYTES, WahooClient, WahooError, canWriteRoutes, isValidWahooClientId, pkcePair, type WahooSecrets, type WahooTokens } from "./wahoo";
-import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterCurves, filterDetail, filterLive, filterStats, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
+import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNITY_PREFS, INVITE_CODE, JOIN_MESSAGE_MAX, REQUEST_ID, type JoinRequestSecret, MAX_DETAILS_PER_REQUEST, OWNER_CLAIM, PUBLIC_ID, filterActivity, filterCurves, filterDetail, filterLive, filterStats, filterWorkouts, normalizeCommunityUrl, ownerCircleBody, ownerInviteBody, type CommunityPrefs, type CommunitySecrets, type OwnerSecret } from "./community";
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, SurroundingsService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
@@ -794,6 +794,12 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const b = await readJson(req);
       if (b.kind === "import" && !settings.community.shareImported) throw new HttpError(409, "Importierte Fahrten teilen ist ausgeschaltet");
       return send(res, 200, await api(`/v1/activities/${act[1]}`, { method: "PUT", body: filterActivity(b, settings.community) }));
+    }
+    // ---- Geteilte eigene Trainings (nur Verbundene sehen sie; Teilen je Training per Haken in der App) ----
+    if (path === "/api/community/workouts") {
+      if (m === "GET") return send(res, 200, await api("/v1/workouts"));
+      if (m === "PUT") return send(res, 200, await api("/v1/workouts", { method: "PUT", body: filterWorkouts(await readJson(req)) }));
+      if (m === "DELETE") return send(res, 200, await api("/v1/workouts", { method: "DELETE" }));
     }
     // ---- Persoenliche Statistik fuer die Web-Ansicht (nur fuer das Mitglied selbst) ----
     if (path === "/api/community/stats" && m === "PUT") {

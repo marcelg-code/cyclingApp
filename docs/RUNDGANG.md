@@ -89,6 +89,13 @@ Im letzten Block wartet die **Zieleinfahrt**: Zielbogen mit Zielflagge, Absperrg
 ![Zieleinfahrt](images/ride-finish.jpg)
 ![Im Ziel](images/ride-finish-done.jpg)
 
+Im Ziel geht es mit **„🚴 Frei weiterfahren“** in derselben Fahrt weiter (oder Leertaste). Nach dem Speichern öffnet sich die
+**Zusammenfassung** als Fenster: Kernzahlen, Highlights (Bestwerte, beste Werte seit 90 Tagen), Verlauf in Zonenfarben mit Ziel-Linie,
+Zeit in Zonen, Plan gegen Ist, Form morgen und die Bilanz. Nach einem **FTP-Test** steht hier die neue FTP mit „FTP übernehmen“
+(Beispiel mit dem Simulator):
+
+![Zusammenfassung nach der Fahrt](images/ride-summary.jpg)
+
 Eigene **A→B-Strecken** (aus GPX/FIT, Planung oder Outdoor-Fahrt) fährst du indoor hin und zurück. Den **Wendepunkt** siehst du
 kommen: Schilder „↶ Wende 500 m / 200 m“ am Rand, ab 500 m der Hinweis „↶ Wendepunkt in … m“, dann Banner, blaues Wende-Schild und
 Pylonen auf der rechten Fahrbahn – die Straße macht eine Kehre nach links. Danach „↩ Rückweg · noch … km bis zum Start“, in der
@@ -103,6 +110,12 @@ und dem Hinweis „⛪ St. Martin · rechts in 70 m“. Start und Ziel (je 500 m
 | Durchs Dorf | Felder, Burg und Windräder |
 |---|---|
 | ![Echte Umgebung: Dorf mit Kirche und Brunnen](images/ride-surroundings.jpg) | ![Echte Umgebung: Burg und Windrad](images/ride-landmarks.jpg) |
+
+**Ortsschilder** zeigen, wo du bist: gelb am Ortseingang, durchgestrichen am Ortsausgang mit dem nächsten Ort und seiner Entfernung.
+Die Minikarte nennt den Ort („📍 Lindenau“) bzw. den nächsten („→ Seehausen 170 m“). Geplante Routen fährst du **1:1** – jede Kurve
+wie geplant, ohne Glättung. Bekannte Bauwerke wie das Ulmer Münster oder der Stuttgarter Fernsehturm haben eigene Modelle.
+
+![Ortsausgang mit Ortsschild und nächstem Ort](images/ride-townsign.jpg)
 
 Rechts oben steht im Training die **Restzeit** („Rest · von 1:00:00“), die gefahrene Zeit klein darüber; in der freien Fahrt die Fahrzeit.
 

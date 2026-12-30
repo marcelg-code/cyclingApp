@@ -145,6 +145,7 @@ function makeRoute(id: string, name: string, description: string, scenery: Scene
 /**
  * Virtuelle Strecke aus beliebigen Punkten (erfundene Abschnitte oder echte GPS-Spur).
  * smoothCurves glaettet die Richtungsaenderungen echter GPS-Spuren, damit die Strasse in der Welt ruhig verlaeuft.
+ * "exact": geplante Route – Strassenverlauf 1:1 (Positionen und Kurven ungeglaettet), nur die Hoehe beruhigt.
  */
 /** Hoechste Richtungsaenderung je Rasterschritt (Grad), auch fuer Kehren und Wenden */
 export const MAX_STEP_TURN = 40;
@@ -156,16 +157,17 @@ export const MAX_STEP_TURN = 40;
  */
 export type LapKind = "loop" | "outAndBack";
 
-export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves = false, lap?: LapKind): VirtualRoute {
+export function buildVirtualRoute(id: string, name: string, description: string, scenery: Scenery, points: TrackPoint[], pois: VirtualRoute["pois"] = [], smoothCurves: boolean | "exact" = false, lap?: LapKind): VirtualRoute {
   const course = lap === "outAndBack" ? [...points, ...points.slice(0, -1).reverse()] : points;
-  const profile = smoothCurves ? despikeProfile(buildProfile(course, 10)) : buildProfile(course, 10);
+  const exact = smoothCurves === "exact";
+  const profile = smoothCurves ? despikeProfile(buildProfile(course, 10, { exact })) : buildProfile(course, 10);
   const n = profile.dist.length;
   let heading = profile.heading;
   let turnaroundM: number | undefined;
   if (lap === "outAndBack") {
     // Rueckweg = Gegenrichtung des Hinwegs an der gespiegelten Stelle. Die Richtung aus der doppelten Spur zu nehmen
     // verzerrt die Kehre (Positionen werden ueber den Wendepunkt hinweg gemittelt, Richtung zwischen fast gleichen Punkten).
-    const out = buildProfile(points, 10);
+    const out = buildProfile(points, 10, { exact });
     const L = out.totalDist, m = out.heading.length;
     turnaroundM = L;
     const outAt = (d: number) => out.heading[Math.max(0, Math.min(m - 1, Math.round(d / out.step)))]!;
@@ -180,7 +182,7 @@ export function buildVirtualRoute(id: string, name: string, description: string,
     return d;
   });
   if (smoothCurves) {
-    curve = curve.map((_, i) => {
+    if (!exact) curve = curve.map((_, i) => {
       let s = 0, n = 0;
       for (let j = Math.max(0, i - 2); j <= Math.min(curve.length - 1, i + 2); j++) { s += curve[j]!; n++; }
       return s / n;

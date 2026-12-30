@@ -4,7 +4,7 @@ import {
   bestEffortsLastDays, fuelPlanForWorkout, funUnit, trainingState, hrZone, inFunUnit, levelFor, powerZone, powerZoneRanges, routeAt, stepPercent,
   activeBike, bikeLook, wattsPerKg, type PowerZone, type RideRecord, type UserProfile, type Workout,
 } from "@rideapp/core";
-import { COVER_ICON, LANDMARK_INFO, SCENERY_LABEL, elevationAhead, nextHighlight, type PlacedItem, type PlacedSurroundings, type VirtualRoute } from "@rideapp/core";
+import { COVER_ICON, LANDMARK_INFO, SCENERY_LABEL, elevationAhead, nextHighlight, townAt, type PlacedItem, type PlacedSurroundings, type VirtualRoute } from "@rideapp/core";
 import { usePlacedSurroundings } from "./outdoor/surroundings";
 import { HR_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDur, fmtNum, fmtTime, windowLabel } from "./theme";
 import { AUTO, LIVE_BEST_WINDOWS, isStale, useNow, type Block, type Ride, type Sample } from "./useRide";
@@ -225,7 +225,7 @@ export function RideScreen({ ride, profile, workout, workouts, rides, totalDrops
           </div>
 
           <GradeBadge grade={grade} routeName={route.name} route={route} distM={virtual.distM} />
-          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} landmarks={surroundings?.highlights} />
+          <MiniMap route={route} distM={virtual.distM} gateAt={gateAt} gateColor={gate?.finish ? FINISH_COLOR : nextColor} finish={!!gate?.finish} mates={mates} selected={selectedRider} onSelect={setSelectedRider} landmarks={surroundings?.highlights} where={whereText(surroundings, virtual.distM)} />
 
           {turnaroundText(route, virtual.distM) ? <TurnaroundNotice route={route} distM={virtual.distM} /> : <LandmarkNotice surroundings={surroundings} distM={virtual.distM} />}
           {countdown !== null && <div className="hud-countdown" role="status">{countdown}</div>}
@@ -332,10 +332,12 @@ export interface MapMate { id: string; name: string; color: string; posM: number
  * Mini-Karte oben rechts: Streckenverlauf, eigene Position, das naechste Tor in der Farbe der naechsten Zone und
  * Mitfahrer auf derselben Strecke (Name beim Darueberfahren bzw. wenn links ausgewaehlt).
  */
-export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates = [], selected = null, onSelect, landmarks }: {
+export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates = [], selected = null, onSelect, landmarks, where }: {
   route: VirtualRoute; distM: number; gateAt: number | null; gateColor: string; finish?: boolean; mates?: MapMate[]; selected?: string | null; onSelect?: (id: string | null) => void;
   /** benannte Wahrzeichen der echten Umgebung (Symbol in der Karte) */
   landmarks?: readonly PlacedItem[];
+  /** wo bin ich (Ort bzw. naechster Ort), aus der echten Umgebung */
+  where?: string | null;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const outline = useMemo(() => routeOutline(route), [route]);
@@ -384,6 +386,7 @@ export function MiniMap({ route, distM, gateAt, gateColor, finish = false, mates
       </div>
       <div className="mm-txt">
         <span>{lap > 1 && <span className="mm-lap">Runde {lap} · </span>}{oab?.phase === "back" && <span className="mm-lap">Rückweg · </span>}<b>{fmtNum(lapKm, 1)}</b> / {fmtNum(route.lengthM / 1000, 1)} km</span>
+        {where && <span className="mm-where" title="Ort laut OpenStreetMap">{where}</span>}
         {toGate !== null && <span className="mm-gate-txt" style={{ color: gateColor }}>{finish ? "🏁 Ziel" : "Tor"} {toGate >= 1000 ? `${fmtNum(toGate / 1000, 1)} km` : `${Math.max(0, Math.round(toGate / 10) * 10)} m`}</span>}
       </div>
     </div>
@@ -415,6 +418,14 @@ function mapLandmarks(items: readonly PlacedItem[] | undefined, turnM: number | 
   if (!items) return [];
   return items.filter((i) => i.rank >= 3 && i.kind !== "sign" && (turnM === undefined || i.x0 < turnM))
     .sort((a, b) => (b.top ?? b.h) - (a.top ?? a.h)).slice(0, 24);
+}
+
+/** Wo bin ich? „📍 Lindenau“, in Staedten mit Stadtteil, sonst „→ Seehausen 1,6 km“ */
+export function whereText(p: PlacedSurroundings | null, distM: number): string | null {
+  const w = p ? townAt(p, distM) : null;
+  if (!w) return null;
+  if ("in" in w) return `📍\u00a0${w.in}${w.part ? ` · ${w.part}` : ""}`;
+  return `→\u00a0${w.next} ${w.distM >= 1000 ? `${fmtNum(w.distM / 1000, 1)} km` : `${Math.max(10, Math.round(w.distM / 10) * 10)} m`}`;
 }
 
 /** Echte Umgebung: naechstes benanntes Wahrzeichen voraus („⛪ St. Martin · rechts in 180 m“) */
@@ -721,9 +732,10 @@ function StatusOverlay({ ride, onDiscard }: { ride: Ride; onDiscard: () => void 
     return (
       <div className="overlay success">
         <strong>Workout geschafft! 🎉</strong>
-        <span>{ride.blocks.length} Blöcke absolviert.</span>
+        <span>{ride.blocks.length} Blöcke absolviert. Lust auf mehr? Frei weiterfahren gehört zur selben Fahrt.</span>
         <div className="row-btns">
           <button className="btn primary" onClick={() => void ride.finish()}>Speichern & analysieren</button>
+          <button className="btn" onClick={ride.continueFree} title="Leertaste / A am Controller">🚴 Frei weiterfahren</button>
           <button className="btn danger" onClick={onDiscard}>Ohne Speichern beenden</button>
         </div>
       </div>

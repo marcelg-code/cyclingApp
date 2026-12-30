@@ -15,6 +15,8 @@ interface Props {
   onChange: (p: UserProfile) => void;
   onRide: (id: string) => void;
   onDone: () => void;
+  /** alle Trainings (auch die von Verbundenen) – Vorlage fuer „Anpassen“ */
+  workouts?: Workout[];
 }
 
 interface Item { key: string; step: WorkoutStep }
@@ -29,14 +31,14 @@ const durOf = (s: WorkoutStep): number => (s.type === "repeat" ? s.times * s.ste
  * Workout-Baukasten: Bausteine per Drag & Drop in den Ablauf ziehen und dort umsortieren (oder per Klick/Tasten).
  * Alle Ziele in % FTP; die Watt-Angaben folgen der FTP (Vorschau mit anderer FTP moeglich).
  */
-export function WorkoutBuilder({ profile, ftp, editId, onChange, onRide, onDone }: Props) {
+export function WorkoutBuilder({ profile, ftp, editId, onChange, onRide, onDone, workouts }: Props) {
   const source = useMemo<Workout | null>(() => {
     if (!editId) return null;
-    if (editId.startsWith("copy:")) return WORKOUT_LIBRARY.find((w) => w.id === editId.slice(5)) ?? null;
+    if (editId.startsWith("copy:")) { const id = editId.slice(5); return WORKOUT_LIBRARY.find((w) => w.id === id) ?? workouts?.find((w) => w.id === id && !w.custom) ?? null; }
     return (profile.customWorkouts ?? []).find((w) => w.id === editId) ?? null;
-  }, [editId, profile.customWorkouts]);
+  }, [editId, profile.customWorkouts, workouts]);
   const isCopy = !!editId?.startsWith("copy:");
-  const [name, setName] = useState(source ? (isCopy ? `${source.name} (angepasst)` : source.name) : "Mein Workout");
+  const [name, setName] = useState(source ? (isCopy ? (source.author ? `${source.name} (von ${source.author})`.slice(0, 60) : `${source.name} (angepasst)`) : source.name) : "Mein Workout");
   const [description, setDescription] = useState(source?.description ?? "");
   const [collection, setCollection] = useState(source?.collections?.[0] ?? "");
   const [items, setItems] = useState<Item[]>(() => (source ? builderSteps(source.steps).map(item) : [item(BUILDER_PRESETS[0]!.step), item(BUILDER_PRESETS.at(-1)!.step)]));

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, MAX_SHARED_WORKOUTS, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type SharedStep, type SharedWorkout, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 import { CURVE_ID, CurveStore, MAX_CURVES_PER_MEMBER, type StoredCurves } from "./curves";
 
@@ -218,6 +218,43 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
     fun, mountain: { name: text(mt.name, 40, "mountain.name")!, heightM: num(mt.heightM, 100, 9000, "mountain.heightM")!, icon: text(mt.icon, 8, "mountain.icon")! },
     days, ...(goal ? { goal } : {}), updatedAt: t,
   };
+}
+/** Geteilte Trainings: gleiche Grenzen wie in der App (core/customWorkout.ts CUSTOM_LIMITS), nur bekannte Felder */
+export const MAX_WORKOUTS_BODY = 256 * 1024;
+const WORKOUT_ID = /^my-[A-Za-z0-9-]{4,64}$/;
+const COLLECTION_ID = /^[a-z0-9-]{1,30}$/;
+function parseStep(v: unknown, depth: number, label: string): SharedStep {
+  if (!isObj(v)) throw new HttpError(400, `${label} ungueltig`);
+  const extra = { ...(v.label !== undefined ? { label: text(v.label, 40, `${label}.label`, true) } : {}), ...(v.cadence !== undefined ? { cadence: Math.round(num(v.cadence, 40, 150, `${label}.cadence`)!) } : {}) };
+  if (extra.label === undefined) delete extra.label;
+  const dur = () => Math.round(num(v.durationSec, 5, 4 * 3600, `${label}.durationSec`)!);
+  const pct = (k: string) => Math.round(num(v[k], 0, 300, `${label}.${k}`)!);
+  if (v.type === "steady") return { type: "steady", durationSec: dur(), percentFtp: pct("percentFtp"), ...extra };
+  if (v.type === "ramp") return { type: "ramp", durationSec: dur(), fromPercent: pct("fromPercent"), toPercent: pct("toPercent"), ...extra };
+  if (v.type === "repeat" && depth === 0) {
+    if (!Array.isArray(v.steps) || v.steps.length < 1 || v.steps.length > 6) throw new HttpError(400, `${label}.steps ungueltig`);
+    return { type: "repeat", times: Math.round(num(v.times, 1, 50, `${label}.times`)!), steps: v.steps.map((x, j) => parseStep(x, 1, `${label}.steps[${j}]`)) };
+  }
+  throw new HttpError(400, `${label}.type ungueltig`);
+}
+const stepSec = (s: SharedStep): number => (s.type === "repeat" ? s.times * s.steps.reduce((a, x) => a + stepSec(x), 0) : s.durationSec);
+export function parseWorkouts(v: unknown): SharedWorkout[] {
+  if (!Array.isArray(v) || v.length > MAX_SHARED_WORKOUTS) throw new HttpError(400, `workouts: Liste mit hoechstens ${MAX_SHARED_WORKOUTS} Trainings`);
+  const seen = new Set<string>();
+  return v.map((w, i): SharedWorkout => {
+    if (!isObj(w) || typeof w.id !== "string" || !WORKOUT_ID.test(w.id) || seen.has(w.id)) throw new HttpError(400, `workouts[${i}].id ungueltig`);
+    seen.add(w.id);
+    if (!Array.isArray(w.steps) || w.steps.length < 1 || w.steps.length > 60) throw new HttpError(400, `workouts[${i}].steps ungueltig`);
+    const steps = w.steps.map((x, j) => parseStep(x, 0, `workouts[${i}].steps[${j}]`));
+    if (steps.reduce((a, s) => a + stepSec(s), 0) > 6 * 3600) throw new HttpError(400, `workouts[${i}] zu lang`);
+    let collections: string[] | undefined;
+    if (w.collections !== undefined) {
+      if (!Array.isArray(w.collections) || w.collections.length > 3 || !w.collections.every((c) => typeof c === "string" && COLLECTION_ID.test(c))) throw new HttpError(400, `workouts[${i}].collections ungueltig`);
+      collections = w.collections as string[];
+    }
+    const description = text(w.description, 200, `workouts[${i}].description`, true);
+    return { id: w.id, name: text(w.name, 60, `workouts[${i}].name`)!, ...(description ? { description } : {}), ...(collections?.length ? { collections } : {}), steps };
+  });
 }
 /** Sekunden je Leistungszone: genau 7 Werte, je hoechstens 3 Tage */
 function zoneList(v: unknown, label: string): number[] {
@@ -748,6 +785,17 @@ export function createCommunityApp(o: AppOptions) {
     if (p === "/v1/stats") {
       if (m === "PUT") { store.setStats(me, parseStats(await readJson(req, MAX_STATS_BODY), now())); await store.save(); return send(res, 200, { ok: true }); }
       if (m === "DELETE") { const had = store.deleteStats(me); if (had) await store.save(); return send(res, 200, { deleted: had }); }
+    }
+    // Geteilte Trainings: eigene Liste ersetzen/loeschen; lesen = eigene + die der Verbundenen (beide mit Freischaltung „feed“)
+    if (p === "/v1/workouts") {
+      if (m === "PUT") {
+        if (!pol.feed) throw new HttpError(403, "Die Community ist in deinem Kreis nicht freigeschaltet");
+        const list = parseWorkouts((await readJson(req, MAX_WORKOUTS_BODY)).workouts);
+        store.setWorkouts(me, list); await store.save();
+        return send(res, 200, { ok: true, stored: list.length });
+      }
+      if (m === "DELETE") { const n = store.workoutsOf(me).length; store.setWorkouts(me, []); if (n) await store.save(); return send(res, 200, { deleted: n }); }
+      if (m === "GET") return send(res, 200, { own: store.workoutsOf(me).map((w) => w.id), connected: store.connectedWorkouts(me).map((x) => ({ author: author(x.member), workouts: x.workouts })) });
     }
     // Fahrt-Details (privat): gesammelt hochladen, einzeln oder alle loeschen
     if (p === "/v1/details") {

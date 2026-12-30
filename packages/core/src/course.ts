@@ -81,7 +81,8 @@ function interp(x: number[], y: number[], v: number): number {
  * Baut das Streckenprofil: Resampling auf `step` m, Glaettung der (verrauschten) GPS-Hoehe,
  * Steigung ueber ±2 Schritte, Fahrtrichtung und Kurvenradius aus der Geometrie.
  */
-export function buildProfile(points: TrackPoint[], step = 10): CourseProfile {
+/** exact: Positionen nicht glaetten (geplante Routen: exakte Strassengeometrie ohne GPS-Rauschen) */
+export function buildProfile(points: TrackPoint[], step = 10, opts: { exact?: boolean } = {}): CourseProfile {
   if (points.length < 2) throw new Error("Zu wenige Punkte");
   const cd = cumulativeDistance(points);
   const total = cd[cd.length - 1]!;
@@ -98,8 +99,7 @@ export function buildProfile(points: TrackPoint[], step = 10): CourseProfile {
   let lon = dist.map((d) => interp(cd, lons, d));
   const ele0 = dist.map((d) => interp(cd, rawEle, d));
   // Glaettung: Positionen leicht (GPS-Zittern), Hoehe staerker (GPS-Hoehe ist ungenau)
-  lat = movingAvg(lat, 1);
-  lon = movingAvg(lon, 1);
+  if (!opts.exact) { lat = movingAvg(lat, 1); lon = movingAvg(lon, 1); }
   const ele = movingAvg(movingAvg(ele0, 3), 3);
 
   const n = dist.length;

@@ -36,7 +36,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Trainingspläne** über mehrere Wochen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg): Level aus W/kg und Fitness,
   3:1-Rhythmus, FTP-Test am Ende; der Plan **passt sich wöchentlich an** (verpasst → leichter, alles geschafft → anspruchsvoller,
   stark ermüdet → Entlastung) ([docs/TRAINING.md](docs/TRAINING.md))
-- **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren
+- **Workout-Baukasten**: eigene Trainings per **Drag & Drop**, alle Ziele in % FTP (Watt folgen der FTP), speichern und fahren –
+  und per Haken **mit Verbundenen teilen** (nur Ablauf in % FTP; deren Trainings erscheinen mit „👥 von …“ zum Fahren oder Anpassen)
 - **Trainings aus TrainingPeaks & Co.**: Dateien als ZWO, MRC oder ERG importieren (Watt werden in % FTP umgerechnet); mit intervals.icu
   erscheint die **geplante Einheit des Tages** auf Home – auch aus TrainingPeaks, wenn dessen Kalender mit intervals.icu verbunden ist
   (die offizielle TrainingPeaks-API gibt es nur für Partnerfirmen) – mit einem Klick zum Fahren ([docs/TRAINING.md](docs/TRAINING.md))
@@ -56,6 +57,8 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
   (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
+- **Nach dem Training**: Zusammenfassung als Fenster (Kernzahlen, Highlights, Verlauf in Zonenfarben, Plan gegen Ist, Form morgen,
+  Bilanz), nach einem **FTP-Test die neue FTP zum Übernehmen**; im Ziel auf Wunsch **frei weiterfahren** in derselben Fahrt
 - Trainingstagebuch mit automatischen Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse und Vergleich
 - Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB wie bei TrainingPeaks, Einordnung der Tagesform nach Friel), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend – nur aus Indoor-Fahrten, gemessen am Trainer)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideApp\backups`, je Nutzer-ID;
@@ -87,7 +90,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Erfolge**: neue Bestwerte (90 Tage / Allzeit), Level-Aufstieg, Wochenziel, Meilensteine – lokal, optional in der Community
 - **Strava**: Fahrten nach dem Training automatisch hochladen – sicher, lokal verschlüsselt
 - **Outdoor**: Touren per Pins auf der Karte planen (Rennrad-Routing, Straße statt Schotter; Punkte umordnen und dazwischen einfügen; erlaubte Untergründe wählen, z. B. nur Asphalt),
-  Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren** (A→B-Strecken hin und zurück mit sichtbarem Wendepunkt im Fahrbild und in der Minikarte) mit **echter Umgebung** aus OpenStreetMap: Gebäude, Kirchen, Burgen, Denkmäler, Brunnen, Parks, Wald, Wasser, Brücken und Windräder an ihrer echten Stelle, mit Namen und Hinweis „⛪ St. Martin · rechts in 70 m“ (Start/Ziel je 500 m bleiben privat)
+  Höhenprofil, Fahrzeit und **Untergrund in %** (automatisch aus OpenStreetMap), **Wetter zu Datum und Startzeit** (Open-Meteo), speichern, als GPX/FIT exportieren oder an den Wahoo ELEMNT senden; **jede Outdoor-Fahrt und Route indoor nachfahren** (A→B-Strecken hin und zurück mit sichtbarem Wendepunkt im Fahrbild und in der Minikarte) mit **echter Umgebung** aus OpenStreetMap: Gebäude, Kirchen, Burgen, Denkmäler, Brunnen, Parks, Wald, Wasser, Brücken und Windräder an ihrer echten Stelle, mit Namen und Hinweis „⛪ St. Martin · rechts in 70 m“ (Start/Ziel je 500 m bleiben privat), **Ortsschildern** am Ortseingang und
+  -ausgang (nächster Ort mit km, „📍 Ort“ in der Minikarte), **Sondermodellen** bekannter Bauwerke (Ulmer Münster, Kölner Dom, Fernsehtürme,
+  Brandenburger Tor …); **geplante Routen 1:1** ohne Glättung
   (virtuelle Welt mit echtem Höhenprofil, Trainer folgt der Steigung); GPX/FIT analysieren; **Herkunft je Strecke** (z. B. „Fahrt mit Wahoo · ELEMNT BOLT“, „GPX von Komoot“) ([docs/OUTDOOR.md](docs/OUTDOOR.md))
 
 ## Für Nutzer: Installation unter Windows
@@ -133,7 +138,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-541 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+659 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle, Protokoll-Erkennung FTMS/FE-C/Wahoo/Cycling Power), Fahrbild ohne Nachhängen,
 Befehle mit Halten/Wiederholung/Watt-Lock-Kombination, ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht

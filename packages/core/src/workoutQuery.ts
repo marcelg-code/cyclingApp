@@ -35,12 +35,13 @@ export const RECOVERY_BUCKETS: ValueBucket[] = [
 const inBucket = (v: number, ids: ReadonlySet<string> | undefined, list: ValueBucket[]) =>
   !ids?.size || list.some((b) => ids.has(b.id) && v >= b.min && v < b.max);
 
-export type WorkoutOrigin = "library" | "science" | "builder" | "file" | "plan";
+export type WorkoutOrigin = "library" | "science" | "builder" | "file" | "plan" | "community";
 export const ORIGIN_LABEL: Record<WorkoutOrigin, string> = {
-  library: "📘 Bibliothek", science: "📚 Mit Studie", builder: "🧩 Baukasten", file: "📄 Importiert", plan: "📅 Geplant",
+  library: "📘 Bibliothek", science: "📚 Mit Studie", builder: "🧩 Baukasten", file: "📄 Importiert", plan: "📅 Geplant", community: "👥 Von Verbundenen",
 };
 /** Woher ein Training stammt (ein Bibliotheks-Training mit Studienbezug hat beides) */
 export function workoutOrigins(w: Workout): WorkoutOrigin[] {
+  if (w.author) return ["community"];
   if (w.custom) return [w.id.startsWith("my-plan-") ? "plan" : w.id.startsWith("my-file-") ? "file" : "builder"];
   return w.science ? ["library", "science"] : ["library"];
 }

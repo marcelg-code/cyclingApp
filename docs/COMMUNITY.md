@@ -53,6 +53,10 @@ Standard: **nichts**. Schalter in Profil → Einstellungen → Community:
 | W/kg | nur auf Wunsch (zusammen mit Watt wäre das Gewicht berechenbar) |
 | Importierte Fahrten | Zwift u. a. – sonst nur RideApp- und Outdoor-Fahrten |
 
+**Eigene Trainings** teilt man je Training per Haken in Trainings → ⭐ Meine („👥 Mit Verbundenen teilen“): nur Name, Beschreibung,
+Kollektion und Ablauf in % FTP, sichtbar nur für gegenseitig Verbundene (und nur, wenn beider Kreis die Community freigeschaltet hat).
+Sie erscheinen dort in den Trainings mit „👥 von …“ zum Fahren oder Anpassen (Kopie).
+
 **Nie geteilt:** Rohdaten, GPS-Spur/Ort, Gewicht, FTP, Profil-Details, Demo-Fahrten. Der lokale Dienst filtert ein zweites Mal
 (nur erlaubte Felder; HF/W/kg nur bei Freigabe). Fahrt löschen nimmt sie auch aus der Community. **Austreten** löscht alle deine
 Daten auf dem Server (Fahrten, Erfolge, Follower).
@@ -339,7 +343,7 @@ der eigene Proxy an), ein vom Client vorgeschobener erster Eintrag umgeht das Li
 `POST /v1/join` · `POST /v1/join-requests` · `GET|DELETE /v1/join-requests/:id` (Header `X-Request-Secret`) · `POST /v1/recover` · `GET|PUT|DELETE /v1/me` · `POST /v1/me/recovery` · `PUT|DELETE /v1/activities/:clientId` ·
 `PUT /v1/achievements/:key` · `PUT|DELETE /v1/follow/:publicId` · `GET /v1/feed?scope=all|following&before=` · `GET /v1/members` ·
 `GET /v1/dashboard` · `GET|PUT|DELETE /v1/live` (`?peek=1`: wer/wo ohne Werte) · `POST /v1/live/wave/:publicId` · `POST /v1/web/pair` · `GET /v1/web/sessions` ·
-`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `GET|DELETE /v1/curves` · `PUT|DELETE /v1/curves/:clientId` (Verläufe 1 Hz als Base64, max. 8 h, Anfrage max. 400 kB; nur zu vorhandenen Details) · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
+`DELETE /v1/web/sessions[/:id]` · `GET|PUT|DELETE /v1/details` (max. 25 je Anfrage) · `DELETE /v1/details/:clientId` · `GET|DELETE /v1/curves` · `PUT|DELETE /v1/curves/:clientId` (Verläufe 1 Hz als Base64, max. 8 h, Anfrage max. 400 kB; nur zu vorhandenen Details) · `PUT|DELETE /v1/stats` (Tagessummen, max. 512 kB) · `GET|PUT|DELETE /v1/workouts` (geteilte eigene Trainings, max. 30, Anfrage max. 256 kB; lesen = eigene IDs + Trainings der Verbundenen) · `GET /v1/health` · `GET|POST /v1/admin/invites` (Admin: auflisten mit freien Plätzen / erzeugen, optional `circleId`) · `POST /v1/admin/owner-code` (Admin: Einmal-Code) · `POST /v1/owner/claim` · Verwalter (Token + `X-Owner-Key`): `GET /v1/owner/overview` · `POST /v1/owner/circles` · `PATCH|DELETE /v1/owner/circles/:id` · `POST /v1/owner/invites` · `DELETE /v1/owner/invites/:code` · `PATCH|DELETE /v1/owner/members/:publicId` · `POST /v1/owner/requests/:id/approve|reject` · `PATCH /v1/owner/settings` (`requestsOpen`). Code: `server/src/app.ts`, Tests: `server/test`.
 
 **Web-Ansicht** (Cookie, nur lesen): `GET /` · `/web/app.js|app.css|icon.svg` · `/manifest.webmanifest` · `POST /web/api/login` ·
 `POST /web/api/logout` · `GET /web/api/me|feed|dashboard|members` · `GET /web/api/rides?before=` (eigene) ·

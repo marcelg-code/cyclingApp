@@ -196,6 +196,10 @@ export const desktopApi = {
   /** Fahrt-Details fuers Handy (privat; geteilte auch fuer Verbundene) – hoechstens 25 je Aufruf */
   communityPutDetails: (items: RideDetail[]) => call<{ ok: true; stored: number }>("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) }),
   communityDetailIds: () => call<{ ids: string[] }>("/api/community/details"),
+  /** Eigene, zum Teilen markierte Trainings (ersetzt die Liste) bzw. zuruecknehmen; lesen = eigene IDs + Trainings der Verbundenen */
+  communityPutWorkouts: (workouts: unknown[]) => call<{ ok: true; stored: number }>("/api/community/workouts", { method: "PUT", body: JSON.stringify({ workouts }) }),
+  communityDeleteWorkouts: () => call<{ deleted: number }>("/api/community/workouts", { method: "DELETE" }),
+  communityWorkouts: () => call<{ own: string[]; connected: unknown[] }>("/api/community/workouts"),
   /** Verlaeufe einer Fahrt (Base64, 1 Hz) – der Dienst entfernt die HF ohne Freigabe und legt die Sichtbarkeit fest */
   communityPutCurves: (c: import("@rideapp/core").RideCurves) => call<{ ok: true; stored: boolean }>(`/api/community/curves/${encodeURIComponent(c.clientId)}`, { method: "PUT", body: JSON.stringify(c) }),
   communityCurveIds: () => call<{ ids: string[] }>("/api/community/curves"),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COVER_CLASSES, TrackFrame, buildSurroundings, classifyOsm, coverAt, itemsInWindow, nextHighlight, osmColour, placeSurroundings,
-  surroundingsInfo, surroundingsQueryLine, trackSig, type OsmFeature, type PlacedItem, type PlacedSurroundings, type RouteSurroundings,
+  surroundingsInfo, surroundingsQueryLine, townAt, trackSig, placeKind, type OsmFeature, type PlacedItem, type PlacedSurroundings, type RouteSurroundings,
 } from "./surroundings";
 import { demoOsmFeatures } from "./surroundingsDemo";
 import { courseFromLegs } from "./virtualRoutes";
@@ -217,7 +217,7 @@ describe("Umgebung auf der virtuellen Runde", () => {
   });
   it("Hinweis endet, wenn ein weit seitliches Wahrzeichen aus dem Blickfeld ist", () => {
     const castle: PlacedItem = { kind: "castle", x0: 500, x1: 540, d0: -190, d1: -170, h: 20, name: "Burg", seed: 1, rank: 3 };
-    const p: PlacedSurroundings = { items: [castle], maxSpan: 40, step: 10, coverL: new Uint8Array(0), coverR: new Uint8Array(0), highlights: [castle], lengthM: 2000 };
+    const p: PlacedSurroundings = { items: [castle], maxSpan: 40, step: 10, coverL: new Uint8Array(0), coverR: new Uint8Array(0), highlights: [castle], lengthM: 2000, towns: [], suburbs: [] };
     expect(nextHighlight(p, 250, 300)!.distM).toBeCloseTo(270, 0); // 270 m voraus, 170 m seitlich: gut sichtbar
     expect(nextHighlight(p, 420, 300)).toBeNull(); // 100 m voraus, 170 m seitlich: schon aus dem Bild
   });
@@ -236,7 +236,7 @@ describe("Umgebung: erfundenes Dorf entlang einer kurvigen Strecke", () => {
     expect(s.trackSig).toBe(trackSig(route.track));
     const v = virtualFromUserRoute(route);
     const p = placeSurroundings(v, s);
-    expect(p.items.length).toBe(s.items.length * 2);
+    expect(p.items.filter((i) => i.kind !== "townsign").length).toBe(s.items.length * 2); // dazu Ortsschilder je Richtung
     expect(p.highlights.some((i) => i.name === "St. Martin")).toBe(true);
     expect(Math.max(...p.items.map((i) => i.x1))).toBeLessThanOrEqual(v.lengthM + 1);
   });
@@ -265,5 +265,66 @@ describe("Umgebung: Tempo", () => {
     expect(s.items.length).toBeGreaterThan(2900);
     expect(s.coverL).toContain(code("forest"));
     expect(ms).toBeLessThan(3000);
+  });
+});
+
+describe("Orte und Ortsschilder", () => {
+  const track = straight(2300);
+  const s = buildSurroundings("o", track, demoOsmFeatures(track), 1);
+  it("bebaute Abschnitte dem naechsten Ort zugeordnet; ferne Stadt ohne Schild", () => {
+    expect(placeKind({ place: "village" })).toBe("village");
+    expect(placeKind({ place: "isolated_dwelling" })).toBeNull();
+    expect(s.v).toBe(2);
+    const t = s.towns!;
+    expect(t.map((z) => z.name)).toEqual(["Lindenau", "Seehausen"]);
+    expect(t[0]).toMatchObject({ s0: 0, openStart: true }); // Dorf beginnt praktisch am Start: dort kein Eingangsschild
+    expect(t[0]!.s1).toBeGreaterThan(440); expect(t[0]!.s1).toBeLessThan(520);
+    expect(t[1]!.s0).toBeGreaterThan(1950); expect(t[1]!.s1).toBeLessThan(2260);
+    expect(surroundingsInfo(s).towns).toEqual(["Lindenau", "Seehausen"]);
+  });
+  it("Rundkurs: Ortseingang, Ortsende mit naechstem Ort; wo bin ich", () => {
+    const p = placeSurroundings({ lengthM: 2300 }, s);
+    const signs = p.items.filter((i) => i.kind === "townsign");
+    expect(signs.map((i) => `${i.exit ? "Ende" : "Eingang"} ${i.name}`)).toEqual(["Ende Lindenau", "Eingang Seehausen", "Ende Seehausen"]);
+    expect(signs.every((i) => i.d0 > 0)).toBe(true); // immer rechts
+    expect(signs[0]!.next).toBe("Seehausen");
+    expect(signs[0]!.nextKm).toBeGreaterThan(1.3); expect(signs[0]!.nextKm).toBeLessThan(1.8);
+    expect(signs[2]!.next).toBe("Lindenau"); // naechste Runde
+    expect(townAt(p, 200)).toEqual({ in: "Lindenau" });
+    const between = townAt(p, 1000) as { next: string; distM: number };
+    expect(between.next).toBe("Seehausen"); expect(between.distM).toBeGreaterThan(900);
+    expect((townAt(p, 2300 + 200) as { in: string }).in).toBe("Lindenau"); // zweite Runde
+  });
+  it("Hin & zurueck: Rueckweg mit eigenen Schildern in Gegenrichtung", () => {
+    const p = placeSurroundings({ lengthM: 4600, turnaroundM: 2300 }, s);
+    const signs = p.items.filter((i) => i.kind === "townsign").map((i) => `${i.exit ? "Ende" : "Eingang"} ${i.name}`);
+    expect(signs).toEqual(["Ende Lindenau", "Eingang Seehausen", "Ende Seehausen", "Eingang Seehausen", "Ende Seehausen", "Eingang Lindenau"]);
+    expect(townAt(p, 4600 - 200)).toEqual({ in: "Lindenau" });
+  });
+  it("Ort reicht in den privaten Bereich: bis zum Start, dort kein Schild", () => {
+    const { way, rect, node } = helpers(track);
+    const feats = [way({ landuse: "residential" }, rect(510, 900, 6, 120)), node({ place: "village", name: "Heimdorf" }, 700, 80)];
+    const z = buildSurroundings("p", track, feats, 1, 500).towns!;
+    expect(z).toEqual([{ s0: 0, s1: 900, name: "Heimdorf", kind: "village", openStart: true }]);
+    const p = placeSurroundings({ lengthM: 2300 }, buildSurroundings("p", track, feats, 1, 500));
+    expect(p.items.filter((i) => i.kind === "townsign").map((i) => i.exit)).toEqual([true]);
+    expect(townAt(p, 10)).toEqual({ in: "Heimdorf" });
+  });
+  it("zwei Orte aneinander: Wechsel an der Grenze, Ortsende ohne km", () => {
+    const { way, rect, node } = helpers(track);
+    const feats = [way({ landuse: "residential" }, rect(300, 1500, 6, 120)), node({ place: "village", name: "Ostheim" }, 600, 100), node({ place: "village", name: "Westheim" }, 1300, 100)];
+    const z = buildSurroundings("a", track, feats, 1).towns!;
+    expect(z.map((t) => t.name)).toEqual(["Ostheim", "Westheim"]);
+    expect(Math.abs(z[0]!.s1 - 950)).toBeLessThan(40);
+    const p = placeSurroundings({ lengthM: 2300 }, buildSurroundings("a", track, feats, 1));
+    const end = p.items.find((i) => i.kind === "townsign" && i.exit && i.name === "Ostheim")!;
+    expect(end.next).toBe("Westheim"); expect(end.nextKm).toBeUndefined();
+  });
+  it("alte Daten (v1) ohne Orte: keine Schilder, keine Anzeige", () => {
+    const old = { ...s, v: 1 as const, towns: undefined, suburbs: undefined };
+    const p = placeSurroundings({ lengthM: 2300 }, old);
+    expect(p.items.some((i) => i.kind === "townsign")).toBe(false);
+    expect(townAt(p, 100)).toBeNull();
+    expect(surroundingsInfo(old).towns).toBeUndefined();
   });
 });

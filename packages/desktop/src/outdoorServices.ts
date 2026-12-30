@@ -187,7 +187,7 @@ export interface OsmFeatureDto { id: number; type: "node" | "way" | "relation"; 
 export const SURROUND_TAG_KEYS = [
   "building", "building:levels", "height", "roof:shape", "roof:levels", "building:colour", "roof:colour", "amenity", "religion", "historic", "memorial",
   "tourism", "artwork_type", "man_made", "tower:type", "power", "generator:source", "landuse", "natural", "leisure", "waterway", "water", "tunnel",
-  "layer", "location", "leaf_type", "name",
+  "layer", "location", "leaf_type", "name", "place",
 ] as const;
 const MAX_FEATURES = 80_000;
 const MAX_FEATURE_POINTS = 20_000;
@@ -197,6 +197,9 @@ const COLOUR_VALUE = /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-zA-Z _-]{3,20})$/;
 const LANDMARK_VALUES = "castle|fort|palace|manor|castle_wall|city_gate|ruins|tower|monument|memorial|wayside_cross|wayside_shrine|church|chapel|fountain|artwork|attraction|viewpoint|water_tower|windmill|lighthouse|chimney|obelisk|maypole|mast|cross|place_of_worship";
 
 /** Tag-Wert pruefen: Name (Unicode, ohne Steuer-/Richtungszeichen, max. 60), Zahlen, Farben, sonst kurze Kleinbuchstaben-Werte */
+/** Orte fuer Ortsschilder/Anzeige „wo bin ich“ (keine Einzelhoefe, keine Flurnamen) */
+const PLACE_VALUES = new Set(["city", "town", "village", "hamlet", "suburb", "quarter", "borough"]);
+
 export function cleanTag(k: string, v: unknown): string | null {
   if (typeof v !== "string") return null;
   if (k === "name") {
@@ -205,12 +208,14 @@ export function cleanTag(k: string, v: unknown): string | null {
   }
   if (k === "height" || k === "building:levels" || k === "roof:levels" || k === "layer") return NUM_VALUE.test(v.trim()) ? v.trim() : null;
   if (k === "building:colour" || k === "roof:colour") return COLOUR_VALUE.test(v.trim()) ? v.trim() : null;
+  if (k === "place") return PLACE_VALUES.has(v) ? v : null;
   return TAG_VALUE.test(v) ? v : null;
 }
 
 /**
  * Gebaeude, Wahrzeichen, Flaechen, Gewaesser und Baeume entlang einer Linie (OSM/Overpass) fuer die virtuelle Welt.
- * Abfrage: Gebaeude bis 60 m, Wahrzeichen bis 300 m, Windraeder/Funktuerme bis 650 m, Flaechen/Gewaesser/Baeume bis 45 m
+ * Abfrage: Gebaeude bis 60 m, Wahrzeichen bis 300 m, Windraeder/Funktuerme bis 650 m, Flaechen/Gewaesser/Baeume bis 45 m,
+ * Ortspunkte (`place`) bis 2,5 km bzw. Staedte bis 6 km (Ortsschilder)
  * und Flaechen, die die ganze Linie enthalten (is_in am ersten Punkt – z. B. ein grosser Wald).
  */
 export class SurroundingsService {
@@ -229,6 +234,8 @@ export class SurroundingsService {
         `nwr(around:650,${c})["generator:source"="wind"];`,
         `nwr(around:650,${c})["tower:type"="communication"];`,
         `nwr(around:45,${c})[~"^(landuse|natural|leisure|waterway|water)$"~"."];`,
+        `node(around:6000,${c})["place"~"^(city|town)$"]["name"];`,
+        `node(around:2500,${c})["place"~"^(village|hamlet|suburb|quarter|borough)$"]["name"];`,
       );
     }
     const [a, b] = pts[0]!;

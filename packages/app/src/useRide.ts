@@ -119,7 +119,7 @@ export interface Block {
   progress: number;
 }
 
-export interface RideOptions { routeId: string; /** aufgeloeste Strecke (eingebaut oder eigene) */ route?: VirtualRoute; onFinished?: (rec: RideRecord) => void }
+export interface RideOptions { routeId: string; /** aufgeloeste Strecke (eingebaut oder eigene) */ route?: VirtualRoute; onFinished?: (rec: RideRecord, info?: { completed: boolean }) => void }
 
 export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: UserProfile, selectedWorkout: Workout, opts: RideOptions) {
   const ftp = currentFtp(profile);
@@ -130,7 +130,9 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   // Workout und Strecke werden beim ersten Tritt eingefroren: Loeschen/Bearbeiten waehrend der Fahrt aendert sie nicht mehr
   const frozen = useRef<{ workout: Workout; route: VirtualRoute } | null>(null);
   const workout = frozen.current?.workout ?? selectedWorkout;
-  const isFree = workout.steps.length === 0;
+  /** Nach dem Workout frei weiterfahren (gleiche Fahrt, ab jetzt Strecke/Gaenge bzw. Watt-Lock) */
+  const [freeAfter, setFreeAfter] = useState(false);
+  const isFree = workout.steps.length === 0 || freeAfter;
   const total = workoutDuration(workout);
   const segments = useMemo(() => workoutSegments(workout), [workout]);
   const route = frozen.current?.route ?? opts.route ?? virtualRoute(opts.routeId);
@@ -186,8 +188,8 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   r.current = { status, target, idleSec, virtual, route, rider, samples, startedAt, planT, simMode, workout };
   const finishRef = useRef<(auto: boolean) => Promise<RideRecord | null>>(async () => null);
 
-  const workoutDone = !isFree && planT >= total && elapsed > 0;
-  useEffect(() => { if (workoutDone && status === "running") setStatus("finished"); }, [workoutDone, status]);
+  const workoutDone = workout.steps.length > 0 && planT >= total && elapsed > 0;
+  useEffect(() => { if (workoutDone && !freeAfter && status === "running") setStatus("finished"); }, [workoutDone, freeAfter, status]);
 
   // Takt alle 0,5 s: virtuelle Strecke (Physik, Fahrbild) doppelt so oft – das Bild bekommt kleinere Tempo-Spruenge.
   // Aufzeichnung, Auto-Start/-Pause/-Ende weiter je volle Sekunde (1 Hz, wie in allen Dateien und Kennzahlen).
@@ -343,7 +345,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   }, []);
 
   const reset = useCallback(() => {
-    frozen.current = null; simUsed.current = false; clearDraft();
+    frozen.current = null; simUsed.current = false; clearDraft(); setFreeAfter(false);
     setStatus("idle"); setSamples([]); setStartedAt(null); setIdleSec(0); setIntensity(100); setVirtual({ distM: 0, speedMs: 0 }); secStartM.current = 0; setPlanOffset(0);
   }, []);
 
@@ -351,6 +353,12 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
   const hold = useCallback(() => {
     setStatus((s) => (s === "running" || s === "autoPaused" || s === "confirmEnd" ? "paused" : s));
     setIdleSec(0);
+  }, []);
+
+  /** Workout geschafft → in derselben Fahrt frei weiterfahren (Strecke mit Gaengen; Watt-Lock per Modus-Taste) */
+  const continueFree = useCallback(() => {
+    if (r.current.status !== "finished") return;
+    setFreeAfter(true); setFreeMode("sim"); setIdleSec(0); setStatus("running");
   }, []);
 
   /** Training beenden, ohne zu speichern (kein Tagebuch, keine Tropfen, kein Upload, keine Sicherung). */
@@ -391,7 +399,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       }
       return null;
     }
-    if (c === "startPause") { toggle(); return null; }
+    if (c === "startPause") { if (status === "finished") { continueFree(); return "Frei weiterfahren"; } toggle(); return null; }
     if (c === "back") { if (status === "confirmEnd" || status === "autoPaused" || status === "paused") { toggle(); return "Weiter"; } return null; }
     if (c === "nextBlock") { if (!isFree) { skipBlock(); return "Nächster Block"; } return null; }
     if (c === "toggleMode") {
@@ -407,11 +415,13 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       return `🔒 Watt-Lock ${w} W`;
     }
     return null;
-  }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock, plan, retryLater]);
+  }, [isFree, intensity, freeMode, gear, manager, toggle, status, skipBlock, plan, retryLater, continueFree]);
 
   /** Speichert die Fahrt (ab 30 s) und setzt zurueck. auto = durch Inaktivitaet beendet. Schlaegt das Speichern fehl, bleibt die Fahrt angehalten erhalten. */
   const finish = useCallback(async (auto = false): Promise<RideRecord | null> => {
     const c = r.current;
+    // Workout bis zum Ende gefahren (auch mit uebersprungenen Bloecken oder danach frei weiter)?
+    const completed = c.workout.steps.length > 0 && c.planT >= workoutDuration(c.workout);
     setStatus("idle");
     if (c.samples.length < 30) { reset(); return null; }
     setSaving(true); setSaveError(null);
@@ -419,7 +429,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout: c.workout, route: { id: c.route.id, name: c.route.name }, simulated: simUsed.current });
       reset();
       setLastFinished(auto ? rec : null);
-      opts.onFinished?.(rec);
+      opts.onFinished?.(rec, { completed });
       return rec;
     } catch (e) {
       setStatus("paused");
@@ -484,6 +494,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
 
   return {
     workout, saveError, draft, recoverDraft, requestedTarget, trainerSync, trainerError: live.trainerError,
+    freeAfter, continueFree,
     ftp, maxHr, live, status, elapsed, samples, analysis, power3s, target, intensity, isFree, total, saving, idleSec,
     workoutDone, blocks, current, virtual, route, lastFinished, bike, rider, planT, freeMode, gear, simMode, effGrade,
     targetCadence: isFree || workoutDone ? null : targetCadenceAt(workout, planT),

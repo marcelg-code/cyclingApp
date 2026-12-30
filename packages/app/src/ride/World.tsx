@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type PlacedSurroundings, type RiderLook, type VirtualRoute } from "@rideapp/core";
 import { hash, hex, mix } from "./worldColors";
-import { bucketRows, clearRows, coverClassAt, coverGround, coverObjects, drawLabels, drawRow, type SurroundCtx } from "./worldSurroundings";
+import { bucketRows, clearRows, loadSpecialsFor, coverClassAt, coverGround, coverObjects, drawLabels, drawRow, type SurroundCtx } from "./worldSurroundings";
 
 /**
  * Pseudo-3D-Welt: Die Strasse folgt Kurven und Hoehenprofil der virtuellen Strecke (Geometrie aus core/worldView).
@@ -104,6 +104,7 @@ export function World({ route, distM, speedMs, cadence, color, moving, look, bik
     if (celebrate && !s.celebrate) s.celebrateAt = performance.now();
     s.celebrate = !!celebrate;
     s.sur = surroundings ?? null;
+    loadSpecialsFor(surroundings);
   }, [cadence, color, moving, look, bike, gate, celebrate, surroundings]);
 
   useEffect(() => {

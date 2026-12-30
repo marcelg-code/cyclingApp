@@ -151,6 +151,21 @@ describe("Community ueber den lokalen Dienst", () => {
     expect(Object.keys(store.data.stats ?? {})).toEqual([]);
   });
 
+  it("Eigene Trainings teilen: nur eigene, Dienst verwirft Fremdfelder (Watt, Profil), Zurücknehmen löscht", async () => {
+    const w = { id: "my-sweet-0001", name: "3 × 10 Sweet Spot", description: "hart", collections: ["sweetspot"], custom: true, shared: true, ftp: 250, author: "x",
+      steps: [{ type: "steady", durationSec: 600, percentFtp: 90, label: "SST", watts: 225 }, { type: "repeat", times: 2, steps: [{ type: "ramp", durationSec: 60, fromPercent: 50, toPercent: 70, hr: 140 }] }] };
+    const put = (workouts: unknown[]) => api("/api/community/workouts", { method: "PUT", body: JSON.stringify({ workouts }) });
+    expect((await put([w])).status).toBe(200);
+    const raw = JSON.stringify(store.data.workouts);
+    for (const leak of ["ftp", "watts", "custom", "shared", "author", "hr"]) expect(raw).not.toContain(`"${leak}"`);
+    expect(Object.values(store.data.workouts!)[0]).toEqual([{ id: "my-sweet-0001", name: "3 × 10 Sweet Spot", description: "hart", collections: ["sweetspot"],
+      steps: [{ type: "steady", durationSec: 600, percentFtp: 90, label: "SST" }, { type: "repeat", times: 2, steps: [{ type: "ramp", durationSec: 60, fromPercent: 50, toPercent: 70 }] }] }]);
+    expect((await put([{ ...w, id: "ftp-ramp" }])).status).toBe(400); // eingebaute Trainings nicht
+    expect((await (await api("/api/community/workouts")).json())).toEqual({ own: ["my-sweet-0001"], connected: [] });
+    expect((await (await api("/api/community/workouts", { method: "DELETE" })).json())).toEqual({ deleted: 1 });
+    expect((await fetch(`${srv.origin}/api/community/workouts`, { headers: { "Content-Type": "application/json" } })).status).toBe(401);
+  });
+
   it("Am Handy ansehen: Kopplungscode erzeugen, Geräte auflisten und abmelden – Token bleibt im Dienst", async () => {
     const r = await api("/api/community/web/pair", { method: "POST", body: "{}" });
     const body = await r.json();

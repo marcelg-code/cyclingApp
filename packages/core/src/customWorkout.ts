@@ -96,8 +96,49 @@ export function sanitizeWorkout(v: unknown): Workout | null {
   const description = text(o.description, 200);
   return {
     version: 1, id: o.id, name: text(o.name, 60) || "Mein Workout", custom: true, steps,
-    ...(description ? { description } : {}), ...(collections.length ? { collections } : {}),
+    ...(description ? { description } : {}), ...(collections.length ? { collections } : {}), ...(o.shared === true ? { shared: true } : {}),
   };
+}
+
+/** Hoechstens so viele eigene Trainings teilt ein Mitglied */
+export const MAX_SHARED_WORKOUTS = 30;
+
+/** Fuer die Community: nur eigene, zum Teilen markierte Trainings – nur Name, Beschreibung, Kollektionen und Schritte (% FTP). */
+export function shareableWorkouts(list: readonly Workout[]): Pick<Workout, "id" | "name" | "description" | "collections" | "steps">[] {
+  return list.filter((w) => w.custom && w.shared && /^my-/.test(w.id)).slice(0, MAX_SHARED_WORKOUTS).map((w) => ({
+    id: w.id, name: w.name, steps: w.steps, ...(w.description ? { description: w.description } : {}), ...(w.collections?.length ? { collections: w.collections } : {}),
+  }));
+}
+
+const PUBLIC_ID = /^[A-Za-z0-9_-]{4,40}$/;
+/** ID eines Trainings aus der Community (stabil je Mitglied und Training) */
+export const communityWorkoutId = (publicId: string, id: string) => `c-${publicId}-${id.replace(/^my-/, "")}`;
+
+/**
+ * Trainings verbundener Mitglieder (vom Server) pruefen und als nur-lesbare Trainings aufbereiten: gleiche Grenzen wie eigene,
+ * Autor als Anzeigename. Ungueltiges faellt weg.
+ */
+export function communityWorkouts(entries: unknown): Workout[] {
+  if (!Array.isArray(entries)) return [];
+  const out: Workout[] = [];
+  const seen = new Set<string>();
+  for (const e of entries.slice(0, 200)) {
+    if (!e || typeof e !== "object") continue;
+    const { author, workouts } = e as { author?: { publicId?: unknown; displayName?: unknown }; workouts?: unknown };
+    const pid = typeof author?.publicId === "string" && PUBLIC_ID.test(author.publicId) ? author.publicId : null;
+    if (!pid || !Array.isArray(workouts)) continue;
+    const name = text(author?.displayName, 40) || "Mitglied";
+    for (const x of workouts.slice(0, MAX_SHARED_WORKOUTS)) {
+      const w = sanitizeWorkout(x);
+      if (!w) continue;
+      const id = communityWorkoutId(pid, w.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const { custom: _c, shared: _s, ...rest } = w;
+      out.push({ ...rest, id, author: name });
+    }
+  }
+  return out;
 }
 
 /** Liste eigener Workouts pruefen (Doppelte IDs und Ueberzaehliges verwerfen). */

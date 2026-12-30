@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useId } from "react";
 import { bikeLook, newBike, type Bike, type BikeLook, type BikeType, type FrameShape } from "@rideapp/core";
 
 type P = readonly [number, number];
@@ -70,8 +70,10 @@ function Bar({ bp, look }: { bp: P; look: BikeLook }) {
 /** Seitenansicht eines Rads (nach rechts fahrend) – Typ, Laufraeder, Reifen, Lenker und Rahmenfarbe sichtbar. */
 export const BikeSvg = memo(function BikeSvg({ look, width = 160, title, className }: { look: BikeLook; width?: number; title?: string; className?: string }) {
   const g = GEO[look.frameShape];
+  const gid = `bk${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const paint = look.finish === "fade" ? `url(#${gid})` : look.frame;
   const tw = 3.2 * look.tube, sw = 2.1 * Math.max(0.8, look.tube * 0.8);
-  const frame = { stroke: look.frame, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const frame = { stroke: paint, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   const seatDir = unit(sub(g.st, BB));
   const saddle = add(g.st, seatDir, look.frameShape === "sloping" ? 16 : 11);
   const headDir = unit(sub(g.ht, g.hb));
@@ -84,6 +86,14 @@ export const BikeSvg = memo(function BikeSvg({ look, width = 160, title, classNa
   return (
     <svg className={className} viewBox="0 0 200 122" width={width} height={(width * 122) / 200} role="img" aria-label={title ?? "Fahrrad"}>
       <title>{title ?? "Fahrrad"}</title>
+      {look.finish === "fade" && (
+        <defs>
+          {/* userSpaceOnUse: waagrechte Rohre haben keine Hoehe – mit objectBoundingBox wuerden sie unsichtbar */}
+          <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1={RA[0]} y1={40} x2={FA[0]} y2={90}>
+            <stop offset="0.15" stopColor={look.frame} /><stop offset="0.95" stopColor={look.accent} />
+          </linearGradient>
+        </defs>
+      )}
       <ellipse cx={100} cy={117} rx={82} ry={3.2} fill="rgba(0,0,0,0.28)" />
       {look.fenders && <g stroke="#3a4152" strokeWidth={2.2} fill="none" strokeLinecap="round">
         <path d={`M${pt(add(RA, [-R - 2, 6]))} A${R + 3} ${R + 3} 0 0 1 ${pt(add(RA, [R * 0.6, -R * 0.85]))}`} />
@@ -102,6 +112,14 @@ export const BikeSvg = memo(function BikeSvg({ look, width = 160, title, classNa
         ? <path d={`M${pt(BB)} L${pt(g.hb)} M${pt(lerp(g.hb, g.ht, 0.45))} Q 104 62 ${pt(lerp(BB, g.st, 0.42))} M${pt(BB)} L${pt(g.st)} M${pt(g.hb)} L${pt(g.ht)}`} {...frame} strokeWidth={tw} />
         : <path d={`M${pt(g.st)} L${pt(g.ht)} L${pt(g.hb)} L${pt(BB)} Z`} {...frame} strokeWidth={tw} />}
       {look.frameShape !== "step" && <path d={`M${pt(BB)} L${pt(g.st)}`} {...frame} strokeWidth={tw * 0.95} />}
+      {/* Streifen: Band auf Oberrohr und Sitzrohr in der Akzentfarbe */}
+      {look.finish === "stripes" && look.frameShape !== "step" && (
+        <g stroke={look.accent} strokeLinecap="round" strokeWidth={Math.max(0.9, tw * 0.42)}>
+          <path d={`M${pt(lerp(g.st, g.ht, 0.18))} L${pt(lerp(g.st, g.ht, 0.82))}`} />
+          <path d={`M${pt(lerp(BB, g.st, 0.45))} L${pt(lerp(BB, g.st, 0.7))}`} />
+          <path d={`M${pt(lerp(g.hb, g.ht, 0.2))} L${pt(lerp(g.hb, g.ht, 0.8))}`} />
+        </g>
+      )}
       {/* Schriftzug auf dem Unterrohr */}
       <path d={`M${pt(dtA)} L${pt(dtB)}`} stroke={look.accent} strokeWidth={Math.max(0.9, tw * 0.32)} strokeLinecap="round" opacity={0.9} />
       {look.lugs && [g.st, g.ht, g.hb, BB].map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={tw * 1.05} fill="#d7dbe3" />)}

@@ -140,6 +140,12 @@ auf den Punkt oder auf den Eintrag links hebt die Person hervor:
 | ![Stadt bei Nacht](images/world-city.jpg) | ![Küste](images/world-coast.jpg) | ![Canyon](images/world-desert.jpg) |
 
 ## Garage
+Oben stehen deine Räder als **Radstall**, jedes mit Kilometern, Tempo bei 200 W und einer **Gesamtwertung** (Alltag, Touring,
+Sport, Pro, Elite). Darunter steht das gewählte Rad im **Showroom**: auf einer beleuchteten Bühne mit Spiegelung, mit vier
+**Spielwerten** von 0 bis 100 (Aero = CdA, Klettern = Tempo bei 7 %, Rollen = Crr, Antritt = 0 → 30 km/h). Die Werte kommen
+direkt aus dem Fahrmodell, nichts ist ausgedacht. Daneben stehen der **Kilometerzähler** (km, Stunden, Fahrten, längste Fahrt)
+und ein Hinweis, wenn eine Wartung fällig ist.
+
 Räder mit Typ, Gewicht, Laufrädern, Reifen, Sitzposition und Antrieb – das Fahrmodell zeigt sofort, was das an Tempo bringt.
 Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40).
 Jedes Rad hat ein **eigenes Bild**: Rahmenform je Typ, Laufräder (Hochprofil, Scheibe), Reifenbreite, Lenker (Rennlenker, Flatbar,
@@ -147,6 +153,20 @@ Aufleger), Schutzbleche und Gepäckträger beim Stadtrad. Die **Rahmenfarbe** is
 steht oben im Kopf und unten im Fahrbild (Klick öffnet die Garage).
 
 ![Garage](images/garage.jpg)
+
+In der **Werkstatt** stellst du das Rad ein und lackierst es: **Uni, Verlauf oder Streifen**, mit Rahmen- und Akzentfarbe.
+Rechts daneben:
+- **Upgrade-Tipps** nennen die Änderungen, die am meisten bringen (z. B. „Reifen: Rennreifen +0,6 km/h Ebene“). „Einbauen“
+  übernimmt sie mit einem Klick.
+- **Wartung** führt Buch über Kette ölen (300 km), Schweiß abwischen (15 h), Kette messen (3000 km) und Kassette (9000 km).
+  „Erledigt“ setzt den Zähler zurück. Gezählt werden Fahrten mit diesem Rad ab Version 1.13, dazu der Kilometerstand bei Übernahme.
+
+![Werkstatt mit Lackierung, Upgrade-Tipps und Wartung](images/garage-shop.jpg)
+
+Im **Rad-Duell** fahren zwei Räder (deine oder Vorlagen) mit derselben Leistung über eine eingebaute Strecke. Das Ergebnis zeigt
+die Zeiten und den Vorsprung im Ziel:
+
+![Rad-Duell](images/garage-duel.jpg)
 
 ![Alle Radtypen](images/bikes.jpg)
 

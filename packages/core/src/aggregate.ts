@@ -28,6 +28,8 @@ export interface RideRecord {
   outdoor?: { device?: string; powerEstimated: boolean };
   /** Virtuelle Strecke, auf der gefahren wurde */
   route?: { id: string; name: string };
+  /** Rad aus der Garage, mit dem gefahren wurde (Kilometerzaehler, Wartung) */
+  bike?: { id: string; name: string };
   /** Status der Uploads zu externen Diensten (z.B. Strava) */
   uploads?: { strava?: UploadState; /** in die Community geteilt */ community?: { at: number }; /** Fahrt-Details fuers Handy: Pruefsumme des zuletzt gesendeten Stands */ details?: { at: number; sig: string }; /** Verlaeufe fuers Handy: Stand der Freigaben beim letzten Upload */ curves?: { at: number; sig: string } };
 }
@@ -206,6 +208,7 @@ export interface NewRideInput {
   streams: RideStreams;
   source: RideRecord["source"];
   route?: RideRecord["route"];
+  bike?: RideRecord["bike"];
   external?: RideRecord["external"];
   outdoor?: RideRecord["outdoor"];
   simulated?: boolean;
@@ -220,6 +223,7 @@ export function createRideRecord(i: NewRideInput): RideRecord {
     snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason,
     drops: sweatDrops(summary), compliance: targetCompliance(i.streams.power, i.streams.target), source: i.source,
     ...(i.route ? { route: i.route } : {}),
+    ...(i.bike ? { bike: i.bike } : {}),
     ...(i.external ? { external: i.external } : {}),
     ...(i.outdoor ? { outdoor: i.outdoor } : {}),
     ...(i.simulated ? { simulated: true } : {}),

@@ -1634,3 +1634,123 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
   .rs-bilanz { grid-template-columns: 1fr; }
   .rs-hero, .rs-body { padding-left: 18px; padding-right: 18px; }
 }
+
+/* ---------- Garage v2: Radstall, Showroom, Werkstatt, Tipps, Wartung, Duell ---------- */
+.garage { --bk: #3da5ff; --bk2: #f5f7fb; gap: 16px; }
+.garage .gx-head { align-items: center; }
+.gx-title { display: grid; gap: 2px; }
+.gx-title h2 { margin: 0; font-size: 1.6rem; letter-spacing: .01em; }
+
+/* Radstall */
+.garage .bike-list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+.garage .bike-card { position: relative; grid-template-columns: auto 1fr auto; gap: 12px; padding: 12px 14px; border-radius: 16px; overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bk) 16%, transparent), transparent 55%), var(--panel); transition: transform .15s, border-color .15s, box-shadow .15s; }
+.garage .bike-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--bk) 60%, var(--line)); }
+.garage .bike-card.sel { border-color: var(--bk); box-shadow: 0 0 0 1px var(--bk), 0 10px 30px -12px color-mix(in srgb, var(--bk) 70%, transparent); }
+.garage .bike-txt b { font-size: 1rem; }
+.garage .bike-txt { min-width: 0; }
+.garage .bike-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.garage .bike-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.garage .bike-odo { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.bike-score { display: grid; justify-items: center; min-width: 52px; padding: 6px 8px; border-radius: 12px; background: #00000030; border: 1px solid #ffffff14; line-height: 1.05; }
+.bike-score b { font-family: var(--num); font-weight: 400; font-size: 1.5rem; }
+.bike-score small { font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.garage .bike-active { position: absolute; top: 8px; right: 10px; font-size: .66rem; padding: 1px 7px; background: #0b1a12; }
+.garage .bike-card:has(.bike-active) .bike-score { margin-top: 14px; }
+
+/* Showroom */
+.garage .gx-show { grid-template-columns: minmax(300px, 1.15fr) minmax(300px, 1fr); gap: 26px; margin: 0; padding: 0; overflow: hidden; border-radius: 20px;
+  background: radial-gradient(90% 120% at 28% 0%, color-mix(in srgb, var(--bk) 22%, transparent), transparent 62%), linear-gradient(180deg, #121a2b, #0b1120); }
+.gx-stage { position: relative; display: grid; justify-items: center; align-content: end; min-height: 300px; padding: 40px 22px 0; }
+.gx-stage::before { content: ""; position: absolute; inset: 0 12% auto; height: 100%; background: conic-gradient(from 180deg at 50% -8%, transparent 160deg, #ffffff12 172deg, #ffffff1c 180deg, #ffffff12 188deg, transparent 200deg); pointer-events: none; }
+.garage .gx-stage .bike-hero-art { position: relative; z-index: 1; max-width: 520px; filter: drop-shadow(0 18px 18px #0008); animation: gx-in .45s ease-out; }
+.gx-reflect-wrap { width: 100%; max-width: 520px; height: 70px; overflow: hidden; margin-top: -8px; pointer-events: none; }
+.gx-reflect { display: block; width: 100%; height: auto; transform: scaleY(-1); opacity: .16; filter: blur(1px);
+  -webkit-mask-image: linear-gradient(to top, #000 70%, transparent 100%); mask-image: linear-gradient(to top, #000 70%, transparent 100%); }
+.gx-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; background: linear-gradient(180deg, transparent, #ffffff06 30%, #00000040),
+  repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 60px); border-top: 1px solid #ffffff10; pointer-events: none; }
+.gx-badge { position: absolute; top: 18px; left: 18px; z-index: 2; display: grid; justify-items: center; width: 70px; height: 70px; align-content: center; border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--bk) 55%, #fff 10%), color-mix(in srgb, var(--bk) 35%, #0b1120)); box-shadow: 0 0 0 3px #ffffff22, 0 8px 24px -6px var(--bk); line-height: 1; }
+.gx-badge b { font-family: var(--num); font-weight: 400; font-size: 1.9rem; color: #fff; text-shadow: 0 1px 3px #0008; }
+.gx-badge small { font-size: .58rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #fff; opacity: .9; }
+@keyframes gx-in { from { opacity: 0; transform: translateX(-18px); } }
+.garage .gx-show .bike-hero-txt { padding: 26px 26px 24px 0; display: grid; gap: 10px; align-content: center; }
+.gx-kicker { font-size: .74rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--bk) 70%, #fff); }
+.garage .gx-show h3 { font-size: 2rem; margin: 0; line-height: 1.1; }
+.garage .gx-show p { margin: 0; }
+.gx-stats { display: grid; gap: 8px; margin: 4px 0 0; }
+.gx-stats > div { display: grid; grid-template-columns: 6.5em 1fr; align-items: center; gap: 10px; }
+.gx-stats dt { font-size: .8rem; color: #c8d0e0; font-weight: 600; }
+.gx-stats dd { margin: 0; display: grid; grid-template-columns: 1fr 2.2em; gap: 10px; align-items: center; }
+.gx-stats dd b { font-family: var(--num); font-weight: 400; font-size: 1.15rem; text-align: right; }
+.gx-bar { display: block; height: 8px; border-radius: 99px; background: #ffffff12; overflow: hidden; }
+.gx-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--bk) 65%, #0b1120), var(--bk)); transition: width .4s ease; }
+.gx-odo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 0; }
+.gx-odo > div { padding: 8px 10px; border-radius: 12px; background: #ffffff08; border: 1px solid #ffffff10; }
+.gx-odo dt { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.gx-odo dd { margin: 0; font-family: var(--num); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.gx-odo dd small { font-size: .6em; color: var(--muted); margin-left: 3px; }
+.gx-actions { align-items: center; margin-top: 4px; }
+.gx-actions a.chip { text-decoration: none; }
+
+/* Werkstatt */
+.gx-paint { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; display: grid; gap: 6px; margin: 0; }
+.gx-paint legend { padding: 0 6px; font-size: .85rem; color: #c8d0e0; }
+.gx-paint .frame-colors { margin: 0 0 4px; }
+.gx-finish { display: flex; gap: 8px; margin-bottom: 4px; }
+.gx-finish button { display: grid; justify-items: center; gap: 2px; padding: 6px 10px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: .78rem; cursor: pointer; }
+.gx-finish button.on { border-color: var(--bk); box-shadow: 0 0 0 1px var(--bk); }
+.gx-side { display: grid; gap: 14px; align-content: start; }
+
+/* Upgrade-Tipps & Wartung */
+.gx-tips h3, .gx-service h3 { margin-top: 0; }
+.gx-tips ul, .gx-service ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.gx-tips li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2);
+  border-left: 3px solid var(--good, #33d17a); }
+.gx-tips li > div { display: grid; gap: 3px; min-width: 0; }
+.gx-tips li small { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .78rem; }
+.gx-gain { color: #6be39a; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gx-service li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+.gx-service li > div { display: grid; gap: 5px; min-width: 0; }
+.gx-service li small { color: var(--muted); font-size: .76rem; }
+.gx-sv-icon { font-size: 1.4rem; }
+.gx-service li .gx-bar i { background: linear-gradient(90deg, #2e8b57, #33d17a); }
+.gx-service li.soon .gx-bar i { background: linear-gradient(90deg, #b9770e, #f5a524); }
+.gx-service li.due { box-shadow: inset 3px 0 0 #ff5d6c; }
+.gx-service li.due .btn { border-color: #ff5d6c; color: #ffd0d5; }
+.gx-service li.due .gx-bar i { background: linear-gradient(90deg, #c0392b, #ff5d6c); }
+.gx-service li.due small { color: #ff9aa4; font-weight: 600; }
+
+/* Duell */
+.gx-duel-head, .gx-unlock-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.gx-duel-head h3, .gx-unlock-head h3 { margin: 0; }
+.gx-duel-ctrl { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 12px; margin: 12px 0 14px; }
+.gx-duel-ctrl label { display: grid; gap: 4px; font-size: .82rem; color: #c8d0e0; }
+.gx-lanes { display: grid; gap: 10px; }
+.gx-lane { display: grid; grid-template-columns: 11em 1fr 5em; gap: 12px; align-items: center; }
+.gx-lane-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-track { position: relative; height: 34px; border-radius: 10px; background: repeating-linear-gradient(90deg, #ffffff08 0 18px, transparent 18px 36px), #0b1120; border: 1px solid #ffffff10; overflow: hidden; }
+.gx-track i { position: absolute; inset: 0 auto 0 0; display: flex; justify-content: flex-end; align-items: center; border-radius: inherit;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bk) 45%, transparent)); transition: width .5s ease; }
+.gx-lane.won .gx-track { border-color: color-mix(in srgb, var(--bk) 60%, transparent); }
+.gx-lane-bike { margin-right: -4px; flex: none; }
+.gx-lane-time { font-family: var(--num); font-weight: 400; font-size: 1.25rem; text-align: right; font-variant-numeric: tabular-nums; }
+.gx-verdict { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: #ffd54a12; border: 1px solid #ffd54a33; }
+
+/* Freischaltungen */
+.garage .gx-unlocks .bike-unlocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 12px 0 0; }
+.garage .bike-unlocks .bu { display: grid; justify-items: center; gap: 2px; padding: 10px 8px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); text-align: center; }
+.garage .bike-unlocks .bu b { font-size: .8rem; }
+.garage .bike-unlocks .bu.off { opacity: .6; }
+.garage .bike-unlocks .bu-art { margin: 0; }
+
+.gx-chart-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .gx-chart-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .garage .gx-show { grid-template-columns: 1fr; }
+  .garage .gx-show .bike-hero-txt { padding: 0 20px 22px; }
+  .gx-duel-ctrl { grid-template-columns: 1fr; }
+  .gx-lane { grid-template-columns: 7em 1fr 4.2em; }
+  .gx-odo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .garage .gx-stage .bike-hero-art, .gx-bar i, .gx-track i, .garage .bike-card { animation: none; transition: none; } }

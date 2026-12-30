@@ -103,6 +103,40 @@ try {
     await page.screenshot({ path: join(out, "wissen.jpg"), type: "jpeg", quality: 84 }); done.push("wissen");
   }
 
+  // ---- Garage: Showroom, Werkstatt (Lack, Tipps, Wartung), Duell ----
+  if (want("garage")) {
+    await dismiss();
+    await page.getByLabel("Garage öffnen").click();
+    await page.locator(".gx-show").waitFor(); await dismiss();
+    // zweites Rad (Zeitfahrrad, mit den Demo-Daten freigeschaltet) fuer Radstall und Duell
+    await page.getByLabel("Radtyp für neues Rad").selectOption("tt");
+    await page.getByRole("button", { name: "+ Rad hinzufügen" }).click();
+    await page.locator(".bike-card").first().click();
+    // Lack: Verlauf Rot → Gelb; Kilometerstand, damit Zaehler und Wartung etwas zeigen
+    await page.getByRole("button", { name: /Verlauf/ }).click();
+    await page.getByRole("button", { name: "Akzentfarbe #f6d32d" }).click();
+    await page.getByLabel("Kilometerstand bei Übernahme (km)").fill("2480");
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(600);
+    await shot("garage");
+    // feste Kopfleiste fuer die Ausschnitte ausblenden (liegt sonst ueber dem Element)
+    const hideBar = await page.addStyleTag({ content: ".topbar { visibility: hidden !important; }" });
+    { const shop = page.locator(".garage-grid"); await shop.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+      await shop.screenshot({ path: join(out, "garage-shop.jpg"), type: "jpeg", quality: 84 }); done.push("garage-shop"); }
+    { const duel = page.getByRole("region", { name: "Rad-Duell" }); await duel.scrollIntoViewIfNeeded();
+      await page.getByLabel("Strecke im Duell").selectOption("kehrenberg"); await page.waitForTimeout(800);
+      await duel.screenshot({ path: join(out, "garage-duel.jpg"), type: "jpeg", quality: 84 }); done.push("garage-duel"); }
+    await hideBar.evaluate((el) => el.remove());
+    // zurueck zum Ausgangszustand: Zeitfahrrad wieder entfernen, Lack auf Vorlage
+    await page.locator(".bike-card").nth(1).click();
+    await page.getByRole("button", { name: "Rad entfernen" }).click();
+    await page.locator(".bike-card").first().click();
+    await page.getByRole("button", { name: /^Uni/ }).click();
+    await page.getByRole("button", { name: "Akzentfarbe: Vorlage" }).click();
+    await page.getByLabel("Kilometerstand bei Übernahme (km)").fill("");
+    await page.keyboard.press("Tab");
+  }
+
   // ---- Fahren mit Simulator ----
   if (want("ride")) {
     // erfundene A→B-Strecke (800 m, keine echte Spur) fuer das Bild vom Wendepunkt

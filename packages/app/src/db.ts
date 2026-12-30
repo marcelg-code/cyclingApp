@@ -95,6 +95,7 @@ export async function saveRide(i: { streams: RideStreams; startedAt: number; pro
     id, userId: i.profile.id, startedAt: i.startedAt,
     name: i.workout.steps.length ? i.workout.name : "Freie Fahrt",
     workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live", route: i.route, simulated: i.simulated,
+    bike: (() => { const b = activeBike(i.profile); return { id: b.id, name: b.name }; })(),
   });
   await db.transaction("rw", db.rides, db.streams, async () => {
     await db.rides.put(rec);

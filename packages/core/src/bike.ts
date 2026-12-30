@@ -16,7 +16,18 @@ export interface Bike {
   crrOverride?: number;
   /** Eigene Rahmenfarbe (#rrggbb), sonst Farbe der Vorlage – siehe bikeArt.ts */
   color?: string;
+  /** Zweite Farbe (#rrggbb) fuer Schriftzug, Verlauf und Streifen */
+  accent?: string;
+  /** Lackierung: uni, Verlauf (Rahmenfarbe → Akzent) oder Streifen */
+  finish?: FrameFinish;
+  /** Kilometerstand bei Uebernahme in die Garage (km, die das Rad schon hatte) */
+  startKm?: number;
+  /** Letzte Wartung je Punkt als Zaehlerstand (km bzw. Fahrstunden), siehe bikeGarage.ts */
+  service?: Partial<Record<"chainLube" | "chain" | "cassette" | "sweat", number>>;
 }
+
+export type FrameFinish = "solid" | "fade" | "stripes";
+export const FRAME_FINISHES: Record<FrameFinish, string> = { solid: "Uni", fade: "Verlauf", stripes: "Streifen" };
 
 export type BikeType = "road" | "aero" | "tt" | "gravel" | "mtb" | "city" | "superbike" | "retro";
 export type WheelsetId = "light" | "standard" | "deep" | "heavy";

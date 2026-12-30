@@ -34,6 +34,10 @@ Die Steigung θ wird an der aktuellen Position s der virtuellen Strecke abgelese
 
 ## Parameter aus der Garage
 
+Spielwerte, Upgrade-Tipps und Rad-Duell in der Garage (`core/bikeGarage.ts`) rechnen mit demselben Modell. Die Spielwerte
+übertragen CdA, Crr, das Tempo bei 7 %/250 W und die Zeit 0 → 30 km/h linear auf 0–100; die Spanne reicht vom schwersten
+Stadtrad mit Stollenreifen bis zum leichtesten Zeitfahr-Setup. Das Duell nutzt `lapTimeEstimate` mit η = 1 wie in der virtuellen Welt.
+
 | Einstellung | wirkt auf | Vorlagen |
 |---|---|---|
 | Sitzposition | C<sub>d</sub>A | aufrecht 0,42 · Oberlenker 0,32 · Unterlenker 0,285 · Aero 0,255 · Zeitfahren 0,225 m² |

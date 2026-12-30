@@ -1,4 +1,4 @@
-import { BIKE_TYPES, type Bike, type BikeType, type TyreId, type WheelsetId } from "./bike";
+import { BIKE_TYPES, FRAME_FINISHES, type Bike, type BikeType, type FrameFinish, type TyreId, type WheelsetId } from "./bike";
 
 /**
  * Optik der Raeder fuer Garage (Seitenansicht) und Fahrbild (von hinten).
@@ -59,6 +59,8 @@ export interface BikeLook extends BikeVisual {
   discRear: boolean;
   /** Hoehe des Oberkoerpers im Fahrbild (1 = Bremsgriffe; aufrecht > 1, Aero < 1) */
   torso: number;
+  /** Lackierung (Verlauf/Streifen nutzen die Akzentfarbe) */
+  finish: FrameFinish;
 }
 
 const TORSO: Record<Bike["position"], number> = { upright: 1.12, hoods: 1, drops: 0.93, aero: 0.86, tt: 0.8 };
@@ -72,6 +74,8 @@ export function bikeLook(b: Bike): BikeLook {
     ...v,
     type,
     frame: isFrameColor(b.color) ? b.color : v.frame,
+    accent: isFrameColor(b.accent) ? b.accent : v.accent,
+    finish: typeof b.finish === "string" && b.finish in FRAME_FINISHES ? b.finish : "solid",
     rim: RIM[b.wheels] ?? RIM.standard,
     tyre: TYRE[b.tyres] ?? TYRE.allround,
     clipOns,

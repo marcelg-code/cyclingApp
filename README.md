@@ -53,7 +53,9 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Wahoo-Konto senden ([docs/WAHOO.md](docs/WAHOO.md)); FIT/GPX-Dateien manuell übernehmen
 - Garage: Räder konfigurieren (Typ, Gewicht, Laufräder, Reifen, Sitzposition, Antrieb) – geprüftes Fahrmodell mit Trägheit,
   Roll- und Luftwiderstand, Luftdichte nach Höhe; im Strecken-Modus bekommt der Trainer die Werte des aktiven Rads ([docs/PHYSICS.md](docs/PHYSICS.md)); Steigung und Höhenmeter in Fahrt, Tagebuch und Auswertung;
-  jedes Rad mit eigenem **Bild** (Rahmenform, Laufräder, Reifen, Lenker, frei wählbare Rahmenfarbe) – auch in der virtuellen Welt
+  jedes Rad mit eigenem **Bild** (Rahmenform, Laufräder, Reifen, Lenker, Lackierung Uni/Verlauf/Streifen mit Rahmen- und Akzentfarbe) – auch in der virtuellen Welt;
+  **Showroom** mit Spielwerten (Aero, Klettern, Rollen, Antritt) aus dem Fahrmodell, **Upgrade-Tipps** zum Einbauen, **Kilometerzähler und Wartung** je Rad,
+  **Rad-Duell** auf einer Strecke mit gleicher Leistung
 - **Zwift-Fahrten übernehmen**: ganzen Ordner `Dokumente\Zwift\Activities` auf einmal importieren – mit Vorschau, ohne Duplikate,
   TSS mit der FTP zum Fahrtdatum; in der Desktop-App neue Fahrten per Klick direkt aus dem Zwift-Ordner oder über **intervals.icu**
   (auch Rouvy) holen – ohne Export von Hand ([docs/ZWIFT-IMPORT.md](docs/ZWIFT-IMPORT.md))
@@ -138,7 +140,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-659 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+667 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle, Protokoll-Erkennung FTMS/FE-C/Wahoo/Cycling Power), Fahrbild ohne Nachhängen,
 Befehle mit Halten/Wiederholung/Watt-Lock-Kombination, ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht

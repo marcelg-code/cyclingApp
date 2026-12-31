@@ -22,7 +22,7 @@ describe("Naechste Einheit im Trainingsplan", () => {
     expect(agendaHeadline(r, "2027-01-06")).toBe("Morgen: Grundlage");
     const b = planAgenda(base, "2027-01-01");
     expect(b).toMatchObject({ status: "before", week: 1 });
-    expect(agendaNote(b, "2027-01-01")).toBe("Dein Plan startet in 4 Tagen.");
+    expect(agendaNote(b, "2027-01-01")).toBe("Erste Einheit in 4 Tagen.");
     expect(b.days.map((x) => x.d)).toEqual(["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10"]);
   });
   it("erledigt oder ersetzt: zeigt die folgende Einheit", () => {

@@ -146,7 +146,7 @@ export function agendaNote(a: PlanAgenda, today: string): string {
     case "today": return `${a.weekDone} von ${a.weekTotal} Einheiten dieser Woche geschafft.`;
     case "doneToday": return a.next ? "Heutige Einheit erledigt ✓ – das kommt als Nächstes." : "Heutige Einheit erledigt ✓";
     case "rest": return a.catchUp ? "Heute ist frei." : "Heute ist Ruhetag – Erholung gehört zum Plan.";
-    case "before": return a.next ? `Dein Plan startet in ${daysBetween(today, a.next.d)} Tag${daysBetween(today, a.next.d) === 1 ? "" : "en"}.` : "";
+    case "before": return a.next ? `Erste Einheit in ${daysBetween(today, a.next.d)} Tag${daysBetween(today, a.next.d) === 1 ? "" : "en"}.` : "";
     case "finished": return "Zeit für ein paar lockere Tage – danach passt ein neuer Plan.";
     case "stale": return "RideApp am Rechner starten – dann kommen die nächsten Wochen.";
   }

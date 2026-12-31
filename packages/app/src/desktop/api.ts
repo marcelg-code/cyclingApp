@@ -117,7 +117,18 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body;
 }
 
+/** Umzug ins eigene Browser-Profil: Stand im Dienst */
+export interface MoveInfo { state: "idle" | "collecting" | "ready" | "done"; parts: number; counts: Record<string, number> }
+const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
 export const desktopApi = {
+  moveInfo: () => call<MoveInfo>("/api/move"),
+  moveStart: () => call<MoveInfo>("/api/move/start", post()),
+  movePutPart: (n: number, data: string) => call<{ ok: boolean }>("/api/move/part", post({ n, data })),
+  moveReady: (parts: number, counts: Record<string, number>) => call<MoveInfo>("/api/move/ready", post({ parts, counts })),
+  moveGetPart: (n: number) => call<{ data: string }>(`/api/move/part?n=${n}`),
+  moveDone: (counts: Record<string, number>) => call<MoveInfo>("/api/move/done", post({ counts })),
+  windowOpen: () => call<{ ok: boolean }>("/api/window/open", post()),
   status: () => call<DesktopStatus>("/api/status"),
   saveCredentials: (clientId: string, clientSecret: string) =>
     call<DesktopStatus>("/api/strava/credentials", { method: "PUT", body: JSON.stringify({ clientId, clientSecret }) }),

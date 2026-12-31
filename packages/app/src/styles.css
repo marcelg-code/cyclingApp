@@ -1754,3 +1754,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
   .gx-odo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .garage .gx-stage .bike-hero-art, .gx-bar i, .gx-track i, .garage .bike-card { animation: none; transition: none; } }
+
+/* ---------- Umzug ins eigene Browser-Profil ---------- */
+.move-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.move-screen .panel { max-width: 560px; padding: 28px 32px; }
+.move-screen h1 { margin: 0 0 12px; font-size: 1.6rem; }
+.move-screen progress { width: min(100%, 380px); height: 10px; accent-color: #3da5ff; }

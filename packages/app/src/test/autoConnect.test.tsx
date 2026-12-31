@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { DeviceManager, FtmsTrainer, HeartRateSensor, ZwiftController, rememberDevice, type DeviceInfo } from "@rideapp/devices";
-import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, useAutoReconnect } from "../components/DeviceHub";
+import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, WATCH_RENEW_MS, useAutoReconnect } from "../components/DeviceHub";
 
 /** Nachgebautes Bluetooth-Geraet mit Werbepaketen (watchAdvertisements) */
 class FakeBtDevice extends EventTarget {
@@ -60,12 +60,41 @@ describe("Bekannte Geräte ohne Klick verbinden", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_COOLDOWN_MS + AUTO_CONNECT_INTERVAL_MS); });
     expect(watch.watching).toBe(1);
     expect(connects.filter((c) => c.kind === "hr")).toHaveLength(1);
-    expect(kickr.watchAdvertisements).toHaveBeenCalledTimes(1); // verbundener Trainer wird nicht mehr beobachtet
+    const kickrWatches = kickr.watchAdvertisements.mock.calls.length;
+    expect(kickr.watching).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(WATCH_RENEW_MS * 2); });
+    expect(kickr.watchAdvertisements.mock.calls.length).toBe(kickrWatches); // verbundener Trainer wird nicht mehr beobachtet
     // HF übertragen gestartet -> verbindet
     result = "connected";
     await act(async () => { watch.advertise(); await vi.advanceTimersByTimeAsync(1); });
     expect(connects.filter((c) => c.kind === "hr")).toHaveLength(2);
     expect(screen.getByTestId("waiting").textContent).toBe("");
+  });
+
+  it("eingeschlafene Suche: wird regelmäßig und bei Fokus neu gestartet – spät eingeschaltetes Gerät verbindet trotzdem", async () => {
+    // wie Edge unter Windows: jede Suche liefert nur 4 s lang Signale, meldet danach aber keinen Fehler
+    const until = new Map<FakeBtDevice, number>();
+    for (const d of [kickr, watch]) d.watchAdvertisements.mockImplementation(async ({ signal } = {}) => {
+      d.watching++; until.set(d, Date.now() + 4000);
+      signal?.addEventListener("abort", () => { d.watching--; });
+    });
+    const send = (d: FakeBtDevice) => { if (d.watching > 0 && Date.now() < until.get(d)!) d.advertise(); };
+    render(<Probe manager={new DeviceManager()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); // eine Minute lang ist alles aus
+    connects.length = 0; result = "connected";
+    // Trainer geht an und sendet jede Sekunde
+    await act(async () => { for (let i = 0; i < WATCH_RENEW_MS / 1000 + 1; i++) { send(kickr); await vi.advanceTimersByTimeAsync(1000); } });
+    expect(connects).toEqual([{ kind: "trainer", id: "bt-kickr" }]);
+    // nie mehr als eine Suche je Geraet
+    expect(watch.watching).toBe(1);
+    // Suche der Uhr schlaeft; Fenster bekommt den Fokus -> sofort neu
+    until.set(watch, 0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    const before = watch.watchAdvertisements.mock.calls.length;
+    await act(async () => { window.dispatchEvent(new Event("focus")); await vi.advanceTimersByTimeAsync(1); });
+    expect(watch.watchAdvertisements.mock.calls.length).toBe(before + 1);
+    await act(async () => { send(watch); await vi.advanceTimersByTimeAsync(1); });
+    expect(connects.at(-1)).toEqual({ kind: "hr", id: "bt-hr" });
   });
 
   it("ohne watchAdvertisements beim Start einmal direkt verbinden", async () => {

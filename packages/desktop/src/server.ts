@@ -15,6 +15,7 @@ import { CHECK_WORD, CIRCLE_ID, CommunityClient, CommunityError, DEFAULT_COMMUNI
 import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy, validLatLon, type RouteProfile } from "./mapServices";
 import { SurfaceService, SurroundingsService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
+import { MoveBuffer, MoveError, type MoveCounts } from "./move";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
@@ -66,6 +67,8 @@ export interface ServerOptions {
   /** fuer Tests: intervals.icu-Client und Zwift-Standardorte */
   intervals?: IntervalsClient;
   zwiftDirs?: string[];
+  /** Fenster oeffnen und Umzug ins eigene Browser-Profil (nur beim Start ueber main.ts) */
+  window?: { openNew(): void; open(): void; moved(counts: MoveCounts): void };
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -126,6 +129,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const intervalsSecrets = new SecretStore<IntervalsSecrets & { name?: string }>(join(o.dataDir, "intervals.secrets.json"), o.protector);
   const zwiftDir = async (st?: Settings) => findZwiftFolder((st ?? await loadSettings()).zwift.folder, o.zwiftDirs ?? await zwiftCandidates());
   let uploadChain: Promise<unknown> = Promise.resolve();
+  const move = new MoveBuffer();
   let port = o.port;
   const own = () => originOf(port);
   const allowedHosts = () => new Set([`${HOST}:${port}`, `localhost:${port}`]);
@@ -258,6 +262,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
     if (path.startsWith("/api/community/")) return handleCommunity(req, res, m, path, url);
     if (path.startsWith("/api/intervals/")) return handleIntervals(req, res, m, path, url);
+    if (path === "/api/move" || path.startsWith("/api/move/") || path === "/api/window/open") return handleMove(req, res, m, path, url);
     if (path.startsWith("/api/zwift/")) return handleZwiftFolder(req, res, m, path, url);
 
     if (m === "POST" && path === "/api/map/route") {
@@ -376,6 +381,36 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       return send(res, 200, r);
     }
 
+    throw new HttpError(404, "Unbekannter Endpunkt");
+  }
+
+  /** Umzug ins eigene Browser-Profil: altes Fenster liefert Teile, neues holt sie ab. Nur RAM, nichts auf der Platte, nichts ins Log. */
+  async function handleMove(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    if (!o.window) throw new HttpError(404, "Unbekannter Endpunkt");
+    try {
+      if (m === "GET" && path === "/api/move") return send(res, 200, move.info());
+      if (m === "GET" && path === "/api/move/part") {
+        const n = url.searchParams.get("n") ?? "";
+        if (!/^\d{1,5}$/.test(n)) throw new HttpError(400, "Ungueltiger Teil");
+        return send(res, 200, { data: move.part(Number(n)) });
+      }
+      if (m === "POST" && path === "/api/window/open") { await readJson(req); o.window.open(); return send(res, 200, { ok: true }); }
+      if (m === "POST" && path === "/api/move/start") { await readJson(req); move.start(); return send(res, 200, move.info()); }
+      if (m === "POST" && path === "/api/move/part") { const b = await readJson(req); move.add(b.n, b.data); return send(res, 200, { ok: true }); }
+      if (m === "POST" && path === "/api/move/ready") {
+        const b = await readJson(req);
+        move.ready(b.parts, b.counts);
+        o.window.openNew();
+        log("Umzug: Daten uebergeben, neues Fenster geoeffnet.");
+        return send(res, 200, move.info());
+      }
+      if (m === "POST" && path === "/api/move/done") {
+        const b = await readJson(req);
+        o.window.moved(move.finish(b.counts));
+        log("Umzug abgeschlossen – RideApp nutzt jetzt sein eigenes Browser-Profil.");
+        return send(res, 200, move.info());
+      }
+    } catch (e) { if (e instanceof MoveError) throw new HttpError(409, e.message); throw e; }
     throw new HttpError(404, "Unbekannter Endpunkt");
   }
 

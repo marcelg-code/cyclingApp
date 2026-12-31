@@ -72,7 +72,7 @@ Die Belegung jeder Taste lässt sich im Verbindungsmenü ändern („Steuerung�
    nochmals gewählt, weist RideApp darauf hin. Zwift Click und Ride brauchen nur einen Platz.
 4. „Letzte Taste“ zeigt, was ankommt; je Platz stehen Akku und erkannte Seite.
 
-Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seiten jeweils in ihren Platz; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut. Schaltest du einen Controller erst später ein, verbindet ihn RideApp, sobald er sich meldet (kein Klick nötig). Voraussetzung: „Geräte merken“ im Browser, siehe [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md#3-geräte-koppeln).
+Bekannte Controller werden beim Start ohne Dialog wiederverbunden – beide Seiten jeweils in ihren Platz; bei Abbruch versucht RideApp es nach 1, 2, 4, 8, 16 s erneut. Schaltest du einen Controller erst später ein, verbindet ihn RideApp, sobald er sich meldet (kein Klick nötig). Das gilt im eigenen RideApp-Fenster, siehe [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md#3-geräte-koppeln).
 
 ## Technik
 Protokoll aus Community-Reverse-Engineering (zwiftplay, BikeControl/SwiftControl, zwift-joypad):

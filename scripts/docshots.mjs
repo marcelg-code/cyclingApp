@@ -182,6 +182,9 @@ try {
   await page.getByRole("button", { name: /^Verbindungen öffnen/ }).click();
   const menu = page.getByRole("dialog", { name: "Verbindungen" });
   await menu.getByRole("button", { name: /^Trainer:/ }).click(); await menu.getByRole("button", { name: "An" }).click();
+  // Hinweis fuer den normalen Browser: im eigenen RideApp-Fenster der EXE erscheint er nicht
+  const hint = menu.locator(".bt-hint button", { hasText: "Ausblenden" });
+  if (await hint.count()) await hint.click();
   if (want("app")) { await page.waitForTimeout(400); await menu.screenshot({ path: join(out, "connections.jpg"), type: "jpeg", quality: 84 }); done.push("connections"); }
   await page.keyboard.press("Escape");
 

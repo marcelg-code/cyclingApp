@@ -74,7 +74,12 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
 | Manipulierte EXE | Releases werden nachvollziehbar aus dem Quellcode per GitHub Actions gebaut (Build-Log öffentlich), mit SHA-256-Prüfsumme. Nur Original-Releases verwenden. |
 
 ## Was liegt wo?
-- Fahrten, Profil: IndexedDB/LocalStorage des Browsers für `http://127.0.0.1:5178`
+- Fahrten, Profil: IndexedDB/LocalStorage für `http://127.0.0.1:5178` im **eigenen Browser-Profil** `%LOCALAPPDATA%\RideApp\browser`
+  (ab 1.14.0, getrennt vom normalen Browser: keine Erweiterungen, keine Synchronisierung mit einem Microsoft-/Google-Konto)
+- Einmaliger Umzug aus dem alten Browser-Profil: Die alte Seite übergibt die Daten an den lokalen Dienst, die neue holt sie dort ab. Sie liegen
+  dabei nur im Arbeitsspeicher (max. 800 MB), nie auf der Platte und nie im Netz. Routen `/api/move*` und `/api/window/open`: Session-Token +
+  Origin-Prüfung, Teile und Zahlen validiert. Der Umzug gilt erst, wenn die nachgezählten Datensätze übereinstimmen. Die alten Daten
+  bleiben im bisherigen Browser-Profil, bis du sie dort selbst löschst (Websitedaten für `127.0.0.1`).
 - Zwischenstand der laufenden Fahrt (`rideapp.rideDraft.v1`, LocalStorage, alle 30 s und beim Schließen): enthält die Rohdaten inkl. HF,
   bleibt lokal und wird nach dem Speichern oder Verwerfen gelöscht. Nach einem Absturz bietet die App „Fahrt speichern / Verwerfen“ an.
 - `%APPDATA%\RideApp\backups\<Nutzer-ID>\`: automatische Sicherung (`rides\<Fahrt-ID>.rab`, `profile.rab`, `index.rab`).

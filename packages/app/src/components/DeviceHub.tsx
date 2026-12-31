@@ -7,6 +7,7 @@ import {
 import { isStale, useNow } from "../useRide";
 import { COMMAND_LABELS, loadControllerMap, saveControllerMap, type Command, type CommandBus } from "../controls/commands";
 import { IconGamepad, IconHeart, IconLink, IconTrainer } from "./icons";
+import { desktopApi, isDesktop } from "../desktop/api";
 
 type SensorRole = "trainer" | "heartRate";
 const REAL_ID: Record<SensorRole, string> = { trainer: "ftms-trainer", heartRate: "hr" };
@@ -62,6 +63,12 @@ export const START_FALLBACK_MS = 6_000;
 /** Nach einem fehlgeschlagenen Versuch so lange warten, bevor wieder beobachtet wird (kein Dauerfeuer). */
 export const RETRY_COOLDOWN_MS = 4_000;
 
+/**
+ * So oft wird das Beobachten neu gestartet. Edge/Chrome liefern unter Windows nach wenigen Sekunden oft keine Werbepakete mehr,
+ * melden aber weiter watchingAdvertisements = true (gemessen mit Edge 159 und KICKR Core). Nur Abbrechen + neu starten belebt die Suche.
+ */
+export const WATCH_RENEW_MS = 8_000;
+
 /** Ein bekanntes Geraet, auf das gerade gewartet wird (es ist noch aus oder sendet noch nicht). */
 export interface WaitingDevice { role: DeviceRole; name: string }
 
@@ -76,13 +83,13 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
   useEffect(() => {
     let cancelled = false;
-    const watches = new Map<string, { ac: AbortController; role: DeviceRole; name: string }>();
+    type Candidate = { device: BluetoothDevice; role: DeviceRole; name: string; free: () => boolean; go: () => Promise<unknown> };
+    const watches = new Map<string, { ac: AbortController; role: DeviceRole; name: string; c: Candidate }>();
     const cooldown = new Map<string, number>();
     const advertised = new Set<string>();
     const publish = () => { if (!cancelled) setWaiting([...watches.values()].map(({ role, name }) => ({ role, name }))); };
     const stopWatch = (id: string) => { const w = watches.get(id); if (!w) return; watches.delete(id); w.ac.abort(); publish(); };
 
-    type Candidate = { device: BluetoothDevice; role: DeviceRole; name: string; free: () => boolean; go: () => Promise<unknown> };
     /** Kandidaten: je Geraet „ist sein Platz frei?“ und „jetzt verbinden“ */
     const candidates = async () => {
       const out: Candidate[] = [];
@@ -113,6 +120,35 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
       });
     };
 
+    /** Ein Geraet beobachten; beim ersten Signal verbinden */
+    const arm = (c: Candidate) => {
+      const id = c.device.id, ac = new AbortController();
+      watches.set(id, { ac, role: c.role, name: c.name, c });
+      const onAdv = () => {
+        if (ac.signal.aborted) return;
+        advertised.add(id);
+        if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
+      };
+      c.device.addEventListener("advertisementreceived", onAdv);
+      ac.signal.addEventListener("abort", () => c.device.removeEventListener("advertisementreceived", onAdv));
+      c.device.watchAdvertisements({ signal: ac.signal }).catch(() => {
+        // Beobachten geht nicht (z. B. Bluetooth aus) → direkt versuchen
+        if (ac.signal.aborted) return;
+        if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
+      });
+    };
+
+    /** Eingeschlafene Suche beleben: erst alle abbrechen (die Suche ist im Browser geteilt), dann alle neu starten */
+    let renewedAt = Date.now();
+    const renew = () => {
+      if (cancelled || !watches.size || Date.now() - renewedAt < 1000) return;
+      renewedAt = Date.now();
+      const all = [...watches.values()];
+      for (const w of all) w.ac.abort();
+      for (const w of all) arm(w.c);
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") renew(); };
+
     const tick = async (first: boolean) => {
       const list = await candidates();
       if (cancelled) return;
@@ -122,30 +158,20 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
         if (watches.has(id) || (cooldown.get(id) ?? 0) > Date.now()) continue;
         if (typeof c.device.watchAdvertisements !== "function") { if (first) attempt(c); continue; } // ohne Beobachten: einmal direkt
         // auf Werbepakete warten: ist das Geraet an, kommt das erste nach ~1 s → sofort verbinden (kein Blindversuch, kein Flackern)
-        const ac = new AbortController();
-        watches.set(id, { ac, role: c.role, name: c.name });
+        arm(c);
         publish();
-        const onAdv = () => {
-          if (ac.signal.aborted) return;
-          advertised.add(id);
-          if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
-        };
-        c.device.addEventListener("advertisementreceived", onAdv);
-        ac.signal.addEventListener("abort", () => c.device.removeEventListener("advertisementreceived", onAdv));
-        c.device.watchAdvertisements({ signal: ac.signal }).catch(() => {
-          // Beobachten geht nicht (z. B. Bluetooth aus) → direkt versuchen
-          if (ac.signal.aborted) return;
-          if (c.free() && !manualOff.has(id)) attempt(c); else stopWatch(id);
-        });
         if (first) {
           // Rueckfall: kam beim Start nichts an, einmal direkt verbinden
-          setTimeout(() => { if (!cancelled && watches.get(id)?.ac === ac && !advertised.has(id) && c.free() && !manualOff.has(id)) attempt(c); }, START_FALLBACK_MS);
+          setTimeout(() => { if (!cancelled && watches.has(id) && !advertised.has(id) && c.free() && !manualOff.has(id)) attempt(c); }, START_FALLBACK_MS);
         }
       }
     };
     void tick(true);
     const iv = setInterval(() => void tick(false), AUTO_CONNECT_INTERVAL_MS);
-    return () => { cancelled = true; clearInterval(iv); for (const id of [...watches.keys()]) stopWatch(id); };
+    const rn = setInterval(renew, WATCH_RENEW_MS);
+    window.addEventListener("focus", renew);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; clearInterval(iv); clearInterval(rn); window.removeEventListener("focus", renew); document.removeEventListener("visibilitychange", onVisible); for (const id of [...watches.keys()]) stopWatch(id); };
   }, [manager]);
   return waiting;
 }
@@ -257,43 +283,30 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
 
 /**
  * Ohne die Browser-Funktion „WebBluetoothNewPermissionsBackend“ kann Chrome/Edge freigegebene Geraete nicht wiederfinden –
- * dann braucht jedes Verbinden einen Klick. RideApp startet sein Fenster mit dieser Funktion; das wirkt aber nur, wenn der
- * Browser nicht schon laeuft. Edge laeuft wegen „Startboost“ meist schon ab der Windows-Anmeldung im Hintergrund, und in
- * edge://flags gibt es den Schalter (ab Edge ~150) nicht mehr – daher fuer Edge eine eigene Anleitung. Einmalig, ausblendbar.
+ * dann braucht jedes Verbinden einen Klick. RideApp.exe startet ihr Fenster in einem eigenen Browser-Profil, dort ist die
+ * Funktion immer an. Der Hinweis erscheint nur, wenn die Seite woanders offen ist (normaler Browser-Tab, Entwicklung).
  */
 const HINT_KEY = "rideapp.btRememberHint.hidden";
+const FLAG_URL = "chrome://flags/#enable-web-bluetooth-new-permissions-backend";
 function RememberHint() {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } });
-  const [copied, setCopied] = useState(false);
+  const [msg, setMsg] = useState("");
   if (hidden || !isWebBluetoothAvailable() || canRememberDevices()) return null;
-  const edge = typeof navigator !== "undefined" && /Edg\//.test(navigator.userAgent);
-  const target = edge ? "edge://settings/system" : "chrome://flags/#enable-web-bluetooth-new-permissions-backend";
   return (
     <div className="notice warn small bt-hint" role="note">
       <b>Bekannte Geräte automatisch verbinden</b>
-      {edge ? (
-        <>
-          <span>Edge lief schon im Hintergrund, als RideApp gestartet ist – dann fehlt die Funktion zum Wiederfinden der Geräte. Einmalig:</span>
-          <ol>
-            <li>In Edge <code>{target}</code> öffnen (Adresse kopieren ↓) und <b>„Startboost“</b> sowie <b>„Erweiterungen und Apps im Hintergrund weiter ausführen …“</b> ausschalten</li>
-            <li>Alle Edge-Fenster schließen (oder den PC neu starten), dann RideApp starten – RideApp muss Edge als Erstes öffnen</li>
-            <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
-          </ol>
-        </>
+      {isDesktop() ? (
+        <span>In diesem Fenster kann RideApp deine Geräte nicht von selbst wiederfinden. Das geht nur im eigenen RideApp-Fenster.</span>
       ) : (
-        <>
-          <span>Damit Trainer, Uhr und Controller sich ohne Klick verbinden, einmalig im Browser einschalten:</span>
-          <ol>
-            <li>Neuen Tab öffnen und <code>{target}</code> eingeben (Adresse kopieren ↓)</li>
-            <li>„Use the new permissions backend for Web Bluetooth“ auf <b>Enabled</b> stellen, Browser neu starten</li>
-            <li>Jedes Gerät noch einmal über „Suchen“ verbinden – danach geht es automatisch</li>
-          </ol>
-        </>
+        <span>In Chrome <code>{FLAG_URL}</code> auf <b>Enabled</b> stellen, Browser neu starten und jedes Gerät einmal neu verbinden.</span>
       )}
       <div className="row-btns">
-        <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(target).then(() => setCopied(true)).catch(() => {}); }}>{copied ? "Kopiert ✓" : "Adresse kopieren"}</button>
+        {isDesktop()
+          ? <button className="btn sm" onClick={() => { desktopApi.windowOpen().then(() => setMsg("RideApp-Fenster geöffnet – dieses hier kannst du schließen.")).catch((e: Error) => setMsg(e.message)); }}>RideApp-Fenster öffnen</button>
+          : <button className="btn sm" onClick={() => { void navigator.clipboard?.writeText(FLAG_URL).then(() => setMsg("Kopiert ✓")).catch(() => {}); }}>Adresse kopieren</button>}
         <button className="btn sm ghost" onClick={() => { try { localStorage.setItem(HINT_KEY, "1"); } catch { /* egal */ } setHidden(true); }}>Ausblenden</button>
       </div>
+      {msg && <span role="status">{msg}</span>}
     </div>
   );
 }

@@ -3,7 +3,8 @@ import { APP_NAME, APP_VERSION, DEFAULT_PORT, dataDir, origin } from "./config";
 import { defaultProtector } from "./secrets";
 import { startServer } from "./server";
 import { DirSource, SeaSource, isSea } from "./static";
-import { openAppWindow } from "./browser";
+import { openAppWindow, openPlan, planLaunch } from "./browser";
+import { browserDir, markMoved } from "./move";
 
 interface Args { port: number; open: boolean; appDir: string | null }
 
@@ -34,7 +35,7 @@ async function main() {
 
   if (await alreadyRunning(args.port)) {
     console.log("Läuft bereits – öffne das Fenster.");
-    if (args.open) openAppWindow(url);
+    if (args.open) openPlan(planLaunch(url, args.port));
     setTimeout(() => process.exit(0), 500);
     return;
   }
@@ -43,12 +44,21 @@ async function main() {
   const staticSource = isSea() ? new SeaSource() : new DirSource(args.appDir ?? resolve(__dirname, "..", "..", "app", "dist"));
   const srv = await startServer({
     port: args.port, dataDir: dir, staticSource, protector: defaultProtector(dir),
+    window: {
+      openNew: () => { openAppWindow(`${url}#einzug`, process.platform, { dir: browserDir() }); },
+      open: () => { openPlan(planLaunch(url, args.port)); },
+      moved: (counts) => markMoved(browserDir(), args.port, counts),
+    },
     log: (m) => console.log(`[${new Date().toLocaleTimeString("de-DE")}] ${m}`),
   });
   console.log(`Bereit: ${srv.origin} (nur lokal erreichbar)`);
   console.log(`Daten: ${dir}`);
   console.log("Dieses Fenster offen lassen, solange du die App nutzt. Beenden mit Strg+C.");
-  if (args.open) console.log(`Geöffnet mit: ${openAppWindow(url)}`);
+  if (args.open) {
+    const plan = planLaunch(url, args.port);
+    if (plan.move) console.log("Einmaliger Umzug in das eigene RideApp-Profil – bitte die Fenster offen lassen.");
+    console.log(`Geöffnet mit: ${openPlan(plan)}`);
+  }
 
   const stop = async () => { await srv.close(); process.exit(0); };
   process.on("SIGINT", stop);

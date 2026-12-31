@@ -43,6 +43,8 @@ export * from "./workoutQuery";
 export * from "./rideCurves";
 export * from "./challenges";
 export * from "./live";
+export * from "./planAgenda";
+export * from "./planDigest";
 export * from "./plans";
 export * from "./planTemplates";
 export * from "./planFinder";

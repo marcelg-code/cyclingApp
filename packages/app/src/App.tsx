@@ -21,7 +21,7 @@ import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { isDesktop } from "./desktop/api";
 import { upsertCustomWorkout } from "./trainings/workoutImport";
-import { refreshAchievements, shareWorkoutsNow, syncCommunity } from "./community/sync";
+import { refreshAchievements, shareWorkoutsNow, syncCommunity, syncStatsNow } from "./community/sync";
 import { useCommunityWorkouts } from "./community/useCommunityWorkouts";
 import { backfillLongEfforts, syncPowerMeters, type StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
@@ -257,6 +257,15 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rides, ridesReady, workouts, dayKey]);
+
+  // Plan gestartet, angepasst oder beendet, neuer Tag: naechste Einheiten fuers Handy abgleichen (Start erledigt syncCommunity)
+  const planKey = profile.plan ? `${profile.plan.id}|${profile.plan.startDate}|${profile.plan.evaluated}|${profile.plan.shift}` : "";
+  const firstPlanSync = useRef(true);
+  useEffect(() => {
+    if (firstPlanSync.current) { firstPlanSync.current = false; return; }
+    const t = setTimeout(() => void syncStatsNow(() => profileRef.current).catch(() => {}), 1200);
+    return () => clearTimeout(t);
+  }, [planKey, dayKey]);
 
   // Nach dem Speichern: Zusammenfassung als Fenster ueber der Detailansicht im Tagebuch
   const [summaryId, setSummaryId] = useState<string | null>(null);

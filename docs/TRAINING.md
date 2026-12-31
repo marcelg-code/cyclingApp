@@ -152,13 +152,24 @@ nicht mit den Personen abgestimmt. Die Quelle steht bei jedem Plan.
 | alles gefahren, Form ok und Intervalle im Ziel (mindestens 90 % der geplanten Intensität) | die nächsten Wochen werden eine Stufe anspruchsvoller |
 | FTP gestiegen | Hinweis; die Watt steigen ohnehin automatisch mit |
 
-- Eine Einheit gilt als **erledigt**, wenn am Tag (oder am Folgetag) das geplante Training gefahren wurde.
-- Sie gilt als **ersetzt**, wenn stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
+- Eine Einheit gilt als **erledigt**, wenn das geplante Training am Tag selbst, am Folgetag (nachgeholt) oder am Vortag (vorgezogen) gefahren wurde. Jede Fahrt zählt nur einmal.
+- Sie gilt als **ersetzt**, wenn am selben Tag stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
 - Trainingstage, Zeitlimits und Termin gelten auch nach einer Anpassung weiter.
 - Vergangene Wochen bleiben unverändert. Jede Anpassung steht mit Begründung unter „Anpassungen“.
-- Auf **Home** steht die heutige Plan-Einheit über der Tagesempfehlung; ein Klick auf das Training (bzw. „Aufbau ›“) öffnet die Vorschau mit Profil, Blöcken in % FTP und Watt sowie Verpflegung.
+- Auf **Home** steht die nächste Plan-Einheit anstelle der Tagesempfehlung; ein Klick auf das Training (bzw. „Aufbau ›“) öffnet die Vorschau mit Profil, Blöcken in % FTP und Watt sowie Verpflegung.
 
-Umsetzung: `packages/core/src/planTemplates.ts` (Datenbank), `planFinder.ts` (Suche), `plans.ts` (Aufbau und Anpassung) – rein, mit Unit-Tests. Der Plan liegt im Profil und ist damit Teil der Sicherung.
+### Nächste Einheit: Home, Handy, Kalender
+- **Home** zeigt die nächste offene Einheit, die Planwoche Mo–So und was danach kommt. Am Ruhetag vor einer Einheit gibt es „Schon heute fahren“, außer du kommst gerade von einem harten Tag und die nächste Einheit ist wieder hart.
+- **Nachholen** schlägt RideApp nur für gestern vor, nur an einem freien Tag und nie so, dass zwei harte Tage aufeinander folgen.
+- **Am Handy** steht dieselbe Karte ganz oben auf Home. Voraussetzung: „Fahrt-Details und Statistik am Handy“ ist eingeschaltet.
+  Übertragen werden die laufende Woche und die vier danach. Das Handy rechnet selbst, was heute dran ist, auch wenn RideApp am Rechner ein paar Tage aus war.
+  Tage seit dem letzten Abgleich zeigt es mit **?** statt „verpasst“.
+- **Erinnern** lädt eine Kalenderdatei (.ics) mit Uhrzeit und Vorlauf. Die Erinnerung kommt dann vom Kalender des Geräts. Ändert sich der Plan,
+  die Datei neu laden: Die Termine haben feste Kennungen, viele Kalender aktualisieren sie dann. Entfallene Termine löschst du selbst.
+
+![Nächste Einheit auf Home](images/home-plan.jpg)
+
+Umsetzung: `packages/core/src/planAgenda.ts` (Anzeige und Kalender, für Rechner und Handy gleich), `planDigest.ts` (Auszug); `packages/core/src/planTemplates.ts` (Datenbank), `planFinder.ts` (Suche), `plans.ts` (Aufbau und Anpassung) – rein, mit Unit-Tests. Der Plan liegt im Profil und ist damit Teil der Sicherung.
 
 ## Baukasten: eigene Workouts per Drag & Drop
 

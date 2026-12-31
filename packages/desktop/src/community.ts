@@ -154,6 +154,15 @@ export const MAX_STATS_BESTS = 40;
 const rec = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
 const bestEntry = (x: unknown) => { const o = rec(x); return { w: o.w, d: o.d, r: o.r, ...(o.o === true ? { o: true } : {}) }; };
 const filterBest = (x: unknown) => { const o = rec(x); return { sec: o.sec, all: bestEntry(o.all), recent: (Array.isArray(o.recent) ? o.recent : []).slice(0, 40).map(bestEntry) }; };
+/** Trainingsplan: hoechstens 6 Wochen Einheiten, nur Anzeige-Felder (keine Watt, keine FTP, kein Zuschnitt) */
+export const MAX_PLAN_SESSIONS = 42;
+const filterPlan = (x: unknown) => {
+  const o = rec(x);
+  return {
+    name: o.name, icon: o.icon, start: o.start, upTo: o.upTo, focus: Array.isArray(o.focus) ? o.focus.slice(0, 16) : [],
+    sessions: (Array.isArray(o.sessions) ? o.sessions : []).slice(0, MAX_PLAN_SESSIONS).map((s) => { const y = rec(s); return { d: y.d, k: y.k, n: y.n, min: y.min, tss: y.tss, s: y.s, p: Array.isArray(y.p) ? y.p.slice(0, 48) : [] }; }),
+  };
+};
 export function filterStats(b: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new CommunityError(`days: hoechstens ${MAX_STATS_DAYS} Tage`, 400);
   const days = b.days.map((x) => {
@@ -171,7 +180,8 @@ export function filterStats(b: Record<string, unknown>): Record<string, unknown>
   });
   const m = (b.mountain && typeof b.mountain === "object" ? b.mountain : {}) as Record<string, unknown>;
   return { level: b.level, title: b.title, drops: b.drops, progress: b.progress, toNext: b.toNext, fun, mountain: { name: m.name, heightM: m.heightM, icon: m.icon }, days,
-    ...(g ? { goal: { metric: g.metric, value: g.value } } : {}), ...(Array.isArray(b.bests) ? { bests: b.bests.slice(0, MAX_STATS_BESTS).map(filterBest) } : {}) };
+    ...(g ? { goal: { metric: g.metric, value: g.value } } : {}), ...(Array.isArray(b.bests) ? { bests: b.bests.slice(0, MAX_STATS_BESTS).map(filterBest) } : {}),
+    ...(b.plan && typeof b.plan === "object" ? { plan: filterPlan(b.plan) } : {}) };
 }
 
 /**

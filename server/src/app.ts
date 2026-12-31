@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, MAX_SHARED_WORKOUTS, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type SharedStep, type SharedWorkout, type StatsBest, type StatsBests, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, MAX_SHARED_WORKOUTS, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type PlanDigest, type PlanSession, type RideDetail, type SharedStep, type SharedWorkout, type StatsBest, type StatsBests, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 import { CURVE_ID, CurveStore, MAX_CURVES_PER_MEMBER, type StoredCurves } from "./curves";
 
@@ -194,6 +194,29 @@ function parseBest(v: unknown, label: string): StatsBest {
   if (!isObj(v) || typeof v.d !== "string" || !DAY_RE.test(v.d) || typeof v.r !== "string" || !CLIENT_ID.test(v.r)) throw new HttpError(400, `${label} ungueltig`);
   return { w: Math.round(num(v.w, 1, 3000, `${label}.w`)!), d: v.d, r: v.r, ...(v.o === true ? { o: true as const } : {}) };
 }
+/** Muss zu core/planAgenda.ts passen (Test gleicht ab) */
+export const PLAN_KINDS = ["recovery", "endurance", "long", "tempo", "sweetspot", "threshold", "vo2", "anaerobic", "climb", "durability", "race", "test", "openers"];
+export const PLAN_FOCUS = ["build", "recovery", "test", "taper"];
+const PLAN_STATES = ["open", "done", "replaced", "missed"];
+const oneOf = (v: unknown, list: string[], label: string) => { if (typeof v !== "string" || !list.includes(v)) throw new HttpError(400, `${label} ungueltig`); return v; };
+/** echtes Datum (kein 2027-02-31) */
+const dayStr = (v: unknown, label: string) => {
+  if (typeof v !== "string" || !DAY_RE.test(v) || !v.startsWith("20") || Number.isNaN(Date.parse(`${v}T00:00:00Z`)) || new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) !== v) throw new HttpError(400, `${label} ungueltig`);
+  return v;
+};
+function parsePlan(v: unknown): PlanDigest {
+  if (!isObj(v) || !Array.isArray(v.sessions) || v.sessions.length > 42 || !Array.isArray(v.focus) || v.focus.length < 1 || v.focus.length > 16) throw new HttpError(400, "plan ungueltig");
+  return {
+    name: text(v.name, 80, "plan.name")!, icon: text(v.icon, 8, "plan.icon")!, start: dayStr(v.start, "plan.start"), upTo: dayStr(v.upTo, "plan.upTo"),
+    focus: v.focus.map((f) => oneOf(f, PLAN_FOCUS, "plan.focus")),
+    sessions: v.sessions.map((x, i): PlanSession => {
+      const l = `plan.sessions[${i}]`;
+      if (!isObj(x) || !Array.isArray(x.p) || x.p.length > 48) throw new HttpError(400, `${l} ungueltig`);
+      return { d: dayStr(x.d, `${l}.d`), k: oneOf(x.k, PLAN_KINDS, `${l}.k`), n: text(x.n, 80, `${l}.n`)!, min: Math.round(num(x.min, 0, 1440, `${l}.min`)!), tss: Math.round(num(x.tss, 0, 2000, `${l}.tss`)!),
+        s: oneOf(x.s, PLAN_STATES, `${l}.s`) as PlanSession["s"], p: x.p.map((y) => Math.round(num(y, 0, 400, `${l}.p`)!)) };
+    }),
+  };
+}
 function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
   if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new HttpError(400, `days: Liste mit hoechstens ${MAX_STATS_DAYS} Tagen`);
   const days = b.days.map((x, i): StatsDay => {
@@ -228,7 +251,7 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
     level: Math.round(num(b.level, 1, 1000, "level")!), title: text(b.title, 60, "title")!, drops: Math.round(num(b.drops, 0, 1e9, "drops")!),
     progress: num(b.progress, 0, 1, "progress")!, toNext: Math.round(num(b.toNext, 0, 1e9, "toNext")!),
     fun, mountain: { name: text(mt.name, 40, "mountain.name")!, heightM: num(mt.heightM, 100, 9000, "mountain.heightM")!, icon: text(mt.icon, 8, "mountain.icon")! },
-    days, ...(goal ? { goal } : {}), ...(bests ? { bests } : {}), updatedAt: t,
+    days, ...(goal ? { goal } : {}), ...(bests ? { bests } : {}), ...(b.plan !== undefined ? { plan: parsePlan(b.plan) } : {}), updatedAt: t,
   };
 }
 /** Geteilte Trainings: gleiche Grenzen wie in der App (core/customWorkout.ts CUSTOM_LIMITS), nur bekannte Felder */

@@ -61,7 +61,17 @@ const indoor = rides.filter((r) => r.kind === "indoor"), longRide = rides.filter
 const BESTS = [[5, 742, 705], [15, 612, 590], [30, 498, 470], [60, 401, 392], [300, 296, 290], [600, 272, 268], [1200, 255, 255], [1800, 244, 241], [3600, 226, 221], [5400, 209, 205], [7200, 196, 192], [9000, 187, 187]];
 const bests = BESTS.map(([sec, all, recent], i) => { const pool = sec >= 7200 ? longRide : indoor; const a = pool[1 + (i % 4)], b = pool[pool.length - 2 - (i % 5)];
   const ref = (x, w) => ({ w, d: iso(x.startedAt), r: x.clientId, ...(x.kind === "outdoor" ? { o: true } : {}) }); const re = ref(b, recent); return { sec, all: all === recent ? re : ref(a, all), recent: [re] }; });
-const stats = { v: 3, bests, level: 23, title: "Bergziege", drops: 512340, progress: 0.42, toNext: 18800, fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220 }],
+// Trainingsplan: Woche 2 von 8, heutige Einheit offen, naechste Wochen nach festem Muster
+const wdNow = (new Date(now).getDay() + 6) % 7, monday = now - wdNow * DAY;
+const reps = (n, hard, easy) => [55, 65, 72, ...Array.from({ length: n }, () => [hard, hard, easy]).flat(), 60, 50];
+const KINDS = [["threshold", "Schwelle 3 × 12", 68, 74, reps(3, 98, 55)], ["endurance", "Grundlage 60", 60, 42, new Array(12).fill(65)], ["vo2", "VO2max 5 × 4", 62, 71, reps(5, 115, 50)], ["long", "Lange Grundlage 2 h", 120, 88, new Array(24).fill(68)], ["recovery", "Beine lockern", 45, 22, new Array(9).fill(50)]];
+const sessions = [];
+for (let w = 0; w < 5; w++) [wdNow - 2, wdNow, wdNow + 2, wdNow + 3].map((d) => ((d % 7) + 7) % 7).sort((x, y) => x - y).forEach((d, i) => {
+  const [k, n, min, tss, p] = KINDS[(i + 1) % KINDS.length], day = w * 7 + d;
+  sessions.push({ d: iso(monday + day * DAY), k, n, min, tss, s: day < wdNow ? "done" : "open", p });
+});
+const plan = { name: "FTP steigern", icon: "📈", start: iso(monday - 7 * DAY), upTo: iso(monday + 34 * DAY), focus: ["build", "build", "build", "recovery", "build", "build", "build", "test"], sessions };
+const stats = { v: 4, plan, bests, level: 23, title: "Bergziege", drops: 512340, progress: 0.42, toNext: 18800, fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220 }],
   mountain: { name: "Zugspitze", heightM: 2962, icon: "⛰️" }, days, goal: { metric: "hours", value: 7 } };
 console.log("PUT stats", (await req("PUT", "/v1/stats", stats, alex.token)).status, "Fahrten", rides.length);
 for (const r of rides.slice(-4)) { const { clientId, efforts, zones, if: _if, workKj, maxPower, avgSpeed, avgCadence, ...a } = r; await req("PUT", `/v1/activities/${clientId}`, { ...a, drops: 900 }, alex.token); }
@@ -110,7 +120,12 @@ await page.goto(base + "/");
 await page.getByLabel("Kopplungscode").fill(pair.code);
 await page.getByRole("button", { name: "Anmelden" }).click();
 await page.locator(".week-card").waitFor(); await page.waitForTimeout(800);
+await page.locator(".plan-card").waitFor();
 await snap("home");
+await page.getByText("Danach im Plan").click(); await scrollTo(".plan-card"); await snap("plan");
+await page.getByText("Danach im Plan").click(); await page.getByText("Erinnern lassen").click(); await scrollTo(".np-week"); await snap("reminder");
+{ const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Alle \d+ Einheiten/ }).click()]); console.log("Kalender:", dl.suggestedFilename()); }
+await scrollTo(".streak-card"); await snap("streak");
 await scrollTo("section:has(h2:text('Fitness & Form'))"); await snap("fitness");
 await scrollTo(".recent"); await snap("recent");
 await scrollTo(".bests-card"); await snap("bests");
@@ -164,9 +179,10 @@ const collage = async (file, names) => {
   await comp.screenshot({ path: join(out, `${file}.jpg`), type: "jpeg", quality: 84, clip: { x: 0, y: 0, width: 1520, height: 860 } });
 };
 await collage("community-web", ["feed", "week", "members"]);
-await collage("community-web-home", ["home", "fitness", "recent"]);
+await collage("community-web-home", ["home", "streak", "fitness"]);
 await collage("community-web-details", ["rides", "detail", "detail2"]);
-await collage("community-web-streak", ["home", "me", "account"]);
+await collage("community-web-streak", ["streak", "me", "account"]);
+await collage("community-web-plan", ["home", "plan", "reminder"]);
 await collage("community-web-stats", ["stats", "bests", "me"]);
 await collage("community-web-navigation", ["weekday", "swipe", "account"]);
 await collage("community-web-curves", ["vdetail", "curves", "curves-touch"]);

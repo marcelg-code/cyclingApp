@@ -208,7 +208,8 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     expect(screen.getAllByRole("button", { name: "Fahren" }).length).toBeGreaterThan(0);
     // Home: Plan-Karte
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Home"));
-    expect(await screen.findByRole("region", { name: "Trainingsplan heute" })).toBeTruthy();
+    const card = await screen.findByRole("region", { name: "Trainingsplan" });
+    expect(within(card).getByRole("list", { name: /^Planwoche 1:/ }).children).toHaveLength(7);
     // Plan beenden
     fireEvent.click(within(screen.getByRole("navigation")).getByText("Trainings"));
     await tab("Pläne");

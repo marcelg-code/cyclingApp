@@ -1218,6 +1218,26 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .chip.focus-recovery { color: #b6bfcf; }
 .chip.focus-test { color: #ff4fa3; }
 .home-plan { border-color: #2f5f9a; }
+.home-plan h3 { margin: 0; font-size: 1.4rem; }
+.home-grid section.home-other { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.np-note, .np-after { margin: 0; }
+.np-next { display: grid; gap: 6px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.np-next:hover { border-color: #3da5ff; }
+.np-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.np-line .hs-more { margin-left: auto; }
+.np-next .wprofile { width: 100%; display: block; }
+.np-catch { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; border-left: 3px solid #ffb347; padding-left: 10px; }
+.np-week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.np-day { display: grid; justify-items: center; gap: 1px; width: 100%; min-width: 0; padding: 5px 2px; font: inherit; color: inherit; background: #ffffff08; border: 1px solid transparent; border-radius: 8px; }
+button.np-day { cursor: pointer; } button.np-day:hover { background: #ffffff14; }
+.np-day small { color: var(--muted); font-size: .7rem; } .np-day.now { border-color: #3da5ff; } .np-day.now small { color: var(--text); font-weight: 700; }
+.np-day i { font-style: normal; font-weight: 700; line-height: 1.2; min-height: 1.2em; }
+.np-day span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; }
+.np-day.s-done i, .np-day.s-replaced i { color: var(--good); } .np-day.s-today i { color: #3da5ff; }
+.np-day.s-missed, .np-day.s-free { color: var(--muted); } .np-day.s-free { background: none; }
+.np-cal { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; font-size: .85rem; }
+.np-cal input, .np-cal select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; color: var(--text); margin-left: 4px; }
+.np-cal p { margin: 0; flex-basis: 100%; }
 .home-planned { border-color: #6b4fa0; display: grid; gap: 8px; }
 .home-planned .hp-item { display: grid; gap: 6px; }
 .home-planned .hp-item + .hp-item { border-top: 1px solid var(--border, #2a3340); padding-top: 8px; }

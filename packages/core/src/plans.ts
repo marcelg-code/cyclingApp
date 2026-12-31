@@ -1,5 +1,6 @@
 import { isRealRide, type RideRecord } from "./aggregate";
 import { workoutInfo } from "./catalog";
+import { KIND_LABEL, isHardKind } from "./planAgenda";
 import { templateById, type PlanTemplate, type Slot } from "./planTemplates";
 import { fmtForm, pmcSeries } from "./pmc";
 import type { Workout } from "./workout";
@@ -24,13 +25,7 @@ export type SessionKind =
 export type WeekFocus = "build" | "recovery" | "test" | "taper";
 
 export const LEVEL_LABEL: Record<FitnessLevel, string> = { beginner: "Einsteiger", intermediate: "Fortgeschritten", advanced: "Ambitioniert" };
-export const KIND_LABEL: Record<SessionKind, string> = {
-  recovery: "Erholung", endurance: "Grundlage", long: "Lange Ausfahrt", tempo: "Tempo", sweetspot: "Sweet Spot", threshold: "Schwelle",
-  vo2: "VO2max", anaerobic: "Sprint", climb: "Berg", durability: "Ermüdungsresistenz", race: "Rennsimulation", test: "FTP-Test", openers: "Vorbelastung",
-};
-export const FOCUS_LABEL: Record<WeekFocus, string> = { build: "Aufbau", recovery: "Entlastung", test: "Test", taper: "Zuspitzung" };
-const HARD: SessionKind[] = ["tempo", "sweetspot", "threshold", "vo2", "anaerobic", "climb", "durability", "race"];
-export const isHardKind = (k: SessionKind) => HARD.includes(k);
+export { FOCUS_LABEL, KIND_LABEL, isHardKind } from "./planAgenda";
 
 /** Progressionen je Einheitstyp: von leicht/kurz nach schwer/lang (IDs aus der Trainingskollektion). */
 export const PROGRESSIONS: Record<Exclude<SessionKind, "test" | "openers">, string[]> = {
@@ -315,6 +310,7 @@ export function mondayOf(t: number): string {
 }
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const parseYmd = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y!, m! - 1, d!).getTime(); };
+const dayStart = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 /** Datum (Tagesbeginn, lokal) einer Einheit. */
 export const sessionDate = (p: Pick<TrainingPlan, "startDate">, week: number, day: number) => {
   const s = new Date(parseYmd(p.startDate));
@@ -350,35 +346,31 @@ export type SessionState = "done" | "replaced" | "missed" | "today" | "planned";
 export interface SessionStatus { week: number; session: PlanSession; date: number; state: SessionState; rideId?: string }
 
 /**
- * Status aller Einheiten: erledigt, wenn am Tag (oder am Folgetag) das geplante Workout gefahren wurde;
- * „ersetzt“, wenn stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung (TSS) stattfand.
+ * Status aller Einheiten: erledigt, wenn das geplante Workout am Tag, am Folgetag (nachgeholt) oder am Vortag (vorgezogen)
+ * gefahren wurde; „ersetzt“, wenn am Tag stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung (TSS) stattfand.
+ * Jede Fahrt zaehlt nur einmal: genaue Treffer am Tag selbst zuerst, dann nachgeholt, vorgezogen, zuletzt ersetzt.
  */
 export function planStatus(p: TrainingPlan, rides: RideRecord[], lib: Workout[], now = Date.now()): SessionStatus[] {
-  const today = new Date(now); const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const todayStart = dayStart(now);
   const start = parseYmd(p.startDate);
   const end = start + p.weeks.length * 7 * DAY + DAY;
-  const pool = rides.filter((r) => r.startedAt >= start && r.startedAt < end && isRealRide(r)).sort((a, b) => a.startedAt - b.startedAt);
-  const used = new Set<string>();
+  const pool = rides.filter((r) => r.startedAt >= start && r.startedAt < end && r.startedAt < now + DAY && isRealRide(r)).sort((a, b) => a.startedAt - b.startedAt)
+    .map((r) => ({ r, day: dayStart(r.startedAt) }));
   const byId = new Map(lib.map((w) => [w.id, w]));
-  const out: SessionStatus[] = [];
-  for (const w of p.weeks) {
-    for (const s of w.sessions) {
-      const date = sessionDate(p, w.index, s.day);
-      const inWindow = (r: RideRecord) => !used.has(r.id) && r.startedAt >= date && r.startedAt < date + 2 * DAY && r.startedAt < now + DAY;
-      let ride = pool.find((r) => inWindow(r) && r.workoutId === s.workoutId);
-      let state: SessionState | null = ride ? "done" : null;
-      if (!ride) {
-        const planned = byId.get(s.workoutId);
-        const need = planned ? workoutInfo(planned).tss * 0.6 : 20;
-        ride = pool.find((r) => inWindow(r) && r.startedAt < date + DAY && r.summary.tss >= need);
-        if (ride) state = "replaced";
-      }
-      if (ride) used.add(ride.id);
-      if (!state) state = date === todayStart ? "today" : date < todayStart ? "missed" : "planned";
-      out.push({ week: w.index, session: s, date, state, ...(ride ? { rideId: ride.id } : {}) });
+  const all = p.weeks.flatMap((w) => w.sessions.map((s) => ({ week: w.index, session: s, date: sessionDate(p, w.index, s.day), hit: null as null | { state: "done" | "replaced"; rideId: string } })));
+  const used = new Set<string>();
+  const pass = (state: "done" | "replaced", offset: number, fits: (r: RideRecord, s: PlanSession) => boolean) => {
+    for (const x of all) {
+      if (x.hit) continue;
+      const day = sessionDate(p, x.week, x.session.day + offset);
+      const m = pool.find((q) => q.day === day && !used.has(q.r.id) && fits(q.r, x.session));
+      if (m) { used.add(m.r.id); x.hit = { state, rideId: m.r.id }; }
     }
-  }
-  return out;
+  };
+  const exact = (r: RideRecord, s: PlanSession) => r.workoutId === s.workoutId;
+  pass("done", 0, exact); pass("done", 1, exact); pass("done", -1, exact);
+  pass("replaced", 0, (r, s) => { const w = byId.get(s.workoutId); return r.summary.tss >= (w ? workoutInfo(w).tss * 0.6 : 20); });
+  return all.map(({ hit, ...x }) => ({ ...x, state: hit?.state ?? (x.date === todayStart ? "today" : x.date < todayStart ? "missed" : "planned"), ...(hit ? { rideId: hit.rideId } : {}) }));
 }
 
 /** Heutige Einheit (falls geplant und noch offen) oder null. */

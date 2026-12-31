@@ -133,6 +133,11 @@ try {
     await page.getByRole("button", { name: "▶ Plan starten" }).click();
     await page.getByRole("region", { name: "Aktiver Trainingsplan" }).waitFor();
     await shot("plan-active");
+    // Home: naechste Einheit des Plans (samt Erinnerung), dann zurueck
+    await nav("Home");
+    { const card = page.getByRole("region", { name: "Trainingsplan" }); await card.waitFor(); await card.getByRole("button", { name: /Erinnern/ }).click(); await page.waitForTimeout(400);
+      await shot("home-plan"); }
+    await nav("Trainings"); await page.getByRole("tab", { name: "Pläne", exact: true }).click();
     await page.getByRole("button", { name: "Plan beenden" }).click(); await page.getByRole("button", { name: "Ja", exact: true }).click();
     await page.getByRole("tab", { name: "Workouts" }).click();
   }

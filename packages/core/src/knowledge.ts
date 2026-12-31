@@ -427,7 +427,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "alles geschafft, Form ok, Intervalle im Ziel → eine Stufe anspruchsvoller",
       ] },
     ],
-    inApp: `Trainings → Pläne: 35 Vorlagen und ein Plan-Finder, der nach Ziel, Tagen, Zeit und Termin sucht und den Plan zuschneidet. Pläne „nach“ einem Profi übertragen öffentlich bekannte Prinzipien, es sind keine Originalpläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.`,
+    inApp: `Trainings → Pläne: 35 Vorlagen und ein Plan-Finder, der nach Ziel, Tagen, Zeit und Termin sucht und den Plan zuschneidet. Die nächste Einheit steht auf Home und – mit „Statistik am Handy“ – auch in der Web-Ansicht, mit Erinnerung per Kalenderdatei. Pläne „nach“ einem Profi übertragen öffentlich bekannte Prinzipien, es sind keine Originalpläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.`,
     related: ["tsb", "polarized"],
   },
   // ---------------- Trainingslehre & Studien ----------------

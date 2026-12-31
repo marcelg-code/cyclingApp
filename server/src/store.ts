@@ -112,9 +112,12 @@ export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km:
 export interface StatsBest { w: number; d: string; r: string; o?: true }
 export interface StatsBests { sec: number; all: StatsBest; recent: StatsBest[] }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
+/** Auszug aus dem Trainingsplan (wie core/planAgenda.ts PlanDigest) – nur fuer das Mitglied selbst */
+export interface PlanSession { d: string; k: string; n: string; min: number; tss: number; s: "open" | "done" | "replaced" | "missed"; p: number[] }
+export interface PlanDigest { name: string; icon: string; start: string; upTo: string; focus: string[]; sessions: PlanSession[] }
 export interface PersonalStats {
   level: number; title: string; drops: number; progress: number; toNext: number;
-  fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; bests?: StatsBests[]; updatedAt: number;
+  fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; bests?: StatsBests[]; plan?: PlanDigest; updatedAt: number;
 }
 
 export const MAX_ITEMS_PER_MEMBER = 2000;

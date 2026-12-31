@@ -3,6 +3,8 @@ import { FORM_LABELS, fmtForm, fmtPmc, formState, type FormState } from "../../p
 import { pmcFromDays, weekSummary } from "../../packages/core/src/statsSeries";
 import { downsample, unpackCurves, type RideCurves } from "../../packages/core/src/rideCurves";
 import { encodeFitRide, fitSubSportFor } from "../../packages/core/src/fit";
+import { FOCUS_LABEL, KIND_LABEL, STATE_ICON, STATE_LABEL, agendaHeadline, agendaNote, planAgenda, planIcs, ymdOf, type AgendaItem, type PlanDigest } from "../../packages/core/src/planAgenda";
+import { powerZone } from "../../packages/core/src/zones";
 import { weekStreakInfo } from "../../packages/core/src/streak";
 import { avgNonZero, bandPath, clock as rideClock, fitAxis, linePath, timeTicks } from "./charts";
 import { bestSince, canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
@@ -495,7 +497,7 @@ async function homeView() {
   const statsCard = st.stats ? statsView(st.stats)
     : h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
         h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")));
-  const dash = st.stats ? h("div", { class: "home-grid" }, streakCard(st.stats), weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats), bestsCard(st.stats, first.me, first.rides)) : null;
+  const dash = st.stats ? h("div", { class: "home-grid" }, st.stats.plan ? planCard(st.stats.plan, st.stats.updatedAt) : null, streakCard(st.stats), weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats), bestsCard(st.stats, first.me, first.rides)) : null;
   const recent = first.rides.length ? h("section", { class: "recent" },
     h("div", { class: "head" }, h("h2", {}, "Letzte Fahrten"), on(h("button", { class: "btn ghost sm", type: "button" }, "Alle Fahrten ›"), "click", () => switchTab("me"))),
     h("div", { class: "list" }, ...first.rides.slice(0, 3).map((r) => myRideCard(first.me, r)))) : null;
@@ -516,6 +518,44 @@ async function meView() {
     return;
   }
   shell(h("div", {}, ridesSection(first.me, first.rides), account));
+}
+
+// ---------- Home: naechste Einheit des Trainingsplans ----------
+const planDate = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00`).toLocaleDateString("de-DE", o);
+/** Verlauf des Trainings: Hoehe = % FTP, Farbe = Leistungszone */
+function sketch(p: number[]): SVGSVGElement {
+  const max = Math.max(130, ...p), svg = sv("svg", { viewBox: `0 0 ${Math.max(1, p.length)} 100`, preserveAspectRatio: "none", class: "np-sketch", "aria-hidden": "true" });
+  p.forEach((v, i) => { const y = Math.max(3, (v / max) * 100); svg.append(sv("rect", { x: i, y: 100 - y, width: 1.03, height: y, class: `f${powerZone(v, 100)}` })); });
+  return svg;
+}
+function planCard(p: PlanDigest, updatedAt: number): HTMLElement {
+  const today = ymdOf(Date.now()), a = planAgenda(p, today, ymdOf(updatedAt)), over = a.status === "finished", next = a.next;
+  const box = h("section", { class: "card home-card plan-card", "aria-label": "Trainingsplan" },
+    h("div", { class: "head" }, h("h2", {}, `${p.icon} ${p.name}`), h("span", { class: "muted small" }, over ? `${a.weeks} Wochen` : `Woche ${a.week} von ${a.weeks} · ${FOCUS_LABEL[a.focus]}`)),
+    h("div", { class: "np-title" }, h("b", {}, agendaHeadline(a, today)), h("span", { class: "muted small" }, agendaNote(a, today))));
+  if (next) box.append(h("div", { class: "np-next" },
+    h("b", {}, next.n), h("span", { class: "muted small" }, `${planDate(next.d, { weekday: "long", day: "numeric", month: "long" })} · ${next.min} min · ${next.tss} TSS`), sketch(next.p)));
+  if (a.catchUp) box.append(h("p", { class: "np-catch small" }, "Gestern verpasst: ", h("b", {}, a.catchUp.n), " – heute noch nachholbar."));
+  if (!over) box.append(h("div", { class: "np-week", role: "list", "aria-label": `Planwoche ${a.week}: ${a.weekDone} von ${a.weekTotal} Einheiten geschafft` }, ...a.days.map((x, i) => {
+    const it = x.item;
+    return h("div", { role: "listitem", class: `np-day ${it ? `s-${it.state}` : "s-free"}${x.today ? " now" : ""}`, "aria-label": it ? `${WEEKDAYS_LONG[i]}: ${KIND_LABEL[it.k]} ${it.n}, ${it.min} Minuten – ${STATE_LABEL[it.state]}` : `${WEEKDAYS_LONG[i]}: Ruhetag` },
+      h("small", {}, WEEKDAYS[i]!), h("i", {}, it ? STATE_ICON[it.state] : ""), h("span", {}, it ? `${it.min}′` : "frei"));
+  })));
+  if (next) {
+    const list = h("ul", { class: "np-list" }, ...a.after.slice(0, 6).map((x) => h("li", {}, h("span", { class: "muted" }, planDate(x.d, { weekday: "short", day: "2-digit", month: "2-digit" })), h("span", { class: "grow" }, h("b", {}, KIND_LABEL[x.k]), ` ${x.n}`), h("span", { class: "muted" }, `${x.min} min`))));
+    if (a.after.length) box.append(h("details", { class: "np-more" }, h("summary", {}, "Danach im Plan"), list));
+    box.append(h("details", { class: "np-more" }, h("summary", {}, "📅 Erinnern lassen"), reminder(p, [next, ...a.after])));
+  }
+  return box;
+}
+/** Kalenderdatei im Browser bauen – Termine und Erinnerung liegen dann im Kalender des Handys, nichts geht an einen Dienst */
+function reminder(p: PlanDigest, items: AgendaItem[]): HTMLElement {
+  const time = h("input", { type: "time", value: "18:00" }), ahead = h("select", {}, ...([[0, "zum Start"], [30, "30 min vorher"], [60, "1 h vorher"], [180, "3 h vorher"], [720, "12 h vorher"]] as const).map(([v, l]) => h("option", { value: String(v), ...(v === 60 ? { selected: "" } : {}) }, l)));
+  const load = (list: AgendaItem[]) => saveBlob("RideApp-Trainingsplan.ics", planIcs(p, list, { time: time.value, remindMin: Number(ahead.value) }), "text/calendar;charset=utf-8");
+  return h("div", { class: "np-cal" }, h("label", {}, "Uhrzeit", time), h("label", {}, "Erinnerung", ahead),
+    h("div", { class: "np-btns" }, on(h("button", { class: "btn sm", type: "button" }, "Nächste Einheit"), "click", () => load(items.slice(0, 1))),
+      items.length > 1 ? on(h("button", { class: "btn sm", type: "button" }, `Alle ${items.length} Einheiten`), "click", () => load(items)) : null),
+    h("p", { class: "muted small" }, "Lädt eine Kalenderdatei (.ics) – öffnen und zum Kalender hinzufügen. Ändert sich der Plan, neu laden."));
 }
 
 // ---------- Home: Wochen-Streak (aus den Tagessummen) ----------
@@ -725,7 +765,7 @@ function bestsCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
 interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
 interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 interface StatsBest { w: number; d: string; r: string; o?: true }
-interface Stats { bests?: { sec: number; all: StatsBest; recent: StatsBest[] }[]; level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
+interface Stats { plan?: PlanDigest; bests?: { sec: number; all: StatsBest; recent: StatsBest[] }[]; level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
 type Sum = { n: number; sec: number; km: number; hm: number; kj: number };
 
 /** lokales Datum JJJJ-MM-TT vor `back` Tagen (0 = heute) */
@@ -965,8 +1005,11 @@ function downloadFit(c: RideCurves, d: RideDetail) {
     ...(u.speedKmh ? { speedKmh: u.speedKmh } : {}), ...(u.ele ? { ele: u.ele } : {}),
     ...(d.np > 0 ? { np: Math.round(d.np) } : {}), ...(d.tss > 0 ? { tss: d.tss } : {}), ...(d.if > 0 ? { intensityFactor: d.if } : {}),
   });
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/vnd.ant.fit" }));
-  const a = h("a", { href: url, download: `RideApp-${fileDate(d.startedAt)}-${safeFile(d.name)}.fit`, rel: "noopener" });
+  saveBlob(`RideApp-${fileDate(d.startedAt)}-${safeFile(d.name)}.fit`, new Uint8Array(bytes), "application/vnd.ant.fit");
+}
+function saveBlob(name: string, content: BlobPart, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = h("a", { href: url, download: name, rel: "noopener" });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }

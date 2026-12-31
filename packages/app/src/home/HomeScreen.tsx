@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   currentFtp,
   CATEGORY_LABELS, FORM_LABELS, LIFETIME_MILESTONES, SPECIAL_JERSEYS, bestEffortsLastDays, effectiveLook, formState, isoWeek, levelFor, nextMilestone,
-  KIND_LABEL, currentWeek, formContext, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, planToday, pmcSeries, suggestWorkout, templateById, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, weekStreakInfo, workoutInfo,
+  currentWeek, formContext, inMountains, isValidPlan, mountain, nextAscent, nextUnlocks, pmcSeries, suggestWorkout, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, weekStreakInfo, workoutInfo,
   type RideRecord, type UserProfile, type Workout, fmtForm, fmtPmc } from "@rideapp/core";
 import { AvatarView } from "../components/Avatar";
 import { CategoryBadge } from "../components/ui";
@@ -13,6 +13,7 @@ import { db, type StoredAchievement } from "../db";
 import { useAvatarProgress } from "../profile/AvatarBuilder";
 import { desktopApi, isDesktop, type FeedItem } from "../desktop/api";
 import { PlannedToday } from "./PlannedToday";
+import { NextSession } from "./NextSession";
 import { WeekStreak, streakRides } from "./WeekStreak";
 
 export type HomeTarget = "ride" | "trainings" | "diary" | "period" | "community" | "outdoor";
@@ -70,7 +71,9 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   /** Vorschau einer geplanten Einheit, die noch nicht in der Liste ist */
   const [planPreview, setPlanPreview] = useState<Workout | null>(null);
   const ftp = ftpNow ?? currentFtp(profile);
-  const now = useMemo(() => Date.now(), [rides]); // eslint-disable-line react-hooks/exhaustive-deps
+  // auch am neuen Tag neu rechnen (App bleibt ueber Nacht offen)
+  const day = new Date().toDateString();
+  const now = useMemo(() => Date.now(), [rides, day]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = useMemo(() => totals(rides), [rides]);
   const mtn = mountain(profile.mountain);
   const asc = nextAscent(t.gainM, mtn);
@@ -81,11 +84,9 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
   const form = useMemo(() => formContext(rides, workouts, now), [rides, workouts, now]);
   const sw = workouts.find((w) => w.id === suggestion.workoutId);
   const swInfo = sw ? workoutInfo(sw) : null;
-  // Aktiver Trainingsplan: heutige Einheit hat Vorrang vor der allgemeinen Empfehlung
+  // Aktiver Trainingsplan: seine naechste Einheit steht vor der allgemeinen Empfehlung
   const plan = isValidPlan(profile.plan) ? profile.plan : null;
-  const planned = useMemo(() => (plan ? planToday(plan, rides, workouts, now) : null), [plan, rides, workouts, now]);
-  const pw = planned ? workouts.find((w) => w.id === planned.session.workoutId) : undefined;
-  const pwInfo = pw ? workoutInfo(pw) : null;
+  const planRuns = !!plan && currentWeek(plan, now) >= 0 && currentWeek(plan, now) < plan.weeks.length;
   const pmc = useMemo(() => pmcSeries(rides, 1, now).at(-1), [rides, now]);
   const streak = useMemo(() => weekStreakInfo(streakRides(rides).map((r) => r.startedAt), now, 1).current, [rides, now]);
   const challenges = useMemo(() => weeklyChallenges(rides, now), [rides, now]);
@@ -145,36 +146,30 @@ export function HomeScreen({ profile, rides, workouts, onTab, onOpenRide, onRide
 
       <div className="home-grid">
         <div className="home-main">
-          {plan && (
-            <section className="panel home-plan" aria-label="Trainingsplan heute">
-              <div className="hs-head"><span className="dev-sub">{templateById(plan.templateId)?.icon} {templateById(plan.templateId)?.name}</span>
-                <span className="muted small">{currentWeek(plan, now) < plan.weeks.length ? `Woche ${Math.max(1, currentWeek(plan, now) + 1)} von ${plan.weeks.length}` : "abgeschlossen"}</span></div>
-              {pw && planned ? (
-                <>
-                  <h3>Heute laut Plan: {KIND_LABEL[planned.session.kind]}</h3>
-                  <button className="hs-workout hs-preview" onClick={() => setPreview(pw.id)} title="Aufbau des Trainings ansehen"><b>{pw.name}</b>{pwInfo && <span className="muted"> · {fmtDur(pwInfo.durationSec)} · {Math.round(pwInfo.tss)} TSS</span>}<span className="hs-more">Aufbau ›</span></button>
-                  <div className="row-btns">
-                    <button className="btn primary" onClick={() => onRideWorkout(pw.id)}>▶ Plan-Einheit fahren</button>
-                    <button className="btn" onClick={() => onTab("trainings")}>Zum Plan</button>
-                  </div>
-                </>
-              ) : (
-                <p className="muted small">Heute kein Training im Plan – Ruhetag oder schon erledigt. <button className="btn sm" onClick={() => onTab("trainings")}>Zum Plan</button></p>
-              )}
+          {plan && <NextSession plan={plan} rides={rides} workouts={workouts} now={now} ftp={ftp} onPreview={(id) => { setPlanPreview(null); setPreview(id); }} onRide={onRideWorkout} onPlan={() => onTab("trainings")} />}
+          {onRidePlanned && <PlannedToday ftp={ftp} onPreview={(w) => { setPreview(null); setPlanPreview(w); }} onRide={onRidePlanned} onFree={() => onRideWorkout("free")} />}
+          {planRuns ? (
+            // Der Plan gibt den Tag vor – keine zweite, womoeglich widersprechende Empfehlung
+            <section className="panel home-other" aria-label="Etwas anderes fahren">
+              <span className="muted small">Lieber etwas anderes? Ab 60 % der geplanten Belastung zählt es am Trainingstag als Ersatz.</span>
+              <div className="row-btns">
+                <button className="btn sm" onClick={() => onTab("trainings")}>Anderes Training</button>
+                <button className="btn sm" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
+              </div>
+            </section>
+          ) : (
+            <section className="panel home-suggest">
+              <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? fmtForm(pmc.tsb) : "–"}</span></div>
+              <h3>{suggestion.headline}</h3>
+              {sw && <button className="hs-workout hs-preview" onClick={() => setPreview(sw.id)} title="Aufbau des Trainings ansehen"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}<span className="hs-more">Aufbau ›</span></button>}
+              <p className="muted small">{suggestion.reason}</p>
+              <div className="row-btns">
+                <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
+                <button className="btn" onClick={() => onTab("trainings")}>Anderes Training</button>
+                <button className="btn" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
+              </div>
             </section>
           )}
-          {onRidePlanned && <PlannedToday ftp={ftp} onPreview={(w) => { setPreview(null); setPlanPreview(w); }} onRide={onRidePlanned} onFree={() => onRideWorkout("free")} />}
-          <section className="panel home-suggest">
-            <div className="hs-head"><span className="dev-sub">Empfehlung für heute</span><span className="muted small">Form {pmc ? fmtForm(pmc.tsb) : "–"}</span></div>
-            <h3>{suggestion.headline}</h3>
-            {sw && <button className="hs-workout hs-preview" onClick={() => setPreview(sw.id)} title="Aufbau des Trainings ansehen"><b>{sw.name}</b>{swInfo && <span className="muted"> · {fmtDur(swInfo.durationSec)} · {Math.round(swInfo.tss)} TSS · {"🌶️".repeat(swInfo.chillies)}</span>}<span className="hs-more">Aufbau ›</span></button>}
-            <p className="muted small">{suggestion.reason}</p>
-            <div className="row-btns">
-              <button className="btn primary" onClick={() => onRideWorkout(suggestion.workoutId)}>▶ Los geht's</button>
-              <button className="btn" onClick={() => onTab("trainings")}>Anderes Training</button>
-              <button className="btn" onClick={() => onRideWorkout("free")}>Freies Fahren</button>
-            </div>
-          </section>
           <div className="home-pair">
             <section className="panel home-challenges" aria-label="Wochen-Challenges">
               <div className="hs-head"><span className="dev-sub">Wochen-Challenges</span><span className={`chip ${chDone === 3 ? "ok" : ""}`}>{chDone}/3{chDone === 3 ? " 🏅" : ""}</span></div>

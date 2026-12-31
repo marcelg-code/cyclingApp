@@ -95,6 +95,14 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
   (`core/statsSeries.ts` `pmcFromDays`, per Test gegen `pmcSeries` geprüft). Tippen zeigt die Werte eines Tages.
 - **Letzte Fahrten** (die drei neuesten, „Alle Fahrten ›“ führt zu „Ich“) und **Meine Statistik** (siehe unten).
 
+**Trainingsplan** (ab RideApp 1.15.0, ganz oben auf Home, solange ein Plan läuft): nächste Einheit mit Verlauf, Dauer und TSS, die Planwoche,
+„Danach im Plan“ und **Erinnern lassen**. Letzteres erzeugt im Handy-Browser eine Kalenderdatei (.ics) mit Uhrzeit und Vorlauf; der Server verschickt nichts.
+Dafür lädt RideApp Name und Wochen des Plans sowie je Einheit Datum, Art, Name, Dauer, TSS, Status und den Verlauf in % FTP hoch
+(laufende Woche und vier weitere). Keine Watt, keine FTP, keine Trainingstage oder Zeitlimits aus dem Plan-Finder. Nur du siehst das.
+Plan beendet = beim nächsten Abgleich entfernt.
+
+![Trainingsplan am Handy: nächste Einheit, danach, Erinnerung](images/community-web-plan.jpg)
+
 **Reiter „Ich“** – deine Fahrten und das Konto auf diesem Gerät:
 - **Meine Fahrten:** jede Kachel mit einem Zonen-Balken (Zeit in Z1–Z7), dazu Suche nach Name, Filter nach Indoor/Outdoor,
   Trainingsart, Dauer und Belastung (TSS) sowie Sortierung nach Datum, Dauer, TSS, IF, Strecke oder Ø Leistung. Filter bleiben

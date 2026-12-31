@@ -345,3 +345,24 @@ button.best-btn { cursor: pointer; }
 .best-btn b { font-family: var(--num); font-size: 1.05rem; font-weight: 600; }
 .best-btn b.is-top { color: var(--good); }
 .best-btn small { font-size: .74rem; }
+
+/* Home: naechste Einheit des Trainingsplans */
+.plan-card { border-color: #2f5f9a; }
+@media (min-width: 700px) { .plan-card { grid-column: 1 / -1; } }
+.plan-card .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+.np-title { display: grid; gap: 2px; } .np-title b { font-size: 1.3rem; }
+.np-next { display: grid; gap: 3px; background: var(--panel-2); border-radius: 10px; padding: 10px 12px; }
+.np-sketch { width: 100%; height: 46px; margin-top: 4px; display: block; }
+.np-sketch .f1 { fill: #8d99b3; } .np-sketch .f2 { fill: #3da5ff; } .np-sketch .f3 { fill: #33d17a; } .np-sketch .f4 { fill: #ffd166; } .np-sketch .f5 { fill: #ff9f43; } .np-sketch .f6 { fill: #ff5a5f; } .np-sketch .f7 { fill: #b36bff; }
+.np-catch { margin: 0; border-left: 3px solid #ffb347; padding-left: 10px; }
+.np-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.np-day { display: grid; justify-items: center; padding: 5px 0; background: #ffffff08; border: 1px solid transparent; border-radius: 8px; font-size: .75rem; }
+.np-day small { color: var(--muted); } .np-day i { font-style: normal; font-weight: 700; font-size: .95rem; min-height: 1.25em; }
+.np-day.now { border-color: var(--accent); } .np-day.now small { color: var(--text); font-weight: 700; }
+.np-day.s-done i, .np-day.s-replaced i { color: var(--good); } .np-day.s-today i { color: var(--accent); }
+.np-day.s-missed, .np-day.s-unknown, .np-day.s-free { color: var(--muted); } .np-day.s-free { background: none; }
+.np-more > summary { cursor: pointer; padding: 6px 0; font-size: .9rem; }
+.np-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .85rem; } .np-list li { display: flex; gap: 10px; } .np-list li > :first-child { flex: 0 0 5.2em; } .np-list b { display: block; } .np-list .grow { flex: 1; min-width: 0; }
+.np-cal { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .np-cal label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.np-cal input, .np-cal select { min-height: 40px; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--text); font: inherit; }
+.np-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .np-cal p { grid-column: 1 / -1; margin: 0; }

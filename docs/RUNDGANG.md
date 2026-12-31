@@ -32,6 +32,13 @@ Fitness, Ermüdung und Form stehen mit einer Nachkommastelle da, das Wochenziel 
 
 ![Home](images/home.jpg)
 
+**Trainingsplan aktiv?** Dann steht ganz oben, was als Nächstes kommt: *Heute*, *Morgen* oder der Wochentag, das Training mit Verlauf
+(Klick zeigt den Aufbau), die Planwoche Mo–So mit Status (✓ erledigt, ↺ ersetzt, – verpasst) und die Einheiten danach.
+Gestern verpasst und heute frei? Dann bietet RideApp das Nachholen an, außer morgen steht nach einem harten Training gleich das nächste harte an.
+**📅 Erinnern** lädt die nächsten Einheiten als Kalenderdatei mit Uhrzeit und Vorlauf. Solange der Plan läuft, ersetzt er die Empfehlung für heute.
+
+![Nächste Einheit im Trainingsplan](images/home-plan.jpg)
+
 **Woche**: Jede Säule ist ein Knopf – ein Klick öffnet die Fahrt des Tages, bei mehreren Fahrten klappt eine Liste auf. Heute ist
 gestrichelt umrandet.
 
@@ -343,6 +350,10 @@ die Fahrt (bei mehreren Fahrten erst eine kurze Liste); zurück geht es durch **
 an dieselbe Stelle, ohne Neuladen.
 
 ![Start am Handy](images/community-web-home.jpg)
+
+Läuft ein **Trainingsplan**, steht die nächste Einheit ganz oben, mit „Danach im Plan“ und **Erinnern lassen** (Kalenderdatei).
+
+![Trainingsplan am Handy](images/community-web-plan.jpg)
 
 ![Tag antippen und zurück wischen](images/community-web-navigation.jpg)
 

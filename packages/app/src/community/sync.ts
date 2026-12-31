@@ -1,4 +1,4 @@
-import { DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { WORKOUT_LIBRARY, isValidPlan, planDigest, DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, getStreams, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -154,7 +154,8 @@ export const forgetStatsUpload = () => { try { localStorage.removeItem(STATS_SIG
  */
 export async function syncStats(rides: RideRecord[], profile: UserProfile, st: CommunityStatus): Promise<boolean> {
   if (!st.joined || !st.settings.shareDetails) return false;
-  const s = personalStats(rides, profile);
+  const now = Date.now();
+  const s = personalStats(rides, profile, now, isValidPlan(profile.plan) ? planDigest(profile.plan, rides, WORKOUT_LIBRARY, now) : null);
   const sig = detailSig(s);
   let last: { sig?: string; url?: string; at?: number } = {};
   try { last = JSON.parse(localStorage.getItem(STATS_SIG_KEY) ?? "{}"); } catch { /* neu */ }
@@ -162,6 +163,13 @@ export async function syncStats(rides: RideRecord[], profile: UserProfile, st: C
   await desktopApi.communityPutStats(s);
   try { localStorage.setItem(STATS_SIG_KEY, JSON.stringify({ sig, url: st.url, at: Date.now() })); } catch { /* egal */ }
   return true;
+}
+
+/** Nur die Statistik abgleichen (Trainingsplan gestartet, angepasst oder beendet; neuer Tag) – leise, ohne Fahrten und Erfolge. */
+export async function syncStatsNow(getProfile: () => UserProfile): Promise<boolean> {
+  if (!isDesktop()) return false;
+  if (running) await running; // ein laufender Abgleich koennte sonst einen aelteren Stand danach schreiben
+  return syncStats(await db.rides.toArray(), getProfile(), await desktopApi.communityStatus());
 }
 
 /** Eine Fahrt teilen (auch aeltere, manuell aus dem Tagebuch). */

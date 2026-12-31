@@ -1,3 +1,5 @@
+import { FOCUS_LABEL, KIND_LABEL, PLAN_TEMPLATES, WORKOUT_LIBRARY, createPlan, planDigest } from "../../packages/core/src/index";
+import { PLAN_FOCUS, PLAN_KINDS } from "../src/app";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -175,6 +177,22 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     expect((await bests(best({ r: "../x" }))).status).toBe(400);
     expect((await bests(best(), [], 90_000)).status).toBe(400);
     expect((await bests(best(), new Array(41).fill(best()))).status).toBe(400);
+    // v4: naechste Einheiten des Trainingsplans – jede Vorlage der App passt durch die Pruefung
+    const putPlan = (plan: unknown) => putS(a.token, { ...stats(), plan });
+    const sess = (o: object = {}) => ({ d: "2027-01-05", k: "vo2", n: "VO2max 5×4", min: 65, tss: 80, s: "open", p: [50, 110, 50], ...o });
+    const plan = (o: object = {}) => ({ name: "FTP steigern", icon: "📈", start: "2027-01-04", upTo: "2027-02-07", focus: ["build", "recovery"], sessions: [sess()], ...o });
+    expect((await putPlan(plan({ ftpAtStart: 250, sessions: [sess({ rideId: "x", watts: 300 })] }))).status).toBe(200);
+    expect((await call("/web/api/stats", { cookie: ca })).body.stats.plan).toEqual(plan());
+    expect((await call("/web/api/stats", { cookie: cb })).body.stats).toBeNull();
+    for (const bad of [null, "x", plan({ focus: [] }), plan({ focus: ["egal"] }), plan({ start: "2027-02-31" }), plan({ start: "9999-01-01" }), plan({ name: "x".repeat(81) }), plan({ sessions: new Array(43).fill(sess()) }),
+      plan({ sessions: [sess({ k: "constructor" })] }), plan({ sessions: [sess({ s: "egal" })] }), plan({ sessions: [sess({ p: new Array(49).fill(50) })] }), plan({ sessions: [sess({ p: [-1] })] }), plan({ sessions: [sess({ min: 5000 })] })])
+      expect((await putPlan(bad)).status, JSON.stringify(bad)?.slice(0, 80)).toBe(400);
+    expect([...PLAN_KINDS].sort()).toEqual(Object.keys(KIND_LABEL).sort());
+    expect([...PLAN_FOCUS].sort()).toEqual(Object.keys(FOCUS_LABEL).sort());
+    for (const t of PLAN_TEMPLATES) {
+      const made = createPlan({ id: "p", template: t, level: t.levels[0]!, daysPerWeek: 7, weeks: 16, start: now, ftp: 250, lib: WORKOUT_LIBRARY });
+      expect((await putPlan(planDigest(made, [], WORKOUT_LIBRARY))).status, t.id).toBe(200);
+    }
     // grosse Historie (≈ 15 Jahre) passt, mehr nicht
     const many = Array.from({ length: 5500 }, (_, i) => ({ d: `20${String(10 + Math.floor(i / 366)).padStart(2, "0")}-01-01`, k: i % 2 ? "i" : "o", n: 1, sec: 3600, km: 30.5, hm: 300, kj: 700, tss: 65, z: [1200, 1200, 600, 300, 180, 60, 60] }));
     expect((await putS(a.token, stats(many))).status).toBe(200);

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, detectEfforts, funUnit, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
-import { deleteRide, getStreams, workoutById, type UnpackedStreams } from "../db";
+import { deleteRide, getStreams, setRideBike, workoutById, type UnpackedStreams } from "../db";
 import { CategoryBadge, ConfirmButton, Kpi, ZoneDistribution } from "../components/ui";
 import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
@@ -20,6 +20,21 @@ import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, 
 import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void }
+
+/** Rad der Fahrt waehlen – zaehlt dann in der Garage (Kilometer, Stunden, Wartung). */
+function RideBike({ ride, profile }: { ride: RideRecord; profile: UserProfile }) {
+  const bikes = garage(profile), id = ride.bike?.id ?? "";
+  const gone = ride.bike && !bikes.some((b) => b.id === id) ? ride.bike : null;
+  return (
+    <label className="chip ride-bike" title="Zählt in der Garage: Kilometer, Stunden und Wartung">
+      🚲 <select aria-label="Rad dieser Fahrt" value={id} onChange={(e) => { const b = bikes.find((x) => x.id === e.target.value); if (b || !e.target.value) void setRideBike(ride.id, b ?? null); }}>
+        <option value="">Kein Rad zugeordnet</option>
+        {bikes.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        {gone && <option value={gone.id}>{gone.name} (nicht mehr in der Garage)</option>}
+      </select>
+    </label>
+  );
+}
 
 export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRide }: Props) {
   const [routeErr, setRouteErr] = useState<string | null>(null);
@@ -86,6 +101,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
         {ride.route && <span className="chip">⛰ {ride.route.name}</span>}
         {ride.source === "import" && <span className="chip" title="Aus Zwift importiert (FIT) – Werte wie von Zwift aufgezeichnet">🖥️ {ride.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}
         {ride.source === "outdoor" && <span className="chip" title="Outdoor-Fahrt">🌍 Outdoor{ride.outdoor?.device ? ` · ${ride.outdoor.device}` : ""}{ride.outdoor?.powerEstimated ? " · Leistung geschätzt" : ""}</span>}
+        {ride.source !== "demo" && <RideBike ride={ride} profile={profile} />}
         <span className="muted reason">{ride.categoryReason}</span>
           </div>
         </div>

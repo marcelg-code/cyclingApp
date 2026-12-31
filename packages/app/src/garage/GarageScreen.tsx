@@ -70,7 +70,7 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
   const due = service.filter((x) => x.state === "due").length;
   const look = bikeLook(sel);
   const nextUnlock = TYPES.find((t) => !ok(t));
-  const unassigned = useMemo(() => rides.filter((r) => !r.bike && r.source === "live").length, [rides]);
+  const unassigned = useMemo(() => rides.filter((r) => !r.bike && r.source !== "demo").length, [rides]);
 
   return (
     <div className="garage" style={{ ["--bk" as string]: look.frame, ["--bk2" as string]: look.accent } as CSSProperties}>
@@ -275,7 +275,7 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
                 );
               })}
             </ul>
-            <p className="muted small">Zählt die Fahrten mit diesem Rad (ab Version 1.13){unassigned > 0 ? ` – ${unassigned} ältere Fahrt${unassigned > 1 ? "en sind" : " ist"} keinem Rad zugeordnet` : ""}. Auf dem KICKR Core verschleißt kein Hinterreifen.</p>
+            <p className="muted small">Zählt die Fahrten mit diesem Rad{unassigned > 0 ? ` – ${unassigned} Fahrt${unassigned > 1 ? "en sind" : " ist"} keinem Rad zugeordnet (nachtragen: Tagebuch → Fahrt öffnen → 🚲)` : ""}. Auf dem KICKR Core verschleißt kein Hinterreifen.</p>
           </section>
         </div>
       </div>

@@ -145,6 +145,8 @@ Sport, Pro, Elite). Darunter steht das gewählte Rad im **Showroom**: auf einer 
 **Spielwerten** von 0 bis 100 (Aero = CdA, Klettern = Tempo bei 7 %, Rollen = Crr, Antritt = 0 → 30 km/h). Die Werte kommen
 direkt aus dem Fahrmodell, nichts ist ausgedacht. Daneben stehen der **Kilometerzähler** (km, Stunden, Fahrten, längste Fahrt)
 und ein Hinweis, wenn eine Wartung fällig ist.
+Neue Indoor-Fahrten zählen automatisch für das aktive Rad. Outdoor-, importierte und ältere Fahrten ordnest du im Tagebuch über das
+Feld **🚲 Rad** zu.
 
 Räder mit Typ, Gewicht, Laufrädern, Reifen, Sitzposition und Antrieb – das Fahrmodell zeigt sofort, was das an Tempo bringt.
 Neue Radtypen kommen mit den Levels (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40).

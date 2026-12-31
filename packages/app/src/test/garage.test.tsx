@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceManager } from "@rideapp/devices";
 import { App } from "../App";
-import { db } from "../db";
-import { activeBike } from "@rideapp/core";
+import { db, saveRide } from "../db";
+import { RideDetail } from "../diary/RideDetail";
+import { useRides } from "../useLive";
+import { WORKOUT_LIBRARY, activeBike, bikeOdometer, newBike, simulateWorkout } from "@rideapp/core";
 import { GarageScreen } from "../garage/GarageScreen";
 import { loadProfile } from "../profileStore";
 
@@ -106,7 +108,7 @@ describe("Garage", () => {
     const odo = screen.getByLabelText("Kilometerzähler").textContent!;
     expect(odo).toMatch(/310\s*km/);
     expect(odo).toMatch(/Fahrten2/);
-    expect(screen.getByText(/1 ältere Fahrt ist keinem Rad zugeordnet/)).toBeTruthy();
+    expect(screen.getByText(/1 Fahrt ist keinem Rad zugeordnet/)).toBeTruthy();
     // Spielwerte als Meter
     expect(screen.getByRole("meter", { name: "Aero" }).getAttribute("aria-valuenow")).toMatch(/^\d+$/);
     // Kette oelen (300 km) ist faellig -> Erledigt setzt den Zaehlerstand
@@ -127,5 +129,24 @@ describe("Garage", () => {
     // Duell gegen die Zeitfahr-Vorlage: das Stadtrad verliert
     fireEvent.change(screen.getByLabelText("Gegner im Duell"), { target: { value: "type:tt" } });
     expect(screen.getByRole("status").textContent).toMatch(/Vorlage: Zeitfahrrad gewinnt mit/);
+  });
+
+  it("Rad einer älteren Fahrt im Tagebuch nachtragen, ändern und entfernen", async () => {
+    const profile = { ...loadProfile(), bikes: [newBike("road", "bike-1", "Renner"), newBike("gravel", "bike-2", "Gravel")], activeBikeId: "bike-1" };
+    const w = WORKOUT_LIBRARY[0]!;
+    const rec = await saveRide({ streams: simulateWorkout(w, { ftp: 250, maxHr: 190, rand: () => 0.5, durationSec: 600 }), startedAt: Date.now(), profile, workout: w });
+    await db.rides.where("id").equals(rec.id).modify((r) => { delete r.bike; }); // wie vor Version 1.13
+    const Harness = () => { const rides = useRides(), r = rides[0]; return r ? <RideDetail ride={r} rides={rides} profile={profile} onBack={() => {}} /> : null; };
+    render(<Harness />);
+    const select = await screen.findByLabelText("Rad dieser Fahrt") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    const pick = async (id: string) => { fireEvent.change(select, { target: { value: id } }); await waitFor(() => expect(select.value).toBe(id)); return db.rides.toArray(); };
+    let rides = await pick("bike-2");
+    expect(rides[0]!.bike).toEqual({ id: "bike-2", name: "Gravel" });
+    expect(bikeOdometer(profile.bikes[1]!, rides).km).toBeCloseTo(rec.summary.distanceKm);
+    rides = await pick("bike-1");
+    expect(bikeOdometer(profile.bikes[1]!, rides).rides).toBe(0);
+    rides = await pick("");
+    expect("bike" in rides[0]!).toBe(false);
   });
 });

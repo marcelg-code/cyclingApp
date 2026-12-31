@@ -104,6 +104,11 @@ export async function saveRide(i: { streams: RideStreams; startedAt: number; pro
   return rec;
 }
 
+/** Rad einer Fahrt nachtragen oder aendern (Kilometerzaehler und Wartung der Garage). null = keinem Rad zugeordnet. */
+export async function setRideBike(rideId: string, bike: { id: string; name: string } | null): Promise<void> {
+  await db.rides.where("id").equals(rideId).modify((r) => { if (bike) r.bike = { id: bike.id, name: bike.name }; else delete r.bike; });
+}
+
 export async function listRides(): Promise<RideRecord[]> {
   return db.rides.orderBy("startedAt").reverse().toArray();
 }

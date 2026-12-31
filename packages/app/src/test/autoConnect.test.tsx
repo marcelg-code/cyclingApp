@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { DeviceManager, FtmsTrainer, HeartRateSensor, ZwiftController, rememberDevice, type DeviceInfo } from "@rideapp/devices";
-import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, WATCH_RENEW_MS, useAutoReconnect } from "../components/DeviceHub";
+import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, SEARCH_SHOW_MS, WATCH_RENEW_MS, DeviceHub, useAutoReconnect } from "../components/DeviceHub";
 
 /** Nachgebautes Bluetooth-Geraet mit Werbepaketen (watchAdvertisements) */
 class FakeBtDevice extends EventTarget {
@@ -95,6 +95,25 @@ describe("Bekannte Geräte ohne Klick verbinden", () => {
     expect(watch.watchAdvertisements.mock.calls.length).toBe(before + 1);
     await act(async () => { send(watch); await vi.advanceTimersByTimeAsync(1); });
     expect(connects.at(-1)).toEqual({ kind: "hr", id: "bt-hr" });
+  });
+
+  it("Statuspunkte: blau blinkend beim Suchen, orange wenn nichts gefunden wird, blau wenn verbunden", async () => {
+    const manager = new DeviceManager();
+    const hub = () => <DeviceHub manager={manager} devices={manager.list().map((d) => ({ ...d }))} />;
+    const { container, rerender } = render(hub());
+    const dots = () => [...container.querySelectorAll(".conn-dots i")].map((i) => i.className);
+    const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); rerender(hub()); };
+    await wait(1100);
+    expect(dots()).toEqual(["seek", "off", "seek"]); // Steuerung: kein bekanntes Geraet
+    await wait(START_FALLBACK_MS + 1000); // Direktversuch schlug fehl: blinkt weiter, springt nicht hin und her
+    expect(dots()).toEqual(["seek", "off", "seek"]);
+    await wait(SEARCH_SHOW_MS);
+    expect(dots()).toEqual(["off", "off", "off"]);
+    expect(kickr.watching).toBe(1); // lauscht im Hintergrund weiter
+    result = "connected";
+    await act(async () => { kickr.advertise(); });
+    await wait(1);
+    expect(dots()).toEqual(["on", "off", "off"]);
   });
 
   it("ohne watchAdvertisements beim Start einmal direkt verbinden", async () => {

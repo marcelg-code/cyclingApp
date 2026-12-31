@@ -41,7 +41,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Trainings aus TrainingPeaks & Co.**: Dateien als ZWO, MRC oder ERG importieren (Watt werden in % FTP umgerechnet); mit intervals.icu
   erscheint die **geplante Einheit des Tages** auf Home – auch aus TrainingPeaks, wenn dessen Kalender mit intervals.icu verbunden ist
   (die offizielle TrainingPeaks-API gibt es nur für Partnerfirmen) – mit einem Klick zum Fahren ([docs/TRAINING.md](docs/TRAINING.md))
-- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind (meist nach etwa einer Sekunde; bis dahin „sucht …“); **‹ Zurück** oben links (auch Alt+← und Maus-Zurück)
+- Verbindungs-Symbol oben rechts (neben der Garage) mit Status für Trainer, Steuerung und Herzfrequenz – bekannte Geräte verbinden sich ohne Klick, sobald sie eingeschaltet sind (meist nach etwa einer Sekunde; bis dahin blinkt der Punkt blau); **‹ Zurück** oben links (auch Alt+← und Maus-Zurück)
 - **Zwift Click (auch v2) / Play / Ride** wie in Zwift (Play: beide Seiten – links runterschalten + Pfeile, rechts hochschalten + A/B/Y/Z): schalten = schwerer/leichter (Intensität ±1 %, groß ±5 %, virtuelle Gänge im Strecken-Modus),
   A/B/Y/Z für Start, Weiter, nächster Block (Y 5 s halten – kein versehentliches Überspringen), Watt-Lock (Z) – frei belegbar ([docs/CONTROLLER.md](docs/CONTROLLER.md))
 - **Watt-Lock** in der freien Fahrt: feste Watt wie im Training, ohne Workout. Einschalten mit Hoch + Runter gemeinsam 3 s halten (Controller oder ↑+↓),
@@ -140,7 +140,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-679 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+680 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle, Protokoll-Erkennung FTMS/FE-C/Wahoo/Cycling Power), Fahrbild ohne Nachhängen,
 Befehle mit Halten/Wiederholung/Watt-Lock-Kombination, ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht

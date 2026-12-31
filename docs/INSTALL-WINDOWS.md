@@ -33,7 +33,7 @@ Erneuter Doppelklick, während RideApp läuft, öffnet einfach ein weiteres Fens
 
 ## 3. Geräte koppeln
 Oben rechts sitzt neben dem Fahrrad (Garage) das **Verbindungs-Symbol**. Die drei Punkte darunter zeigen
-Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. keine Daten. Klick öffnet das Verbindungsmenü.
+Trainer · Steuerung · Herzfrequenz – blau = verbunden, blau blinkend = sucht, orange = fehlt bzw. keine Daten. Klick öffnet das Verbindungsmenü.
 1. Zwift, die Wahoo-App und andere Trainings-Apps schließen (der KICKR erlaubt nur wenige Verbindungen).
 2. **Trainer** → *Trainer suchen* → Trainer (z. B. KICKR) im Browser-Dialog auswählen. Welche Geräte gehen: [GERAETE.md](GERAETE.md).
 3. **Herzfrequenz**: auf der Garmin-Uhr *Herzfrequenz übertragen* (Broadcast) starten → *HF-Sensor / Uhr suchen*.
@@ -41,8 +41,8 @@ Trainer · Steuerung · Herzfrequenz – blau = verbunden, orange = fehlt bzw. k
    Zwift Click/Ride nur ein Platz. Details: [CONTROLLER.md](CONTROLLER.md).
 
 Bekannte Geräte verbinden sich beim nächsten Start automatisch – ohne Klick, sobald sie eingeschaltet sind: RideApp lauscht
-sofort auf ihr Signal, ein eingeschaltetes Gerät verbindet meist nach etwa einer Sekunde. Solange RideApp wartet, steht am
-Verbindungs-Symbol „sucht…“ und im Menü z. B. „sucht KICKR CORE – antreten“ – dann einfach antreten bzw. an der Uhr „HF übertragen“
+sofort auf ihr Signal, ein eingeschaltetes Gerät verbindet meist nach etwa einer Sekunde. Solange RideApp sucht, **blinkt der
+Punkt des Geräts blau** (durchgehend blau = verbunden, nach 30 s ohne Fund wieder orange – gelauscht wird weiter), im Menü steht z. B. „sucht KICKR CORE – antreten“ – dann einfach antreten bzw. an der Uhr „HF übertragen“
 starten, kein Klick nötig. Schlägt ein Versuch fehl, lauscht RideApp nach wenigen Sekunden erneut. Ein Gerät, das du mit *Trennen* abmeldest, bleibt bis zum nächsten *Verbinden* getrennt.
 Zum Ausprobieren ohne Rad gibt es im Menü je einen Simulator.
 

@@ -69,15 +69,18 @@ export const RETRY_COOLDOWN_MS = 4_000;
  */
 export const WATCH_RENEW_MS = 8_000;
 
-/** Ein bekanntes Geraet, auf das gerade gewartet wird (es ist noch aus oder sendet noch nicht). */
-export interface WaitingDevice { role: DeviceRole; name: string }
+/** So lange blinkt der Punkt als „sucht“. Danach gilt das Geraet als nicht gefunden (orange); im Hintergrund wird weiter gelauscht. */
+export const SEARCH_SHOW_MS = 30_000;
+
+/** Ein bekanntes Geraet, auf das gerade gewartet wird (es ist noch aus oder sendet noch nicht). since = Beginn der Suche. */
+export interface WaitingDevice { role: DeviceRole; name: string; since: number }
 
 /**
  * Bekannte, im Browser freigegebene Geraete ohne Klick verbinden – sofort beim Start und laufend:
  * Kann der Browser Werbepakete beobachten (watchAdvertisements), wird verbunden, sobald das Geraet sendet
  * (Trainer antreten, Uhr „HF übertragen“, Controller drücken) – ist es schon an, nach etwa einer Sekunde.
  * Ohne Beobachten einmal direkt verbinden. Vom Nutzer getrennte Geraete bleiben getrennt.
- * Rueckgabe: Geraete, nach denen gerade gesucht wird (fuer „sucht …“ im Verbindungsmenue).
+ * Rueckgabe: Geraete, nach denen gerade gesucht wird (fuer den blinkenden Punkt); bleibt ueber Fehlversuche hinweg bestehen.
  */
 export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
   const [waiting, setWaiting] = useState<WaitingDevice[]>([]);
@@ -87,8 +90,12 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
     const watches = new Map<string, { ac: AbortController; role: DeviceRole; name: string; c: Candidate }>();
     const cooldown = new Map<string, number>();
     const advertised = new Set<string>();
-    const publish = () => { if (!cancelled) setWaiting([...watches.values()].map(({ role, name }) => ({ role, name }))); };
-    const stopWatch = (id: string) => { const w = watches.get(id); if (!w) return; watches.delete(id); w.ac.abort(); publish(); };
+    const searching = new Map<string, WaitingDevice>();
+    const attempting = new Set<string>();
+    const publish = () => { if (!cancelled) setWaiting([...searching.values()]); };
+    const stopWatch = (id: string) => { const w = watches.get(id); if (!w) return; watches.delete(id); w.ac.abort(); };
+    /** Suche beendet: verbunden, Platz belegt oder vom Nutzer getrennt */
+    const endSearch = (id: string) => { stopWatch(id); if (searching.delete(id)) publish(); };
 
     /** Kandidaten: je Geraet „ist sein Platz frei?“ und „jetzt verbinden“ */
     const candidates = async () => {
@@ -113,8 +120,11 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
     /** Verbinden; klappt es nicht, kurz Pause und dann gleich wieder beobachten (nicht erst beim naechsten Takt) */
     const attempt = (c: Candidate) => {
       stopWatch(c.device.id);
+      attempting.add(c.device.id);
       void c.go().catch(() => {}).finally(() => {
-        if (cancelled || !c.free()) return;
+        attempting.delete(c.device.id);
+        if (cancelled) return;
+        if (!c.free()) return endSearch(c.device.id);
         cooldown.set(c.device.id, Date.now() + RETRY_COOLDOWN_MS);
         setTimeout(() => void tick(false), RETRY_COOLDOWN_MS + 50);
       });
@@ -154,12 +164,13 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
       if (cancelled) return;
       for (const c of list) {
         const id = c.device.id;
-        if (!c.free() || manualOff.has(id)) { stopWatch(id); continue; }
+        if (attempting.has(id)) continue;
+        if (!c.free() || manualOff.has(id)) { endSearch(id); continue; }
         if (watches.has(id) || (cooldown.get(id) ?? 0) > Date.now()) continue;
         if (typeof c.device.watchAdvertisements !== "function") { if (first) attempt(c); continue; } // ohne Beobachten: einmal direkt
         // auf Werbepakete warten: ist das Geraet an, kommt das erste nach ~1 s → sofort verbinden (kein Blindversuch, kein Flackern)
         arm(c);
-        publish();
+        if (!searching.has(id)) { searching.set(id, { role: c.role, name: c.name, since: Date.now() }); publish(); }
         if (first) {
           // Rueckfall: kam beim Start nichts an, einmal direkt verbinden
           setTimeout(() => { if (!cancelled && watches.has(id) && !advertised.has(id) && c.free() && !manualOff.has(id)) attempt(c); }, START_FALLBACK_MS);
@@ -177,13 +188,17 @@ export function useAutoReconnect(manager: DeviceManager): WaitingDevice[] {
 }
 
 type Section = "trainer" | "controller" | "heartRate";
-/** search = bekanntes Geraet ist noch aus, die App wartet auf sein Signal */
-type Status = "on" | "busy" | "search" | "off";
+/**
+ * on = verbunden (blau) · seek = sucht oder verbindet (blau blinkend) · stale = verbunden, aber keine Daten (orange blinkend) · off = orange.
+ * Die Namen sind CSS-Klassen: nicht „search“ verwenden, das ist der Stil der Suchfelder.
+ */
+type Status = "on" | "seek" | "stale" | "off";
+const STATUS_TEXT: Record<Status, string> = { on: "verbunden", seek: "sucht", stale: "keine Daten", off: "nicht verbunden" };
 const BUSY = ["connecting", "scanning", "reconnecting"];
 
 /**
  * Verbindungen: dezentes Symbol in der Kopfleiste (neben der Garage) mit drei Statuspunkten
- * (Trainer, Steuerung, HF – blau verbunden, orange fehlt/verbindet). Klick oeffnet das Verbindungsmenue.
+ * (Trainer, Steuerung, HF – blau verbunden, blau blinkend sucht, orange fehlt). Klick oeffnet das Verbindungsmenue.
  */
 export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; devices: DeviceInfo[]; bus?: CommandBus }) {
   const [menu, setMenu] = useState(false);
@@ -228,20 +243,21 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
 
   const status = (d: DeviceInfo | null, checkStale: boolean): { st: Status; stale: boolean } => {
     const stale = checkStale && d?.state === "connected" && isStale(d.lastSeen, now);
-    return { stale, st: stale ? "busy" : d?.state === "connected" ? "on" : d && BUSY.includes(d.state) ? "busy" : "off" };
+    return { stale, st: stale ? "stale" : d?.state === "connected" ? "on" : d && BUSY.includes(d.state) ? "seek" : "off" };
   };
-  // Wartet die App auf ein bekanntes Geraet, steht statt „nicht verbunden“ „sucht …“ da
-  const searching = (s: { st: Status; stale: boolean }, role: DeviceRole) => (s.st === "off" && waitingFor(role) ? { ...s, st: "search" as Status } : s);
+  // Bekanntes Geraet wird gesucht: eine Zeit lang blinken, danach wieder orange (nicht gefunden)
+  const seeks = (role: DeviceRole) => waiting.some((w) => w.role === role && now - w.since < SEARCH_SHOW_MS);
+  const searching = (s: { st: Status; stale: boolean }, role: DeviceRole) => (s.st === "off" && seeks(role) ? { ...s, st: "seek" as Status } : s);
   const tr = searching(status(trainer, true), "trainer"), hs = searching(status(hr, true), "heartRate");
-  const cs: Status = ctrlOn.length ? "on" : ctrls.some((d) => BUSY.includes(d.state)) ? "busy" : waitingFor("controller") ? "search" : "off";
+  const cs: Status = ctrlOn.length ? "on" : ctrls.some((d) => BUSY.includes(d.state)) || seeks("controller") ? "seek" : "off";
   const realCtrlOn = ctrlOn.filter((d) => !d.id.startsWith("sim-"));
   const ctrlText = realCtrlOn.length === 2 ? "links + rechts verbunden"
-    : realCtrlOn.length === 1 ? `${realCtrlOn[0]!.name}` : ctrlOn.length ? ctrlOn[0]!.name : cs === "busy" ? "verbindet…"
-    : cs === "search" ? `sucht ${waitingFor("controller")!.name} – Taste drücken` : "Tastatur";
+    : realCtrlOn.length === 1 ? `${realCtrlOn[0]!.name}` : ctrlOn.length ? ctrlOn[0]!.name : ctrls.some((d) => BUSY.includes(d.state)) ? "verbindet…"
+    : cs === "seek" ? `sucht ${waitingFor("controller")!.name} – Taste drücken` : "Tastatur";
 
   const row = (sec: Section, icon: ReactNode, label: string, st: Status, sub: string, value: string | null) => (
     <button className={`dev-pill ${st} ${open === sec ? "open" : ""}`} onClick={() => setOpen(open === sec ? null : sec)}
-      aria-expanded={open === sec} aria-label={`${label}: ${st === "on" ? "verbunden" : st === "busy" ? "verbindet" : st === "search" ? "sucht" : "nicht verbunden"}`}>
+      aria-expanded={open === sec} aria-label={`${label}: ${STATUS_TEXT[st]}`}>
       <span className="dp-icon">{icon}</span>
       <span className="dp-text"><b>{label}</b><small>{sub}</small></span>
       {value && st === "on" && <span className="dp-val">{value}</span>}
@@ -249,8 +265,8 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
     </button>
   );
   const sub = (d: DeviceInfo | null, s: { st: Status; stale: boolean }, fallback: string, role: DeviceRole, wake: string) =>
-    s.stale ? "keine Daten > 3 s" : s.st === "on" ? d!.name : s.st === "busy" ? (d!.state === "reconnecting" ? "verbindet neu…" : "verbindet…")
-      : s.st === "search" ? `sucht ${waitingFor(role)!.name} – ${wake}` : fallback;
+    s.stale ? "keine Daten > 3 s" : s.st === "on" ? d!.name : d && BUSY.includes(d.state) ? (d.state === "reconnecting" ? "verbindet neu…" : "verbindet…")
+      : s.st === "seek" ? `sucht ${waitingFor(role)!.name} – ${wake}` : waitingFor(role) ? `nicht gefunden – ${wake}` : fallback;
   const searchNames = [...new Set(waiting.map((w) => w.name))];
 
   const missing = [tr.st !== "on" && "Trainer", hs.st !== "on" && "Herzfrequenz"].filter(Boolean).join(", ");
@@ -260,7 +276,6 @@ export function DeviceHub({ manager, devices, bus }: { manager: DeviceManager; d
         aria-label={`Verbindungen öffnen${missing ? ` – nicht verbunden: ${missing}` : ""}`}
         title={searchNames.length ? `Sucht bekannte Geräte: ${searchNames.join(", ")} – einschalten, dann verbindet RideApp von selbst` : "Verbindungen (Trainer, Steuerung, Herzfrequenz)"}>
         <IconLink />
-        {searchNames.length > 0 && !menu && <span className="conn-search" aria-hidden>sucht…</span>}
         <span className="conn-dots" aria-hidden><i className={tr.st} /><i className={cs} /><i className={hs.st} /></span>
       </button>
       {menu && (

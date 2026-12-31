@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortTrend, bestEffortsAllTime, bestEffortsLastDays, ftpFrom20Min, relChange,
+  bestEffortTrend, bestEffortsAllTime, bestEffortsLastDays, effortWindows, ftpFrom20Min, relChange,
   type BestEffort, type BestTable, type RideRecord,
 } from "@rideapp/core";
 import { Segmented } from "../components/ui";
@@ -39,7 +39,8 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
   const sel: BestTable = win === "30" ? t.d30 : win === "90" ? t.d90 : t.d180;
   const then = useMemo(() => (Number.isFinite(cmpTime) ? bestEffortsLastDays(rides, days, cmpTime) : {}), [rides, days, cmpTime]) as BestTable;
 
-  const curve = EFFORT_WINDOWS.map((w) => ({
+  const windows = useMemo(() => effortWindows(rides), [rides]);
+  const curve = windows.map((w) => ({
     label: windowLabel(w),
     now: sel[w]?.watts, then: then[w]?.watts, all: t.all[w]?.watts,
   })).filter((r) => r.now !== undefined || r.then !== undefined || r.all !== undefined);
@@ -77,7 +78,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
         </label>
       </div>
       <p className="muted small">
-        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie. Gezählt werden nur Indoor-Fahrten (gemessen am Trainer), keine Outdoor-Fahrten.
+        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie. Gezählt werden Indoor-Fahrten (gemessen am Trainer) und Outdoor-Fahrten mit einem Rad, für das in der Garage ein Leistungsmesser eingeschaltet ist. Nach Fahrten ab 2 Stunden kommen 120 min und weitere 30-min-Schritte dazu.
       </p>
 
       <div className="table-wrap">
@@ -94,7 +95,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
             </tr>
           </thead>
           <tbody>
-            {EFFORT_WINDOWS.map((w) => {
+            {windows.map((w) => {
               const d = relChange(sel[w]?.watts, then[w]?.watts);
               return (
                 <tr key={w}>

@@ -1,3 +1,4 @@
+import type { Bike } from "./bike";
 import { classifyRide, type RideCategory } from "./classify";
 import { sweatDrops } from "./gamification";
 import { summarizeRide, targetCompliance, type RideSnapshot, type RideStreams, type RideSummary } from "./ride";
@@ -25,7 +26,8 @@ export interface RideRecord {
   /** Herkunft ausserhalb der App (z.B. Wahoo-Workout-ID) – verhindert doppelte Importe */
   external?: { kind: string; id: string };
   /** Outdoor: Geraet und ob die Leistung geschaetzt wurde */
-  outdoor?: { device?: string; powerEstimated: boolean };
+  /** powerEstimated = keine Leistung in der Datei; powerMeter = gemessen und Rad mit Leistungsmesser (zaehlt fuer Bestwerte) */
+  outdoor?: { device?: string; powerEstimated: boolean; powerMeter?: boolean };
   /** Virtuelle Strecke, auf der gefahren wurde */
   route?: { id: string; name: string };
   /** Rad aus der Garage, mit dem gefahren wurde (Kilometerzaehler, Wartung) */
@@ -45,9 +47,19 @@ export interface UploadState {
 /** Echte Fahrt: weder Demo-Daten noch mit dem Simulator gefahren (zaehlt fuer Erfolge, Teilen, Upload, Plan). */
 export const isRealRide = (r: Pick<RideRecord, "source" | "simulated">) => r.source !== "demo" && !r.simulated;
 
-/** Zaehlt fuer Bestwerte (Mean-Max): nur Indoor-Fahrten – dort misst der Trainer. Outdoor-Leistung ist geschaetzt
- *  bzw. mit anderem Messgeraet und Bedingungen nicht vergleichbar. Zwift-Importe sind indoor gemessen und zaehlen. */
-export const countsForBests = (r: Pick<RideRecord, "source">) => r.source !== "outdoor";
+/**
+ * Zaehlt fuer Bestwerte (Mean-Max): Indoor-Fahrten (dort misst der Trainer, auch Zwift-Importe) und Outdoor-Fahrten mit gemessener
+ * Leistung, wenn das Rad der Fahrt in der Garage als „mit Leistungsmesser“ markiert ist. Geschaetzte Leistung zaehlt nie.
+ */
+export const countsForBests = (r: Pick<RideRecord, "source" | "outdoor">) =>
+  r.source !== "outdoor" || (r.outdoor?.powerMeter === true && r.outdoor.powerEstimated === false);
+
+/** Soll-Zustand von outdoor.powerMeter: gemessene Leistung in der Datei + Rad mit Leistungsmesser. Geloeschtes Rad: bleibt wie gespeichert. */
+export function hasPowerMeter(r: Pick<RideRecord, "source" | "outdoor" | "bike">, bikes: readonly Pick<Bike, "id" | "powerMeter">[]): boolean {
+  if (r.source !== "outdoor" || r.outdoor?.powerEstimated !== false || !r.bike) return false;
+  const b = bikes.find((x) => x.id === r.bike!.id);
+  return b ? b.powerMeter === true : r.outdoor.powerMeter === true;
+}
 
 /** "all" = Gesamt (erste Fahrt bis heute), siehe allTimeRange */
 export type Period = "week" | "month" | "year" | "all";
@@ -165,9 +177,9 @@ export function aggregateRides(rides: RideRecord[], range: PeriodRange): PeriodS
     const c = (res.categories[r.category] ??= { rides: 0, durationSec: 0 });
     c.rides++;
     c.durationSec += s.durationSec;
-    if (countsForBests(r)) for (const [w, v] of Object.entries(s.bestEfforts)) {
+    for (const [w, v] of Object.entries(s.bestEfforts)) {
       const k = Number(w);
-      if (v !== null && (res.bestEfforts[k] ?? 0) < v) res.bestEfforts[k] = v;
+      if (v !== null && countsForBests(r) && (res.bestEfforts[k] ?? 0) < v) res.bestEfforts[k] = v;
     }
     const b = bucketOf(r.startedAt);
     if (b) {

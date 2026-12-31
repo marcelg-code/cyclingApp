@@ -22,6 +22,8 @@ export interface Bike {
   finish?: FrameFinish;
   /** Kilometerstand bei Uebernahme in die Garage (km, die das Rad schon hatte) */
   startKm?: number;
+  /** Leistungsmesser am Rad (fuer Outdoor-Fahrten; Standard: keiner). Nur dann zaehlt gemessene Outdoor-Leistung fuer Bestwerte. */
+  powerMeter?: boolean;
   /** Letzte Wartung je Punkt als Zaehlerstand (km bzw. Fahrstunden), siehe bikeGarage.ts */
   service?: Partial<Record<"chainLube" | "chain" | "cassette" | "sweat", number>>;
 }

@@ -76,7 +76,7 @@ describe("Statistik v2", () => {
   it("Tages-TSS und Zonen, Wochenziel aus dem Profil", () => {
     const s = personalStats([ride("a", at(2026, 12, 21), 50.4, [10.4, 20, 30, 0, 0, 0, 0]), ride("o", at(2026, 12, 21, 18), 20, undefined, "outdoor")],
       { weeklyGoal: { metric: "hours", value: 5 } });
-    expect(s.v).toBe(2);
+    expect(s.v).toBe(3);
     expect(s.goal).toEqual({ metric: "hours", value: 5 });
     expect(s.days.find((d) => d.k === "i")).toMatchObject({ tss: 50, z: [10, 20, 30, 0, 0, 0, 0] });
     expect(s.days.find((d) => d.k === "o")).toMatchObject({ tss: 20 });

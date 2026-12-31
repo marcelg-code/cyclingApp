@@ -1,6 +1,6 @@
 // Doku-Bilder neu erzeugen: startet die App (Vite) auf einem eigenen Port, legt ein Beispielprofil „Alex“ mit Demo-Daten an
 // (frischer Browser, keine echten Daten), faehrt mit dem Simulator und schreibt die Bilder nach docs/images.
-// Aufruf: pnpm docs:shots [nur=ride,worlds,...]   – braucht Chrome (playwright-core nutzt den installierten Browser)
+// Aufruf: pnpm docs:shots [nur=app,plans,garage,ride,worlds]   – braucht Chrome (playwright-core nutzt den installierten Browser)
 // Datenschutz: nur Demo-/Beispieldaten, keine Netzwerkzugriffe nach aussen (wird geprueft).
 import { spawn, execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -103,8 +103,46 @@ try {
     await page.screenshot({ path: join(out, "wissen.jpg"), type: "jpeg", quality: 84 }); done.push("wissen");
   }
 
+  // ---- Trainingsplaene: Finder, Datenbank mit Suche, aktiver Plan; dazu Baukasten ----
+  if (want("plans")) {
+    await nav("Trainings");
+    await page.getByRole("tab", { name: "Baukasten" }).click();
+    { const list = page.getByRole("list", { name: "Ablauf" }); await list.waitFor();
+      for (const b of ["Grundlage", "Intervalle", "Sweet Spot"]) await page.getByRole("button", { name: `Baustein ${b} anhängen` }).dragTo(list.locator(".wb-item").last());
+      await page.locator(".wb-meta input").first().fill("Mein Dienstag");
+      await page.locator(".wb-meta input").nth(1).fill("VO2max-Intervalle mit Sweet-Spot-Block"); }
+    await shot("builder");
+    await page.getByRole("tab", { name: "Pläne", exact: true }).click();
+    await page.getByRole("group", { name: "Ziel" }).getByText("Lange Strecken").click();
+    await page.getByLabel("Stunden pro Woche").selectOption("7");
+    await page.getByLabel("Längste Einheit werktags").selectOption("75");
+    { const d = new Date(Date.now() + 86 * 86_400_000); await page.getByLabel("Termin (optional)").fill(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); }
+    await page.waitForTimeout(500);
+    await shot("plan-setup");
+    await page.addStyleTag({ content: ".docs-hide .topbar { visibility: hidden !important; }" });
+    await page.evaluate(() => document.body.classList.add("docs-hide"));
+    await page.locator(".plan-detail").screenshot({ path: join(out, "plan-detail.jpg"), type: "jpeg", quality: 84 }); done.push("plan-detail");
+    await page.evaluate(() => document.body.classList.remove("docs-hide"));
+    await page.getByRole("tab", { name: /Alle Pläne/ }).click();
+    await page.waitForTimeout(400);
+    await shot("plan-library");
+    await page.getByRole("tab", { name: /Plan-Finder/ }).click();
+    await page.getByLabel("Termin (optional)").fill("");
+    await page.getByRole("group", { name: "Ziel" }).getByText("FTP steigern").click();
+    await page.getByRole("button", { name: "diese Woche" }).click();
+    await page.getByRole("button", { name: "▶ Plan starten" }).click();
+    await page.getByRole("region", { name: "Aktiver Trainingsplan" }).waitFor();
+    await shot("plan-active");
+    await page.getByRole("button", { name: "Plan beenden" }).click(); await page.getByRole("button", { name: "Ja", exact: true }).click();
+    await page.getByRole("tab", { name: "Workouts" }).click();
+  }
+
   // ---- Garage: Showroom, Werkstatt (Lack, Tipps, Wartung), Duell ----
   if (want("garage")) {
+    // drei Demo-Fahrten als echte Fahrten ohne Rad ausgeben (Demo-Fahrten zaehlen in der Garage nicht mit)
+    await page.evaluate(() => new Promise((ok) => { const q = indexedDB.open("rideapp"); q.onsuccess = () => { const t = q.result.transaction("rides", "readwrite"), s = t.objectStore("rides"), a = s.getAll();
+      a.onsuccess = () => a.result.sort((x, y) => y.startedAt - x.startedAt).slice(0, 3).forEach((r) => s.put({ ...r, source: "live" })); t.oncomplete = () => { q.result.close(); ok(); }; }; }));
+    await page.reload(); await page.waitForTimeout(1500);
     await dismiss();
     await page.getByLabel("Garage öffnen").click();
     await page.locator(".gx-show").waitFor(); await dismiss();
@@ -123,6 +161,8 @@ try {
     const hideBar = await page.addStyleTag({ content: ".topbar { visibility: hidden !important; }" });
     { const shop = page.locator(".garage-grid"); await shop.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
       await shop.screenshot({ path: join(out, "garage-shop.jpg"), type: "jpeg", quality: 84 }); done.push("garage-shop"); }
+    // Rad mit Leistungsmesser, Fahrten ohne Rad direkt in der Garage zuordnen
+    { const un = page.locator(".gx-unassigned"); if (await un.count()) { await un.locator("button, summary").first().click(); await un.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await un.screenshot({ path: join(out, "garage-assign.jpg"), type: "jpeg", quality: 84 }); done.push("garage-assign"); } }
     { const duel = page.getByRole("region", { name: "Rad-Duell" }); await duel.scrollIntoViewIfNeeded();
       await page.getByLabel("Strecke im Duell").selectOption("kehrenberg"); await page.waitForTimeout(800);
       await duel.screenshot({ path: join(out, "garage-duel.jpg"), type: "jpeg", quality: 84 }); done.push("garage-duel"); }

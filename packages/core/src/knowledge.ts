@@ -205,12 +205,12 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
   },
   {
     id: "bests", title: "Bestwerte (Mean-Max-Leistung)", group: "leistung",
-    short: "Deine höchste Durchschnittsleistung über ein festes Zeitfenster – von 5 s bis 90 min.",
+    short: "Deine höchste Durchschnittsleistung über ein festes Zeitfenster – von 5 s bis 90 min, nach langen Fahrten auch darüber.",
     body: [
-      { p: "Für jedes Fenster (5 s, 15 s, 30 s, 1, 5, 10, 20, 30, 60, 90 min) sucht RideApp die beste Durchschnittsleistung, egal wo in der Fahrt. Zusammen ergibt das deine Leistungskurve: kurze Fenster zeigen Sprint und anaerobe Stärke, 5 min die VO2max-Leistung, 20–60 min die Schwelle." },
+      { p: "Für jedes Fenster (5 s, 15 s, 30 s, 1, 5, 10, 20, 30, 60, 90 min) sucht RideApp die beste Durchschnittsleistung, egal wo in der Fahrt. Bist du schon einmal so lange gefahren, kommen 120 min und danach alle weiteren 30 min dazu. Zusammen ergibt das deine Leistungskurve: kurze Fenster zeigen Sprint und anaerobe Stärke, 5 min die VO2max-Leistung, 20–60 min die Schwelle." },
       { p: "Der Vergleich mit den letzten 90 Tagen zeigt den aktuellen Formstand besser als Allzeit-Werte, die Jahre zurückliegen können." },
     ],
-    inApp: "Nur Indoor-Fahrten (am Trainer gemessen) zählen für Bestwerte – Outdoor-Schätzungen ohne Leistungsmesser würden sie verfälschen. Im Fahrbild: heute vs. 90 Tage für 5 s, 1, 5, 20 und 60 min; ein neuer Bestwert wird sofort gemeldet, aber nur bei sichtbarer Steigerung (+1 W).",
+    inApp: "Indoor-Fahrten (am Trainer gemessen) zählen für Bestwerte – Outdoor-Schätzungen ohne Leistungsmesser würden sie verfälschen. Hat dein Outdoor-Rad einen Leistungsmesser, schaltest du ihn in der Garage beim Rad ein (Standard: aus); dann zählen Fahrten mit diesem Rad, deren Datei gemessene Leistung enthält. Im Fahrbild: heute vs. 90 Tage für 5 s, 1, 5, 20 und 60 min; ein neuer Bestwert wird sofort gemeldet, aber nur bei sichtbarer Steigerung (+1 W).",
     sources: [ALLEN_COGGAN], related: ["ftp", "work"],
   },
   {
@@ -417,16 +417,17 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     sources: [SEILER, STOEGGL, OLIVEIRA, ROSENBLAT], related: ["power-zones", "plans", "zone2", "vo2-intervals"],
   },
   {
-    id: "plans", title: "Trainingspläne: 3:1 und Anpassung", group: "training",
+    id: "plans", title: "Trainingspläne: Aufbau, Suche, Anpassung", group: "training",
     short: "Aufbauwochen mit steigender Belastung, dann eine Entlastungswoche – angepasst an das, was du wirklich gefahren bist.",
     body: [
       { p: "Training wirkt durch Belastung plus Erholung (Superkompensation). Ein Mesozyklus aus drei Aufbauwochen und einer Entlastungswoche (Einsteiger 2:1) setzt steigende Reize und gibt dem Körper Zeit, sich anzupassen. Harte Tage liegen nicht direkt hintereinander." },
+      { p: "Vor einem Event folgt die Zuspitzung: etwa halber Umfang, kurze intensive Reize bleiben. Eine Metaanalyse fand die größte Wirkung bei 41–60 % weniger Umfang über rund zwei Wochen (Bosquet et al. 2007)." },
       { list: [
         "verpasst oder stark ermüdet → die nächsten Wochen werden leichter bzw. eine Entlastung wird vorgezogen",
         "alles geschafft, Form ok, Intervalle im Ziel → eine Stufe anspruchsvoller",
       ] },
     ],
-    inApp: "Trainings → Pläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.",
+    inApp: `Trainings → Pläne: 35 Vorlagen und ein Plan-Finder, der nach Ziel, Tagen, Zeit und Termin sucht und den Plan zuschneidet. Pläne „nach“ einem Profi übertragen öffentlich bekannte Prinzipien, es sind keine Originalpläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.`,
     related: ["tsb", "polarized"],
   },
   // ---------------- Trainingslehre & Studien ----------------

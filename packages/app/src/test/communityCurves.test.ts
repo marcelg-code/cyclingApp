@@ -57,6 +57,18 @@ describe("Verläufe fürs Handy und FIT-Export", () => {
     expect(unpackCurves(puts.at(-1)!).hr![0]).toBe(140);
   });
 
+  it("eine abgelehnte Fahrt (z. B. zu gross) haelt die uebrigen nicht auf", async () => {
+    await db.rides.bulkPut([ride("ride-c-000001", NOW - 1000), ride("ride-c-000002", NOW - 2000)]);
+    await db.streams.bulkPut([packStreams("ride-c-000001", streams()), packStreams("ride-c-000002", streams())]);
+    details = ["ride-c-000001", "ride-c-000002"];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ok = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (u, init) => (String(u).endsWith("ride-c-000001") ? new Response("{}", { status: 413 }) : ok(u, init)));
+    expect(await syncCurves(st())).toBe(1);
+    expect(puts.map((p) => p.clientId)).toEqual(["ride-c-000002"]);
+    expect((await db.rides.get("ride-c-000001"))!.uploads?.curves).toBeUndefined();
+  });
+
   it("FIT einer Fahrt: Leistung, HF, Kadenz, Tempo, Höhe und Zusammenfassung mit FTP der Fahrt", () => {
     const s = streams();
     const fit = decodeFit(rideFit(ride("ride-fit-0001", Date.UTC(2026, 11, 1, 8), { route: { id: "x", name: "Kurs" } }), s));

@@ -337,3 +337,11 @@ button.wcol:hover .warea, button.wcol.sel .warea { box-shadow: 0 0 0 2px var(--a
 .st-dot.future { border-style: dashed; opacity: .45; }
 .st-dot.today { border-color: var(--accent); } .st-dot.today.done { box-shadow: 0 0 0 2px var(--accent), 0 0 6px #ffffff55; }
 .recent { margin-bottom: 18px; } .recent .head { display: flex; align-items: center; justify-content: space-between; } .recent .list { display: grid; gap: 10px; }
+
+/* Bestwerte (Home) */
+.bests-table th, .bests-table td { padding: 3px 4px; }
+.best-btn { display: inline-grid; justify-items: end; line-height: 1.15; background: none; border: 0; padding: 5px 0 5px 12px; color: inherit; font: inherit; min-height: 40px; align-content: center; }
+button.best-btn { cursor: pointer; }
+.best-btn b { font-family: var(--num); font-size: 1.05rem; font-weight: 600; }
+.best-btn b.is-top { color: var(--good); }
+.best-btn small { font-size: .74rem; }

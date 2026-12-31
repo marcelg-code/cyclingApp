@@ -146,9 +146,14 @@ export function filterCurves(b: Record<string, unknown>, p: CommunityPrefs): Rec
 
 /**
  * Persoenliche Statistik – zweite Sicherung im Dienst: nur Tagessummen (Datum, Indoor/Outdoor, Anzahl, Zeit, km, Hm, kJ,
- * TSS, Zeit je Leistungszone), Level, Einheiten und Wochenziel. Alles andere wird verworfen; Bereiche prueft der Server.
+ * TSS, Zeit je Leistungszone), Level, Einheiten, Wochenziel und Bestwerte (Watt, Datum, Fahrt-ID). Alles andere wird verworfen; Bereiche prueft der Server.
  */
 export const MAX_STATS_DAYS = 5500;
+/** Bestwerte: 10 Standard-Dauern + 120 min bis 12 h in 30-min-Schritten; je Dauer Allzeit + Kandidaten der letzten 90 Tage */
+export const MAX_STATS_BESTS = 40;
+const rec = (x: unknown) => (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+const bestEntry = (x: unknown) => { const o = rec(x); return { w: o.w, d: o.d, r: o.r, ...(o.o === true ? { o: true } : {}) }; };
+const filterBest = (x: unknown) => { const o = rec(x); return { sec: o.sec, all: bestEntry(o.all), recent: (Array.isArray(o.recent) ? o.recent : []).slice(0, 40).map(bestEntry) }; };
 export function filterStats(b: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new CommunityError(`days: hoechstens ${MAX_STATS_DAYS} Tage`, 400);
   const days = b.days.map((x) => {
@@ -166,7 +171,7 @@ export function filterStats(b: Record<string, unknown>): Record<string, unknown>
   });
   const m = (b.mountain && typeof b.mountain === "object" ? b.mountain : {}) as Record<string, unknown>;
   return { level: b.level, title: b.title, drops: b.drops, progress: b.progress, toNext: b.toNext, fun, mountain: { name: m.name, heightM: m.heightM, icon: m.icon }, days,
-    ...(g ? { goal: { metric: g.metric, value: g.value } } : {}) };
+    ...(g ? { goal: { metric: g.metric, value: g.value } } : {}), ...(Array.isArray(b.bests) ? { bests: b.bests.slice(0, MAX_STATS_BESTS).map(filterBest) } : {}) };
 }
 
 /**

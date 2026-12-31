@@ -3,6 +3,7 @@
 Outdoor-Fahrten vom BOLT (und anderen Wahoo-Geräten) holst du ins Tagebuch – mit Höhenmetern und Zonen. **Ins Tagebuch kommt eine
 Fahrt erst, wenn du sie übernimmst.** In die andere Richtung schickst du geplante Touren an dein Wahoo-Konto.
 Hast du keinen Leistungsmesser, schätzt RideApp die Leistung aus dem Physikmodell (markiert als „geschätzt“, siehe [OUTDOOR.md](OUTDOOR.md)).
+Ist ein Leistungsmesser mit dem BOLT gekoppelt, steht die gemessene Leistung in der FIT-Datei. Damit sie für Bestwerte zählt, schalte sie beim Rad in der Garage ein ([so geht es](OUTDOOR.md#leistungsmesser-am-outdoor-rad)).
 
 Nur in der Desktop-App (`RideApp.exe`) – die Zugangsdaten bleiben verschlüsselt auf deinem Rechner.
 

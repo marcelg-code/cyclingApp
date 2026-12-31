@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, MAX_SHARED_WORKOUTS, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type SharedStep, type SharedWorkout, type StatsDay, type Store } from "./store";
+import { CIRCLE_FEATURES, JOIN_MESSAGE_MAX, WEB_SESSION_TTL_MS, MAX_CIRCLES, MAX_DETAILS_PER_MEMBER, MAX_INVITE_TTL_DAYS, MAX_INVITE_USES, MAX_OPEN_INVITES, MAX_SHARED_WORKOUTS, STANDARD_CIRCLE, type AchievementPost, type Activity, type Avatar, type Circle, type CircleFeature, type Member, type PersonalStats, type RideDetail, type SharedStep, type SharedWorkout, type StatsBest, type StatsBests, type StatsDay, type Store } from "./store";
 import { LiveBoard, type LiveEntry } from "./live";
 import { CURVE_ID, CurveStore, MAX_CURVES_PER_MEMBER, type StoredCurves } from "./curves";
 
@@ -190,6 +190,10 @@ export function parseCurves(v: unknown, now: number): StoredCurves {
 export const MAX_STATS_BODY = 1024 * 1024;
 export const MAX_STATS_DAYS = 5500;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+function parseBest(v: unknown, label: string): StatsBest {
+  if (!isObj(v) || typeof v.d !== "string" || !DAY_RE.test(v.d) || typeof v.r !== "string" || !CLIENT_ID.test(v.r)) throw new HttpError(400, `${label} ungueltig`);
+  return { w: Math.round(num(v.w, 1, 3000, `${label}.w`)!), d: v.d, r: v.r, ...(v.o === true ? { o: true as const } : {}) };
+}
 function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
   if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new HttpError(400, `days: Liste mit hoechstens ${MAX_STATS_DAYS} Tagen`);
   const days = b.days.map((x, i): StatsDay => {
@@ -199,6 +203,14 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
       ...(x.tss !== undefined ? { tss: Math.round(num(x.tss, 0, 5000, `days[${i}].tss`)!) } : {}),
       ...(x.z !== undefined ? { z: zoneList(x.z, `days[${i}].z`) } : {}) };
   });
+  let bests: StatsBests[] | undefined;
+  if (b.bests !== undefined) {
+    if (!Array.isArray(b.bests) || b.bests.length > 40) throw new HttpError(400, "bests ungueltig");
+    bests = b.bests.map((x, i): StatsBests => {
+      if (!isObj(x) || !Array.isArray(x.recent) || x.recent.length > 40) throw new HttpError(400, `bests[${i}] ungueltig`);
+      return { sec: Math.round(num(x.sec, 1, 43_200, `bests[${i}].sec`)!), all: parseBest(x.all, `bests[${i}].all`), recent: x.recent.map((e) => parseBest(e, `bests[${i}].recent`)) };
+    });
+  }
   let goal: PersonalStats["goal"];
   if (b.goal !== undefined) {
     const g = b.goal;
@@ -216,7 +228,7 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
     level: Math.round(num(b.level, 1, 1000, "level")!), title: text(b.title, 60, "title")!, drops: Math.round(num(b.drops, 0, 1e9, "drops")!),
     progress: num(b.progress, 0, 1, "progress")!, toNext: Math.round(num(b.toNext, 0, 1e9, "toNext")!),
     fun, mountain: { name: text(mt.name, 40, "mountain.name")!, heightM: num(mt.heightM, 100, 9000, "mountain.heightM")!, icon: text(mt.icon, 8, "mountain.icon")! },
-    days, ...(goal ? { goal } : {}), updatedAt: t,
+    days, ...(goal ? { goal } : {}), ...(bests ? { bests } : {}), updatedAt: t,
   };
 }
 /** Geteilte Trainings: gleiche Grenzen wie in der App (core/customWorkout.ts CUSTOM_LIMITS), nur bekannte Felder */

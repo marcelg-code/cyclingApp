@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CATEGORY_LABELS, EFFORT_WINDOWS, type RideRecord } from "@rideapp/core";
+import { CATEGORY_LABELS, EFFORT_WINDOWS, longEffortWindows, type RideRecord } from "@rideapp/core";
 import { getStreams, type UnpackedStreams } from "../db";
 import { CategoryBadge, ZoneMiniBar } from "../components/ui";
 import { TimeSeries, smoothForChart } from "../components/TimeSeries";
@@ -39,7 +39,7 @@ export function CompareView({ rides, onBack, onOpen }: Props) {
   }, [rides]);
 
   const keyOf = (i: number) => `r${i}`;
-  const mm = EFFORT_WINDOWS.map((w) => {
+  const mm = [...EFFORT_WINDOWS, ...longEffortWindows(Math.max(0, ...rides.map((r) => r.summary.durationSec)))].map((w) => {
     const row: Record<string, string | number | undefined> = { label: windowLabel(w) };
     rides.forEach((r, i) => { row[keyOf(i)] = r.summary.bestEfforts[w] ?? undefined; });
     return row;

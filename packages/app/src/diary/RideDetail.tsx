@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { deleteRide, getStreams, setRideBike, workoutById, type UnpackedStreams } from "../db";
@@ -46,21 +46,22 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
   const workout = workoutById(ride.workoutId, profile.customWorkouts);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
 
-  // Bestwerte aller Indoor-Fahrten bis einschliesslich dieser (Outdoor zaehlt nicht, siehe countsForBests)
+  // Bestwerte bis einschliesslich dieser Fahrt (was zaehlt: countsForBests)
+  const windows = useMemo(() => [...EFFORT_WINDOWS, ...longEffortWindows(s.durationSec)], [s.durationSec]);
   const countsBest = countsForBests(ride);
   const allTimeBest = useMemo(() => {
     const best: Record<number, number> = {};
     for (const r of rides) {
-      if (r.startedAt > ride.startedAt || !countsForBests(r)) continue;
-      for (const w of EFFORT_WINDOWS) { const v = r.summary.bestEfforts[w]; if (v != null && v > (best[w] ?? 0)) best[w] = v; }
+      if (r.startedAt > ride.startedAt) continue;
+      for (const w of windows) { const v = r.summary.bestEfforts[w]; if (v != null && countsForBests(r) && v > (best[w] ?? 0)) best[w] = v; }
     }
     return best;
-  }, [rides, ride.startedAt]);
+  }, [rides, ride.startedAt, windows]);
 
   // Bestwert vor dieser Fahrt – mit Herkunft (welche Fahrt, wann), damit man hinspringen kann
   const prevBest = useMemo(() => bestEffortsInRange(rides.filter((r) => r.id !== ride.id), -Infinity, ride.startedAt), [rides, ride.id, ride.startedAt]);
 
-  const mmData = EFFORT_WINDOWS.filter((w) => w <= Math.max(s.durationSec, 60)).map((w) => ({
+  const mmData = windows.filter((w) => w <= Math.max(s.durationSec, 60)).map((w) => ({
     label: windowLabel(w), ride: s.bestEfforts[w] ?? undefined, best: allTimeBest[w],
   }));
 
@@ -171,7 +172,11 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
       <div className="two-col">
         <section className="panel">
           <h3>Bestwerte dieser Fahrt <InfoLink topic="bests" label="Bestwerte" /></h3>
-          {!countsBest && <p className="muted small">Outdoor-Fahrt: Die Werte zählen nicht für deine Bestwerte – die kommen nur aus Indoor-Fahrten, wo der Trainer misst.</p>}
+          {ride.source === "outdoor" && <p className="muted small">{countsBest
+            ? "Outdoor-Fahrt mit Leistungsmesser: Die Werte zählen für deine Bestwerte."
+            : ride.outdoor?.powerEstimated === false
+              ? "Diese Datei enthält gemessene Leistung. Sie zählt für deine Bestwerte, sobald oben ein Rad mit Leistungsmesser gewählt ist (einschalten: Garage → Rad → „Leistungsmesser am Rad“)."
+              : "Outdoor-Fahrt ohne gemessene Leistung: Die Werte sind geschätzt und zählen nicht für deine Bestwerte."}</p>}
           <div className="chart-box" style={{ height: 240 }}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={mmData} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -188,7 +193,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           <table className="mini">
             <thead><tr><th>Dauer</th><th className="num">W</th><th className="num">W/kg</th><th className="num">% FTP</th><th className="num">Zone</th><th>Bestwert davor</th></tr></thead>
             <tbody>
-              {EFFORT_WINDOWS.filter((w) => s.bestEfforts[w] != null).map((w) => {
+              {windows.filter((w) => s.bestEfforts[w] != null).map((w) => {
                 const v = s.bestEfforts[w]!;
                 const z = powerZone(v, ftp);
                 const pr = countsBest && allTimeBest[w] !== undefined && v >= allTimeBest[w]! - 0.5;

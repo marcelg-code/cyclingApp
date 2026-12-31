@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsForBests, bestEffortTrend, bestEffortsAllTime, bestEffortsInRange, bestEffortsLastDays, ftpFrom20Min, relChange, type RideRecord } from "./index";
+import { countsForBests, bestEffortTrend, bestEffortsAllTime, bestEffortsInRange, bestEffortsLastDays, effortWindows, ftpFrom20Min, hasPowerMeter, longEffortWindows, newBike, outdoorBike, defaultProfile, personalStats, relChange, summarizeRide, type RideRecord } from "./index";
 
 const DAY = 86_400_000;
 const now = new Date(2026, 11, 21, 12).getTime();
@@ -47,5 +47,49 @@ describe("Bestwerte", () => {
     expect(ftpFrom20Min(280)).toBe(266);
     expect(relChange(110, 100)).toBeCloseTo(0.1);
     expect(relChange(null, 100)).toBeNull();
+  });
+  it("ab 120 min in 30-min-Schritten, nur wenn so lange gefahren", () => {
+    expect(longEffortWindows(7199)).toEqual([]);
+    expect(longEffortWindows(7200)).toEqual([7200]);
+    expect(longEffortWindows(3 * 3600 + 60)).toEqual([7200, 9000, 10800]);
+    const n = 9100, flat = new Array(n).fill(200);
+    const s = summarizeRide({ power: flat, hr: flat, cadence: flat, speed: flat, target: flat }, { ftp: 250, weightKg: 75, maxHr: 190 });
+    expect(s.bestEfforts[7200]).toBeCloseTo(200);
+    expect(s.bestEfforts[9000]).toBeCloseTo(200);
+    expect(10800 in s.bestEfforts).toBe(false);
+    expect(effortWindows(rides).at(-1)).toBe(5400);
+    const long = { ...ride("l", 5, 300, 250), summary: s };
+    expect(effortWindows([...rides, long]).slice(-3)).toEqual([5400, 7200, 9000]);
+    expect(bestEffortsAllTime([...rides, long])[9000]).toMatchObject({ rideId: "l" });
+  });
+  it("Outdoor zaehlt nur mit gemessener Leistung und Rad mit Leistungsmesser", () => {
+    const pm = { ...newBike("road", "pm"), powerMeter: true }, plain = newBike("gravel", "plain");
+    const out = (bike: string | null, powerEstimated: boolean, powerMeter?: boolean) => ({ ...ride("o", 5, 999, 999), source: "outdoor" as const,
+      outdoor: { powerEstimated, ...(powerMeter ? { powerMeter } : {}) }, ...(bike ? { bike: { id: bike, name: bike } } : {}) });
+    expect(hasPowerMeter(out("pm", false), [pm, plain])).toBe(true);
+    expect(hasPowerMeter(out("pm", true), [pm, plain])).toBe(false); // geschaetzt
+    expect(hasPowerMeter(out("plain", false), [pm, plain])).toBe(false);
+    expect(hasPowerMeter(out(null, false), [pm, plain])).toBe(false);
+    expect(hasPowerMeter(out("weg", false, true), [plain])).toBe(true); // Rad geloescht: bleibt
+    expect(countsForBests(out("pm", false, true))).toBe(true);
+    expect(countsForBests(out("pm", true, true))).toBe(false);
+    expect(countsForBests(out("pm", false))).toBe(false);
+    expect(bestEffortsAllTime([...rides, out("pm", false, true)])[300]).toMatchObject({ watts: 999 });
+    // neue Outdoor-Fahrt: Rad nur, wenn eindeutig
+    const p = { ...defaultProfile(), activeBikeId: "plain" };
+    expect(outdoorBike({ ...p, bikes: [plain, pm] }, true)?.id).toBe("pm");
+    expect(outdoorBike({ ...p, bikes: [plain, pm] }, false)).toBeNull();
+    expect(outdoorBike({ ...p, bikes: [plain] }, true)).toBeNull();
+    expect(outdoorBike({ ...p, bikes: [plain, pm, { ...pm, id: "pm2" }] }, true)).toBeNull();
+    expect(outdoorBike({ ...p, activeBikeId: "pm2", bikes: [plain, pm, { ...pm, id: "pm2" }] }, true)?.id).toBe("pm2");
+  });
+  it("Bestwerte fuers Handy: Allzeit + Kandidaten der letzten 90 Tage, ohne Demo und ohne W/kg", () => {
+    const real = rides.map((r) => ({ ...r, source: "live" as const, summary: { ...r.summary, durationSec: 3600, distanceKm: 30, workKj: 700 } }));
+    const b = personalStats(real, {}, now).bests!;
+    const p5 = b.find((x) => x.sec === 300)!;
+    expect(p5.all).toMatchObject({ w: 360, r: "d" });
+    expect(p5.recent.map((x) => [x.r, x.w])).toEqual([["a", 300], ["b", 320]]); // b faellt spaeter heraus, dann gilt a
+    expect(JSON.stringify(b)).not.toMatch(/wkg|weight/);
+    expect(personalStats(rides, {}, now).bests).toBeUndefined();
   });
 });

@@ -44,6 +44,8 @@ export * from "./rideCurves";
 export * from "./challenges";
 export * from "./live";
 export * from "./plans";
+export * from "./planTemplates";
+export * from "./planFinder";
 export * from "./customWorkout";
 export * from "./workoutFile";
 export * from "./personalStats";

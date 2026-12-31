@@ -4,7 +4,21 @@ community.example.org {
 	# API (/v1/*) und Web-Ansicht fuers Handy (/, /web/*, /manifest.webmanifest) – alles andere beantwortet der Server mit 401/404
 	@app path /v1/* /web/* / /index.html /manifest.webmanifest
 	handle @app {
-		request_body {
+		# Grenzen wie im Server: Verlaeufe langer Fahrten (8 h ≈ 307 KB), Statistik und Trainings sind groesser als 64 KB
+		@curves path /v1/curves/*
+		request_body @curves {
+			max_size 400KB
+		}
+		@stats path /v1/stats
+		request_body @stats {
+			max_size 1MB
+		}
+		@workouts path /v1/workouts
+		request_body @workouts {
+			max_size 256KB
+		}
+		@rest not path /v1/curves/* /v1/stats /v1/workouts
+		request_body @rest {
 			max_size 64KB
 		}
 		reverse_proxy 127.0.0.1:5280

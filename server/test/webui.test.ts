@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canGoBack, HOME, localDay, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type Route } from "../web/ui";
+import { bestSince, canGoBack, HOME, localDay, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type Route } from "../web/ui";
 
 const detail: Route = { view: "me", detail: { publicId: "p1", clientId: "c1" } };
 const feed: Route = { view: "feed", detail: null };
@@ -77,5 +77,14 @@ describe("Web-Ansicht: Fahrten je Tag", () => {
     expect(localDay(t(21, 0))).toBe("2026-12-21");
     expect([...m.keys()]).toEqual(["2026-12-21", "2026-12-22"]);
     expect(m.get("2026-12-21")!.map((r) => r.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("Bestwerte 90 Tage", () => {
+  it("bester Kandidat ab Datum – aeltere fallen heraus", () => {
+    const list = [{ w: 300, d: "2026-12-20" }, { w: 320, d: "2026-10-22" }];
+    expect(bestSince(list, "2026-10-01")).toBe(list[1]);
+    expect(bestSince(list, "2026-11-01")).toBe(list[0]);
+    expect(bestSince(list, "2027-01-01")).toBeNull();
   });
 });

@@ -81,3 +81,8 @@ export function ridesByDay<T extends { startedAt: number }>(rides: T[]): Map<str
   for (const list of m.values()) list.sort((a, b) => a.startedAt - b.startedAt);
   return m;
 }
+
+/** Bester Wert ab Datum (JJJJ-MM-TT) aus den Kandidaten – so bleibt „90 Tage“ richtig, auch wenn RideApp am Rechner laenger nicht lief. */
+export function bestSince<T extends { w: number; d: string }>(list: readonly T[], from: string): T | null {
+  return list.reduce<T | null>((best, x) => (x.d >= from && (!best || x.w > best.w) ? x : best), null);
+}

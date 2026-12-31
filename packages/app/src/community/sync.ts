@@ -81,6 +81,8 @@ export function detailSig(d: object): string {
   return (h >>> 0).toString(36);
 }
 const DETAIL_BATCH = 25;
+/** Upload-Vermerk am aktuellen Stand der Fahrt ergaenzen (die geladene Liste kann veraltet sein) */
+const markUpload = (id: string, u: NonNullable<RideRecord["uploads"]>) => db.rides.where("id").equals(id).modify((r) => { r.uploads = { ...(r.uploads ?? {}), ...u }; });
 
 /**
  * Fahrt-Details fuers Handy abgleichen: alle echten Fahrten der letzten 12 Monate, nur bei Aenderung bzw. wenn sie auf dem
@@ -105,7 +107,7 @@ export async function syncDetails(rides: RideRecord[], st: CommunityStatus): Pro
     const chunk = todo.slice(i, i + DETAIL_BATCH);
     await desktopApi.communityPutDetails(chunk.map((x) => x.d));
     const at = Date.now();
-    for (const x of chunk) await db.rides.update(x.r.id, { uploads: { ...(x.r.uploads ?? {}), details: { at, sig: x.sig } } });
+    for (const x of chunk) await markUpload(x.r.id, { details: { at, sig: x.sig } });
     n += chunk.length;
   }
   return n;
@@ -133,9 +135,9 @@ export async function syncCurves(st: CommunityStatus): Promise<number> {
     const s = await getStreams(r.id);
     const c = s && packCurves(r.id, r.startedAt, s, { power: true, cadence: true, hr: !!st.settings.shareCurvesHr });
     if (!c) continue;
-    await desktopApi.communityPutCurves(c);
-    const cur = await db.rides.get(r.id);
-    if (cur) await db.rides.update(r.id, { uploads: { ...(cur.uploads ?? {}), curves: { at: Date.now(), sig } } });
+    // Eine abgelehnte Fahrt darf die uebrigen nicht aufhalten (naechster Lauf versucht sie erneut)
+    try { await desktopApi.communityPutCurves(c); } catch (e) { console.warn("Verlauf nicht hochgeladen:", (e as Error).message); continue; }
+    await markUpload(r.id, { curves: { at: Date.now(), sig } });
     n++;
   }
   return n;
@@ -169,7 +171,7 @@ export async function shareRide(r: RideRecord, st?: CommunityStatus): Promise<bo
   if (!a || !status.joined || !status.settings.shareRides) return false;
   try {
     await desktopApi.communityShareActivity(a);
-    await db.rides.update(r.id, { uploads: { ...(r.uploads ?? {}), community: { at: Date.now() } } });
+    await markUpload(r.id, { community: { at: Date.now() } });
     return true;
   } catch { return false; }
 }

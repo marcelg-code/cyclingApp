@@ -165,6 +165,16 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     expect((await putS(a.token, day({ z: [1, 2, 3, 4, 5, 6, -7] }))).status).toBe(400);
     expect((await putS(a.token, day({ tss: 99_999 }))).status).toBe(400);
     expect((await putS(a.token, { ...stats(), goal: { metric: "watt", value: 5 } })).status).toBe(400);
+    // v3: Bestwerte
+    const best = (o: object = {}) => ({ w: 250, d: "2026-12-20", r: "ride-0001", ...o });
+    const bests = (all: object, recent: object[] = [], sec = 1200) => putS(a.token, { ...stats(), bests: [{ sec, all, recent }] });
+    expect((await bests(best({ wkg: 3.3, o: true }), [best()])).status).toBe(200);
+    expect((await call("/web/api/stats", { cookie: ca })).body.stats.bests).toEqual([{ sec: 1200, all: { w: 250, d: "2026-12-20", r: "ride-0001", o: true }, recent: [best()] }]);
+    expect((await bests(best({ w: 9999 }))).status).toBe(400);
+    expect((await bests(best({ d: "gestern" }))).status).toBe(400);
+    expect((await bests(best({ r: "../x" }))).status).toBe(400);
+    expect((await bests(best(), [], 90_000)).status).toBe(400);
+    expect((await bests(best(), new Array(41).fill(best()))).status).toBe(400);
     // grosse Historie (≈ 15 Jahre) passt, mehr nicht
     const many = Array.from({ length: 5500 }, (_, i) => ({ d: `20${String(10 + Math.floor(i / 366)).padStart(2, "0")}-01-01`, k: i % 2 ? "i" : "o", n: 1, sec: 3600, km: 30.5, hm: 300, kj: 700, tss: 65, z: [1200, 1200, 600, 300, 180, 60, 60] }));
     expect((await putS(a.token, stats(many))).status).toBe(200);

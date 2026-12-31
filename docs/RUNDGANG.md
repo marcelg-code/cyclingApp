@@ -161,9 +161,15 @@ Rechts daneben:
 - **Upgrade-Tipps** nennen die Änderungen, die am meisten bringen (z. B. „Reifen: Rennreifen +0,6 km/h Ebene“). „Einbauen“
   übernimmt sie mit einem Klick.
 - **Wartung** führt Buch über Kette ölen (300 km), Schweiß abwischen (15 h), Kette messen (3000 km) und Kassette (9000 km).
-  „Erledigt“ setzt den Zähler zurück. Gezählt werden Fahrten mit diesem Rad ab Version 1.13, dazu der Kilometerstand bei Übernahme.
+  „Erledigt“ setzt den Zähler zurück. Gezählt werden alle Fahrten mit diesem Rad, dazu der Kilometerstand bei Übernahme.
+- **Fahrten ohne Rad** stehen direkt darunter: ankreuzen und dem Rad zuordnen, ohne Umweg über das Tagebuch. Neue Indoor-Fahrten
+  bekommen das aktive Rad automatisch.
+- **Leistungsmesser am Rad** (Standard: aus): Für Outdoor-Räder mit Kurbel-, Pedal- oder Nabenmesser. Eingeschaltet zählen Fahrten
+  mit diesem Rad für deine Bestwerte, wenn ihre Datei gemessene Leistung enthält ([OUTDOOR.md](OUTDOOR.md#leistungsmesser-am-outdoor-rad)).
 
 ![Werkstatt mit Lackierung, Upgrade-Tipps und Wartung](images/garage-shop.jpg)
+
+![Fahrten einem Rad zuordnen](images/garage-assign.jpg)
 
 Im **Rad-Duell** fahren zwei Räder (deine oder Vorlagen) mit derselben Leistung über eine eingebaute Strecke. Das Ergebnis zeigt
 die Zeiten und den Vorsprung im Ziel:
@@ -202,8 +208,20 @@ Zeitrahmen von 15 min bis 2 h. In der Vorschau erklärt **„Für dich heute“*
 
 ![Importiertes Training](images/workout-import.jpg)
 
-**Pläne**: Ziel wählen (Grundlage, FTP, Polarisiert, VO2max-Block, Berge, Wiedereinstieg). Das Level wird aus W/kg und Fitness erkannt;
-der Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfüllung, Form und FTP an.
+**Pläne**: Der **Plan-Finder** fragt nach Ziel, Trainingstagen, Stunden pro Woche, längster Einheit, Level und auf Wunsch nach einem
+Termin. Er zeigt die passendsten Pläne mit Übereinstimmung in Prozent und Begründung, schon auf deine Tage und Zeiten zugeschnitten.
+
+![Plan-Finder](images/plan-setup.jpg)
+
+Darunter steht der fertige Plan: Umfang, Belastung je Woche und jede Woche zum Durchblättern.
+
+![Zugeschnittener Plan](images/plan-detail.jpg)
+
+Unter **Alle Pläne** liegen alle 35 Pläne mit Suche und Filter nach Ziel, sechs davon **von Profis inspiriert** (mit Quelle).
+
+![Alle Pläne](images/plan-library.jpg)
+
+Der aktive Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfüllung, Form und FTP an.
 
 ![Aktiver Plan](images/plan-active.jpg)
 
@@ -247,7 +265,9 @@ Das Profil hat drei Bereiche:
   Community und Datensicherung. Eine Sprungleiste oben führt direkt zum Bereich.
 
 Track Record: Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
-Bestleistungen und Bestwert-Erfolge zählen nur Indoor-Fahrten (dort misst der Trainer); Outdoor-Fahrten bleiben im Tagebuch, aber außen vor.
+Bestleistungen gibt es von 5 s bis 90 min. Bist du schon einmal mindestens 2 h mit gemessener Leistung gefahren, kommen 120, 150, 180 … min dazu.
+Es zählen Indoor-Fahrten (dort misst der Trainer) und Outdoor-Fahrten mit einem Rad, bei dem du in der Garage „Leistungsmesser am Rad“
+eingeschaltet hast. Geschätzte Leistung zählt nie.
 Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
 **Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – schaltest du durch Fortschritt und Level frei.
 Auch Muster, Farben und Räder (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40) kommen mit den Levels;
@@ -342,7 +362,9 @@ Connect, Strava oder TrainingPeaks. Verbundene sehen Verläufe nur, wenn du es e
 
 **Meine Statistik** (im Reiter **Home**, nur für dich):
 
-![Meine Statistik am Handy](images/community-web-stats.jpg)
+![Statistik, Bestwerte und Fahrten am Handy](images/community-web-stats.jpg)
+
+Die Karte **Bestwerte** auf Home stellt je Dauer die letzten 90 Tage und die Allzeit nebeneinander; Antippen öffnet die Fahrt.
 
 **Community verwalten (nur der Verwalter):** Wer den Server betreibt, übernimmt einmal mit einem Einmal-Code vom Server die
 Verwaltung (Profil → Einstellungen → Community → „Verwaltung übernehmen“). Danach erzeugst du Einladungscodes direkt in der App –

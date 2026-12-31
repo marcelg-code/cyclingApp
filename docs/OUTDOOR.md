@@ -175,6 +175,20 @@ oder **GPX ⬇** in die ELEMNT-App bzw. Komoot laden.
 | **Gefahrene Tour** | GPX/FIT mit Zeitstempeln (z. B. vom BOLT) | geschätzte Leistung je Sekunde, Ø/NP/kJ, Anstiege mit W, W/kg, VAM; Vergleich mit Leistungsmesser, falls vorhanden |
 | **Geplante Route** | GPX ohne Zeit (Komoot, Strava-Route, …) | Simulation mit Pacing-Strategie: Fahrzeit, Tempo und Leistung entlang der Route |
 
+### Leistungsmesser am Outdoor-Rad
+Ein Leistungsmesser (Kurbel, Pedal, Nabe) funkt seine Werte an den Radcomputer. Der Radcomputer schreibt sie Sekunde für Sekunde in die
+**FIT-Datei** (Feld `power` je Messpunkt) – RideApp braucht dafür keine eigene Verbindung zum Leistungsmesser. GPX-Dateien enthalten
+Leistung nur manchmal; nimm im Zweifel die FIT-Datei. Beim Import prüft RideApp:
+
+| In der Datei | Leistung im Tagebuch | Zählt für Bestwerte |
+|---|---|---|
+| Leistungswerte vorhanden | gemessen | ja, wenn beim Rad „Leistungsmesser am Rad“ eingeschaltet ist |
+| keine Leistungswerte | aus dem Modell geschätzt (markiert) | nie |
+
+**Einschalten:** Garage → Rad auswählen → **Leistungsmesser am Rad**. Standard ist aus. Die Einstellung gilt auch für ältere Fahrten,
+die diesem Rad zugeordnet sind (Garage → „Fahrten ohne Rad“ oder Tagebuch → 🚲 Rad). Haben neue Outdoor-Fahrten gemessene Leistung und
+nur ein Rad hat einen Leistungsmesser, bekommen sie dieses Rad automatisch. Ausschalten nimmt die Fahrten wieder aus den Bestwerten.
+
 ### Modell
 Kurbelleistung = v · (Hangabtrieb + Rollwiderstand + Luftwiderstand + m·a) / η
 

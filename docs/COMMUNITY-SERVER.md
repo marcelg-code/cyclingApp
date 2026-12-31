@@ -309,7 +309,7 @@ ssh root@203.0.113.10 "sed -i 's/community.example.org/community.deinedomain.de/
 
 Der Server selbst schützt sich ohne weitere Einstellungen:
 - nur mit Einladung beitreten; Tokens und Codes nur gehasht gespeichert
-- Eingaben geprüft, höchstens 64 KB je Anfrage
+- Eingaben geprüft, höchstens 64 KB je Anfrage (Verläufe 400 KB, Statistik 1 MB, Trainings 256 KB – im Caddyfile gleich eingestellt)
 - 240 Anfragen pro Minute je Mitglied; ohne oder mit falschem Zugang zählt die IP
 - Beitreten und Wiederherstellen höchstens 10-mal pro Minute je IP
 - keine CORS-Freigaben; die API setzt keine Cookies – nur die Web-Ansicht (eigenes HttpOnly-Cookie, nur lesen, strenge CSP)

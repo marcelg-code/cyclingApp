@@ -55,6 +55,14 @@ describe("Trainingsplaene", () => {
     // Blockperiodisierung: erste Woche mit mehreren VO2max-Einheiten
     expect(mk("vo2block", "intermediate", 5).weeks[0]!.sessions.filter((s) => s.kind === "vo2").length).toBeGreaterThanOrEqual(3);
   });
+  it("Start mitten in der Woche: vergangene Tage fehlen, gelten nicht als verpasst und machen den Plan nicht leichter", () => {
+    const thu = START + 3 * DAY;
+    const p = createPlan({ id: "p1", template: templateById("ftp")!, level: "intermediate", daysPerWeek: 4, weeks: 8, start: thu, ftp: 250, lib, now: thu });
+    expect(p.weeks[0]!.sessions.map((s) => s.day)).toEqual([3, 5, 6]);
+    expect(p.weeks[0]!.partial).toBe(true);
+    expect(planStatus(p, [], lib, thu).some((s) => s.state === "missed")).toBe(false);
+    expect(createPlan({ id: "p1", template: templateById("ftp")!, level: "intermediate", daysPerWeek: 4, weeks: 8, start: thu + 7 * DAY, ftp: 250, lib, now: thu }).weeks[0]!.sessions).toHaveLength(4);
+  });
   it("Status: erledigt, ersetzt, verpasst, heute", () => {
     const p = mk("ftp", "intermediate", 3);
     const [s0, s1, s2] = p.weeks[0]!.sessions;

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import {
   sanitizeWorkouts,
-  WORKOUT_LIBRARY, activeBike, bikeSetup, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
+  WORKOUT_LIBRARY, activeBike, bikeSetup, garage, hasPowerMeter, longEffortWindows, meanMaxPower, outdoorBike, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
   type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
@@ -105,8 +105,33 @@ export async function saveRide(i: { streams: RideStreams; startedAt: number; pro
 }
 
 /** Rad einer Fahrt nachtragen oder aendern (Kilometerzaehler und Wartung der Garage). null = keinem Rad zugeordnet. */
-export async function setRideBike(rideId: string, bike: { id: string; name: string } | null): Promise<void> {
-  await db.rides.where("id").equals(rideId).modify((r) => { if (bike) r.bike = { id: bike.id, name: bike.name }; else delete r.bike; });
+export const setRideBike = (rideId: string, bike: { id: string; name: string } | null) => setRidesBike([rideId], bike);
+export async function setRidesBike(rideIds: string[], bike: { id: string; name: string } | null): Promise<void> {
+  await db.rides.where("id").anyOf(rideIds).modify((r) => { if (bike) r.bike = { id: bike.id, name: bike.name }; else delete r.bike; });
+}
+
+/** Outdoor-Fahrten an die Garage angleichen: Leistungsmesser am Rad ein/aus bzw. anderes Rad zugeordnet → zaehlt (nicht) fuer Bestwerte. */
+export async function syncPowerMeters(rides: readonly RideRecord[], profile: UserProfile): Promise<number> {
+  const bikes = garage(profile);
+  const todo = rides.filter((r) => r.outdoor && (r.outdoor.powerMeter === true) !== hasPowerMeter(r, bikes)).map((r) => r.id);
+  if (todo.length) await db.rides.where("id").anyOf(todo).modify((r) => {
+    if (!r.outdoor) return;
+    if (hasPowerMeter(r, bikes)) r.outdoor.powerMeter = true; else delete r.outdoor.powerMeter;
+  });
+  return todo.length;
+}
+
+/** Fahrten ab 120 min aus aelteren Versionen: lange Bestwerte einmalig aus den Rohdaten nachrechnen. */
+export async function backfillLongEfforts(): Promise<number> {
+  const todo = await db.rides.filter((r) => longEffortWindows(r.summary.durationSec).some((w) => r.summary.bestEfforts[w] === undefined)).primaryKeys() as string[];
+  let n = 0;
+  for (const id of todo) {
+    const s = await getStreams(id);
+    if (!s) continue;
+    await db.rides.where("id").equals(id).modify((r) => { r.summary.bestEfforts = { ...r.summary.bestEfforts, ...meanMaxPower(s.power, longEffortWindows(r.summary.durationSec)) }; });
+    n++;
+  }
+  return n;
 }
 
 export async function listRides(): Promise<RideRecord[]> {
@@ -224,9 +249,10 @@ export async function saveOutdoorRide(a: OutdoorActivity, profile: UserProfile, 
   if (await hasExternal(external.kind, external.id)) return null;
   const o = outdoorToStreams(a, bikeSetup(activeBike(profile), profile.weightKg), weather);
   const id = newId();
+  const bike = outdoorBike(profile, !o.powerEstimated);
   const rec = createRideRecord({
-    id, userId: profile.id, startedAt: o.startedAt, name: a.name, snapshot: snapshotOf(profile), streams: o.streams, source: "outdoor",
-    external, outdoor: { device: a.source.device, powerEstimated: o.powerEstimated },
+    id, userId: profile.id, startedAt: o.startedAt, name: a.name, ...(bike ? { bike: { id: bike.id, name: bike.name } } : {}), snapshot: snapshotOf(profile), streams: o.streams, source: "outdoor",
+    external, outdoor: { device: a.source.device, powerEstimated: o.powerEstimated, ...(bike ? { powerMeter: true } : {}) },
   });
   let track: StoredTrack | null = null;
   try { track = { rideId: id, track: simplifyTrack(a.points).track }; } catch { /* ohne GPS: spaeter aus dem Hoehenprofil */ }

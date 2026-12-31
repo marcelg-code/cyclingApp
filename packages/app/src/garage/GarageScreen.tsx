@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   BIKE_LEVEL, BIKE_TYPES, BIKE_VISUALS, DRIVETRAINS, FRAME_COLORS, FRAME_FINISHES, SERVICE_ITEMS, STAT_LABELS, VIRTUAL_ROUTES, bikeLook, bikeUnlocked, POSITIONS, TYRES, WHEELSETS,
@@ -9,6 +9,7 @@ import { Kpi } from "../components/ui";
 import { BikeArt, BikeSvg, BikeTypeArt } from "../components/BikeArt";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum, fmtTime } from "../theme";
+import { UnassignedRides } from "./UnassignedRides";
 
 interface Props {
   profile: UserProfile;
@@ -69,8 +70,10 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
   const service = useMemo(() => serviceStatus(sel, odo), [sel, odo]);
   const due = service.filter((x) => x.state === "due").length;
   const look = bikeLook(sel);
+  // kein Sprunglink (#…): der wuerde als „Zurueck“ gewertet und aus der Garage fuehren
+  const serviceRef = useRef<HTMLElement>(null);
+  const showService = () => { serviceRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }); serviceRef.current?.focus({ preventScroll: true }); };
   const nextUnlock = TYPES.find((t) => !ok(t));
-  const unassigned = useMemo(() => rides.filter((r) => !r.bike && r.source !== "demo").length, [rides]);
 
   return (
     <div className="garage" style={{ ["--bk" as string]: look.frame, ["--bk2" as string]: look.accent } as CSSProperties}>
@@ -136,12 +139,13 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
             <div><dt>Fahrten</dt><dd>{odo.rides}</dd></div>
             <div><dt>Längste</dt><dd>{fmtKm(odo.longestKm)}<small>km</small></dd></div>
           </dl>
+          <UnassignedRides rides={rides} bike={sel} />
 
           <div className="row-btns gx-actions">
             {sel.id !== active.id
               ? <button className="btn primary" onClick={() => save(bikes, sel.id)}>Als aktives Rad verwenden</button>
               : <span className="chip ok">✓ Damit fährst du</span>}
-            {due > 0 && <a className="chip warn" href="#gx-service">🔧 {due} Wartung{due > 1 ? "en" : ""} fällig</a>}
+            {due > 0 && <button className="chip warn" onClick={showService}>🔧 {due} Wartung{due > 1 ? "en" : ""} fällig ↓</button>}
           </div>
         </div>
       </section>
@@ -211,6 +215,10 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
             </select>
             <span className="muted small">Wirkt draußen (Leistung an der Kurbel). Auf dem Trainer nicht – der KICKR misst schon hinter der Kette.</span>
           </label>
+          <label className="gx-check">
+            <input type="checkbox" checked={!!sel.powerMeter} onChange={(e) => update({ powerMeter: e.target.checked || undefined })} /> Leistungsmesser am Rad
+            <span className="muted small">Für Outdoor-Fahrten: Steht gemessene Leistung in der FIT-Datei, zählt sie dann für deine Bestwerte. Indoor misst immer der Trainer.</span>
+          </label>
           <label>Kilometerstand bei Übernahme (km)
             <input type="number" min={0} max={500000} step={1} value={sel.startKm ?? ""} placeholder="0"
               onChange={(e) => { const v = Number(e.target.value); update({ startKm: e.target.value && Number.isFinite(v) && v > 0 ? Math.min(500000, v) : undefined }); }} />
@@ -255,7 +263,7 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
           </section>
 
           {/* Wartung */}
-          <section className="panel gx-service" id="gx-service" aria-label="Wartung">
+          <section className="panel gx-service" ref={serviceRef} tabIndex={-1} aria-label="Wartung">
             <h3>🔧 Wartung</h3>
             <ul>
               {service.map((x) => {
@@ -275,7 +283,7 @@ export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props
                 );
               })}
             </ul>
-            <p className="muted small">Zählt die Fahrten mit diesem Rad{unassigned > 0 ? ` – ${unassigned} Fahrt${unassigned > 1 ? "en sind" : " ist"} keinem Rad zugeordnet (nachtragen: Tagebuch → Fahrt öffnen → 🚲)` : ""}. Auf dem KICKR Core verschleißt kein Hinterreifen.</p>
+            <p className="muted small">Zählt die Fahrten mit diesem Rad. Auf dem KICKR Core verschleißt kein Hinterreifen.</p>
           </section>
         </div>
       </div>

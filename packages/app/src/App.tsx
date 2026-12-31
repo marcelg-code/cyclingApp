@@ -23,7 +23,7 @@ import { isDesktop } from "./desktop/api";
 import { upsertCustomWorkout } from "./trainings/workoutImport";
 import { refreshAchievements, shareWorkoutsNow, syncCommunity } from "./community/sync";
 import { useCommunityWorkouts } from "./community/useCommunityWorkouts";
-import type { StoredAchievement } from "./db";
+import { backfillLongEfforts, syncPowerMeters, type StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
 
 // Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
@@ -261,6 +261,9 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   // Nach dem Speichern: Zusammenfassung als Fenster ueber der Detailansicht im Tagebuch
   const [summaryId, setSummaryId] = useState<string | null>(null);
   const [summaryDone, setSummaryDone] = useState(false);
+  // Lange Bestwerte (ab 120 min) fuer Fahrten aus aelteren Versionen, Importen und Sicherungen
+  useEffect(() => { if (ridesReady) void backfillLongEfforts().catch(() => {}); }, [ridesReady, rides.length]);
+  useEffect(() => { void syncPowerMeters(rides, profile).catch(() => {}); }, [rides, profile.bikes]); // eslint-disable-line react-hooks/exhaustive-deps
   const summaryRide = summaryId ? rides.find((r) => r.id === summaryId) ?? null : null;
   const onFinished = (rec: RideRecord, info?: { completed: boolean }) => { setOpenRide(rec.id); setTab("diary"); if (rec.source === "live") { setSummaryId(rec.id); setSummaryDone(!!info?.completed); } void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
   const ride = useRide(manager, devices, profile, workout, { routeId, route, onFinished }); // laeuft auch beim Tabwechsel weiter

@@ -181,16 +181,29 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
     await tab("Pläne");
     expect(await screen.findByText("Trainingsplan")).toBeTruthy();
     expect(screen.getByRole("option", { name: "Einsteiger (erkannt)" })).toBeTruthy(); // 2 W/kg → Einsteiger
-    fireEvent.click(screen.getByRole("button", { name: /FTP steigern/ }));
-    fireEvent.click(screen.getByRole("button", { name: "5 Tage" }));
+    // Plan-Finder: Antworten → begruendete Vorschlaege, der beste ist gewaehlt
+    fireEvent.click(within(screen.getByRole("group", { name: "Ziel" })).getByText("Sprint"));
+    expect(within(screen.getByRole("group", { name: "Vorschläge" })).getAllByRole("button")[0]!.textContent).toMatch(/Sprint & Antritt.*Passt am besten/);
+    fireEvent.change(screen.getByLabelText("Längste Einheit werktags"), { target: { value: "60" } });
+    // Datenbank: Suche findet Profi-Plaene, mit Quelle und Hinweis
+    fireEvent.click(screen.getByRole("tab", { name: /Alle Pläne/ }));
+    fireEvent.change(screen.getByLabelText("Pläne durchsuchen"), { target: { value: "pogacar" } });
+    fireEvent.click(screen.getByRole("button", { name: /nach Pogačar/ }));
+    expect(screen.getByText(/Kein Originalplan/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Cycling Weekly/ }).getAttribute("href")).toMatch(/^https:/);
+    fireEvent.change(screen.getByLabelText("Pläne durchsuchen"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Sweet Spot und Schwelle im 3:1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mittwoch" }));
     fireEvent.click(screen.getByRole("button", { name: "diese Woche" }));
-    expect(screen.getByRole("img", { name: "Belastung (TSS) je Woche" }).children).toHaveLength(8);
+    expect(screen.getByRole("tablist", { name: "Belastung (TSS) je Woche" }).children).toHaveLength(8);
     fireEvent.click(screen.getByText("▶ Plan starten"));
     expect(await screen.findByText(/📈 FTP steigern/)).toBeTruthy();
     const plan = loadProfile().plan;
     expect(isValidPlan(plan)).toBe(true);
     expect(plan!.level).toBe("beginner");
-    expect(plan!.weeks[0]!.sessions).toHaveLength(5);
+    expect(plan!.weeks[1]!.sessions.map((s) => s.day)).toEqual([1, 2, 3, 5, 6]);
+    expect(plan!.weeks[0]!.sessions.every((s) => s.day >= (new Date().getDay() + 6) % 7)).toBe(true); // Start diese Woche: ab heute
+    expect(plan!.custom?.weekdayMax).toBe(60);
     expect(screen.getByText(/Woche 1 von 8/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Fahren" }).length).toBeGreaterThan(0);
     // Home: Plan-Karte
@@ -205,7 +218,7 @@ describe("Trainings: Baukasten, Pläne, Strecken", () => {
   });
 
   it("Plan passt sich beim Start an: verpasste Woche → leichter, Hinweis im Plan", async () => {
-    const plan = createPlan({ id: "p1", template: templateById("ftp")!, level: "intermediate", daysPerWeek: 3, weeks: 8, start: Date.now() - 7 * 86_400_000, /* Montag der Vorwoche → genau eine Woche abgeschlossen */ ftp: 200, lib: WORKOUT_LIBRARY });
+    const plan = createPlan({ id: "p1", template: templateById("ftp")!, level: "intermediate", daysPerWeek: 3, weeks: 8, start: Date.now() - 7 * 86_400_000, /* Montag der Vorwoche → genau eine Woche abgeschlossen */ ftp: 200, now: 0, lib: WORKOUT_LIBRARY });
     start({ plan });
     await waitFor(() => expect(loadProfile().plan!.evaluated).toBe(1));
     const adapted = loadProfile().plan!;

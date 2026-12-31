@@ -24,6 +24,13 @@ export interface RideSnapshot {
 
 /** Standardfenster fuer Bestwerte und Live-Durchschnitte (Sekunden). */
 export const EFFORT_WINDOWS = [5, 15, 30, 60, 300, 600, 1200, 1800, 3600, 5400] as const;
+/** Lange Bestwerte: ab 120 min in 30-min-Schritten, nur wenn die Fahrt so lang war (hoechstens 12 h). */
+export const LONG_EFFORT_FROM = 7200, LONG_EFFORT_STEP = 1800, LONG_EFFORT_MAX = 43_200;
+export function longEffortWindows(durationSec: number): number[] {
+  const out: number[] = [];
+  for (let w = LONG_EFFORT_FROM; w <= Math.min(durationSec, LONG_EFFORT_MAX); w += LONG_EFFORT_STEP) out.push(w);
+  return out;
+}
 
 export interface RideSummary {
   durationSec: number;
@@ -178,7 +185,7 @@ export function summarizeRide(s: RideStreams, snap: RideSnapshot): RideSummary {
     avgSpeed: n ? (distanceKm / n) * 3600 : 0,
     powerZoneSec: timeInPowerZones(s.power, snap.ftp),
     hrZoneSec,
-    bestEfforts: meanMaxPower(s.power, [...EFFORT_WINDOWS]),
+    bestEfforts: meanMaxPower(s.power, [...EFFORT_WINDOWS, ...longEffortWindows(s.power.length)]),
     longestAtOrAboveZone,
     elevation: elevationStats(s.ele, s.grade),
   };

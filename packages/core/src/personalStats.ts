@@ -1,4 +1,5 @@
 import { isRealRide, totals, type RideRecord } from "./aggregate";
+import { statsBests, type StatsBests } from "./bests";
 import { funUnit, levelFor, mountain, type FunUnit } from "./gamification";
 import type { UserProfile } from "./profile";
 
@@ -6,9 +7,9 @@ import type { UserProfile } from "./profile";
  * Persoenliche Statistik fuer die Web-Ansicht am Handy (privat, nur fuer das Mitglied selbst):
  * Tagessummen je Indoor/Outdoor plus Level und die im Profil gewaehlten Einheiten.
  * Die Zeitraeume (Gesamt / 90 / 7 Tage) rechnet die Web-Ansicht zum jeweiligen Tag – so bleiben sie aktuell,
- * auch wenn die App ein paar Tage nicht laeuft. Keine Einzelfahrten, kein Gewicht, keine HF, kein GPS.
+ * auch wenn die App ein paar Tage nicht laeuft. Dazu Bestwerte (Watt, Datum, Fahrt-ID). Kein Gewicht, keine W/kg, keine HF, kein GPS.
  */
-export const STATS_VERSION = 2;
+export const STATS_VERSION = 3;
 /** Hoechstens so viele Tage (≈ 15 Jahre mit Fahrten) */
 export const STATS_MAX_DAYS = 5500;
 
@@ -41,6 +42,8 @@ export interface PersonalStats {
   days: StatsDay[];
   /** Wochenziel aus dem Profil (ab v2) */
   goal?: StatsGoal;
+  /** Bestwerte je Dauer (ab v3) */
+  bests?: StatsBests[];
 }
 export interface StatsGoal { metric: "hours" | "km" | "tss"; value: number }
 
@@ -52,7 +55,7 @@ const unit = (u: FunUnit): StatsUnit => ({ singular: u.singular, plural: u.plura
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Level wie in der App (alle Fahrten); Tagessummen nur aus echten Fahrten (keine Demo-/Simulator-Fahrten). */
-export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain" | "weeklyGoal">): PersonalStats {
+export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain" | "weeklyGoal">, now = Date.now()): PersonalStats {
   const lvl = levelFor(totals(rides).drops);
   const map = new Map<string, StatsDay>();
   for (const r of rides) {
@@ -73,12 +76,14 @@ export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "f
     .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.k < b.k ? -1 : 1)).slice(0, STATS_MAX_DAYS);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");
   const m = mountain(profile.mountain);
+  const bests = statsBests(rides, now, dayKey);
   return {
     v: STATS_VERSION, level: lvl.level, title: lvl.title, drops: Math.round(totals(rides).drops), progress: Math.round(lvl.progress * 1000) / 1000, toNext: Math.round(lvl.toNext),
     fun: u1.id === u2.id ? [unit(u1)] : [unit(u1), unit(u2)],
     mountain: { name: m.name, heightM: m.heightM, icon: m.icon },
     days,
     ...(profile.weeklyGoal && profile.weeklyGoal.value > 0 ? { goal: { metric: profile.weeklyGoal.metric, value: profile.weeklyGoal.value } } : {}),
+    ...(bests.length ? { bests } : {}),
   };
 }
 

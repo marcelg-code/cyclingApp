@@ -5,7 +5,7 @@ import { downsample, unpackCurves, type RideCurves } from "../../packages/core/s
 import { encodeFitRide, fitSubSportFor } from "../../packages/core/src/fit";
 import { weekStreakInfo } from "../../packages/core/src/streak";
 import { avgNonZero, bandPath, clock as rideClock, fitAxis, linePath, timeTicks } from "./charts";
-import { canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
+import { bestSince, canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
  * Spricht nur mit dem eigenen Server (`/web/api/*`, CSP connect-src 'self'). Der Zugang liegt im HttpOnly-Cookie –
@@ -495,7 +495,7 @@ async function homeView() {
   const statsCard = st.stats ? statsView(st.stats)
     : h("section", { class: "stats" }, h("div", { class: "head" }, h("h2", {}, "Meine Statistik")),
         h("div", { class: "card empty" }, h("p", { class: "muted small" }, "Kommt mit RideApp ab Version 0.6.1: RideApp am Rechner starten – die Statistik wird dann automatisch abgeglichen.")));
-  const dash = st.stats ? h("div", { class: "home-grid" }, streakCard(st.stats), weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats)) : null;
+  const dash = st.stats ? h("div", { class: "home-grid" }, streakCard(st.stats), weekCard(st.stats, first.me, first.rides), fitnessCard(st.stats), bestsCard(st.stats, first.me, first.rides)) : null;
   const recent = first.rides.length ? h("section", { class: "recent" },
     h("div", { class: "head" }, h("h2", {}, "Letzte Fahrten"), on(h("button", { class: "btn ghost sm", type: "button" }, "Alle Fahrten ›"), "click", () => switchTab("me"))),
     h("div", { class: "list" }, ...first.rides.slice(0, 3).map((r) => myRideCard(first.me, r)))) : null;
@@ -694,10 +694,38 @@ function fitnessCard(s: Stats): HTMLElement {
   return box;
 }
 
+// ---------- Home: Bestwerte (90 Tage und Allzeit) ----------
+function bestsCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
+  const box = h("section", { class: "card home-card bests-card", "aria-label": "Bestwerte" }, h("div", { class: "head" }, h("h2", {}, "Bestwerte", infoLink("bests", "Bestwerte"))));
+  if (!s.bests?.length) {
+    box.append(h("p", { class: "muted small" }, s.bests ? "Noch keine Bestwerte." : "Kommt mit RideApp ab Version 1.14.0: RideApp am Rechner starten – die Bestwerte werden dann automatisch abgeglichen."));
+    return box;
+  }
+  const known = new Set(rides.map((r) => r.clientId));
+  const cell = (b: StatsBest | null, top: boolean) => {
+    if (!b) return h("td", { class: "muted" }, "–");
+    const day = new Date(`${b.d}T12:00:00`).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+    const inner = [h("b", { class: top ? "is-top" : "" }, `${num(b.w)} W`), h("small", { class: "muted" }, `${b.o ? "🌍 " : ""}${day}`)];
+    // aeltere Fahrten (> 12 Monate) haben am Handy keine Details
+    return h("td", {}, known.has(b.r)
+      ? on(h("button", { type: "button", class: "best-btn", "aria-label": `${num(b.w)} Watt vom ${day} – Fahrt öffnen` }, ...inner), "click", () => openDetail(me.publicId, b.r))
+      : h("span", { class: "best-btn" }, ...inner));
+  };
+  box.append(h("table", { class: "stat-table bests-table" },
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "sr" }, "Dauer")), h("th", { scope: "col" }, "90 Tage"), h("th", { scope: "col" }, "Gesamt"))),
+    h("tbody", {}, ...s.bests.map((x) => {
+      const r = bestSince(x.recent, dayFrom(89));
+      return h("tr", {}, h("th", { scope: "row" }, effortLabel(x.sec)), cell(r, !!r && r.w >= x.all.w), cell(x.all, false));
+    }))),
+    h("p", { class: "muted small stat-note" }, "Beste Durchschnittsleistung je Dauer. Tippen öffnet die Fahrt."));
+  return box;
+}
+
 // ---------- Persoenliche Statistik ----------
 interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
 interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
-interface Stats { level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
+interface StatsBest { w: number; d: string; r: string; o?: true }
+interface Stats { bests?: { sec: number; all: StatsBest; recent: StatsBest[] }[]; level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
 type Sum = { n: number; sec: number; km: number; hm: number; kj: number };
 
 /** lokales Datum JJJJ-MM-TT vor `back` Tagen (0 = heute) */
@@ -907,7 +935,7 @@ async function detailView() {
     curvesCard(ref, r.isMe, d),
     efforts.length ? h("div", { class: "card" },
       h("div", { class: "head" }, h("h3", {}, "Leistung vs. 90-Tage-Best"), prs ? h("span", { class: "chip pr" }, `⭐ ${prs} neu`) : null),
-      h("p", { class: "muted small" }, "Beste Leistung dieser Fahrt je Intervall im Vergleich zur Bestleistung der 90 Tage davor (Indoor-Fahrten)."),
+      h("p", { class: "muted small" }, "Beste Leistung dieser Fahrt je Intervall im Vergleich zur Bestleistung der 90 Tage davor (Indoor, dazu Outdoor mit Leistungsmesser)."),
       curve) : null,
     total > 1 ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen"), stack, zoneList) : null));
 }

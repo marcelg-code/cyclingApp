@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, aggregateRides, allTimeByYear, inMountains, mountain, allTimeRange, bestEffortsAllTime, bestEffortsInRange, funUnit, inFunUnit, periodRange, shiftPeriod,
+  CATEGORY_LABELS, effortWindows, RIDE_CATEGORIES, aggregateRides, allTimeByYear, inMountains, mountain, allTimeRange, bestEffortsAllTime, bestEffortsInRange, funUnit, inFunUnit, periodRange, shiftPeriod,
   type Period, type PeriodRange, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
@@ -160,7 +160,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
           <table className="mini">
             <thead><tr><th>Dauer</th><th className="num">Zeitraum</th><th className="num">W/kg</th><th className="num">Allzeit</th></tr></thead>
             <tbody>
-              {EFFORT_WINDOWS.filter((w) => rangeBest[w]).map((w) => {
+              {effortWindows(rides).filter((w) => rangeBest[w]).map((w) => {
                 const b = rangeBest[w]!, v = b.watts, ab = allBest[w], a = ab?.watts ?? v;
                 return (
                   <tr key={w}>

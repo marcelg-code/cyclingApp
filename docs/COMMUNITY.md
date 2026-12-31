@@ -108,7 +108,7 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
 einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
 - **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit dem HF-Häkchen
 - **Leistung vs. 90-Tage-Best:** deine beste Leistung über 5 s, 30 s, 1, 5, 10, 20, 30 und 60 min im Vergleich zur Bestleistung
-  der 90 Tage davor (wie in RideApp: Indoor-Fahrten), mit ⭐ für neue Bestwerte
+  der 90 Tage davor (wie in RideApp: gemessene Leistung), mit ⭐ für neue Bestwerte
 - **Zeit in Leistungszonen** Z1–Z7
 
 Sichtbar für **dich** – und für **verbundene** Mitglieder (gegenseitig gefolgt) nur bei Fahrten, die du ohnehin in der Community
@@ -123,7 +123,8 @@ die **Herzfrequenz nur mit dem eigenen Häkchen „Herzfrequenz-Verlauf mit hoch
 nur bei eigenen Fahrten – die Datei entsteht im Browser des Handys aus den Verläufen (Leistung, HF, Kadenz, Tempo, Höhe, NP/TSS/IF;
 ohne FTP und ohne GPS). Verbundene sehen Verläufe nur mit **„Verbundene dürfen Verläufe sehen“** und nur bei geteilten Fahrten,
 die HF dabei zusätzlich nur mit „Herzfrequenz mitteilen“. Gespeichert werden sie je Fahrt in eigenen Dateien (höchstens 8 h je
-Fahrt, die neuesten 400 Fahrten, nur zu vorhandenen Details); **Ausschalten löscht alle Verläufe auf dem Server**, ebenso das
+Fahrt, die neuesten 400 Fahrten, nur zu vorhandenen Details; eine Fahrt über 3 h braucht rund 115 KB, der Proxy muss dafür
+400 KB je Verlauf durchlassen, siehe `server/deploy/Caddyfile`); **Ausschalten löscht alle Verläufe auf dem Server**, ebenso das
 Abschalten des HF-Verlaufs (RideApp lädt sie dann ohne HF neu), das Löschen der Details und der Austritt.
 
 ![Verläufe und FIT-Download am Handy](images/community-web-curves.jpg)
@@ -132,7 +133,8 @@ Abschalten des HF-Verlaufs (RideApp lädt sie dann ohne HF neu), das Löschen de
 je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine Spaß-Einheiten (z. B. 🥨 Brezn) und wie oft du
 deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
 Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS und Sekunden je Leistungszone – keine einzelnen Fahrten, keine HF, kein Gewicht)
-sowie dein Wochenziel; importierte Indoor-Fahrten zählen als Indoor. TSS und Zonen pro Tag (ab RideApp 1.3.0) braucht die Wochen- und
+sowie dein Wochenziel und deine **Bestwerte** (je Dauer Watt, Datum und Fahrt, Allzeit und 90 Tage; ohne W/kg, weil sich daraus das
+Gewicht ablesen ließe). Nur du siehst sie, auf Home in der Karte „Bestwerte“ (ab RideApp 1.14.0); importierte Indoor-Fahrten zählen als Indoor. TSS und Zonen pro Tag (ab RideApp 1.3.0) braucht die Wochen- und
 Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht auch die Statistik auf dem Server.
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
@@ -149,7 +151,7 @@ behält die geöffnete Seite. Feed-Kacheln mit Details sind ganz antippbar. **Ab
 
 ![Tag antippen (mehrere Fahrten) und zur Seite wischen = zurück](images/community-web-navigation.jpg)
 
-![Meine Statistik am Handy](images/community-web-stats.jpg)
+![Statistik, Bestwerte und Fahrten am Handy](images/community-web-stats.jpg)
 
 Fehlt „Meine Statistik“, obwohl deine Fahrten am Handy erscheinen: RideApp am Rechner ist älter als v0.6.1 oder hat seitdem noch
 nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft dann automatisch.
@@ -328,7 +330,7 @@ Internet-Server wechseln:** Profil → Einstellungen → Community → „Commun
 neuen Adresse und einer neuen Einladung beitreten.
 
 **Schutz im Server:** nur mit Einladung; Token/Code nur gehasht; Eingaben geprüft (Typen, Bereiche, Längen, Steuerzeichen);
-max. 64 KB je Anfrage; keine CORS-Freigaben; die API (`/v1`) setzt keine Cookies und liefert kein HTML – nur die Web-Ansicht
+max. 64 KB je Anfrage (Verläufe 400 KB, Statistik 1 MB, Trainings 256 KB); keine CORS-Freigaben; die API (`/v1`) setzt keine Cookies und liefert kein HTML – nur die Web-Ansicht
 hat ein eigenes HttpOnly-Cookie und eine strenge CSP (siehe oben); Admin-Schnittstelle nur mit
 Admin-Schlüssel (`community-data/admin.token` bzw. `COMMUNITY_ADMIN_TOKEN`).
 

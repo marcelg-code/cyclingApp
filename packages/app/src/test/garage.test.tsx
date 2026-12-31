@@ -3,10 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeviceManager } from "@rideapp/devices";
 import { App } from "../App";
-import { db, saveRide } from "../db";
+import { backfillLongEfforts, db, saveRide, syncPowerMeters } from "../db";
 import { RideDetail } from "../diary/RideDetail";
 import { useRides } from "../useLive";
-import { WORKOUT_LIBRARY, activeBike, bikeOdometer, newBike, simulateWorkout } from "@rideapp/core";
+import { WORKOUT_LIBRARY, activeBike, bikeOdometer, countsForBests, newBike, simulateWorkout } from "@rideapp/core";
 import { GarageScreen } from "../garage/GarageScreen";
 import { loadProfile } from "../profileStore";
 
@@ -108,11 +108,14 @@ describe("Garage", () => {
     const odo = screen.getByLabelText("Kilometerzähler").textContent!;
     expect(odo).toMatch(/310\s*km/);
     expect(odo).toMatch(/Fahrten2/);
-    expect(screen.getByText(/1 Fahrt ist keinem Rad zugeordnet/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /1 Fahrt ohne Rad/ })).toBeTruthy();
     // Spielwerte als Meter
     expect(screen.getByRole("meter", { name: "Aero" }).getAttribute("aria-valuenow")).toMatch(/^\d+$/);
     // Kette oelen (300 km) ist faellig -> Erledigt setzt den Zaehlerstand
-    expect(screen.getByText(/1 Wartung fällig/)).toBeTruthy();
+    // springt zur Wartung, ohne die Adresse zu aendern (sonst wertet die App das als „Zurück“)
+    fireEvent.click(screen.getByRole("button", { name: /1 Wartung fällig/ }));
+    expect(window.location.hash).toBe("");
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Wartung" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Erledigt: Kette reinigen & ölen" })); });
     expect(profile.bikes![0]!.service?.chainLube).toBe(310);
     expect(screen.queryByText(/Wartung fällig/)).toBeNull();
@@ -148,5 +151,34 @@ describe("Garage", () => {
     expect(bikeOdometer(profile.bikes[1]!, rides).rides).toBe(0);
     rides = await pick("");
     expect("bike" in rides[0]!).toBe(false);
+  });
+
+  it("Fahrten ohne Rad direkt in der Garage zuordnen; Leistungsmesser am Rad lässt gemessene Outdoor-Fahrt zählen", async () => {
+    const w = WORKOUT_LIBRARY[0]!;
+    let profile = { ...loadProfile(), bikes: [newBike("road", "bike-1", "Renner")], activeBikeId: "bike-1" };
+    const mk = () => saveRide({ streams: simulateWorkout(w, { ftp: 250, maxHr: 190, rand: () => 0.5, durationSec: 7300 }), startedAt: Date.now(), profile, workout: w });
+    const a = await mk(), b = await mk();
+    await db.rides.toCollection().modify((r) => { delete r.bike; delete r.summary.bestEfforts[7200]; if (r.id === b.id) { r.source = "outdoor"; r.outdoor = { powerEstimated: false }; } });
+    const Harness = () => { const [p, setP] = useState(profile); profile = p; return <GarageScreen profile={p} onChange={setP as never} level={1} rides={useRides()} />; };
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: /2 Fahrten ohne Rad/ }));
+    expect(screen.getByText(/⚡ gemessen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Alle auswählen" }));
+    fireEvent.click(screen.getByRole("button", { name: /^2 Fahrten .*„Renner“ zuordnen/ }));
+    await waitFor(() => expect(screen.getByLabelText("Kilometerzähler", { selector: "dl" }).textContent).toMatch(/Fahrten2/));
+    // Standard: kein Leistungsmesser
+    const out = async () => (await db.rides.get(b.id))!;
+    expect(await syncPowerMeters(await db.rides.toArray(), profile)).toBe(0);
+    expect(countsForBests(await out())).toBe(false);
+    fireEvent.click(screen.getByLabelText(/Leistungsmesser am Rad/));
+    expect(await syncPowerMeters(await db.rides.toArray(), profile)).toBe(1);
+    expect(countsForBests(await out())).toBe(true);
+    // lange Bestwerte aelterer Fahrten werden nachgerechnet, nur einmal
+    expect(await backfillLongEfforts()).toBe(2);
+    expect((await db.rides.get(a.id))!.summary.bestEfforts[7200]).toBeCloseTo(a.summary.bestEfforts[7200]!, 0);
+    expect(await backfillLongEfforts()).toBe(0);
+    fireEvent.click(screen.getByLabelText(/Leistungsmesser am Rad/));
+    await syncPowerMeters(await db.rides.toArray(), profile);
+    expect(countsForBests(await out())).toBe(false);
   });
 });

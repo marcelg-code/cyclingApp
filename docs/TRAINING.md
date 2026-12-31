@@ -59,35 +59,89 @@ Der Schwerpunkt eines Trainings kommt aus seiner Kategorie, bei eigenen und impo
 **Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±1 % (Shift bzw. großer Schritt:
 ±5 %, Bereich 50–150 %); die Zielwatt folgen sofort, der Trainer bestätigt sie im ERG-Modus. Einen Block überspringen: Y (Zwift Controller) bzw. N 5 s halten – ein Ring mit Countdown in der Mitte zeigt die verbleibenden Sekunden.
 
-## Pläne: mehrwöchig und lernend
+## Pläne: 35 Vorlagen, Plan-Finder, wöchentliche Anpassung
 
-| Plan einrichten | Aktiver Plan |
+| Plan-Finder | Aktiver Plan |
 |---|---|
-| ![Plan einrichten](images/plan-setup.jpg) | ![Aktiver Plan](images/plan-active.jpg) |
+| ![Plan-Finder](images/plan-setup.jpg) | ![Aktiver Plan](images/plan-active.jpg) |
 
-1. **Vorlage** wählen:
+### Plan-Finder
+Du beantwortest wenige Fragen, die Vorschläge ändern sich sofort mit:
 
-   | Vorlage | Inhalt |
-   |---|---|
-   | Grundlage aufbauen | viel ruhige Ausdauer, etwas Tempo |
-   | FTP steigern | Sweet Spot und Schwelle, am Ende ein FTP-Test |
-   | Polarisiert 80/20 | locker oder richtig hart, kaum Mittelbereich |
-   | VO2max-Block | Blockperiodisierung: eine Woche mit vielen harten Intervallen |
-   | Berge & Gran Fondo | Kraftausdauer am Berg, Sweet Spot, lange Ausfahrten mit hartem Finale |
-   | Wiedereinstieg | nach Pause oder Krankheit, sanft zurück |
+| Frage | Wirkung |
+|---|---|
+| Ziel (10 zur Wahl) | bestimmt, welche Pläne infrage kommen |
+| Trainingstage (Mo–So antippen) | Einheiten liegen genau auf diesen Tagen; harte Tage möglichst nicht nebeneinander, die lange Fahrt am Wochenende |
+| Stunden pro Woche | ruhige Einheiten werden länger oder kürzer, die lange Fahrt wächst über den Plan |
+| Längste Einheit werktags/am Wochenende | kein Training ist länger als angegeben |
+| Level | erkannt aus W/kg und Fitness, änderbar |
+| Termin (optional) | der Plan endet mit ein bis zwei Wochen Zuspitzung vor diesem Tag; am Vortag kurze Vorbelastung |
+| Trainingsstil, Dauer | bevorzugt lockere, ausgewogene oder intervallreiche Pläne bzw. die Wochenzahl |
+| Zusätzlicher Schwerpunkt | ersetzt die unwichtigste passende Einheit, z. B. durch Berg oder Sprint |
 
-2. **Level** wird erkannt aus W/kg (FTP ÷ Gewicht) und Fitness (CTL). Du kannst es ändern.
-   - **Einsteiger**: unter 2,5 W/kg oder CTL unter 20.
-   - **Ambitioniert**: ab 3,6 W/kg und CTL ab 50.
-   - Sonst **Fortgeschritten**.
-3. **Trainingstage** (2–7), **Dauer** (4–12 Wochen) und **Start** (diese oder nächste Woche) wählen.
-   Die Vorschau zeigt die Belastung (TSS) je Woche und die erste Woche.
+Die **Übereinstimmung** ist eine einfache Punktzahl: Ziel 40, Level 15, Umfang 15, Trainingstage 10, Dauer bzw. Termin 10, Stil 10.
+Unter dem Plan steht, was passt (✓) und worauf du achten solltest (⚠), etwa wenn der Start deutlich über deinem bisherigen Pensum liegt.
+
+### Alle Pläne
+
+![Alle Pläne](images/plan-library.jpg)
+
+Level: E = Einsteiger, F = Fortgeschritten, A = Ambitioniert.
+
+| Ziel | Plan | Inhalt | Wochen | h/Woche | Level | Grundlage |
+|---|---|---|---|---|---|---|
+| 💚 Fit & gesund | **Fit & gesund** | 2–3 überschaubare Einheiten pro Woche für Herz, Kreislauf und Alltag | 6–12 | 2–5 | E F | 150–300 min moderate oder 75–150 min intensive Bewegung pro Woche (WHO-Leitlinie 2020) |
+| 💚 Fit & gesund | **Wenig Zeit, viel Wirkung** | Drei bis vier kurze Einheiten unter einer Stunde, dafür mit klarem Reiz | 6–8 | 2–4,5 | E F A | Kurze intensive Intervalle erzielen ähnliche Anpassungen wie deutlich mehr moderater Umfang (Gibala et al. 2006) |
+| 💚 Fit & gesund | **Stark ab 50** | Zwei Aufbauwochen, dann Entlastung: Intensität bleibt, die Erholung bekommt mehr Platz | 6–12 | 3–8 | E F A | Regelmäßige Intensität bremst den Rückgang der Ausdauerleistung im Alter (Reaburn & Dascombe 2008); längere Erholung ist eine Praxisempfehlung |
+| 🫁 Grundlage | **Grundlage aufbauen** | Viel ruhige Ausdauer, etwas Tempo – das Fundament für jede Saison | 6–12 | 4–12 | E F A | Pyramidale Verteilung mit hohem Z2-Anteil (Stöggl & Sperlich 2014) |
+| 🫁 Grundlage | **Sweet-Spot-Basis** | Aerobe Basis mit wenig Zeit: Sweet Spot statt vieler ruhiger Stunden | 6–12 | 3,5–8 | E F A | Praxismodell: hoher Reiz je Stunde bei tragbarer Ermüdung. Direkte Vergleichsstudien zu mehr Z2-Umfang sind rar |
+| 🫁 Grundlage | **Winter auf der Rolle** | Drei Phasen von Trittfrequenz und Grundlage bis zur Schwelle – abwechslungsreich, ohne Monsterfahrten | 10–16 | 3,5–9 | E F A | Pyramidaler Aufbau: erst Umfang, dann Intensität (Stöggl & Sperlich 2015) |
+| 🫁 Grundlage | **Viel Zone 2 – nach Pogačar** | Mehrere ruhige Zone-2-Tage und eine Einheit mit 20-min-Blöcken | 6–12 | 5–16 | E F A | Pogačar fährt gern bis zu fünf Stunden in Zone 2; UAE-Trainer warnen, dass Amateure sein Pensum nicht kopieren sollten ([Quelle](https://cyclingweekly.com/fitness/11-ways-to-train-more-like-tadej-pogacar)) |
+| 🫁 Grundlage | **Jahr für Jahr mehr – nach Pinot** | Geduldiger Aufbau: Der Umfang wächst langsam, die Intensität kommt dosiert dazu | 12–16 | 4–12 | E F A | Über sechs Jahre stiegen Umfang (+79 %) und Leistung gemeinsam, am deutlichsten von 5 min bis 4 h (Pinot & Grappe 2015). Das Wochenmuster ist abgeleitet ([Quelle](https://doi.org/10.1080/02640414.2014.969296)) |
+| 📈 FTP steigern | **FTP steigern** | Sweet Spot und Schwelle im 3:1-Rhythmus, am Ende ein FTP-Test | 6–12 | 4–10 | E F A | Schwellen- und Sweet-Spot-Intervalle verschieben die Laktatschwelle (Laursen & Jenkins 2002) |
+| 📈 FTP steigern | **Pyramidal, dann polarisiert** | Erste Hälfte Umfang und Schwelle, zweite Hälfte locker oder sehr hart | 8–16 | 6–14 | F A | Diese Reihenfolge brachte bei gut trainierten Läufern über 16 Wochen die größten Zuwächse (Filipas et al. 2022) |
+| 📈 FTP steigern | **Schwelle verlängern** | Nicht höher, sondern länger: von 3 × 12 auf 40 min am Stück nahe FTP | 4–8 | 5–10 | F A | Die Zeit bis zur Erschöpfung an der Schwelle ist trainierbar und unterscheidet Fahrer mit gleicher FTP (Coyle et al. 1988) |
+| 📈 FTP steigern | **Plateau durchbrechen** | Steht die FTP? Erst den Deckel anheben (VO2max), dann die Schwelle nachziehen | 7–11 | 5–11 | F A | Die VO2max begrenzt, wie hoch die Schwelle steigen kann (Joyner & Coyle 2008) |
+| 🫀 VO2max | **Polarisiert 80/20** | Locker oder richtig hart – kaum Mittelbereich. Bewährt bei gut trainierten Fahrern | 6–12 | 5–14 | F A | ~80 % locker, ~20 % hart (Seiler 2010; Stöggl & Sperlich 2014). Vorteil für die VO2max vor allem unter 12 Wochen (Oliveira et al. 2024) |
+| 🫀 VO2max | **VO2max-Block** | Eine Woche mit vielen harten Intervallen, danach je eine Intervall-Einheit pro Woche | 4–8 | 5–10 | F A | Blockperiodisierung: 5 HIT-Einheiten in einer Woche (Rønnestad et al. 2014) |
+| 🫀 VO2max | **30/15-Intervalle** | Zweimal pro Woche 30 s hart, 15 s locker – viel Zeit nahe der VO2max | 4–8 | 4,5–10 | F A | 30/15 s brachten mehr als aufwandsgleiche 5-min-Intervalle (Rønnestad et al. 2015; Elite 2020) |
+| 🫀 VO2max | **4 × 8 Minuten** | Lange, sehr harte Intervalle bei ~105–108 % FTP, dazwischen konsequent locker | 5–9 | 5–12 | F A | 4 × 8 min war 4 × 4 min und 4 × 16 min überlegen, bei Freizeitfahrern über 7 Wochen (Seiler et al. 2013) |
+| ⛰ Berge | **Berge & Gran Fondo** | Kraftausdauer am Berg, Sweet Spot und lange Ausfahrten mit hartem Finale | 8–12 | 5–12 | F A | Ermüdungsresistenz entscheidet lange Rennen (Maunder et al. 2021) |
+| ⛰ Berge | **Alpenpass bezwingen** | Für den ersten großen Anstieg: gleichmäßig fahren, 60–90 min Dauerdruck aushalten | 6–10 | 3–8 | E F | Lange Anstiege liegen knapp unter der Schwelle – genau dort setzt der Plan an (Spezifität) |
+| ⛰ Berge | **Schwelle am Berg – nach Wiggins 2012** | Erst ruhige Basis, dann lange Anstiege an der Schwelle, zuletzt schwere Bergtage | 8–16 | 6–14 | F A | Winter mit viel lockerem Umfang, im Frühjahr bis zu 3 × 25 min an der Schwelle bergauf, danach lange Bergtage ([Quelle](https://www.cyclingweekly.com/fitness/training/bradley-wigginss-tour-de-france-training-40924)) |
+| 🛣 Lange Strecken | **Meine ersten 100 km** | Die lange Fahrt wächst Schritt für Schritt, dazu zwei kurze Einheiten unter der Woche | 8–12 | 3–7 | E F | Spezifität und Progression: lange Dauer trainiert man mit langer Dauer; Zuspitzung nach Bosquet et al. (2007) |
+| 🛣 Lange Strecken | **Radmarathon 150–250 km** | Grundlage, Kraftausdauer und späte Belastung, dann zwei Wochen zuspitzen | 10–16 | 6–14 | F A | Ermüdungsresistenz (Maunder et al. 2021) und Zuspitzung mit 41–60 % weniger Umfang (Bosquet et al. 2007) |
+| 🛣 Lange Strecken | **Etappenfahrt & Transalp** | Zwei fordernde Tage am Stück am Wochenende – so wie später auf der Tour | 8–12 | 7–15 | F A | Spezifität: aufeinanderfolgende Belastungstage schulen Verpflegung und Erholung zwischen den Etappen |
+| 🛣 Lange Strecken | **Ultra & Bikepacking** | Lange ruhige Fahrten, stabile Sitzposition, ein Tempo-Reiz pro Woche | 10–16 | 7–18 | F A | Hoher Anteil lockeren Umfangs; Leistungserhalt nach Stunden als eigene Fähigkeit (Maunder et al. 2021) |
+| 🛣 Lange Strecken | **Stark im Finale** | Intervalle erst nach langer Vorbelastung: Leistung halten, wenn andere einbrechen | 6–10 | 7–14 | F A | Der Leistungsabfall nach 2–3 h unterscheidet Fahrer mit gleicher frischer Leistung (Maunder et al. 2021) |
+| 🛣 Lange Strecken | **Umfang in Blöcken – nach van Vleuten** | Wiederkehrende Umfangsblöcke mit langen Bergfahrten, dazwischen deutlich entlasten | 6–15 | 7–18 | F A | Belegt sind sehr lange Fahrten im Trainingslager und ein Höhenblock alle fünf bis sechs Wochen. Hier als Umfangsblock ohne Höhe ([Quelle](https://nos.nl/artikel/2293276-mentale-hardheid-en-herhaalde-hoogtestages-maken-van-vleuten-superieur-op-de-fiets)) |
+| 🛣 Lange Strecken | **Grand-Tour-Muster (Giro-Fallstudie)** | Sehr viel locker, wenig Schwelle, noch weniger VO2max – pyramidal bis zum Höhepunkt | 12–16 | 8–18 | F A | 22 Wochen vor dem Giro: 84–91 % locker, 7–11 % mittel, 2–6 % hart bei 15–20 h pro Woche (Gallo et al. 2022) ([Quelle](https://pmc.ncbi.nlm.nih.gov/articles/PMC9796663)) |
+| 🏁 Rennen | **Straßenrennen** | Von der Grundlage zur Rennhärte: Schwelle, VO2max, Rennsimulation, Zuspitzung | 8–16 | 6–14 | F A | Klassische Periodisierung mit Zuspitzung (Mujika & Padilla 2003; Bosquet et al. 2007) |
+| 🏁 Rennen | **Kriterium & Cyclocross** | Ständige Antritte: anaerobe Kapazität, 30/15 und Rennsimulation | 6–10 | 4,5–10 | F A | Kurze Rennen bestehen aus wiederholten Spitzen; Sprint-Intervalle verbessern Kapazität und Erholung dazwischen (Burgomaster et al. 2005) |
+| 🏁 Rennen | **Letzter Schliff vor dem Event** | Du bist schon fit? Ein letzter Reiz, dann frisch an den Start | 3–4 | 3–10 | E F A | Umfang 41–60 % senken, Intensität halten – bis etwa zwei Wochen vor dem Start (Bosquet et al. 2007) |
+| 🏁 Rennen | **Intervall-Blöcke – nach van der Poel** | Einstieg mit einem harten Intervall-Block, danach Antritte, Rennsimulation und lange Fahrten | 4–8 | 7–15 | A | Berichtet sind drei Intervall-Tage in Folge, eingebettet in 4–6 h lange Fahrten. Nur mit guter Grundlage sinnvoll ([Quelle](https://velo.outsideonline.com/road/road-training/how-mathieu-van-der-poel-came-back-from-season-ending-injuries-to-win-the-tour-of-flanders/)) |
+| ⏱ Zeitfahren & Triathlon | **Zeitfahren 20–40 km** | Lange Schwellenblöcke und Rennsimulation in Zeitfahrposition | 6–10 | 5–11 | F A | 40-km-Zeitfahrleistung hängt eng mit der Leistung an der Laktatschwelle zusammen (Coyle et al. 1991) |
+| ⏱ Zeitfahren & Triathlon | **Triathlon-Radsplit** | Zwei bis vier Radeinheiten für Mittel- und Langdistanz, damit Platz für Laufen und Schwimmen bleibt | 8–16 | 3–8 | E F A | Spezifität: gleichmäßiger Druck im Bereich 70–85 % FTP, so wie im Wettkampf |
+| ⚡ Sprint | **Sprint & Antritt** | Maximale Antritte mit voller Pause, dazu Kraft im Tritt und genug Grundlage | 4–8 | 3,5–9 | E F A | Kurze maximale Sprints verbessern Spitzenleistung und Sprint-Ausdauer (Burgomaster et al. 2005) |
+| 🌱 Wiedereinstieg & Formerhalt | **Wiedereinstieg** | Nach Pause oder Krankheit: sanft zurück, ohne Überlastung | 4–6 | 2–6 | E F A | Schrittweise steigern statt springen: abrupte Belastungssprünge vermeiden (Gabbett 2016) |
+| 🌱 Wiedereinstieg & Formerhalt | **Form halten** | Urlaub, Stress, Saisonpause: mit zwei bis drei Einheiten kaum etwas verlieren | 4–8 | 1,5–5 | E F A | Weniger Umfang ist verkraftbar, solange die Intensität bleibt (Hickson et al. 1985; Rønnestad et al. 2014) |
+
+Ein Teil der Quellen untersucht Läufer oder kleine Gruppen; wo eine direkte Studie fehlt, steht das beim Plan.
+
+**Von Profis inspiriert** heißt: Öffentlich bekannte Prinzipien sind auf Hobby-Umfänge übertragen. Es sind keine Originalpläne und sie sind
+nicht mit den Personen abgestimmt. Die Quelle steht bei jedem Plan.
+
+### Level
+- **Einsteiger**: unter 2,5 W/kg oder CTL unter 20.
+- **Ambitioniert**: ab 3,6 W/kg und CTL ab 50.
+- Sonst **Fortgeschritten**.
 
 **Aufbau**
 - Mesozyklus **3:1**: drei Aufbauwochen, dann eine Entlastungswoche. Einsteiger trainieren im Rhythmus **2:1**.
 - Jede Aufbauwoche wird eine Stufe anspruchsvoller, zum Beispiel Sweet Spot 3 × 10 → 4 × 8 → 2 × 15 → 3 × 15 min.
 - Harte Tage liegen nicht direkt hintereinander.
-- In der letzten Woche steht der FTP-Test, mit Vorbelastung am Vortag.
+- Am Ende steht je nach Plan ein FTP-Test (mit Vorbelastung am Vortag) oder eine **Zuspitzung**: etwa halber Umfang, kurze intensive Reize bleiben.
+- Manche Pläne haben **Phasen** (z. B. Grundlage → Aufbau → Rennhärte), jede mit eigenem Wochenmuster.
 
 **Anpassung nach jeder abgeschlossenen Woche** (nachvollziehbare Regeln, keine Blackbox):
 
@@ -100,10 +154,11 @@ Der Schwerpunkt eines Trainings kommt aus seiner Kategorie, bei eigenen und impo
 
 - Eine Einheit gilt als **erledigt**, wenn am Tag (oder am Folgetag) das geplante Training gefahren wurde.
 - Sie gilt als **ersetzt**, wenn stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
+- Trainingstage, Zeitlimits und Termin gelten auch nach einer Anpassung weiter.
 - Vergangene Wochen bleiben unverändert. Jede Anpassung steht mit Begründung unter „Anpassungen“.
 - Auf **Home** steht die heutige Plan-Einheit über der Tagesempfehlung; ein Klick auf das Training (bzw. „Aufbau ›“) öffnet die Vorschau mit Profil, Blöcken in % FTP und Watt sowie Verpflegung.
 
-Umsetzung: `packages/core/src/plans.ts` (rein, mit Unit-Tests). Der Plan liegt im Profil und ist damit Teil der Sicherung.
+Umsetzung: `packages/core/src/planTemplates.ts` (Datenbank), `planFinder.ts` (Suche), `plans.ts` (Aufbau und Anpassung) – rein, mit Unit-Tests. Der Plan liegt im Profil und ist damit Teil der Sicherung.
 
 ## Baukasten: eigene Workouts per Drag & Drop
 

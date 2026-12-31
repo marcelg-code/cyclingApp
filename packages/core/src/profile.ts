@@ -109,3 +109,10 @@ export function activeBike(p: UserProfile): Bike {
   const g = garage(p);
   return g.find((b) => b.id === p.activeBikeId) ?? g[0]!;
 }
+
+/** Rad einer neuen Outdoor-Fahrt: nur eindeutig, wenn die Datei gemessene Leistung enthaelt und genau ein Rad (oder das aktive) einen Leistungsmesser hat. */
+export function outdoorBike(p: UserProfile, powerMeasured: boolean): Bike | null {
+  if (!powerMeasured) return null;
+  const list = garage(p).filter((b) => b.powerMeter);
+  return list.find((b) => b.id === p.activeBikeId) ?? (list.length === 1 ? list[0]! : null);
+}

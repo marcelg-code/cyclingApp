@@ -119,7 +119,8 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(JSON.parse(localStorage.getItem("rideapp.profile.v1")!).weightKg).toBe(62.5);
 
     // Bestleistungen: Tabelle, Vergleichsdatum, Klick oeffnet Fahrt
-    const bestRows = document.querySelectorAll(".bests-table tbody tr");
+    // nur die erste Tabelle: „Leistung in Ermüdung“ darunter füllt sich erst mit der Nachberechnung
+    const bestRows = document.querySelector(".bests-table")!.querySelectorAll("tbody tr");
     expect(bestRows.length).toBe(10);
     const row20 = [...bestRows].find((r) => r.firstElementChild?.textContent === "20 min")!;
     console.log("Bestwerte 20 min:", [...row20.children].map((c) => c.textContent).join(" | "));

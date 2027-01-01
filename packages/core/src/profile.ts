@@ -6,6 +6,8 @@ import type { FuelPrefs } from "./fueling";
 export interface FtpEntry {
   date: string; // ISO
   watts: number;
+  /** Startwert der App, noch nie getestet oder selbst eingetragen */
+  assumed?: boolean;
 }
 
 export interface UserProfile {
@@ -52,7 +54,7 @@ export const defaultProfile = (): UserProfile => ({
   name: "Fahrer",
   weightKg: 75,
   bikeWeightKg: 9,
-  ftpHistory: [{ date: localYmd(), watts: 200 }],
+  ftpHistory: [{ date: localYmd(), watts: 200, assumed: true }],
   cda: 0.32,
   crr: 0.004,
   avatar: { emoji: "🚴", color: "#3da5ff" },

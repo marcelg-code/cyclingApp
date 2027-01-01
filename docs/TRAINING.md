@@ -27,6 +27,16 @@ Alle Ziele sind in **% FTP** angegeben. Steigt deine FTP (Profil oder FTP-Test),
 - **Sortieren nach** Dauer, TSS, IF, Chilis, Spitze, Energie (kJ bei 100 % FTP), Erholung, Passung oder Name – auf- oder absteigend (Pfeil daneben). „Passend zu meiner Form“ sortiert automatisch nach Passung.
 - Logik in `core/workoutQuery.ts` (`queryWorkouts`, `matchesExtra`, `sortWorkouts`, Tests in `workoutQuery.test.ts`).
 
+### Chilis: wie anstrengend ist ein Training?
+Die Chilis (1–5) messen, wie viel du geben musst, nicht wie lange es dauert. Zwei Teile (`core/catalog.ts` `strainScore`):
+
+- **Verbrauchte Kapazität** × 6: je Minute die Zeit geteilt durch die Zeit, die man diese Leistung höchstens schafft (z. B. 65 % FTP: 9 h,
+  100 %: rund 1 h, 120 %: 21 min, jeweils mit Pausen gesammelt). 1 = alles gegeben.
+- **Härte** × 9: Normalized Power der härtesten 20 min über 55 % FTP.
+
+Unter 1,5 = 🌶, unter 3,5 = 🌶🌶, unter 5,5 = 🌶🌶🌶, unter 8 = 🌶🌶🌶🌶, sonst 🌶🌶🌶🌶🌶. Bis 1.15 zählte vor allem der TSS; damit wurde jede lange Grundlagenfahrt „schwer“.
+Jetzt bleiben auch 3 h Grundlage leichter als 2 × 20 min an der Schwelle.
+
 ### Welches Training passt heute?
 
 Jede Karte trägt ein Etikett, ob das Training zu deiner **heutigen Form** passt: ★ *Ideal heute* (die heutige Empfehlung),
@@ -45,15 +55,18 @@ Die Regeln sind nachvollziehbar und dieselben wie bei der Empfehlung auf Home (`
 
 | Lage | Passt | Mit Vorsicht | Heute eher nicht |
 |---|---|---|---|
-| Gestern > 100 TSS oder Form < −30 (hohes Risiko) | Erholung | Grundlage (kurz, sehr locker) | alles ab Sweet Spot |
-| Form < −20 oder harte Einheit in den letzten 48 h | Erholung, Grundlage | Sweet Spot | Schwelle, VO2max, anaerob, Test |
+| Heute und gestern zusammen > 100 TSS oder Form < −30 (hohes Risiko) | Erholung | Grundlage (kurz, sehr locker) | alles ab Sweet Spot |
+| Form < −20 oder harte Einheit heute oder gestern | Erholung, Grundlage | Sweet Spot | Schwelle, VO2max, anaerob, Test |
+| Schon zwei intensive Einheiten (ab Tempo) in 7 Tagen; sieht der Plan mehr vor, gilt der Plan | Erholung, Grundlage | alles ab Sweet Spot | – |
 | Pause > 10 Tage oder noch keine Fahrt | Erholung, Grundlage, Sweet Spot | Schwelle, VO2max, anaerob, Test | – |
 | Sehr frisch (> +25) | alles außer Erholung | Erholung (zu wenig Reiz) | – |
 | Frisch (+5 … +25) | alles, FTP-Test ideal | Erholung (kaum nötig) | – |
 | Neutral/produktiv (−20 … +5) | alles | FTP-Test bei Form < −10 | – |
 
+Gerechnet wird in Kalendertagen. **Hart** heißt: Schwelle, VO2max, anaerob, Test, IF ab 0,9 oder ein Gefühl von 9–10.
 Zusätzlich: Drückt ein Training die Form morgen unter −30, steht es auf *Mit Vorsicht* („morgen locker einplanen“).
 Die Rechnung für morgen ist dieselbe wie bei Fitness & Form: Fitness + TSS/42, Ermüdung + TSS/7, Form morgen = Fitness − Ermüdung.
+Die Empfehlung auf Home richtet sich nach deiner üblichen Fahrtdauer oder nach **„Zeit heute“**, und wer wenig trainiert, bekommt keine sehr harten Einheiten.
 Der Schwerpunkt eines Trainings kommt aus seiner Kategorie, bei eigenen und importierten Trainings aus dem Zonenprofil.
 
 **Beim Fahren** verschiebt Schalten (Zwift-Controller, ↑/↓) die Intensität des ganzen Workouts um ±1 % (Shift bzw. großer Schritt:
@@ -149,14 +162,42 @@ nicht mit den Personen abgestimmt. Die Quelle steht bei jedem Plan.
 |---|---|
 | weniger als die Hälfte der Einheiten gefahren | die nächsten Wochen werden eine Stufe leichter |
 | stark ermüdet (Form/TSB unter −30) | die nächste Woche wird zur Entlastungswoche |
-| alles gefahren, Form ok und Intervalle im Ziel (mindestens 90 % der geplanten Intensität) | die nächsten Wochen werden eine Stufe anspruchsvoller |
+| Intervalle im Schnitt unter 90 % der geplanten Intensität | die nächsten Wochen werden eine Stufe leichter |
+| zwei oder mehr Einheiten fühlten sich deutlich härter an als für die Art üblich (mindestens 2 Punkte) | die nächsten Wochen werden eine Stufe leichter |
+| eine solche Einheit oder Intervalle mit 90–94 % | die Stufe bleibt |
+| alles gefahren, Form ok und Intervalle im Ziel (mindestens 95 % der geplanten Intensität) | die nächsten Wochen werden eine Stufe anspruchsvoller |
 | FTP gestiegen | Hinweis; die Watt steigen ohnehin automatisch mit |
 
-- Eine Einheit gilt als **erledigt**, wenn das geplante Training am Tag selbst, am Folgetag (nachgeholt) oder am Vortag (vorgezogen) gefahren wurde. Jede Fahrt zählt nur einmal.
+- Eine Einheit gilt als **erledigt**, wenn das geplante Training am Tag selbst, am Folgetag (nachgeholt) oder am Vortag (vorgezogen) zu mindestens 80 % gefahren wurde (Dauer oder TSS). Abgebrochene Einheiten zählen für die Woche mit ihrem Anteil. Jede Fahrt zählt nur einmal.
 - Sie gilt als **ersetzt**, wenn am selben Tag stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung stattfand.
+- Eine Aufbauwoche wächst höchstens um 20 % gegenüber der bisher härtesten.
 - Trainingstage, Zeitlimits und Termin gelten auch nach einer Anpassung weiter.
 - Vergangene Wochen bleiben unverändert. Jede Anpassung steht mit Begründung unter „Anpassungen“.
 - Auf **Home** steht die nächste Plan-Einheit anstelle der Tagesempfehlung; ein Klick auf das Training (bzw. „Aufbau ›“) öffnet die Vorschau mit Profil, Blöcken in % FTP und Watt sowie Verpflegung.
+
+### Verschieben und pausieren
+
+![Plan pausieren](images/plan-pause.jpg)
+
+- **Verschieben**: auf Home „Auf morgen verschieben“, im Plan über die Tagesauswahl an jeder kommenden Einheit. Nur innerhalb der Woche; liegt am
+  Zieltag schon eine Einheit, tauschen beide. Bei zwei harten Tagen hintereinander erscheint eine Warnung.
+- **Pausieren**: Grund (krank, Urlaub, keine Zeit) und auf Wunsch der letzte Pausentag. Einheiten in der Pause gelten nicht als verpasst.
+
+| Pause | Folge |
+|---|---|
+| kürzer als eine Kalenderwoche | der Plan läuft danach normal weiter |
+| mindestens eine Woche ausgefallen | der Plan rückt nach hinten; bei Plänen auf einen Termin bleibt der Termin, die Einheiten entfallen |
+| krank ab 4 Tagen, sonst ab 10 Tagen | Wiedereinstieg mit einer Entlastungswoche |
+| ab 14 bzw. 28 Tagen | danach eine bzw. zwei Stufen leichter |
+
+Bei „krank“ gibt Home keine Trainingsempfehlung. Der Grund der Pause bleibt auf dem Rechner, das Handy zeigt nur „Pause“.
+
+### Ein Ziel statt drei
+Solange ein Plan läuft, kommen **Wochenziel** und **Wochen-Challenges** aus dem Plan: alle Einheiten der Woche, 95 % der geplanten Minuten und die
+längste Einheit (in Entlastungswochen stattdessen: wirklich locker fahren). Dein eigenes Wochenziel ruht so lange, in einer Pausenwoche gibt es keines.
+Ohne Plan richten sich die Challenges nach deinen letzten vier Wochen, jede vierte Woche ist leichter.
+**Tropfen**: Arbeit, Zeit und TSS zählen wie bisher. Statt des früheren Bonus für harte Minuten gibt es 1.500 Tropfen für jede wie geplant
+gefahrene Plan-Einheit, für eine lockere genauso viel wie für eine harte. Ältere Fahrten behalten ihre Tropfen.
 
 ### Nächste Einheit: Home, Handy, Kalender
 - **Home** zeigt die nächste offene Einheit, die Planwoche Mo–So und was danach kommt. Am Ruhetag vor einer Einheit gibt es „Schon heute fahren“, außer du kommst gerade von einem harten Tag und die nächste Einheit ist wieder hart.
@@ -209,6 +250,19 @@ Umsetzung: `packages/core/src/planAgenda.ts` (Anzeige und Kalender, für Rechner
   - **Bilanz** unten: Tropfen, Level-Balken, Challenges und der Sprung zur ausführlichen Analyse im Tagebuch.
 
   Logik: `core/rideReview.ts`, Fenster: `app/diary/RideSummaryDialog.tsx`.
+- **Gefühl (RPE):** „Wie hat es sich angefühlt?“ von 1 (sehr leicht) bis 10 (alles gegeben), auf Wunsch mit Notiz. Ab 9 zählt die Fahrt als harter Tag,
+  und der Plan wird leichter, wenn sich Einheiten deutlich härter anfühlen als gedacht. Die Angabe bleibt auf dem Rechner.
+- **Art der Fahrt:** Ein zu mindestens 80 % wie geplant gefahrenes Training (Intensität 90–110 %) bekommt die Art des Trainings. Sonst entscheidet der Verlauf, und
+  jede Belastung muss zur **Länge der Fahrt** passen: Sprints zählen erst ab vier Stück und 4 % der Fahrzeit, VO2max-Intervalle ab 8 %. Ein paar
+  Kuppen in zwei Stunden Ausdauer bleiben Grundlage (`core/classify.ts`).
+- **Puls-Auswertung** (`core/heart.ts`): **Entkopplung** = Abfall von Watt je Herzschlag von der ersten zur zweiten Hälfte, ohne 10 min Einfahren, nur bei gleichmäßigen
+  Fahrten ab 40 min (unter 5 % stabil, ab 10 % deutlich). **Tagesform** = Watt je Herzschlag gegen mindestens drei ähnliche Fahrten der letzten
+  sechs Wochen. **Herzfrequenzreserve** nach Karvonen, sobald der Ruhepuls im Profil steht.
+- **Leistung in Ermüdung** (`core/fatigue.ts`): beste 1, 5 und 20 min, die erst nach 1.000, 1.500, 2.000 oder 2.500 kJ beginnen.
+- **Vergleich** (`core/rideCompare.ts`): 2–4 Fahrten **desselben Trainings**. Je Belastungsblock Leistung, Puls und Trittfrequenz, dazu Watt je Herzschlag und eine
+  Einordnung. Verglichen werden nur Blöcke, die alle Fahrten enthalten.
+- **FTP-Hinweis** auf Home (`core/ftpHint.ts`), höchstens einer: FTP noch nie bestimmt → Test; die letzten 6 Wochen belegen ≥ 3 % mehr (95 % der besten 20 min oder beste Stunde) →
+  übernehmen; drei der letzten fünf harten Trainings unter 95 % gefahren → vermutlich zu hoch; Wert älter als 8 Wochen und seitdem trainiert → Test fällig.
 - **FTP nach einem FTP-Test:** Nach Rampentest (75 % der besten Minute), 20-min-Test (95 %) oder 2 × 8 min (90 % vom Mittel beider Blöcke)
   zeigt das Fenster die neue FTP mit Unterschied zur bisherigen und **„FTP übernehmen“**. Übernommen gilt sie ab heute (neuer Eintrag im
   FTP-Verlauf, Zonen und Trainings passen sich an); die Testfahrt selbst behält ihre FTP. Unplausible Werte (±50 %, zu kurz gefahren)

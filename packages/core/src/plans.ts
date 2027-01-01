@@ -1,5 +1,6 @@
 import { isRealRide, type RideRecord } from "./aggregate";
 import { workoutInfo } from "./catalog";
+import { DONE_SHARE, REDUCED_INTENSITY, completedShare, rideExecution } from "./effort";
 import { KIND_LABEL, isHardKind } from "./planAgenda";
 import { templateById, type PlanTemplate, type Slot } from "./planTemplates";
 import { fmtForm, pmcSeries } from "./pmc";
@@ -16,8 +17,13 @@ import type { Workout } from "./workout";
  * Anpassung (adaptPlan) nach jeder abgeschlossenen Woche:
  *  - weniger als die Haelfte geschafft → naechste Wochen eine Stufe leichter
  *  - stark ermuedet (TSB < −30) → naechste Woche wird Entlastungswoche
- *  - alles geschafft, Form ok (TSB > −20) und Intervalle im Ziel → eine Stufe anspruchsvoller
+ *  - Intensitaet deutlich reduziert (Ø < 90 %) oder mehrere Einheiten fuehlten sich viel haerter an als gedacht (RPE) → eine Stufe leichter
+ *  - alles geschafft, Form ok (TSB > −20) und Intervalle im Ziel (Intensitaet ≥ 95 %, Gefuehl passt) → eine Stufe anspruchsvoller
  *  - FTP gestiegen → Hinweis (Watt-Ziele steigen automatisch)
+ * Aufbauwochen wachsen hoechstens um MAX_RAMP gegenueber der bisher haertesten Aufbauwoche.
+ *
+ * Pause (krank, Urlaub, keine Zeit): Einheiten im Zeitraum gelten nicht als verpasst; ab einer Kalenderwoche rueckt der Plan nach hinten
+ * (nicht bei Plaenen auf einen Termin). Nach Krankheit oder laengerer Pause beginnt er mit einer Entlastungswoche.
  */
 export type FitnessLevel = "beginner" | "intermediate" | "advanced";
 export type SessionKind =
@@ -65,6 +71,19 @@ export interface PlanCustom {
   /** Tag des Events, YYYY-MM-DD: der Plan spitzt darauf zu und endet davor */
   event?: string;
 }
+export type PauseReason = "ill" | "holiday" | "time";
+export const PAUSE_LABEL: Record<PauseReason, string> = { ill: "Krank", holiday: "Urlaub", time: "Keine Zeit" };
+export interface PlanPause {
+  /** erster und letzter Tag (YYYY-MM-DD); ohne `to` laeuft die Pause, bis man sie beendet */
+  from: string; to?: string;
+  reason: PauseReason;
+  /** Kalenderwochen, um die der Plan ab Planwoche `week` nach hinten rueckt */
+  gap?: { week: number; weeks: number };
+  /** Folgen der Pause (zum Zuruecknehmen): Stufe und Woche zum Wiedereinstieg */
+  delta?: number; easyWeek?: number;
+}
+/** Verschobene Einheiten: in Planwoche `week` wurden die Tage `a` und `b` getauscht (der Reihe nach angewendet). */
+export interface PlanMove { week: number; a: number; b: number }
 export interface PlanAdjustment { at: number; week: number; note: string; delta: number }
 export interface TrainingPlan {
   version: 1;
@@ -85,6 +104,8 @@ export interface TrainingPlan {
   ftpAtEval: number;
   adjustments: PlanAdjustment[];
   custom?: PlanCustom;
+  pauses?: PlanPause[];
+  moves?: PlanMove[];
   createdAt: number;
 }
 
@@ -311,18 +332,52 @@ export function mondayOf(t: number): string {
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const parseYmd = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(y!, m! - 1, d!).getTime(); };
 const dayStart = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+const addYmd = (d: string, n: number) => { const t = new Date(parseYmd(d)); return ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n).getTime()); };
+const diffDays = (a: string, b: string) => Math.round((parseYmd(b) - parseYmd(a)) / 86_400_000);
+type Dated = Pick<TrainingPlan, "startDate" | "pauses">;
+/** Um wie viele Kalenderwochen Pausen die Planwoche nach hinten geschoben haben */
+const gapWeeks = (p: Dated, week: number) => (p.pauses ?? []).reduce((a, x) => a + (x.gap && x.gap.week <= week ? x.gap.weeks : 0), 0);
 /** Datum (Tagesbeginn, lokal) einer Einheit. */
-export const sessionDate = (p: Pick<TrainingPlan, "startDate">, week: number, day: number) => {
+export const sessionDate = (p: Dated, week: number, day: number) => {
   const s = new Date(parseYmd(p.startDate));
-  return new Date(s.getFullYear(), s.getMonth(), s.getDate() + week * 7 + day).getTime();
+  return new Date(s.getFullYear(), s.getMonth(), s.getDate() + (week + gapWeeks(p, week)) * 7 + day).getTime();
 };
+/** Letzter Tag des Plans (Sonntag der letzten Woche), YYYY-MM-DD */
+export const planEnd = (p: TrainingPlan) => ymd(sessionDate(p, p.weeks.length - 1, 6));
+
+/** Hoechste Steigerung einer Aufbauwoche gegenueber der bisher haertesten (TSS) */
+export const MAX_RAMP = 1.2;
+type BuildArgs = { t: PlanTemplate; level: FitnessLevel; days: number; total: number; shift: number; forced: number[]; lib: Workout[]; custom?: PlanCustom };
+/** Woche bauen und einen zu grossen Sprung daempfen: einzelne Einheiten bleiben eine Stufe leichter, bis die Steigerung passt. */
+function rampedWeek(a: BuildArgs, index: number, before: readonly PlanWeek[]): PlanWeek {
+  const make = (shift: number) => buildWeek(a.t, a.level, a.days, index, a.total, shift, a.forced, a.lib, a.custom);
+  const week = make(a.shift);
+  const ref = Math.max(0, ...before.filter((w) => w.focus === "build" && !w.partial).map((w) => w.tss));
+  if (week.focus !== "build" || !ref || week.tss <= ref * MAX_RAMP) return week;
+  const tss = (id: string) => planWorkoutInfo(a.lib).get(id)?.tss ?? 0;
+  const sum = (list: PlanSession[]) => list.reduce((x, y) => x + tss(y.workoutId), 0);
+  let sessions = week.sessions;
+  for (let k = 1; k <= 4 && sum(sessions) > ref * MAX_RAMP; k++) {
+    const easier = make(a.shift - k).sessions;
+    const swaps = sessions.map((x, i) => ({ i, y: easier.find((e) => e.day === x.day && e.kind === x.kind) }))
+      .filter((x) => x.y && tss(x.y.workoutId) < tss(sessions[x.i]!.workoutId))
+      .sort((p, q) => (tss(sessions[q.i]!.workoutId) - tss(q.y!.workoutId)) - (tss(sessions[p.i]!.workoutId) - tss(p.y!.workoutId)));
+    for (const { i, y } of swaps) {
+      if (sum(sessions) <= ref * MAX_RAMP) break;
+      sessions = sessions.map((x, j) => (j === i ? y! : x));
+    }
+  }
+  return { ...week, sessions, tss: Math.round(sum(sessions)) };
+}
 
 export function createPlan(o: { id: string; template: PlanTemplate; level: FitnessLevel; daysPerWeek: number; weeks: number; start: number; ftp: number; lib: Workout[]; now?: number; custom?: PlanCustom }): TrainingPlan {
   const total = clamp(Math.round(o.weeks), 2, 16);
   const days = clamp(Math.round(o.custom?.days?.length ?? o.daysPerWeek), 2, 7);
   const startDate = mondayOf(o.start), n = new Date(o.now ?? Date.now()), today = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   const info = planWorkoutInfo(o.lib);
-  const weeks = Array.from({ length: total }, (_, i) => buildWeek(o.template, o.level, days, i, total, 0, [], o.lib, o.custom));
+  const args: BuildArgs = { t: o.template, level: o.level, days, total, shift: 0, forced: [], lib: o.lib, custom: o.custom };
+  const weeks: PlanWeek[] = [];
+  for (let i = 0; i < total; i++) weeks.push(rampedWeek(args, i, weeks));
   // Start mitten in der Woche: vergangene Tage gehoeren nicht zum Plan (sonst gelten sie als verpasst und der Plan wird leichter)
   const first = weeks[0]!, open = first.sessions.filter((x) => sessionDate({ startDate }, 0, x.day) >= today);
   if (open.length < first.sessions.length) weeks[0] = { ...first, sessions: open, tss: Math.round(open.reduce((a, x) => a + (info.get(x.workoutId)?.tss ?? 0), 0)), partial: true };
@@ -334,30 +389,44 @@ export function createPlan(o: { id: string; template: PlanTemplate; level: Fitne
 }
 
 const DAY = 86_400_000;
-/** Index der aktuellen Woche (kann < 0 vor dem Start oder ≥ Laenge nach dem Ende sein). */
+/** Index der aktuellen Woche (< 0 vor dem Start, ≥ Laenge nach dem Ende). Steht der Plan wegen einer Pause still: die naechste Woche. */
 export const currentWeek = (p: TrainingPlan, now = Date.now()) => {
   // ueber Kalendertage rechnen (Sommer-/Winterzeit: Tage haben 23 bzw. 25 h)
-  const d = new Date(now);
-  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - parseYmd(p.startDate)) / DAY);
-  return Math.floor(days / 7);
+  const days = diffDays(p.startDate, ymd(now));
+  if (days < 0) return Math.floor(days / 7);
+  for (let i = 0; i < p.weeks.length; i++) if (days < (i + gapWeeks(p, i) + 1) * 7) return i;
+  return Math.floor(days / 7) - gapWeeks(p, p.weeks.length - 1);
 };
 
-export type SessionState = "done" | "replaced" | "missed" | "today" | "planned";
-export interface SessionStatus { week: number; session: PlanSession; date: number; state: SessionState; rideId?: string }
+/** Pause, in der `now` liegt (oder null) */
+export function activePause(p: TrainingPlan, now = Date.now()): PlanPause | null {
+  const d = ymd(now);
+  return (p.pauses ?? []).find((x) => x.from <= d && (!x.to || x.to >= d)) ?? null;
+}
+const isPausedDay = (p: TrainingPlan, d: string) => (p.pauses ?? []).some((x) => x.from <= d && (!x.to || x.to >= d));
+
+/** paused = faellt in eine Pause, zaehlt nicht als verpasst */
+export type SessionState = "done" | "replaced" | "missed" | "today" | "planned" | "paused";
+export interface SessionStatus {
+  week: number; session: PlanSession; date: number; state: SessionState; rideId?: string;
+  /** angefangen, aber unter 80 % geschafft: Anteil 0..1 */
+  share?: number;
+}
 
 /**
  * Status aller Einheiten: erledigt, wenn das geplante Workout am Tag, am Folgetag (nachgeholt) oder am Vortag (vorgezogen)
- * gefahren wurde; „ersetzt“, wenn am Tag stattdessen eine andere Fahrt mit mindestens 60 % der geplanten Belastung (TSS) stattfand.
+ * zu mindestens 80 % (Dauer oder TSS) gefahren wurde; „ersetzt“, wenn am Tag stattdessen eine andere Fahrt mit mindestens 60 % der
+ * geplanten Belastung (TSS) stattfand. Abgebrochene Einheiten bleiben offen bzw. verpasst, ihr Anteil steht in `share`.
  * Jede Fahrt zaehlt nur einmal: genaue Treffer am Tag selbst zuerst, dann nachgeholt, vorgezogen, zuletzt ersetzt.
  */
 export function planStatus(p: TrainingPlan, rides: RideRecord[], lib: Workout[], now = Date.now()): SessionStatus[] {
   const todayStart = dayStart(now);
   const start = parseYmd(p.startDate);
-  const end = start + p.weeks.length * 7 * DAY + DAY;
+  const end = sessionDate(p, p.weeks.length, 0) + DAY;
   const pool = rides.filter((r) => r.startedAt >= start && r.startedAt < end && r.startedAt < now + DAY && isRealRide(r)).sort((a, b) => a.startedAt - b.startedAt)
     .map((r) => ({ r, day: dayStart(r.startedAt) }));
   const byId = new Map(lib.map((w) => [w.id, w]));
-  const all = p.weeks.flatMap((w) => w.sessions.map((s) => ({ week: w.index, session: s, date: sessionDate(p, w.index, s.day), hit: null as null | { state: "done" | "replaced"; rideId: string } })));
+  const all = p.weeks.flatMap((w) => w.sessions.map((s) => ({ week: w.index, session: s, date: sessionDate(p, w.index, s.day), hit: null as null | { state: "done" | "replaced"; rideId: string }, share: 0 })));
   const used = new Set<string>();
   const pass = (state: "done" | "replaced", offset: number, fits: (r: RideRecord, s: PlanSession) => boolean) => {
     for (const x of all) {
@@ -367,15 +436,147 @@ export function planStatus(p: TrainingPlan, rides: RideRecord[], lib: Workout[],
       if (m) { used.add(m.r.id); x.hit = { state, rideId: m.r.id }; }
     }
   };
-  const exact = (r: RideRecord, s: PlanSession) => r.workoutId === s.workoutId;
+  const shareOf = (r: RideRecord, s: PlanSession) => { const w = byId.get(s.workoutId); return r.workoutId !== s.workoutId ? 0 : w ? completedShare(r, w) : 1; };
+  const exact = (r: RideRecord, s: PlanSession) => shareOf(r, s) >= DONE_SHARE;
   pass("done", 0, exact); pass("done", 1, exact); pass("done", -1, exact);
-  pass("replaced", 0, (r, s) => { const w = byId.get(s.workoutId); return r.summary.tss >= (w ? workoutInfo(w).tss * 0.6 : 20); });
-  return all.map(({ hit, ...x }) => ({ ...x, state: hit?.state ?? (x.date === todayStart ? "today" : x.date < todayStart ? "missed" : "planned"), ...(hit ? { rideId: hit.rideId } : {}) }));
+  pass("replaced", 0, (r, s) => { const w = byId.get(s.workoutId); return r.workoutId !== s.workoutId && r.summary.tss >= (w ? workoutInfo(w).tss * 0.6 : 20); });
+  for (const x of all) if (!x.hit) x.share = Math.max(0, ...pool.filter((q) => q.day === x.date).map((q) => shareOf(q.r, x.session)));
+  return all.map(({ hit, share, ...x }) => ({
+    ...x,
+    state: hit?.state ?? (isPausedDay(p, ymd(x.date)) ? "paused" : x.date === todayStart ? "today" : x.date < todayStart ? "missed" : "planned"),
+    ...(hit ? { rideId: hit.rideId } : {}), ...(share > 0 ? { share } : {}),
+  }));
+}
+
+/** Was der Plan in der Kalenderwoche von `at` vorsieht (fuer Wochenziel und Challenges). null = kein Plan in dieser Woche. */
+export interface PlanWeekTarget {
+  focus: WeekFocus;
+  /** Einheiten ohne pausierte, davon erledigt (auch ersetzt) */
+  sessions: number; done: number;
+  minutes: number; tss: number;
+  /** ruhige Einheiten und laengste Einheit (min) */
+  easy: number; longestMin: number;
+  /** ab Tempo */
+  intense: number;
+  /** Plan ruht diese Woche */
+  paused: boolean;
+}
+export function planWeekTarget(p: TrainingPlan, rides: RideRecord[], lib: Workout[], at = Date.now(), known?: SessionStatus[]): PlanWeekTarget | null {
+  const monday = mondayOf(at), sunday = addYmd(monday, 6);
+  if (sunday < p.startDate || monday > planEnd(p)) return null;
+  const status = known ?? planStatus(p, rides, lib, at);
+  const all = status.filter((s) => { const d = ymd(s.date); return d >= monday && d <= sunday; });
+  const list = all.filter((s) => s.state !== "paused");
+  const info = planWorkoutInfo(lib), min = (s: SessionStatus) => info.get(s.session.workoutId)?.min ?? 0;
+  const week = all[0]?.week ?? currentWeek(p, at);
+  return {
+    focus: p.weeks[Math.max(0, Math.min(p.weeks.length - 1, week))]!.focus,
+    sessions: list.length, done: list.filter((s) => s.state === "done" || s.state === "replaced").length,
+    minutes: list.reduce((a, s) => a + min(s), 0), tss: list.reduce((a, s) => a + (info.get(s.session.workoutId)?.tss ?? 0), 0),
+    easy: list.filter((s) => !isHardKind(s.session.kind) && s.session.kind !== "test").length,
+    longestMin: Math.max(0, ...list.map(min)), intense: list.filter((s) => isHardKind(s.session.kind) || s.session.kind === "test").length,
+    paused: !list.length && (all.length > 0 || Array.from({ length: 7 }, (_, i) => addYmd(monday, i)).some((d) => isPausedDay(p, d))),
+  };
 }
 
 /** Heutige Einheit (falls geplant und noch offen) oder null. */
 export function planToday(p: TrainingPlan, rides: RideRecord[], lib: Workout[], now = Date.now()): SessionStatus | null {
   return planStatus(p, rides, lib, now).find((s) => s.state === "today") ?? null;
+}
+
+/**
+ * Uebliches Anstrengungsempfinden (RPE 1–10) je Art der Einheit. Zwei Punkte darueber = deutlich haerter als gedacht.
+ */
+export const EXPECTED_RPE: Record<SessionKind, number> = {
+  recovery: 2, endurance: 3, long: 4, tempo: 5, sweetspot: 6, threshold: 7, vo2: 8, anaerobic: 8, climb: 7, durability: 7, race: 8, test: 9, openers: 3,
+};
+
+/** Wochen ab `from` neu erzeugen. Einheiten bis einschliesslich `keepUntil` (YYYY-MM-DD) bleiben stehen (gefahren oder heute geplant). */
+function rebuild(plan: TrainingPlan, t: PlanTemplate, lib: Workout[], from: number, keepUntil: string): PlanWeek[] {
+  const args: BuildArgs = { t, level: plan.level, days: plan.daysPerWeek, total: plan.weeks.length, shift: plan.shift, forced: plan.forcedRecovery, lib, custom: plan.custom };
+  const info = planWorkoutInfo(lib), out: PlanWeek[] = [];
+  for (const w of plan.weeks) {
+    if (w.index < from) { out.push(w); continue; }
+    const fresh = moved(rampedWeek(args, w.index, out), plan.moves);
+    const late = (s: PlanSession) => ymd(sessionDate(plan, w.index, s.day)) > keepUntil;
+    const keep = w.sessions.filter((s) => !late(s)), kept = new Set(keep.map((s) => s.day));
+    if (!keep.length && fresh.sessions.every(late)) { out.push(fresh); continue; }
+    const sessions = [...keep, ...fresh.sessions.filter((s) => !kept.has(s.day) && late(s))].sort((a, b) => a.day - b.day);
+    out.push({ ...fresh, sessions, tss: Math.round(sessions.reduce((a, s) => a + (info.get(s.workoutId)?.tss ?? 0), 0)), ...(w.partial ? { partial: true as const } : {}) });
+  }
+  return out;
+}
+
+/** Verschiebungen auf eine frisch gebaute Woche anwenden */
+function moved(w: PlanWeek, moves: readonly PlanMove[] = []): PlanWeek {
+  let sessions = w.sessions;
+  for (const m of moves) if (m.week === w.index) sessions = sessions.map((s) => (s.day === m.a ? { ...s, day: m.b } : s.day === m.b ? { ...s, day: m.a } : s));
+  return sessions === w.sessions ? w : { ...w, sessions: [...sessions].sort((a, b) => a.day - b.day) };
+}
+
+/** Einheit auf einen anderen Tag derselben Woche legen; liegt dort schon eine, tauschen beide. Nur heute und spaeter. */
+export function moveSession(p: TrainingPlan, week: number, from: number, to: number, now = Date.now()): TrainingPlan {
+  const w = p.weeks[week], today = ymd(now);
+  if (!w || from === to || !Number.isInteger(to) || to < 0 || to > 6 || !w.sessions.some((s) => s.day === from)) return p;
+  if (ymd(sessionDate(p, week, from)) < today || ymd(sessionDate(p, week, to)) < today) return p;
+  const move = { week, a: from, b: to };
+  return { ...p, moves: [...(p.moves ?? []), move].slice(-200), weeks: p.weeks.map((x) => (x.index === week ? moved(x, [move]) : x)) };
+}
+/** Harte Einheiten an zwei Tagen hintereinander in dieser Woche (Tage 0–6) – oder null */
+export function hardBackToBack(w: PlanWeek): [number, number] | null {
+  const hard = w.sessions.filter((s) => isHardKind(s.kind) || s.kind === "test").map((s) => s.day).sort((a, b) => a - b);
+  for (let i = 1; i < hard.length; i++) if (hard[i]! - hard[i - 1]! === 1) return [hard[i - 1]!, hard[i]!];
+  return null;
+}
+
+/** Plan pausieren: ab `from` (Standard heute), mit `to` bis zu einem Datum, sonst bis zum Fortsetzen. */
+export function pausePlan(p: TrainingPlan, o: { reason: PauseReason; from?: string; to?: string }, lib: Workout[], now = Date.now()): TrainingPlan {
+  const from = o.from ?? ymd(now);
+  if (activePause(p, now) || (o.to !== undefined && o.to < from) || from > planEnd(p)) return p;
+  const next: TrainingPlan = { ...p, pauses: [...(p.pauses ?? []), { from, reason: o.reason }] };
+  return o.to ? closePause(next, o.to, lib, now) : next;
+}
+/** Pause beenden: heute geht es weiter. Am selben Tag wieder beendet = als waere nichts gewesen. */
+export function resumePlan(p: TrainingPlan, lib: Workout[], now = Date.now()): TrainingPlan {
+  const pause = activePause(p, now);
+  if (!pause) return p;
+  const others = p.pauses!.filter((x) => x !== pause), yesterday = addYmd(ymd(now), -1), open: PlanPause = { from: pause.from, reason: pause.reason };
+  const undone: TrainingPlan = {
+    ...p, pauses: [...others, open], shift: p.shift - (pause.delta ?? 0),
+    forcedRecovery: pause.easyWeek === undefined ? p.forcedRecovery : p.forcedRecovery.filter((x) => x !== pause.easyWeek),
+  };
+  if (yesterday < pause.from) { const t = templateById(p.templateId), q = { ...undone, pauses: others }; return t && pause.to ? { ...q, weeks: rebuild(q, t, lib, Math.max(0, currentWeek(q, now)), ymd(now)) } : q; }
+  return closePause(undone, yesterday, lib, now);
+}
+
+/** Folgen einer Pause (letzter Eintrag in `pauses`) festlegen: nachruecken, Wiedereinstieg, neu bauen. */
+function closePause(p: TrainingPlan, to: string, lib: Workout[], now: number): TrainingPlan {
+  const t = templateById(p.templateId), pause = p.pauses!.at(-1)!, earlier = p.pauses!.slice(0, -1);
+  if (!t) return p;
+  const base = { ...p, pauses: earlier };
+  const days = diffDays(pause.from, to) + 1, resume = addYmd(to, 1);
+  const w = Math.max(0, currentWeek(base, parseYmd(pause.from))), last = p.weeks.length - 1;
+  const lost = Math.max(0, Math.round(diffDays(ymd(sessionDate(base, w, 0)), mondayOf(parseYmd(resume))) / 7));
+  let first = w, gap: PlanPause["gap"];
+  if (lost > 0 && !p.custom?.event) {
+    // weniger als die Haelfte der angefangenen Woche lag vor der Pause → Woche noch einmal, sonst mit der naechsten weiter
+    const s = p.weeks[w]!.sessions, before = s.filter((x) => ymd(sessionDate(base, w, x.day)) < pause.from).length;
+    first = before * 2 < s.length || w === last ? w : w + 1;
+    const weeks = first === w ? lost : lost - 1;
+    if (weeks > 0) gap = { week: first, weeks };
+  } else if (lost > 0) first = Math.min(last, w + lost);
+  const easy = (pause.reason === "ill" && days >= 4) || days >= 10;
+  const plan: TrainingPlan = { ...base, forcedRecovery: [...p.forcedRecovery], adjustments: [...p.adjustments] };
+  const closed: PlanPause = { from: pause.from, to, reason: pause.reason, ...(gap ? { gap } : {}) };
+  if (easy && p.weeks[first]?.focus === "build" && !plan.forcedRecovery.includes(first)) { plan.forcedRecovery.push(first); closed.easyWeek = first; }
+  const shift = clamp(p.shift - (days >= 28 ? 2 : days >= 14 ? 1 : 0), -3, 3);
+  if (shift !== p.shift) { closed.delta = shift - p.shift; plan.shift = shift; }
+  plan.pauses = [...earlier, closed];
+  const shiftText = gap ? `der Plan rückt ${gap.weeks === 1 ? "eine Woche" : `${gap.weeks} Wochen`} nach hinten` : p.custom?.event && lost > 0 ? "der Termin bleibt, die ausgefallenen Einheiten entfallen" : "";
+  const parts = [shiftText, closed.easyWeek !== undefined ? "Wiedereinstieg mit einer Entlastungswoche" : "", closed.delta ? "danach etwas leichter" : ""].filter(Boolean);
+  plan.adjustments.push({ at: now, week: first, delta: closed.delta ?? 0, note: `${PAUSE_LABEL[pause.reason]}: ${days} Tag${days === 1 ? "" : "e"} Pause${parts.length ? ` – ${parts.join(", ")}` : ""}.` });
+  plan.weeks = rebuild(plan, t, lib, first, resume > ymd(now) ? to : addYmd(ymd(now), -1));
+  return plan;
 }
 
 /**
@@ -385,15 +586,17 @@ export function planToday(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
 export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], ftpNow: number, now = Date.now()): TrainingPlan {
   const t = templateById(p.templateId);
   if (!t) return p;
+  if (activePause(p, now)) return p; // waehrend der Pause wird nichts bewertet
   const cur = currentWeek(p, now);
   if (Math.min(cur, p.weeks.length) <= p.evaluated) return p; // nichts Neues abgeschlossen
   const status = planStatus(p, rides, lib, now);
   let plan: TrainingPlan = { ...p, adjustments: [...p.adjustments], forcedRecovery: [...p.forcedRecovery] };
   const byId = new Map(lib.map((w) => [w.id, w]));
   for (let wk = p.evaluated; wk < Math.min(cur, p.weeks.length); wk++) {
-    const ws = status.filter((s) => s.week === wk);
+    const ws = status.filter((s) => s.week === wk && s.state !== "paused");
     const done = ws.filter((s) => s.state === "done" || s.state === "replaced");
-    const compliance = ws.length ? done.length / ws.length : 1;
+    // angefangene Einheiten zaehlen mit ihrem Anteil
+    const compliance = ws.length ? (done.length + ws.reduce((a, s) => a + (s.state === "missed" ? s.share ?? 0 : 0), 0)) / ws.length : 1;
     const hard = ws.filter((s) => isHardKind(s.session.kind));
     // Intervalle „im Ziel“: geplantes Workout gefahren und mindestens 90 % der geplanten Intensitaet (IF) erreicht
     const hardOk = hard.every((s) => {
@@ -402,6 +605,11 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
       const w = byId.get(s.session.workoutId);
       return !!r && !!w && r.summary.intensityFactor >= workoutInfo(w).intensityFactor * 0.9;
     });
+    // Warnzeichen: Intensitaet heruntergestellt oder deutlich haerter empfunden als fuer die Art ueblich
+    const ridden = done.flatMap((s) => { const r = rides.find((x) => x.id === s.rideId); return r ? [{ s, r }] : []; });
+    const ints = ridden.flatMap(({ s, r }) => { const x = s.state === "done" && isHardKind(s.session.kind) ? rideExecution(r, byId.get(s.session.workoutId)) : null; return x && !x.estimated ? [x.intensity] : []; });
+    const intensity = ints.length ? ints.reduce((a, b) => a + b, 0) / ints.length : 100;
+    const tough = ridden.filter(({ s, r }) => s.state === "done" && r.feel && r.feel.rpe >= EXPECTED_RPE[s.session.kind] + 2).length;
     const weekEnd = sessionDate(plan, wk, 6) + DAY - 1;
     const tsb = pmcSeries(rides.filter((r) => isRealRide(r)), 1, weekEnd).at(-1)?.tsb ?? 0;
     const focus = plan.weeks[wk]?.focus;
@@ -412,6 +620,14 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
     } else if (compliance < 0.5) {
       delta = -1;
       note = `Woche ${wk + 1}: ${done.length} von ${ws.length} Einheiten – die nächsten Wochen werden etwas leichter.`;
+    } else if (intensity < 90) {
+      delta = -1;
+      note = `Woche ${wk + 1}: Intervalle im Schnitt auf ${Math.round(intensity)} % reduziert – die nächsten Wochen werden etwas leichter.`;
+    } else if (tough >= 2) {
+      delta = -1;
+      note = `Woche ${wk + 1}: ${tough} Einheiten fühlten sich deutlich härter an als gedacht – die nächsten Wochen werden etwas leichter.`;
+    } else if (intensity < REDUCED_INTENSITY || tough === 1) {
+      note = `Woche ${wk + 1}: ${tough ? "eine Einheit fühlte sich deutlich härter an als gedacht" : `Intervalle mit ${Math.round(intensity)} % gefahren`} – die Stufe bleibt, bis es sich gut anfühlt.`;
     } else if (compliance >= 0.99 && tsb > -20 && hard.length > 0 && hardOk && focus === "build") {
       delta = 1;
       note = `Woche ${wk + 1}: alles geschafft und Intervalle im Ziel – die nächsten Wochen werden anspruchsvoller.`;
@@ -424,18 +640,8 @@ export function adaptPlan(p: TrainingPlan, rides: RideRecord[], lib: Workout[], 
     if (note) plan.adjustments.push({ at: now, week: wk, note, delta });
     plan.evaluated = wk + 1;
   }
-  // Zukuenftige Wochen (ab der aktuellen) neu erzeugen; Vergangenes bleibt.
-  // In der laufenden Woche bleiben die Einheiten bis einschliesslich heute stehen (schon gefahren oder heute geplant).
-  const from = Math.max(0, cur);
-  const d = new Date(now), todayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  plan.weeks = plan.weeks.map((w) => {
-    if (w.index < from) return w;
-    const fresh = buildWeek(t, plan.level, plan.daysPerWeek, w.index, plan.weeks.length, plan.shift, plan.forcedRecovery, lib, plan.custom);
-    if (w.index !== cur) return fresh;
-    const keep = w.sessions.filter((s) => sessionDate(plan, w.index, s.day) <= todayStart);
-    const kept = new Set(keep.map((s) => s.day));
-    return { ...fresh, sessions: [...keep, ...fresh.sessions.filter((s) => !kept.has(s.day) && sessionDate(plan, w.index, s.day) > todayStart)].sort((a, b) => a.day - b.day) };
-  });
+  // Zukuenftige Wochen (ab der aktuellen) neu erzeugen; Vergangenes bleibt, ebenso Einheiten bis einschliesslich heute.
+  plan.weeks = rebuild(plan, t, lib, Math.max(0, cur), ymd(now));
   return plan;
 }
 
@@ -449,11 +655,17 @@ function isValidCustom(c: unknown): c is PlanCustom {
     && (x.emphasis === undefined || (typeof x.emphasis === "string" && Object.hasOwn(KIND_LABEL, x.emphasis))) && (x.event === undefined || (typeof x.event === "string" && YMD.test(x.event)));
 }
 
+const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+const isValidPauses = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 100 && v.every((x: PlanPause) => !!x && typeof x.from === "string" && YMD.test(x.from)
+  && (x.to === undefined || (typeof x.to === "string" && YMD.test(x.to))) && typeof x.reason === "string" && Object.hasOwn(PAUSE_LABEL, x.reason)
+  && (x.gap === undefined || (!!x.gap && isInt(x.gap.week, 0, 15) && isInt(x.gap.weeks, 1, 104))) && (x.delta === undefined || isInt(x.delta, -3, 3)) && (x.easyWeek === undefined || isInt(x.easyWeek, 0, 15))));
+const isValidMoves = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 200 && v.every((x: PlanMove) => !!x && isInt(x.week, 0, 15) && isInt(x.a, 0, 6) && isInt(x.b, 0, 6)));
+
 /** Plan aus fremder Quelle (Sicherung, Speicher) grob pruefen. */
 export function isValidPlan(v: unknown): v is TrainingPlan {
   if (!v || typeof v !== "object") return false;
   const p = v as TrainingPlan;
-  return p.version === 1 && typeof p.id === "string" && !!templateById(p.templateId) && typeof p.startDate === "string" && YMD.test(p.startDate) && isValidCustom(p.custom)
+  return p.version === 1 && typeof p.id === "string" && !!templateById(p.templateId) && typeof p.startDate === "string" && YMD.test(p.startDate) && isValidCustom(p.custom) && isValidPauses(p.pauses) && isValidMoves(p.moves)
     && Array.isArray(p.weeks) && p.weeks.length > 0 && p.weeks.length <= 16
     && p.level in LEVEL_LABEL && Number.isInteger(p.daysPerWeek) && p.daysPerWeek >= 2 && p.daysPerWeek <= 7
     && p.weeks.every((w, i) => w && w.index === i && Array.isArray(w.sessions) && w.sessions.length <= 7 && (w.phase === undefined || (typeof w.phase === "string" && w.phase.length <= 60))
@@ -476,7 +688,7 @@ export function planSummary(p: Pick<TrainingPlan, "weeks">, lib: Workout[]) {
 
 /** Fortschritt fuer die Anzeige. */
 export function planProgress(status: SessionStatus[]) {
-  const past = status.filter((s) => s.state !== "planned" && s.state !== "today");
+  const past = status.filter((s) => s.state !== "planned" && s.state !== "today" && s.state !== "paused");
   const done = status.filter((s) => s.state === "done" || s.state === "replaced").length;
   return { total: status.length, done, missed: past.filter((s) => s.state === "missed").length };
 }

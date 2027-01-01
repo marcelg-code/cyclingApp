@@ -140,7 +140,9 @@ Alles läuft über den lokalen Dienst. Ohne Desktop-App (z. B. `pnpm dev`) geht 
   HF/Gewicht/GPS nie (die App erzeugt sie nicht, der Dienst filtert sie zusätzlich, der Server nimmt nur das Schema an). Sichtbar nur für
   gegenseitig Verbundene, die selbst teilen; Server hält die Werte nur im RAM (60 s), nie auf der Platte oder im Log. Rate-Limits:
   ein Update je 10 s, ein Winken je Paar und Minute. Simulator-Fahrten senden nichts. Details: `docs/LIVE-FAHREN-KONZEPT.md`.
-- Eigene Workouts und Trainingspläne liegen im Profil (lokal, Teil der Sicherung, nie im Netz). Beim Laden/Einspielen werden sie geprüft:
+- **Gefühl nach der Fahrt** (1–10 und Notiz), Puls-Auswertung und der **Grund einer Planpause** (z. B. krank) bleiben auf dem Rechner: Sie gehen weder an Strava noch in
+  die Community noch ans Handy. Beim Handy-Abgleich entfernt der Dienst den Grund, und der Server speichert nur Beginn und Ende der Pause (Tests auf beiden Seiten).
+- Eigene Workouts und Trainingspläne liegen im Profil (lokal, Teil der Sicherung). Im Netz landet nur der Plan-Auszug fürs Handy (siehe Tabelle oben) und was du selbst teilst. Beim Laden/Einspielen werden sie geprüft:
   Workouts per `sanitizeWorkout` (nur bekannte Felder, IDs `my-…` – eingebaute Trainings sind nicht überschreibbar, Werte begrenzt,
   Steuerzeichen entfernt, max. eine Verschachtelungsebene, ≤ 6 h, ≤ 200 Stück), Pläne per `isValidPlan`; Ungültiges wird ignoriert.
   Eigene Strecken: gewählte Welt nur aus der festen Liste.

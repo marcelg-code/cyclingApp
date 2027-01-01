@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { isoWeek, weeklyGoalLabel, weeklyGoalValue, type AchievementKind, type RideRecord, type UserProfile, isRealRide } from "@rideapp/core";
+import { weekGoal } from "../trainings/planWeek";
 import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { fmtNum } from "../theme";
@@ -10,14 +11,14 @@ const FILTERS: { id: "all" | AchievementKind | "milestone"; label: string }[] = 
 
 /** Wochenfortschritt fuer den Track Record. */
 export function WeeklyProgress({ profile, rides }: { profile: UserProfile; rides: RideRecord[] }) {
-  const g = profile.weeklyGoal;
+  const { goal: g, source } = weekGoal(profile, rides);
   if (!g) return null;
   const wk = isoWeek(Date.now());
   const done = rides.filter((r) => isRealRide(r) && isoWeek(r.startedAt) === wk).reduce((s, r) => s + weeklyGoalValue(r, g), 0);
   const p = Math.min(1, done / g.value);
   return (
     <div className="pc-goal weekly" aria-label="Wochenziel">
-      <span>Wochenziel: <strong>{fmtNum(done, g.metric === "hours" ? 1 : 0)} / {weeklyGoalLabel(g)}</strong>{p >= 1 && " 🎯"}</span>
+      <span>{source === "plan" ? "Wochenziel laut Plan" : "Wochenziel"}: <strong>{fmtNum(done, g.metric === "hours" ? 1 : 0)} / {weeklyGoalLabel(g)}</strong>{p >= 1 && " 🎯"}</span>
       <div className="scene-progress wide"><i style={{ width: `${p * 100}%`, background: p >= 1 ? "#33d17a" : "#3da5ff" }} /></div>
       <span className="muted">{p >= 1 ? "geschafft!" : `noch ${fmtNum(g.value - done, g.metric === "hours" ? 1 : 0)} ${g.metric === "hours" ? "h" : g.metric === "km" ? "km" : "TSS"}`}</span>
     </div>

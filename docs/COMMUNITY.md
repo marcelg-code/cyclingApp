@@ -36,7 +36,7 @@ verbrauchte). Auf dem eigenen Server: `invites.sh` ([COMMUNITY-SERVER.md](COMMUN
 ## Identität
 - **Community-ID** (`RA-XXXX-XXXX-XX`): vergibt der Server beim Beitritt, bleibt **für immer gleich**, **nur du siehst sie**
   (Community-Willkommen und Profil → Einstellungen → Community). Vorher braucht man keine.
-- Andere sehen nur **Anzeigename** und **Avatar** (beides jederzeit änderbar) sowie eine nichtssagende öffentliche Kennung zum Folgen.
+- Andere sehen nur **Anzeigename** und **Avatar** (mit Trikot, Brille und Socken aus der Umkleide; beides jederzeit änderbar) sowie eine nichtssagende öffentliche Kennung zum Folgen.
 - Kein Passwort: Der lokale Dienst erhält beim Beitritt einen geheimen Zugangsschlüssel (Token), verschlüsselt gespeichert
   (`%APPDATA%\RideApp\community.secrets.json`), nie an die Seite. Der Server speichert Token und Wiederherstellungscode nur als SHA-256.
 - **Neuer Rechner:** Community → „Ich habe schon eine ID“ → Community-ID + Wiederherstellungscode. Danach gilt ein neuer Zugang,
@@ -86,7 +86,7 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
 - **Wochen-Streak:** wie viele Wochen in Folge du mindestens einmal gefahren bist, dein Rekord und ob die Serie diese Woche schon
   gesichert ist („Noch 3 Tage: eine Fahrt hält die Serie“). Darunter die Wochen als Punkte Mo–So (weiß = gefahren, 🔥 = Woche der
   Serie); vier Wochen sind sichtbar, ältere (bis 12) per Scrollen nach oben.
-- **Diese Woche:** Fahrzeit gegen dein Wochenziel aus dem Profil (Stunden, km oder TSS), darunter ein Balken nach Leistungszonen
+- **Diese Woche:** Fahrzeit gegen dein Wochenziel (Stunden, km oder TSS aus dem Profil; läuft ein Trainingsplan, der Umfang der Planwoche), darunter ein Balken nach Leistungszonen
   (grau = Zeit ohne Leistungsdaten, z. B. Outdoor ohne Leistungsmesser), km und TSS, und Mo–So als Säulen nach Zonen gestapelt;
   ☾ = Ruhetag. Mit ‹ › blätterst du bis zu 52 Wochen zurück. **Tag antippen** öffnet die Fahrt; an Tagen mit mehreren Fahrten
   erscheint darunter die Liste (Uhrzeit, Dauer, TSS, Zonen) – antippen öffnet die Details.
@@ -99,7 +99,7 @@ Erfolge der letzten 14 Tage) und **Mitglieder** – im Browser des Handys, auch 
 „Danach im Plan“ und **Erinnern lassen**. Letzteres erzeugt im Handy-Browser eine Kalenderdatei (.ics) mit Uhrzeit und Vorlauf; der Server verschickt nichts.
 Dafür lädt RideApp Name und Wochen des Plans sowie je Einheit Datum, Art, Name, Dauer, TSS, Status und den Verlauf in % FTP hoch
 (laufende Woche und vier weitere). Keine Watt, keine FTP, keine Trainingstage oder Zeitlimits aus dem Plan-Finder. Nur du siehst das.
-Plan beendet = beim nächsten Abgleich entfernt.
+Plan beendet = beim nächsten Abgleich entfernt. Pausiert der Plan, steht dort „Pause“ und bis wann; der **Grund** (z. B. krank) wird nie übertragen.
 
 ![Trainingsplan am Handy: nächste Einheit, danach, Erinnerung](images/community-web-plan.jpg)
 
@@ -153,7 +153,7 @@ Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht 
 Kalorien und Spaß-Einheiten kommen aus der Trittarbeit: 1 kJ Arbeit ≈ 1 kcal verbrannt (Wirkungsgrad ≈ 24 %, wie in der App);
 die Umrechnung steht unter der Tabelle (z. B. 1 Brezn ≈ 220 kcal). In den Fahrt-Details steht neben der Arbeit „Verbrannt ≈ … kcal“.
 
-**Wissen** (39 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
+**Wissen** (43 Themen, inkl. Trainingslehre mit Studien): ⓘ oben (bzw. neben Kennzahlen in „Meine Statistik“ und den Fahrt-Details) erklärt alle Kennzahlen – wie in der Desktop-App.
 
 **Aktualisieren:** am Handy einfach **nach unten ziehen** (wie in anderen Apps) oder ↻ tippen.
 

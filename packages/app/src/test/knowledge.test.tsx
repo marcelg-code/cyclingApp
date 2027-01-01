@@ -38,7 +38,7 @@ describe("Wissen: Kennzahlen erklärt", () => {
     const t = await screen.findByText("Anstrengung in Chilis", { selector: "b" });
     const card = t.closest("article")!;
     expect(card.id).toBe("wissen-chillies");
-    expect(within(card).getByText(/TSS ÷ 20/)).toBeTruthy();
+    expect(within(card).getByText(/verbrauchte Kapazität \+/)).toBeTruthy();
   });
 
   it("Trainingslehre: Kollektion VO2max → ⓘ öffnet die Theorie mit Studien als Quellen", async () => {

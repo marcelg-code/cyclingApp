@@ -134,6 +134,7 @@ export function WeeklyGoalSection({ profile, onChange }: { profile: UserProfile;
         {g && <label>Ziel pro Woche ({g.metric === "hours" ? "Stunden" : g.metric === "km" ? "km" : "TSS"})<input type="number" min={0.1} step={0.1} max={g.metric === "hours" ? 40 : 2000} value={g.value} aria-label="Wochenziel Wert"
           onChange={(e) => { const v = roundGoal(Number(e.target.value.replace(",", "."))); if (v > 0) onChange({ ...profile, weeklyGoal: { ...g, value: v } }); }} /></label>}
       </div>
+      {profile.plan && <p className="small">🗓️ Solange dein Trainingsplan läuft, gibt er das Wochenziel vor – auch in Entlastungswochen. Dein eigenes Ziel gilt danach wieder.</p>}
       <p className="muted small">Woche = Montag bis Sonntag. Erreichst du das Ziel, gibt es den Erfolg „Wochenziel erreicht“ (optional in der Community).</p>
     </section>
   );

@@ -142,13 +142,17 @@ describe("Bestwerte: Datum und Sprung zur Fahrt", () => {
   });
 });
 
-describe("Avatar-Baukasten", () => {
-  it("Fahrer bauen, Sondertrikot gesperrt bis verdient, Initialen; Auswahl wird gespeichert", async () => {
+describe("Avatar: Grundlagen im Profil, Outfit in der Umkleide", () => {
+  it("Fahrer wählen, in der Garage anziehen (Gesperrtes bleibt zu), Initialen und Foto im Profil", async () => {
     render(<App manager={new DeviceManager()} />);
     fireEvent.click(screen.getByLabelText("Profil öffnen"));
     fireEvent.click(screen.getByRole("radio", { name: /Fahrerprofil/ }));
     fireEvent.click(await screen.findByRole("radio", { name: "Fahrer" }));
     expect(loadProfile().avatar).toMatchObject({ style: "rider", rider: { pattern: "stripes" } });
+    // Im Profil keine Trikots mehr – die Umkleide liegt in der Garage
+    expect(screen.queryByRole("button", { name: /Punkte/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Trikot, Brille und Socken/ }));
+    expect((await screen.findByRole("tab", { name: /Umkleide/ })).getAttribute("aria-selected")).toBe("true");
     // Level 1: Punkte erst ab Level 8, Uni/Streifen sofort
     const dots = screen.getByRole("button", { name: /Punkte/ }) as HTMLButtonElement;
     expect(dots.disabled).toBe(true);
@@ -158,8 +162,20 @@ describe("Avatar-Baukasten", () => {
     expect(screen.getByText(/Als Nächstes/)).toBeTruthy();
     const yellow = screen.getByRole("button", { name: "Gelbes Trikot (gesperrt)" }) as HTMLButtonElement;
     expect(yellow.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "🎲 Zufall" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Brillen/ }));
+    expect((screen.getByRole("button", { name: /Gold.*gesperrt/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Ohne Brille" }));
+    expect(loadProfile().avatar!.rider!.glasses).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: /Socken/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Schwarz/ }));
+    expect(loadProfile().avatar!.rider!.socks).toBe("black");
+    fireEvent.click(screen.getByRole("button", { name: /Zufalls-Outfit/ }));
     expect(loadProfile().avatar!.rider!.special).toBeUndefined();
+    // Kopfleiste zeigt genau das getragene Outfit
+    const worn = loadProfile().avatar!.rider!;
+    expect(screen.getByLabelText("Profil öffnen").innerHTML).toContain(worn.jersey);
+    fireEvent.click(screen.getByLabelText("Profil öffnen"));
+    fireEvent.click(screen.getByRole("radio", { name: /Fahrerprofil/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Initialen" }));
     expect(document.querySelector(".avatar-builder .avatar-initials")!.textContent).toBe("MA");
     fireEvent.click(screen.getByRole("radio", { name: "Foto" }));

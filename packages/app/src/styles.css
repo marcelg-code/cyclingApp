@@ -1831,3 +1831,60 @@ button.np-day { cursor: pointer; } button.np-day:hover { background: #ffffff14; 
 .gx-check { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; }
 .gx-check input { width: auto; margin: 0; }
 .gx-check .small { grid-column: 1 / -1; }
+
+/* ---------- Umkleide (Garage) ---------- */
+.garage-wrap { display: grid; }
+.garage-wrap .subtabs { margin-bottom: 14px; }
+.wardrobe { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.wr-stage { display: grid; gap: 14px; justify-items: center; position: sticky; top: 74px; background: radial-gradient(120% 60% at 50% 30%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%), var(--panel); }
+.wr-figure { position: relative; display: grid; place-items: end center; width: 100%; padding-bottom: 14px; }
+.wr-figure::after { content: ""; position: absolute; bottom: 6px; width: 62%; height: 18px; border-radius: 50%; background: radial-gradient(closest-side, #000a, transparent); z-index: 0; }
+.wr-figure svg, svg.rider-figure { position: relative; z-index: 1; display: block; height: 330px; width: auto; max-width: 100%; }
+.wr-outfit { width: 100%; margin: 0; display: grid; gap: 4px; }
+.wr-outfit div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.wr-outfit dt { color: var(--muted); } .wr-outfit dd { margin: 0; font-weight: 600; text-align: right; }
+.wr-avatar { display: flex; gap: 12px; align-items: center; width: 100%; } .wr-avatar .btn { margin-top: 6px; display: block; }
+.wr-racks { display: grid; gap: 14px; align-content: start; } .wr-racks h3 { margin: 0; }
+.wr-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.wr-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.wr-grid button { width: 100%; height: 100%; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 12px 8px; text-align: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.wr-grid button:hover:not(:disabled) { border-color: #3da5ff; } .wr-grid .on button { border-color: #3da5ff; box-shadow: 0 0 0 1px #3da5ff; }
+.wr-grid button:disabled { cursor: default; } .wr-grid .locked .wr-pic > :not(.lock) { opacity: .42; filter: saturate(.5); }
+.wr-grid b { font-size: .9rem; } .wr-grid small { color: var(--muted); font-size: .76rem; } .wr-grid .on small { color: var(--good); }
+.wr-pic { position: relative; display: grid; place-items: center; min-height: 64px; } .wr-pic .lock { position: absolute; right: -8px; bottom: -2px; font-size: 1rem; }
+@media (max-width: 860px) { .wardrobe { grid-template-columns: 1fr; } .wr-stage { position: static; } .wr-figure svg { height: 250px; } }
+
+/* ---------- Home: FTP, Zeit heute ---------- */
+.home-ftp { display: grid; gap: 8px; border-color: #b58a1e; } .home-ftp h3, .home-ftp p { margin: 0; } .home-ftp h3 { font-size: 1.15rem; }
+.ftp-own { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .ftp-own input { width: 84px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; margin-left: 6px; }
+.ftp-assumed { margin: 0; padding: 8px 12px; border-left: 3px solid #f6d32d; background: var(--panel); border-radius: 0 10px 10px 0; }
+.hs-time { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .hs-time .filter { padding: 3px 9px; font-size: .8rem; }
+
+/* ---------- Plan: Pause, Verschieben ---------- */
+.plan-pause { display: grid; gap: 10px; justify-items: start; } .plan-pause p { margin: 0; }
+.home-plan .plan-pause { border-top: 1px solid var(--line); padding-top: 10px; }
+.plan-pause input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; margin-left: 6px; }
+.pw-move { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font-size: .85rem; }
+.warn-line { margin: 8px 0 0; color: #ffcf7a; } .pw-item.st-paused { opacity: .6; } .np-day.s-paused { color: var(--muted); }
+
+/* ---------- Gefuehl nach der Fahrt ---------- */
+.ride-feel { display: grid; gap: 8px; } .ride-feel header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; } .ride-feel h3, .ride-feel p { margin: 0; }
+.ride-feel .chip i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.rpe-scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; max-width: 620px; }
+.rpe-scale button { padding: 8px 0; border-radius: 8px; border: 1px solid var(--line); border-bottom: 3px solid var(--c); background: var(--panel-2); cursor: pointer; font-family: var(--num); font-size: 1.05rem; }
+.rpe-scale button:hover { border-color: var(--c); } .rpe-scale button.on { background: var(--c); color: #07101f; font-weight: 700; border-color: var(--c); }
+.rpe-ends { display: flex; justify-content: space-between; max-width: 620px; }
+.rpe-note { max-width: 620px; width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+
+/* ---------- Puls-Auswertung, Ermuedung, Vergleich ---------- */
+.ht-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.ht { display: grid; gap: 4px; align-content: start; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border-left: 3px solid var(--line); }
+.ht b { font-size: 1.35rem; font-family: var(--num); } .ht b small { font-size: .8rem; font-weight: 500; font-family: var(--ui); color: var(--muted); } .ht p { margin: 2px 0 0; font-size: .88rem; }
+.ht.stable { border-left-color: var(--good); } .ht.moderate { border-left-color: #f6d32d; } .ht.high { border-left-color: var(--warn); }
+.fatigue { margin: 18px 0; }
+tr.same-wo { background: #3da5ff14; }
+.cmp-verdict p { margin: 4px 0 0; } .cmp-verdict p:not(.small) { font-size: 1.12rem; }
+.cmp-blocks .grp { border-left: 1px solid var(--line); padding-left: 12px; } .cmp-blocks thead tr:first-child th { text-align: left; } .cmp-blocks td.num { white-space: nowrap; }
+.cmp-diff { display: inline-block; min-width: 2.6em; margin-left: 4px; color: var(--muted); font-size: .76rem; } .cmp-blocks tr.total td { border-top: 1px solid var(--line); font-weight: 600; }
+.cmp-ef { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0 0; }
+.compare-view .series h4 { margin: 12px 0 4px; font-size: .95rem; }

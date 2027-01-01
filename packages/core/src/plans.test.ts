@@ -85,7 +85,7 @@ describe("Trainingsplaene", () => {
     expect(adaptPlan(easier, [], lib, 250, week2)).toBe(easier); // idempotent
 
     // alle Einheiten mit dem geplanten Workout und passender Intensitaet
-    const rides = p.weeks[0]!.sessions.map((s) => ride(sessionDate(p, 0, s.day) + 17 * 3600_000, { workoutId: s.workoutId, tss: 50, IF: workoutInfo(byId.get(s.workoutId)!).intensityFactor }));
+    const rides = p.weeks[0]!.sessions.map((s) => ride(sessionDate(p, 0, s.day) + 17 * 3600_000, { workoutId: s.workoutId, tss: workoutInfo(byId.get(s.workoutId)!).tss, IF: workoutInfo(byId.get(s.workoutId)!).intensityFactor }));
     const harder = adaptPlan(p, rides, lib, 250, week2);
     expect(harder.shift).toBe(1);
     expect(harder.weeks[1]!.tss).toBeGreaterThan(p.weeks[1]!.tss);

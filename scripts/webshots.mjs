@@ -21,7 +21,7 @@ const invite = await new Promise((ok, bad) => {
   server.on("exit", () => bad(new Error(`Server startet nicht: ${log}`)));
 });
 const req = (m, p, b, t) => fetch(base + p, { method: m, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
-const alex = await req("POST", "/v1/join", { invite, displayName: "Alex", avatar: { emoji: "🚴", color: "#33d17a" } });
+const alex = await req("POST", "/v1/join", { invite, displayName: "Alex", avatar: { style: "rider", color: "#33d17a", rider: { helmet: "#f5f7fb", jersey: "#f6d32d", accent: "#1f2937", skin: "#eac0a2", pattern: "plain", glasses: true, glassesStyle: "fire", socks: "flames" } } });
 const iso = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // Demo: 150 Tage, Muster je Wochentag
 const PLAN = {

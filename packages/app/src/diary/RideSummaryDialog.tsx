@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
-  CATEGORY_LABELS, FORM_LABELS, currentFtp, fmtForm, formOutlook, ftpTestResult, levelFor, localYmd, planVsActual, powerZone, powerZoneRanges,
+  CATEGORY_LABELS, DONE_SHARE, FORM_LABELS, currentFtp, fmtForm, formOutlook, ftpTestResult, levelFor, planVsActual, withFtp, powerZone, powerZoneRanges,
   rideHighlights, totals, weeklyChallenges, workoutDuration, type PowerZone, type RideRecord, type UserProfile,
 } from "@rideapp/core";
+import { weekTarget } from "../trainings/planWeek";
+import { RideFeel } from "./RideFeel";
 import { getStreams, workoutById, type UnpackedStreams } from "../db";
 import { InfoLink } from "../knowledge/InfoLink";
 import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum } from "../theme";
@@ -162,25 +164,26 @@ export function RideSummaryDialog({ ride, rides, profile, completed, onClose, on
   const [ftpDone, setFtpDone] = useState<"taken" | "skipped" | null>(null);
   const takeFtp = () => {
     if (!test) return;
-    const day = localYmd();
-    onUpdateProfile({ ...profile, ftpHistory: [...profile.ftpHistory.filter((e) => e.date !== day), { date: day, watts: test.ftp }] });
+    onUpdateProfile(withFtp(profile, test.ftp));
     setFtpDone("taken");
   };
   const bilanz = useMemo(() => {
     const before = rides.filter((r) => r.startedAt < ride.startedAt && r.id !== ride.id);
     const dropsBefore = totals(before).drops;
     const lvB = levelFor(dropsBefore), lvA = levelFor(dropsBefore + ride.drops);
-    const ch = weeklyChallenges(rides.filter((r) => r.startedAt <= ride.startedAt), ride.startedAt);
+    const ch = weeklyChallenges(rides.filter((r) => r.startedAt <= ride.startedAt), ride.startedAt, weekTarget(profile, rides, ride.startedAt));
     return { lvB, lvA, ch };
-  }, [rides, ride]);
+  }, [rides, ride, profile]);
 
   const hasPlan = !!workout && workout.steps.length > 0;
   const planSec = hasPlan ? workoutDuration(workout!) : 0;
-  const done = !!completed || (planSec > 0 && s.durationSec >= planSec * 0.97);
-  const kicker = test ? "FTP-Test ausgewertet" : !hasPlan ? "Fahrt gespeichert" : done ? "Training geschafft ✓" : `Training beendet · ${Math.round((s.durationSec / planSec) * 100)} % des Plans`;
+  // Uebersprungene Bloecke zaehlen nicht: im Ziel, aber unter 80 % gefahren, ist nicht „geschafft“ (wie im Trainingsplan)
+  const share = ride.execution ? ride.execution.doneSec / Math.max(1, ride.execution.totalSec) : planSec > 0 ? s.durationSec / planSec : 0;
+  const done = share >= 0.97 || (!!completed && (!ride.execution || share >= DONE_SHARE));
+  const kicker = test ? "FTP-Test ausgewertet" : !hasPlan ? "Fahrt gespeichert" : done ? "Training geschafft ✓" : `Training beendet · ${Math.round(Math.min(1, share) * 100)} % des Plans`;
   const accent = CATEGORY_COLORS[ride.category];
-  const ringValue = !hasPlan ? 1 : ride.compliance ?? (done ? 1 : s.durationSec / planSec);
-  const ringText = !hasPlan || (ride.compliance === null && done) ? "✓" : ride.compliance !== null ? `${Math.round(ride.compliance * 100)}` : `${Math.round((s.durationSec / planSec) * 100)}`;
+  const ringValue = !hasPlan ? 1 : ride.compliance ?? (done ? 1 : Math.min(1, share));
+  const ringText = !hasPlan || (ride.compliance === null && done) ? "✓" : ride.compliance !== null ? `${Math.round(ride.compliance * 100)}` : `${Math.round(Math.min(1, share) * 100)}`;
   const up = bilanz.lvA.level > bilanz.lvB.level;
   const pct = (r: number) => `${Math.round(r * 100)} %`;
   const phases = pva ? ([["Belastungen", pva.work], ["Erholung & Rest", pva.easy]] as const).filter(([, ph]) => !!ph) : [];
@@ -254,6 +257,8 @@ export function RideSummaryDialog({ ride, rides, profile, completed, onClose, on
             </div>
           )}
 
+          <RideFeel ride={ride} compact />
+
           <section className="rs-card rs-chart">
             <header><h3>Verlauf</h3><span className="muted small">Farbe = Leistungszone{streams?.target.some((t) => t != null) ? " · weiße Linie = Ziel" : ""}</span></header>
             {streams && streams.power.length > 0 ? <PowerArea s={streams} ftp={ftp} /> : <div className="rs-area rs-loading" />}
@@ -308,9 +313,9 @@ export function RideSummaryDialog({ ride, rides, profile, completed, onClose, on
                 <span className="rs-lvbar"><i className="before" style={{ width: `${up ? 0 : bilanz.lvB.progress * 100}%` }} /><i className="gain" style={{ width: `${Math.max(0, bilanz.lvA.progress - (up ? 0 : bilanz.lvB.progress)) * 100}%` }} /></span>
                 <small className="muted">noch 💧 {fmtNum(bilanz.lvA.toNext)} bis Level {bilanz.lvA.level + 1}</small>
               </div>
-              <div className="rs-ch"><small className="muted">Challenges {bilanz.ch.filter((c) => c.done).length}/3</small>
+              {bilanz.ch.length > 0 && <div className="rs-ch"><small className="muted">Challenges {bilanz.ch.filter((c) => c.done).length}/{bilanz.ch.length}</small>
                 <span>{bilanz.ch.map((c) => <i key={c.id} className={c.done ? "on" : ""} title={`${c.title}: ${fmtNum(Math.min(c.progress, c.target))} / ${c.target} ${c.unit}`}>{c.done ? "✓" : c.icon}</i>)}</span>
-              </div>
+              </div>}
             </>}
             <button className="btn primary" onClick={onClose}>Zur Detail-Analyse</button>
           </footer>

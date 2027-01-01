@@ -1,12 +1,13 @@
 import type { BikeType } from "./bike";
 import type { JerseyPattern } from "./avatar";
+import { GLASSES, SOCKS } from "./kit";
 
 /**
  * Freischaltungen nach Level: Muster, Trikotfarben, Sondertrikots und Raeder.
  * Grundsatz: Alles, was es bis Level 30 gibt, ist spaetestens mit Level 30 frei; danach folgen Premium-Belohnungen.
  * Bereits angelegte Raeder bleiben nutzbar – gesperrt ist nur das Neu-Anlegen bzw. Auswaehlen.
  */
-export type UnlockKind = "pattern" | "color" | "jersey" | "bike";
+export type UnlockKind = "pattern" | "color" | "jersey" | "bike" | "glasses" | "socks";
 
 export interface Unlock { kind: UnlockKind; id: string; level: number; label: string; icon: string }
 
@@ -41,6 +42,8 @@ export const UNLOCKS: Unlock[] = [
   ...Object.entries(COLOR_LEVEL).map(([id, level]) => ({ kind: "color" as const, id, level, label: "Neue Trikotfarbe", icon: "🎨" })),
   { kind: "color" as const, id: "custom", level: CUSTOM_COLOR_LEVEL, label: "Eigene Farben (Farbrad)", icon: "🎨" },
   ...Object.entries(JERSEY_LEVEL).map(([id, level]) => ({ kind: "jersey" as const, id, level, label: JERSEY_LABEL[id] ?? id, icon: "👕" })),
+  ...GLASSES.map((g) => ({ kind: "glasses" as const, id: g.id, level: g.level, label: `Brille „${g.label}“`, icon: "🕶️" })),
+  ...SOCKS.map((s) => ({ kind: "socks" as const, id: s.id, level: s.level, label: `Socken „${s.label}“`, icon: "🧦" })),
 ].sort((a, b) => a.level - b.level || a.kind.localeCompare(b.kind));
 
 export const bikeUnlocked = (type: BikeType, level: number) => level >= (BIKE_LEVEL[type] ?? 1);

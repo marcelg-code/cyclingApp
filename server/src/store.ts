@@ -6,7 +6,7 @@ import { dirname } from "node:path";
  * Datenhaltung der Community als eine JSON-Datei (atomar geschrieben). Fuer einen Freundeskreis voellig ausreichend;
  * spaeter austauschbar (z. B. SQLite/Postgres), die Schnittstelle bleibt gleich.
  */
-export interface RiderLook { helmet: string; jersey: string; accent: string; pattern: string; skin: string; glasses: boolean; special?: string }
+export interface RiderLook { helmet: string; jersey: string; accent: string; pattern: string; skin: string; glasses: boolean; special?: string; glassesStyle?: string; socks?: string }
 export interface Avatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: RiderLook }
 export interface Member {
   communityId: string;
@@ -113,8 +113,8 @@ export interface StatsBest { w: number; d: string; r: string; o?: true }
 export interface StatsBests { sec: number; all: StatsBest; recent: StatsBest[] }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 /** Auszug aus dem Trainingsplan (wie core/planAgenda.ts PlanDigest) – nur fuer das Mitglied selbst */
-export interface PlanSession { d: string; k: string; n: string; min: number; tss: number; s: "open" | "done" | "replaced" | "missed"; p: number[] }
-export interface PlanDigest { name: string; icon: string; start: string; upTo: string; focus: string[]; sessions: PlanSession[] }
+export interface PlanSession { d: string; k: string; n: string; min: number; tss: number; s: "open" | "done" | "replaced" | "missed" | "paused"; p: number[] }
+export interface PlanDigest { name: string; icon: string; start: string; upTo: string; focus: string[]; /** laufende Pause (ohne Grund) */ pause?: { from: string; to?: string }; sessions: PlanSession[] }
 export interface PersonalStats {
   level: number; title: string; drops: number; progress: number; toNext: number;
   fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; bests?: StatsBests[]; plan?: PlanDigest; updatedAt: number;

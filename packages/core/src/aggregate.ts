@@ -1,6 +1,9 @@
 import type { Bike } from "./bike";
 import { classifyRide, type RideCategory } from "./classify";
-import { sweatDrops } from "./gamification";
+import { plannedCategory, type RideExecution } from "./effort";
+import type { Workout } from "./workout";
+import { fatigueBests, type FatigueBests } from "./fatigue";
+import { DROP_RULE, sweatDrops } from "./gamification";
 import { summarizeRide, targetCompliance, type RideSnapshot, type RideStreams, type RideSummary } from "./ride";
 
 /** Gespeicherte Fahrt ohne Rohdaten (die liegen separat). */
@@ -15,8 +18,13 @@ export interface RideRecord {
   summary: RideSummary;
   category: RideCategory;
   categoryReason: string;
+  /** Regelstand der Einordnung (`CATEGORY_RULE`); aeltere Fahrten werden einmalig neu eingeordnet */
+  categoryRule?: number;
   /** Schweisstropfen fuer diese Fahrt */
   drops: number;
+  /** Regel, nach der `drops` berechnet wurde (fehlt: bis v1.15) und darin enthaltener Bonus fuer eine Plan-Einheit */
+  dropRule?: number;
+  planBonus?: number;
   /** Anteil der Sekunden im Zielkorridor (0..1), null ohne Ziel */
   compliance: number | null;
   /** live = in RideApp gefahren, import = aus einer anderen App (z. B. Zwift, siehe external.kind) */
@@ -32,9 +40,17 @@ export interface RideRecord {
   route?: { id: string; name: string };
   /** Rad aus der Garage, mit dem gefahren wurde (Kilometerzaehler, Wartung) */
   bike?: { id: string; name: string };
+  /** Wie viel des geplanten Trainings mit welcher Intensitaet gefahren wurde */
+  execution?: RideExecution;
+  /** Bestwerte nach Vorbelastung (ab 1.000 kJ), siehe fatigue.ts */
+  fatigue?: FatigueBests;
+  /** Gefuehl nach der Fahrt: Anstrengung 1–10 (RPE) und Notiz. Bleibt auf diesem Rechner (und in der Sicherung). */
+  feel?: RideFeel;
   /** Status der Uploads zu externen Diensten (z.B. Strava) */
   uploads?: { strava?: UploadState; /** in die Community geteilt */ community?: { at: number }; /** Fahrt-Details fuers Handy: Pruefsumme des zuletzt gesendeten Stands */ details?: { at: number; sig: string }; /** Verlaeufe fuers Handy: Stand der Freigaben beim letzten Upload */ curves?: { at: number; sig: string } };
 }
+
+export interface RideFeel { rpe: number; note?: string; at: number }
 
 export interface UploadState {
   status: "uploading" | "done" | "duplicate" | "error";
@@ -216,6 +232,9 @@ export interface NewRideInput {
   name: string;
   workoutId?: string;
   tags?: string[];
+  /** gefahrenes Workout und Ausfuehrung: bestimmen die Art der Fahrt, wenn es wie geplant gefahren wurde */
+  workout?: Workout;
+  execution?: RideExecution | null;
   snapshot: RideSnapshot;
   streams: RideStreams;
   source: RideRecord["source"];
@@ -226,14 +245,24 @@ export interface NewRideInput {
   simulated?: boolean;
 }
 
+export const CATEGORY_RULE = 2;
+/** Art der Fahrt: wie geplant gefahrenes Training → dessen Schwerpunkt, sonst aus dem Leistungsverlauf. */
+export function judgeRide(power: ArrayLike<number>, summary: RideSummary, ftp: number, o: { tags?: string[]; workout?: Workout; execution?: RideExecution | null } = {}) {
+  const measured = classifyRide(power, summary, ftp, o.tags);
+  return (o.workout && o.execution && plannedCategory(o.workout, o.execution, measured.category)) || measured;
+}
+
 /** Baut den vollstaendigen Datensatz (Zusammenfassung, Kategorie, Tropfen) aus den Rohdaten. */
 export function createRideRecord(i: NewRideInput): RideRecord {
   const summary = summarizeRide(i.streams, i.snapshot);
-  const c = classifyRide(i.streams.power, summary, i.snapshot.ftp, i.tags);
+  const fatigue = fatigueBests(i.streams.power);
+  const c = judgeRide(i.streams.power, summary, i.snapshot.ftp, i);
   return {
     id: i.id, userId: i.userId, startedAt: i.startedAt, name: i.name, workoutId: i.workoutId,
-    snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason,
-    drops: sweatDrops(summary), compliance: targetCompliance(i.streams.power, i.streams.target), source: i.source,
+    snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason, categoryRule: CATEGORY_RULE,
+    drops: sweatDrops(summary), dropRule: DROP_RULE, compliance: targetCompliance(i.streams.power, i.streams.target), source: i.source,
+    ...(fatigue ? { fatigue } : {}),
+    ...(i.execution ? { execution: i.execution } : {}),
     ...(i.route ? { route: i.route } : {}),
     ...(i.bike ? { bike: i.bike } : {}),
     ...(i.external ? { external: i.external } : {}),

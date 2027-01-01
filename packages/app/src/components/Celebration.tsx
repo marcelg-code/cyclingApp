@@ -63,7 +63,7 @@ export function Celebration({ items, jerseys, profile, onWear, onShowAll, onClos
         {!level && (
           <div className="cel-level">
             <h2>{jerseys.length > 1 ? `${jerseys.length} neue Trikots freigeschaltet!` : "Trikot freigeschaltet!"}</h2>
-            <p>Verdient ist verdient – zieh es gleich an oder später im Avatar-Baukasten.</p>
+            <p>Verdient ist verdient – zieh es gleich an oder später in der Umkleide (Garage).</p>
           </div>
         )}
         {jerseys.map((j) => (

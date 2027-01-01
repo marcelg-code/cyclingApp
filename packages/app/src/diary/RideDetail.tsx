@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
+  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sameWorkoutRides, sweatDropBreakdown,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { deleteRide, getStreams, setRideBike, workoutById, type UnpackedStreams } from "../db";
@@ -14,12 +14,14 @@ import { exportRideFit, exportRideTcx } from "../backup";
 import { routeFromRide } from "../db";
 import { autoLoadSurroundings } from "../outdoor/surroundings";
 import { CommunityShare } from "../community/CommunityShare";
+import { HeartSection, RideFatigue } from "./HeartSection";
+import { RideFeel } from "./RideFeel";
 import { RideRecap } from "./RideRecap";
 import { unshareRide } from "../community/sync";
 import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 import { InfoLink } from "../knowledge/InfoLink";
 
-interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void }
+interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void; /** mit anderen Fahrten desselben Trainings vergleichen */ onCompare?: (ids: string[]) => void }
 
 /** Rad der Fahrt waehlen – zaehlt dann in der Garage (Kilometer, Stunden, Wartung). */
 function RideBike({ ride, profile }: { ride: RideRecord; profile: UserProfile }) {
@@ -36,7 +38,7 @@ function RideBike({ ride, profile }: { ride: RideRecord; profile: UserProfile })
   );
 }
 
-export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRide }: Props) {
+export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRide, onCompare }: Props) {
   const [routeErr, setRouteErr] = useState<string | null>(null);
   const [streams, setStreams] = useState<UnpackedStreams | null>(null);
   useEffect(() => { let on = true; void getStreams(ride.id).then((s) => on && setStreams(s)); return () => { on = false; }; }, [ride.id]);
@@ -88,7 +90,9 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
     };
   }, [streams, ftp]);
 
-  const drops = sweatDropBreakdown(s);
+  const drops = sweatDropBreakdown(ride);
+  const same = useMemo(() => sameWorkoutRides(ride, rides), [ride, rides]);
+  const before = same.find((r) => r.startedAt < ride.startedAt) ?? same[0];
 
   return (
     <div className="detail">
@@ -107,6 +111,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           </div>
         </div>
         <div className="dh-actions">
+        {before && onCompare && <button className="btn" onClick={() => onCompare([before.id, ride.id])} title={`Dasselbe Training vom ${new Date(before.startedAt).toLocaleDateString("de-DE")} – Leistung, Puls und Trittfrequenz Block für Block`}>⇄ Mit {before.startedAt < ride.startedAt ? "letztem Mal" : "späterer Fahrt"} vergleichen</button>}
         <StravaStatus ride={ride} />
         <CommunityShare ride={ride} />
         {ride.source === "outdoor" && onRideRoute && (
@@ -138,6 +143,8 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
         <Kpi label="Schweißtropfen" info="drops" value={`💧 ${fmtNum(ride.drops)}`} sub={`${u1.icon} ${fmtNum(inFunUnit(u1, s.workKj), 1)} ${u1.plural} · ${u2.icon} ${fmtNum(inFunUnit(u2, s.workKj), 1)} ${u2.plural}`} />
       </section>
 
+      <RideFeel ride={ride} />
+
       {workout && workout.steps.length > 0 && (
         <section className="panel">
           <h3>Geplantes Workout</h3>
@@ -168,6 +175,8 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           {s.avgHr ? <ZoneDistribution seconds={s.hrZoneSec} kind="hr" /> : <p className="muted">Keine Herzfrequenz aufgezeichnet.</p>}
         </section>
       </div>
+
+      <HeartSection ride={ride} rides={rides} profile={profile} streams={streams} />
 
       <div className="two-col">
         <section className="panel">
@@ -222,6 +231,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
               })}
             </tbody>
           </table>
+          <RideFatigue ride={ride} />
         </section>
 
         <section className="panel">

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { loadProfile, withFtp } from "../profileStore";
+import { loadProfile } from "../profileStore";
+import { withFtp } from "@rideapp/core";
 
 beforeEach(() => localStorage.clear());
 describe("Profil-Speicher", () => {

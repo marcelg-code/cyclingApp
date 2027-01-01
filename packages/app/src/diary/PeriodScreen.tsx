@@ -5,6 +5,7 @@ import {
   type Period, type PeriodRange, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { CategoryBadge, Kpi, Segmented, ZoneDistribution, ZoneMiniBar } from "../components/ui";
+import { EfficiencyChart } from "./EfficiencyChart";
 import { FitnessChart } from "./FitnessChart";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtHours, fmtNum, fmtTimes, windowLabel } from "../theme";
@@ -114,6 +115,7 @@ export function PeriodScreen({ rides, profile, onOpenRide }: Props) {
       </section>
 
       {rides.length > 0 && <FitnessChart rides={rides} />}
+      <EfficiencyChart rides={rides} onOpenRide={onOpenRide} />
 
       <section className="panel">
         <div className="chart-head">

@@ -8,7 +8,9 @@ import type { SessionKind, WeekFocus } from "./plans";
  * Einheit am Handy auch dann, wenn die App am Rechner ein paar Tage nicht lief.
  * Bewusst ohne Trainingskollektion und Vorlagen (haelt die Web-Ansicht klein).
  */
-export type DigestState = "open" | "done" | "replaced" | "missed";
+export type DigestState = "open" | "done" | "replaced" | "missed" | "paused";
+/** Kalenderwoche im Auszug: Art der Planwoche oder „pause“ (der Plan rueckt nach hinten) */
+export type DigestFocus = WeekFocus | "pause";
 export interface DigestSession {
   /** lokales Datum JJJJ-MM-TT */
   d: string;
@@ -26,8 +28,10 @@ export interface PlanDigest {
   icon: string;
   /** Montag der ersten Woche */
   start: string;
-  /** Art je Planwoche; Laenge = Zahl der Wochen */
-  focus: WeekFocus[];
+  /** Art je Kalenderwoche ab `start` (mit Pausenwochen) */
+  focus: DigestFocus[];
+  /** laufende Pause; ohne `to` bis zum Fortsetzen. Der Grund (z. B. krank) bleibt auf dem Rechner. */
+  pause?: { from: string; to?: string };
   /** letzter Tag, den `sessions` abdeckt */
   upTo: string;
   sessions: DigestSession[];
@@ -45,7 +49,7 @@ export const KIND_LABEL: Record<SessionKind, string> = {
   recovery: "Erholung", endurance: "Grundlage", long: "Lange Ausfahrt", tempo: "Tempo", sweetspot: "Sweet Spot", threshold: "Schwelle",
   vo2: "VO2max", anaerobic: "Sprint", climb: "Berg", durability: "Ermüdungsresistenz", race: "Rennsimulation", test: "FTP-Test", openers: "Vorbelastung",
 };
-export const FOCUS_LABEL: Record<WeekFocus, string> = { build: "Aufbau", recovery: "Entlastung", test: "Test", taper: "Zuspitzung" };
+export const FOCUS_LABEL: Record<DigestFocus, string> = { pause: "Pause", build: "Aufbau", recovery: "Entlastung", test: "Test", taper: "Zuspitzung" };
 
 const DAY = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -77,6 +81,8 @@ export type AgendaStatus =
   | "doneToday"
   /** heute nichts geplant */
   | "rest"
+  /** Plan pausiert */
+  | "paused"
   /** Plan beginnt erst */
   | "before"
   /** alle Einheiten vorbei */
@@ -88,7 +94,7 @@ export interface PlanAgenda {
   /** Planwoche ab 1, auf den Plan begrenzt */
   week: number;
   weeks: number;
-  focus: WeekFocus;
+  focus: DigestFocus;
   /** naechste offene Einheit (heute oder spaeter) */
   next: AgendaItem | null;
   /** weitere Einheiten danach */
@@ -108,15 +114,16 @@ export interface PlanAgenda {
  * @param synced Tag, an dem der Auszug entstand (Desktop: heute; Handy: Tag des letzten Abgleichs)
  */
 export function planAgenda(p: PlanDigest, today: string, synced = today): PlanAgenda {
-  const weeks = p.focus.length, offset = daysBetween(p.start, today);
-  const wk = Math.min(weeks - 1, Math.max(0, Math.floor(offset / 7)));
+  const cal = p.focus.length, weeks = p.focus.filter((f) => f !== "pause").length, offset = daysBetween(p.start, today);
+  const wk = Math.min(cal - 1, Math.max(0, Math.floor(offset / 7)));
   const items = [...p.sessions].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)).map(({ s, ...x }): AgendaItem =>
     ({ ...x, state: s !== "open" ? s : x.d === today ? "today" : x.d > today ? "open" : x.d < synced ? "missed" : "unknown" }));
   const open = items.filter((x) => x.state === "today" || x.state === "open");
   const next = open[0] ?? null;
   const todays = items.find((x) => x.d === today);
-  const last = addDays(p.start, weeks * 7 - 1);
-  const status: AgendaStatus = next?.state === "today" ? "today" : offset < 0 && next ? "before"
+  const last = addDays(p.start, cal * 7 - 1);
+  const paused = !!p.pause && p.pause.from <= today && (!p.pause.to || p.pause.to >= today);
+  const status: AgendaStatus = paused ? "paused" : next?.state === "today" ? "today" : offset < 0 && next ? "before"
     : todays && (todays.state === "done" || todays.state === "replaced") ? "doneToday"
     : today > last || (!next && p.upTo >= last) ? "finished" : !next && today >= p.upTo ? "stale" : "rest";
   const missed = status === "rest" ? items.find((x) => x.state === "missed" && x.d === addDays(today, -1)) : undefined;
@@ -127,16 +134,18 @@ export function planAgenda(p: PlanDigest, today: string, synced = today): PlanAg
   const early = status === "rest" && !catchUp && next?.d === addDays(today, 1) && !(hardDay(next.k) && hardBefore) ? next : null;
   const monday = addDays(p.start, wk * 7);
   const days = Array.from({ length: 7 }, (_, i): AgendaDay => { const d = addDays(monday, i); return { d, item: items.find((x) => x.d === d) ?? null, today: d === today }; });
-  const wkItems = days.flatMap((x) => (x.item ? [x.item] : []));
+  const wkItems = days.flatMap((x) => (x.item && x.item.state !== "paused" ? [x.item] : []));
   return {
-    status, week: wk + 1, weeks, focus: p.focus[wk] ?? "build", next, after: open.slice(1), catchUp, early, days,
+    status, week: Math.max(1, p.focus.slice(0, wk + 1).filter((f) => f !== "pause").length), weeks, focus: p.focus[wk] ?? "build", next, after: open.slice(1), catchUp, early, days,
     weekDone: wkItems.filter((x) => x.state === "done" || x.state === "replaced").length, weekTotal: wkItems.length,
   };
 }
 
+const weekdayFrom = (d: string, today: string) => { const w = whenLabel(d, today); return w.charAt(0).toLowerCase() + w.slice(1); };
 /** Ueberschrift der Karte */
 export function agendaHeadline(a: PlanAgenda, today: string): string {
   if (a.status === "finished") return "Plan abgeschlossen 🎉";
+  if (a.status === "paused") return a.next ? `Plan pausiert – weiter ${weekdayFrom(a.next.d, today)}` : "Plan pausiert";
   if (a.status === "stale" || !a.next) return "Einheiten nicht mehr aktuell";
   return `${whenLabel(a.next.d, today)}: ${KIND_LABEL[a.next.k]}`;
 }
@@ -146,13 +155,14 @@ export function agendaNote(a: PlanAgenda, today: string): string {
     case "today": return `${a.weekDone} von ${a.weekTotal} Einheiten dieser Woche geschafft.`;
     case "doneToday": return a.next ? "Heutige Einheit erledigt ✓ – das kommt als Nächstes." : "Heutige Einheit erledigt ✓";
     case "rest": return a.catchUp ? "Heute ist frei." : "Heute ist Ruhetag – Erholung gehört zum Plan.";
+    case "paused": return a.next ? "Die Einheiten bis dahin gelten nicht als verpasst." : "Nichts gilt als verpasst – der Plan wartet, bis du ihn fortsetzt.";
     case "before": return a.next ? `Erste Einheit in ${daysBetween(today, a.next.d)} Tag${daysBetween(today, a.next.d) === 1 ? "" : "en"}.` : "";
     case "finished": return "Zeit für ein paar lockere Tage – danach passt ein neuer Plan.";
     case "stale": return "RideApp am Rechner starten – dann kommen die nächsten Wochen.";
   }
 }
-export const STATE_LABEL: Record<AgendaState, string> = { open: "geplant", today: "heute", done: "erledigt", replaced: "durch andere Fahrt ersetzt", missed: "verpasst", unknown: "noch nicht abgeglichen" };
-export const STATE_ICON: Record<AgendaState, string> = { open: "•", today: "▶", done: "✓", replaced: "↺", missed: "–", unknown: "?" };
+export const STATE_LABEL: Record<AgendaState, string> = { open: "geplant", today: "heute", done: "erledigt", replaced: "durch andere Fahrt ersetzt", missed: "verpasst", paused: "Pause", unknown: "noch nicht abgeglichen" };
+export const STATE_ICON: Record<AgendaState, string> = { open: "•", today: "▶", done: "✓", replaced: "↺", missed: "–", paused: "⏸", unknown: "?" };
 
 // ---------- Kalender (.ics) ----------
 const icsText = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,");

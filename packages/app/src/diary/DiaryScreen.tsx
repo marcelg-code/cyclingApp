@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORY_LABELS, RIDE_CATEGORIES, type RideCategory, type RideRecord, type UserProfile } from "@rideapp/core";
+import { CATEGORY_LABELS, COMPARE_MAX, RIDE_CATEGORIES, compareKey, sameWorkoutRides, type RideCategory, type RideRecord, type UserProfile } from "@rideapp/core";
 import { CategoryBadge, Segmented, ZoneMiniBar } from "../components/ui";
 import { CATEGORY_COLORS, SERIES_COLORS, fmtDateTime, fmtHours, fmtNum } from "../theme";
 import { RideDetail } from "./RideDetail";
@@ -11,7 +11,6 @@ type Range = "30" | "90" | "365" | "all";
 const RANGES: { id: Range; label: string }[] = [
   { id: "30", label: "30 Tage" }, { id: "90", label: "90 Tage" }, { id: "365", label: "1 Jahr" }, { id: "all", label: "Alle" },
 ];
-const MAX_COMPARE = 4;
 
 interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | null; onOpen: (id: string | null) => void; onRideRoute?: (routeId: string) => void;
   /** Import-Dialog sofort oeffnen (Sprung aus Profil → Verbindungen) */
@@ -31,14 +30,28 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
   }, [rides, range, cats]);
 
   const open = openId ? rides.find((r) => r.id === openId) : undefined;
-  if (open) return <RideDetail key={open.id} ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} onOpenRide={(id) => { onOpen(id); window.scrollTo?.(0, 0); }} />;
+  if (open) return <RideDetail key={open.id} ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} onOpenRide={(id) => { onOpen(id); window.scrollTo?.(0, 0); }}
+    onCompare={(ids) => { setSelected(ids); setComparing(true); onOpen(null); window.scrollTo?.(0, 0); }} />;
   if (comparing && selected.length >= 2) {
     const list = selected.map((id) => rides.find((r) => r.id === id)).filter((r): r is RideRecord => !!r);
-    return <CompareView rides={list} onBack={() => setComparing(false)} onOpen={onOpen} />;
+    return <CompareView rides={list} profile={profile} onBack={() => setComparing(false)} onOpen={onOpen} />;
   }
 
   const toggleCat = (c: RideCategory) => setCats((s) => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); return n; });
-  const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < MAX_COMPARE ? [...s, id] : s));
+  const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < COMPARE_MAX ? [...s, id] : s));
+  // Nur dasselbe Training laesst sich sinnvoll vergleichen: die erste Auswahl legt es fest
+  const first = rides.find((r) => r.id === selected[0]), selKey = first ? compareKey(first) : null;
+  const sameCount = first ? sameWorkoutRides(first, rides).length : 0;
+  const perWorkout = new Map<string, number>();
+  for (const r of rides) { const k = compareKey(r); if (k) perWorkout.set(k, (perWorkout.get(k) ?? 0) + 1); }
+  /** Grund, warum eine Fahrt nicht waehlbar ist (null = waehlbar) */
+  const blocked = (r: RideRecord): string | null => {
+    const k = compareKey(r);
+    return !k ? "Freie und importierte Fahrten haben keinen gemeinsamen Ablauf – vergleichen lassen sich nur gleiche Trainings"
+      : selKey && k !== selKey ? "Anderes Training – vergleichen lassen sich nur gleiche Trainings"
+      : (perWorkout.get(k) ?? 0) < 2 ? "Dieses Training bist du erst einmal gefahren"
+      : selected.length >= COMPARE_MAX ? `Höchstens ${COMPARE_MAX} Fahrten` : null;
+  };
   const catCounts = rides.reduce<Partial<Record<RideCategory, number>>>((m, r) => ({ ...m, [r.category]: (m[r.category] ?? 0) + 1 }), {});
   const sum = filtered.reduce((a, r) => ({ sec: a.sec + r.summary.durationSec, km: a.km + r.summary.distanceKm, tss: a.tss + r.summary.tss }), { sec: 0, km: 0, tss: 0 });
 
@@ -64,7 +77,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
 
       {selected.length > 0 && (
         <div className="compare-bar panel">
-          <span>Vergleich: {selected.length} von max. {MAX_COMPARE} ausgewählt</span>
+          <span>Vergleich „{first?.name}“: {selected.length} ausgewählt{selected.length < 2 ? ` – wähle eine weitere Fahrt desselben Trainings (${sameCount} vorhanden)` : ""}</span>
           {selected.map((id, i) => {
             const r = rides.find((x) => x.id === id);
             return r ? <span key={id} className="sel-chip"><i style={{ background: SERIES_COLORS[i] }} />{new Date(r.startedAt).toLocaleDateString("de-DE")} {r.name}</span> : null;
@@ -94,12 +107,12 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
             <tbody>
               {filtered.map((r) => {
                 const s = r.summary;
-                const selIdx = selected.indexOf(r.id);
+                const selIdx = selected.indexOf(r.id), why = selIdx < 0 ? blocked(r) : null;
                 return (
-                  <tr key={r.id} onClick={() => onOpen(r.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen(r.id)}>
+                  <tr key={r.id} className={selKey && compareKey(r) === selKey ? "same-wo" : undefined} onClick={() => onOpen(r.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen(r.id)}>
                     <td onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={selIdx >= 0} onChange={() => toggleSel(r.id)} aria-label={`${r.name} zum Vergleich`}
-                        disabled={selIdx < 0 && selected.length >= MAX_COMPARE} style={selIdx >= 0 ? { accentColor: SERIES_COLORS[selIdx] } : undefined} />
+                        disabled={!!why} title={why ?? "Mit anderen Fahrten desselben Trainings vergleichen"} style={selIdx >= 0 ? { accentColor: SERIES_COLORS[selIdx] } : undefined} />
                     </td>
                     <td className="nowrap">{fmtDateTime(r.startedAt)}</td>
                     <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}{r.simulated && <span className="chip demo" title="Mit dem simulierten Trainer gefahren – wird nicht hochgeladen oder geteilt">Simulator</span>}{r.source === "import" && <span className="chip demo" title="Aus Zwift importiert">{r.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}{r.source === "outdoor" && <span className="chip demo" title={r.outdoor?.powerEstimated ? "Leistung geschätzt (kein Leistungsmesser)" : "Leistung gemessen"}>Outdoor{r.outdoor?.powerEstimated ? " · geschätzt" : ""}</span>}{r.route && <div className="muted small">{r.route.name}</div>}</td>

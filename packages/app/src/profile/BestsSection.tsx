@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  bestEffortTrend, bestEffortsAllTime, bestEffortsLastDays, effortWindows, ftpFrom20Min, relChange,
+  bestEffortTrend, COMPARE_DAYS, bestEffortsAllTime, bestEffortsAsOf, bestEffortsLastDays, effortWindows, ftpFrom20Min, relChange,
   type BestEffort, type BestTable, type RideRecord,
 } from "@rideapp/core";
 import { Segmented } from "../components/ui";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum, windowLabel } from "../theme";
+import { FatigueTable } from "../diary/HeartSection";
 
 type Win = "30" | "90" | "180";
 const WINS: { id: Win; label: string }[] = [{ id: "30", label: "30 Tage" }, { id: "90", label: "90 Tage" }, { id: "180", label: "180 Tage" }];
@@ -37,7 +38,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
     all: bestEffortsAllTime(rides),
   }), [rides, now]);
   const sel: BestTable = win === "30" ? t.d30 : win === "90" ? t.d90 : t.d180;
-  const then = useMemo(() => (Number.isFinite(cmpTime) ? bestEffortsLastDays(rides, days, cmpTime) : {}), [rides, days, cmpTime]) as BestTable;
+  const then = useMemo(() => (Number.isFinite(cmpTime) ? bestEffortsAsOf(rides, cmpTime) : {}), [rides, cmpTime]) as BestTable;
 
   const windows = useMemo(() => effortWindows(rides), [rides]);
   const curve = windows.map((w) => ({
@@ -78,7 +79,7 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
         </label>
       </div>
       <p className="muted small">
-        Stand am {deDate(cmpTime)} = beste Werte der {days} Tage vor diesem Datum. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie. Gezählt werden Indoor-Fahrten (gemessen am Trainer) und Outdoor-Fahrten mit einem Rad, für das in der Garage ein Leistungsmesser eingeschaltet ist. Nach Fahrten ab 2 Stunden kommen 120 min und weitere 30-min-Schritte dazu.
+        Stand am {deDate(cmpTime)} = beste Werte der {COMPARE_DAYS} Tage bis zu diesem Datum – unabhängig vom gewählten Zeitfenster. Die Veränderung vergleicht die gewählten {days} Tage damit. Werte in W, darunter W/kg mit dem damaligen Gewicht und das Datum der Fahrt – ein Klick öffnet sie. Gezählt werden Indoor-Fahrten (gemessen am Trainer) und Outdoor-Fahrten mit einem Rad, für das in der Garage ein Leistungsmesser eingeschaltet ist. Nach Fahrten ab 2 Stunden kommen 120 min und weitere 30-min-Schritte dazu.
       </p>
 
       <div className="table-wrap">
@@ -121,6 +122,8 @@ export function BestsSection({ rides, ftp, onOpenRide, onAdoptFtp }: Props) {
           {Math.abs(estFtp - ftp) >= 3 && <button className="btn" onClick={() => onAdoptFtp(estFtp)}>{estFtp} W als FTP übernehmen</button>}
         </div>
       )}
+
+      <FatigueTable rides={rides} now={now} days={days} onOpenRide={onOpenRide} />
 
       <div className="two-col">
         <div>

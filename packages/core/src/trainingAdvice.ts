@@ -1,5 +1,6 @@
 import type { RideRecord } from "./aggregate";
-import { workoutInfo, workoutPercentSeries } from "./catalog";
+import { workoutInfo } from "./catalog";
+import { MAX_INTENSE_PER_WEEK, recentLoad, trainingFocus, type TrainingFocus } from "./effort";
 import { CTL_DAYS, ATL_DAYS, fmtForm, formState, pmcSeries, pmcWeight } from "./pmc";
 import { suggestWorkout, type SuggestionKind } from "./suggest";
 import type { Workout } from "./workout";
@@ -10,18 +11,18 @@ import type { Workout } from "./workout";
  * und die Form-Zonen nach Friel (`pmc.ts` `formState`).
  */
 
-/** Schwerpunkt eines Trainings */
-export type TrainingFocus = SuggestionKind | "anaerobic" | "ftptest";
 /** Passt das Training heute? */
 export type AdviceFit = "ideal" | "good" | "caution" | "avoid";
 
 export interface FormContext {
   /** Fitness, Ermüdung (inkl. heutiger Fahrten) und Form heute früh */
   ctl: number; atl: number; tsb: number;
-  /** TSS der letzten 24 h */
-  tss24: number;
-  /** harte Einheit (IF ≥ 0,9 oder Schwelle/VO2max/anaerob/Test) in den letzten 48 h */
-  hard48: boolean;
+  /** TSS von heute und gestern zusammen */
+  recentTss: number;
+  /** harte Einheit (`isHardRide`) heute oder gestern */
+  hardRecent: boolean;
+  /** intensive Einheiten (ab Tempo) in den letzten 7 Kalendertagen und wie viele sinnvoll sind */
+  intense7: number; intenseMax: number;
   /** Tage seit der letzten Fahrt (null = noch keine) */
   daysSinceLast: number | null;
   /** Art der heutigen Empfehlung */
@@ -94,39 +95,19 @@ const FOCUS_TEXT: Record<TrainingFocus, { effect: string; benefit: string }> = {
 
 /** Wie hart ist der Schwerpunkt (0 = Erholung … 4 = VO2max/anaerob/Test)? */
 const RANK: Record<TrainingFocus, number> = { recovery: 0, endurance: 1, "tempo-sweetspot": 2, threshold: 3, vo2max: 4, anaerobic: 4, ftptest: 4 };
-const FOCUS_COLLECTIONS: TrainingFocus[] = ["recovery", "endurance", "tempo-sweetspot", "threshold", "vo2max", "anaerobic"];
-
-/** Schwerpunkt: Test-Tag, sonst die erste Trainingsart-Kollektion, sonst aus dem Zonenprofil */
-export function trainingFocus(w: Workout): TrainingFocus {
-  if (w.tags?.includes("ftptest") || w.collections?.includes("ftp-tests")) return "ftptest";
-  const col = (w.collections ?? []).find((c): c is TrainingFocus => (FOCUS_COLLECTIONS as string[]).includes(c));
-  if (col) return col;
-  const pct = workoutPercentSeries(w);
-  let z3 = 0, z4 = 0, z5 = 0, z6 = 0;
-  for (const p of pct) { if (p > 120) z6++; else if (p > 105) z5++; else if (p > 90) z4++; else if (p > 75) z3++; }
-  if (z6 >= 60) return "anaerobic";
-  if (z5 >= 6 * 60) return "vo2max";
-  if (z4 >= 10 * 60) return "threshold";
-  if (z3 >= 15 * 60) return "tempo-sweetspot";
-  return workoutInfo(w).intensityFactor < 0.6 ? "recovery" : "endurance";
-}
-
-const DAY = 86_400_000;
-const HARD = ["threshold", "vo2max", "anaerobic", "ftptest"];
 
 /** Form heute aus den Fahrten (Demo-Fahrten zählen nur, wenn es keine echten gibt – wie bei der Empfehlung) */
-export function formContext(rides: RideRecord[], library: Workout[], now = Date.now()): FormContext {
+export function formContext(rides: RideRecord[], library: Workout[], now = Date.now(), o: { maxMin?: number | null; /** intensive Einheiten der Planwoche – der Plan darf mehr vorsehen als die allgemeine Regel */ planIntense?: number } = {}): FormContext {
   const real = rides.filter((r) => r.source !== "demo" || rides.every((x) => x.source === "demo"));
   const last = pmcSeries(real, 1, now).at(-1);
-  const past = real.filter((r) => r.startedAt <= now);
-  const recent = (ms: number) => past.filter((r) => r.startedAt > now - ms);
-  const lastRide = past.reduce((m, r) => Math.max(m, r.startedAt), 0);
+  const load = recentLoad(real, now);
   return {
     ctl: last?.ctl ?? 0, atl: last?.atl ?? 0, tsb: last?.tsb ?? 0,
-    tss24: recent(DAY).reduce((s, r) => s + r.summary.tss, 0),
-    hard48: recent(2 * DAY).some((r) => r.summary.intensityFactor >= 0.9 || HARD.includes(r.category)),
-    daysSinceLast: lastRide ? (now - lastRide) / DAY : null,
-    suggested: suggestWorkout(real, library, now).kind,
+    recentTss: load.tssToday + load.tssYesterday,
+    hardRecent: load.hardToday || load.hardYesterday,
+    intense7: load.intense7, intenseMax: Math.max(MAX_INTENSE_PER_WEEK, o.planIntense ?? 0),
+    daysSinceLast: load.daysSinceLast,
+    suggested: suggestWorkout(real, library, now, o).kind,
   };
 }
 
@@ -155,16 +136,18 @@ export function workoutAdvice(w: Workout, c: FormContext): WorkoutAdvice {
   const state = formState(c.tsb);
   let fit: AdviceFit, fitText: string;
 
-  if (c.tss24 > 100 || c.tsb < RISK) {
-    const why = c.tss24 > 100 ? `Gestern war hart (${Math.round(c.tss24)} TSS)` : `Du bist stark ermüdet (${form}, hohes Risiko)`;
+  if (c.recentTss > 100 || c.tsb < RISK) {
+    const why = c.recentTss > 100 ? `Heute und gestern zusammen ${Math.round(c.recentTss)} TSS` : `Du bist stark ermüdet (${form}, hohes Risiko)`;
     if (rank === 0) { fit = "good"; fitText = `${why} – genau richtig: locker kurbeln, damit die Form wächst.`; }
     else if (rank === 1) { fit = "caution"; fitText = `${why} – wenn überhaupt, nur kurz und sehr locker; Erholung wäre besser.`; }
     else { fit = "avoid"; fitText = `${why} – harte Reize jetzt bringen wenig und erhöhen das Risiko. Erst erholen.`; }
-  } else if (c.tsb < -20 || c.hard48) {
-    const why = c.hard48 ? "Harte Einheit in den letzten 48 h" : `Etwas müde (${form})`;
+  } else if (c.tsb < -20 || c.hardRecent) {
+    const why = c.hardRecent ? "Harte Einheit heute oder gestern" : `Etwas müde (${form})`;
     if (rank <= 1) { fit = "good"; fitText = `${why} – ruhig fahren festigt den Effekt, ohne die Ermüdung hochzutreiben.`; }
     else if (rank === 2) { fit = "caution"; fitText = `${why} – Sweet Spot geht, aber eher kurz; Grundlage wäre schonender.`; }
     else { fit = "avoid"; fitText = `${why} – für Intervalle an oder über der Schwelle fehlt die Frische, die Qualität leidet.`; }
+  } else if (c.intense7 >= c.intenseMax && rank >= 2) {
+    fit = "caution"; fitText = `Schon ${c.intense7} intensive Einheiten in den letzten 7 Tagen – eine lockere Einheit bringt dich jetzt weiter.`;
   } else if (c.daysSinceLast === null || c.daysSinceLast > 10) {
     const why = c.daysSinceLast === null ? "Noch keine Fahrten" : "Längere Pause";
     if (rank <= 1) { fit = "good"; fitText = `${why} – locker und gleichmäßig ist der beste Einstieg.`; }

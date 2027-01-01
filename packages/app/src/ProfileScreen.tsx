@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  CARB_SOURCES, DEFAULT_FUEL_PREFS, FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, activeBike, ageOf, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit,
-  MOUNTAINS, inFunUnit, inMountains, levelFor, mountain, nextAscent, nextMilestone, powerZoneRanges, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
+  withFtp, CARB_SOURCES, DEFAULT_FUEL_PREFS, FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, activeBike, ageOf, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit,
+  MOUNTAINS, PLAN_BONUS, inFunUnit, inMountains, levelFor, mountain, nextAscent, nextMilestone, powerZoneRanges, shownAvatar, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum, fmtTimes } from "./theme";
-import { withFtp } from "./profileStore";
 import { BackupSection } from "./profile/BackupSection";
 import { BestsSection } from "./profile/BestsSection";
 import { ConnectionsSection } from "./profile/ConnectionsSection";
@@ -13,6 +12,7 @@ import { AchievementsSection, WeeklyProgress } from "./profile/AchievementsSecti
 import { Segmented } from "./components/ui";
 import { AvatarView } from "./components/Avatar";
 import { AvatarBuilder } from "./profile/AvatarBuilder";
+import { useAvatarProgress } from "./profile/useAvatarProgress";
 import { InfoLink } from "./knowledge/InfoLink";
 
 /** record = was du geleistet hast · rider = wer du bist (Koerper, Leistung, Zonen, Ziel) · settings = wie die App arbeitet */
@@ -25,6 +25,7 @@ interface Props {
   onChange: (p: UserProfile) => void;
   onOpenRide: (id: string) => void;
   onOpenGarage?: () => void;
+  onOpenWardrobe?: () => void;
   stravaNotice?: string | null;
   wahooNotice?: string | null;
   /** Einstellungen direkt oeffnen (z. B. aus der Community) */
@@ -36,7 +37,7 @@ interface Props {
   onOpenImport?: () => void;
 }
 
-export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, stravaNotice, wahooNotice, initialSection, focus, onOpenCommunity, onOpenImport }: Props) {
+export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGarage, onOpenWardrobe, stravaNotice, wahooNotice, initialSection, focus, onOpenCommunity, onOpenImport }: Props) {
   const [section, setSection] = useState<Section>(stravaNotice || wahooNotice ? "settings" : initialSection ?? "record");
   const ftp = currentFtp(profile);
   const t = useMemo(() => totals(rides), [rides]);
@@ -44,13 +45,14 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
   const age = ageOf(profile);
   const avatar = profile.avatar ?? { emoji: "🚴", color: "#3da5ff" };
   const bike = activeBike(profile);
+  const progress = useAvatarProgress(rides);
 
   return (
     <div className="profile2">
       {/* Fahrprofil: wer faehrt hier? */}
       <section className="panel profile-card" style={{ ["--accent" as string]: avatar.color }}>
         <div className="pc-id">
-          <AvatarView avatar={avatar} name={profile.name} size={72} />
+          <AvatarView avatar={shownAvatar(avatar, progress)} name={profile.name} size={72} />
           <div>
             <h2>{profile.name || "Fahrer"}</h2>
             <div className="pc-facts">
@@ -81,7 +83,7 @@ export function ProfileScreen({ profile, rides, onChange, onOpenRide, onOpenGara
       </div>
 
       {section === "record" && <TrackRecord profile={profile} rides={rides} onOpenRide={onOpenRide} onChange={onChange} />}
-      {section === "rider" && <RiderProfile profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} />}
+      {section === "rider" && <RiderProfile profile={profile} rides={rides} onChange={onChange} onOpenGarage={onOpenGarage} onOpenWardrobe={onOpenWardrobe} />}
       {section === "settings" && <Settings focus={focus} profile={profile} rides={rides} onChange={onChange} stravaNotice={stravaNotice} wahooNotice={wahooNotice} onOpenCommunity={onOpenCommunity} onOpenImport={onOpenImport} />}
     </div>
   );
@@ -133,7 +135,7 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
 
       <section className="panel">
         <h3>Level-System <InfoLink topic="levels" label="Level-System" /></h3>
-        <p className="muted small">Schweißtropfen pro Fahrt: 5 je kJ · 100 je 3 min · 50 je TSS-Punkt · +100 je Minute in Z4 oder höher.
+        <p className="muted small">Schweißtropfen pro Fahrt: 5 je kJ · 100 je 3 min · 50 je TSS-Punkt · +{fmtNum(PLAN_BONUS)} für jede wie geplant gefahrene Plan-Einheit, egal ob locker oder hart.
           Am Anfang bringt jede mittlere 1-h-Fahrt ein Level, später wird es Schritt für Schritt anspruchsvoller. {LEVEL_TITLES.length} Titel.</p>
         <ol className="levels row">
           {Array.from({ length: 9 }, (_, k) => Math.max(1, lvl.level - 2) + k).map((n) => (
@@ -156,7 +158,7 @@ function TrackRecord({ profile, rides, onOpenRide, onChange }: { profile: UserPr
 }
 
 /** Fahrerprofil: wer du bist – Persoenliches, Koerper & Leistung, Zonen und Wochenziel. Daraus rechnet die App. */
-function RiderProfile({ profile, rides, onChange, onOpenGarage }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void }) {
+function RiderProfile({ profile, rides, onChange, onOpenGarage, onOpenWardrobe }: { profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; onOpenGarage?: () => void; onOpenWardrobe?: () => void }) {
   const ftp = currentFtp(profile);
   const maxHr = effectiveMaxHr(profile);
   const b = bmi(profile);
@@ -175,7 +177,7 @@ function RiderProfile({ profile, rides, onChange, onOpenGarage }: { profile: Use
         <section className="panel form">
           <h3>Persönlich</h3>
           <label>Name<input value={profile.name} onChange={(e) => set({ name: e.target.value })} /></label>
-          <AvatarBuilder profile={profile} rides={rides} onChange={onChange} />
+          <AvatarBuilder profile={profile} rides={rides} onChange={onChange} onOpenWardrobe={onOpenWardrobe} />
           <div className="row2">
             <label>Alter (Jahre)<input type="number" min={8} max={100} value={age ?? ""} onChange={(e) => set({ birthYear: e.target.value ? year - Number(e.target.value) : undefined })} /></label>
             <label>Geburtsjahr<input type="number" min={1920} max={year} value={profile.birthYear ?? ""} onChange={(e) => set({ birthYear: optNum(e.target.value) })} /></label>

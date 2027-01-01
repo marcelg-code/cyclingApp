@@ -10,6 +10,7 @@ import { WorkoutProfile } from "../ride/WorkoutProfile";
 import { fmtHours, fmtNum } from "../theme";
 import { IconChili } from "../components/icons";
 import { InfoLink } from "../knowledge/InfoLink";
+import { weekTarget } from "./planWeek";
 import { upsertCustomWorkout } from "./workoutImport";
 import { isDesktop } from "../desktop/api";
 import { FIT_ICON, FitBadge, FormLine } from "./Advice";
@@ -74,7 +75,8 @@ function WorkoutList({ workouts, ftp, weightKg, fuelPrefs, selectedId, onRide, o
   const all = useMemo(() => workouts.filter((w) => w.steps.length > 0), [workouts]);
 
   // Beratung: passt das Training zur heutigen Form, was bewirkt es? (alles lokal aus den eigenen Fahrten)
-  const form = useMemo(() => formContext(rides, all), [rides, all]);
+  const planned = useMemo(() => weekTarget(profile, rides), [profile, rides]);
+  const form = useMemo(() => formContext(rides, all, Date.now(), planned ? { planIntense: planned.intense } : {}), [rides, all, planned]);
   const advice = useMemo(() => new Map(all.map((w) => [w.id, workoutAdvice(w, form)])), [all, form]);
   const ctx = useMemo<QueryContext>(() => ({ advice: (w) => advice.get(w.id) }), [advice]);
   const isFitting = (w: Workout) => { const f = advice.get(w.id)?.fit; return f === "ideal" || f === "good"; };

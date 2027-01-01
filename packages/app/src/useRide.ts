@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  activeBike, advanceVirtual, bikeSetup, rollsDownhill, trainerSimParams, wheelPowerSetup, currentFtp, effectiveMaxHr, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
+  activeBike, advanceVirtual, bikeSetup, rollsDownhill, trainerSimParams, wheelPowerSetup, currentFtp, effectiveMaxHr, executionOf, meanMaxPower, routeAt, stepAt, stepPercentAt, summarizeRide, sweatDrops,
   targetCadenceAt, targetCompliance, virtualRoute, workoutDuration, workoutSegments,
   type RideRecord, type RideStreams, type Segment, type VirtualRoute, type UserProfile, type VirtualState, type Workout,
 } from "@rideapp/core";
@@ -426,7 +426,7 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
     if (c.samples.length < 30) { reset(); return null; }
     setSaving(true); setSaveError(null);
     try {
-      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout: c.workout, route: { id: c.route.id, name: c.route.name }, simulated: simUsed.current });
+      const rec = await saveRide({ streams: toStreams(c.samples), startedAt: c.startedAt ?? Date.now() - c.samples.length * 1000, profile, workout: c.workout, route: { id: c.route.id, name: c.route.name }, simulated: simUsed.current, execution: executionOf(c.workout, ftp, c.samples) });
       reset();
       setLastFinished(auto ? rec : null);
       opts.onFinished?.(rec, { completed });
@@ -436,18 +436,18 @@ export function useRide(manager: DeviceManager, devices: DeviceInfo[], profile: 
       setSaveError(`Speichern fehlgeschlagen: ${(e as Error).message || "unbekannter Fehler"}. Die Fahrt ist angehalten – bitte erneut „Beenden & speichern“.`);
       return null;
     } finally { setSaving(false); }
-  }, [profile, reset, opts]);
+  }, [profile, ftp, reset, opts]);
 
   /** Unterbrochene Fahrt (Fenster geschlossen/Absturz) aus dem Zwischenstand speichern oder verwerfen */
   const recoverDraft = useCallback(async (keep: boolean) => {
     const d = draft;
     setDraft(null);
     if (!d || !keep) { if (status === "idle") clearDraft(); return null; }
-    const rec = await saveRide({ streams: toStreams(d.samples), startedAt: d.startedAt, profile, workout: d.workout, route: d.route, simulated: d.simulated });
+    const rec = await saveRide({ streams: toStreams(d.samples), startedAt: d.startedAt, profile, workout: d.workout, route: d.route, simulated: d.simulated, execution: executionOf(d.workout, ftp, d.samples) });
     if (status === "idle") clearDraft();
     opts.onFinished?.(rec);
     return rec;
-  }, [draft, profile, opts, status]);
+  }, [draft, profile, ftp, opts, status]);
   finishRef.current = finish;
 
   const maxHr = effectiveMaxHr(profile);

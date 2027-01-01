@@ -149,7 +149,7 @@ describe("Zeitraeume", () => {
 describe("Gamification", () => {
   it("Schweisstropfen", () => {
     const s = summarizeRide(constant(250, 3600), snap); // 900 kJ, 60 min, 100 TSS, 60 min Z4
-    expect(sweatDrops(s)).toBe(100 * (45 + 20 + 50 + 60));
+    expect(sweatDrops(s)).toBe(100 * (45 + 20 + 50));
   });
   it("Level-Kurve", () => {
     expect(levelFor(0).level).toBe(1);

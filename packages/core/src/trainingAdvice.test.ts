@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RideRecord } from "./aggregate";
 import { WORKOUT_LIBRARY } from "./library";
-import { formContext, trainingFocus, workoutAdvice, type FormContext } from "./trainingAdvice";
+import { trainingFocus } from "./effort";
+import { formContext, workoutAdvice, type FormContext } from "./trainingAdvice";
 import { workoutInfo } from "./catalog";
 import type { Workout } from "./workout";
 
@@ -11,7 +12,7 @@ const r = (daysAgo: number, tss: number, category = "endurance", IF = 0.7) =>
   ({ id: `r${daysAgo}-${tss}`, startedAt: NOW - daysAgo * DAY, source: "live", category, summary: { tss, intensityFactor: IF } }) as unknown as RideRecord;
 const W = (id: string) => WORKOUT_LIBRARY.find((w) => w.id === id)!;
 const ctx = (over: Partial<FormContext>): FormContext =>
-  ({ ctl: 50, atl: 50, tsb: 0, tss24: 0, hard48: false, daysSinceLast: 2, suggested: "threshold", ...over });
+  ({ ctl: 50, atl: 50, tsb: 0, recentTss: 0, hardRecent: false, intense7: 0, intenseMax: 2, daysSinceLast: 2, suggested: "threshold", ...over });
 
 describe("Trainingsberatung: Wirkung, Auswirkung und ob es heute passt", () => {
   it("Schwerpunkt aus der Kollektion; ohne Kollektion aus dem Zonenprofil", () => {
@@ -56,12 +57,12 @@ describe("Trainingsberatung: Wirkung, Auswirkung und ob es heute passt", () => {
     expect(workoutAdvice(W("vo2-4x4"), c).fitText).toMatch(/Risiko|erholen/);
   });
 
-  it("harte Einheit in 48 h: Grundlage passt, Schwelle/VO2max eher nicht, Sweet Spot mit Vorsicht", () => {
-    const c = ctx({ tsb: -12, hard48: true, suggested: "endurance" });
+  it("harte Einheit heute oder gestern: Grundlage passt, Schwelle/VO2max eher nicht, Sweet Spot mit Vorsicht", () => {
+    const c = ctx({ tsb: -12, hardRecent: true, suggested: "endurance" });
     expect(workoutAdvice(W("z2-60"), c).fit).toBe("ideal");
     expect(workoutAdvice(W("ss-3x10"), c).fit).toBe("caution");
     expect(workoutAdvice(W("thr-2x20"), c).fit).toBe("avoid");
-    expect(workoutAdvice(W("thr-2x20"), c).fitText).toMatch(/48 h/);
+    expect(workoutAdvice(W("thr-2x20"), c).fitText).toMatch(/heute oder gestern/);
   });
 
   it("frisch: Intervalle und FTP-Test passen, Erholung ist kaum nötig; sehr frisch = zu wenig Reiz", () => {

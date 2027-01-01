@@ -1,46 +1,29 @@
-import { useId } from "react";
-import { initials, type Avatar, type RiderLook } from "@rideapp/core";
+import { createElement, useId, type ReactNode } from "react";
+import { initials, riderBust, riderFigure, sockShapes, socksById, type Art, type Avatar, type RiderLook, type Shape } from "@rideapp/core";
 
-const RAINBOW = ["#3da5ff", "#e5304a", "#1f2937", "#f6d32d", "#22c55e"];
-
-/** Gezeichneter Fahrer (SVG): Helm, Brille, Trikot mit Muster. */
-export function RiderSvg({ look, bg, size }: { look: RiderLook; bg: string; size: number }) {
-  const id = useId().replace(/:/g, "");
-  const clip = `jersey-${id}`, round = `round-${id}`;
-  const p = look.pattern;
+/** Formenliste aus core (`avatarArt.ts`) als SVG */
+function shapes(list: readonly Shape[], id: string): ReactNode[] {
+  return list.map((s, i) => createElement(s.t, { key: i, ...s.a, ...(s.clip ? { clipPath: `url(#${id}-${s.clip})` } : {}) }, ...(s.c ? shapes(s.c, id) : [])));
+}
+function ArtSvg({ art, className, width, height }: { art: Art; className?: string; width?: number; height?: number }) {
+  const id = `a${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   return (
-    <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-hidden className="rider-svg">
-      <defs>
-        <clipPath id={round}><circle cx="32" cy="32" r="32" /></clipPath>
-        <clipPath id={clip}><path d="M6 64 C8 48 18 42 32 42 C46 42 56 48 58 64 Z" /></clipPath>
-      </defs>
-      <g clipPath={`url(#${round})`}>
-        <rect width="64" height="64" fill={bg} />
-        {/* Trikot */}
-        <path d="M6 64 C8 48 18 42 32 42 C46 42 56 48 58 64 Z" fill={look.jersey} />
-        <g clipPath={`url(#${clip})`}>
-          {p === "stripes" && <><rect x="20" y="40" width="5" height="26" fill={look.accent} /><rect x="39" y="40" width="5" height="26" fill={look.accent} /></>}
-          {p === "band" && <rect x="0" y="50" width="64" height="6" fill={look.accent} />}
-          {p === "chevron" && <path d="M8 46 L32 58 L56 46 L56 52 L32 64 L8 52 Z" fill={look.accent} />}
-          {p === "dots" && [[16, 52], [28, 48], [40, 52], [50, 58], [22, 60], [36, 60], [12, 60], [46, 47]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.6" fill={look.accent} />)}
-          {p === "rainbow" && RAINBOW.map((c, i) => <rect key={c} x="0" y={49 + i * 2.2} width="64" height="2.2" fill={c} />)}
-          <path d="M26 42 L32 50 L38 42" fill="none" stroke="#0006" strokeWidth="1.4" />
-        </g>
-        {/* Hals und Gesicht */}
-        <rect x="28" y="36" width="8" height="8" rx="3" fill={look.skin} />
-        <ellipse cx="32" cy="29" rx="10.5" ry="11.5" fill={look.skin} />
-        {/* Helm */}
-        <path d="M19.5 27 C19.5 15 26 11 32 11 C38 11 44.5 15 44.5 27 C40 24.5 24 24.5 19.5 27 Z" fill={look.helmet} />
-        <path d="M27 14 L28 22 M32 12.5 L32 21.5 M37 14 L36 22" stroke="#ffffff55" strokeWidth="1.6" strokeLinecap="round" />
-        {/* Brille oder Augen */}
-        {look.glasses
-          ? <><rect x="22" y="27" width="20" height="5.5" rx="2.7" fill="#111827" /><rect x="24" y="28" width="6" height="1.6" rx=".8" fill="#ffffff55" /></>
-          : <><circle cx="28" cy="30" r="1.3" fill="#1f2937" /><circle cx="36" cy="30" r="1.3" fill="#1f2937" /></>}
-        <path d="M28.5 35.5 Q32 37.8 35.5 35.5" fill="none" stroke="#7c4a2d" strokeWidth="1.3" strokeLinecap="round" />
-      </g>
+    <svg viewBox={art.viewBox} width={width} height={height} role="img" aria-hidden className={className}>
+      <defs>{Object.entries(art.clips).map(([k, s]) => <clipPath key={k} id={`${id}-${k}`}>{shapes([s], id)}</clipPath>)}</defs>
+      {shapes(art.shapes, id)}
     </svg>
   );
 }
+
+/** Gezeichneter Fahrer (Kopf und Schultern): Helm, Brille, Trikot mit Muster. */
+export const RiderSvg = ({ look, bg, size }: { look: RiderLook; bg: string; size: number }) => <ArtSvg art={riderBust(look, bg)} width={size} height={size} className="rider-svg" />;
+/** Ganze Figur mit Hose, Socken und Schuhen */
+export const RiderFigure = ({ look, className = "" }: { look: RiderLook; className?: string }) => <ArtSvg art={riderFigure(look)} className={`rider-figure ${className}`} />;
+/** Ein Paar Socken fuer die Auswahl */
+export const SocksSvg = ({ id, height = 46 }: { id: string; height?: number }) => (
+  <ArtSvg height={height} width={height * (36 / 30)} art={{ viewBox: "0 0 36 30", clips: { s: { t: "rect", a: { x: 0, y: 0, width: 14, height: 28, rx: 2 } } },
+    shapes: ([-1, 1] as const).map((side) => ({ t: "g" as const, a: { transform: `translate(${side < 0 ? 2 : 20} 1)` }, c: [{ t: "g" as const, a: {}, clip: "s", c: sockShapes(socksById(id), side) }] })) }} />
+);
 
 /**
  * Einheitliche Avatar-Darstellung: Foto, Fahrer, Initialen oder Emoji.

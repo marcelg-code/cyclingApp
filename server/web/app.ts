@@ -6,6 +6,8 @@ import { encodeFitRide, fitSubSportFor } from "../../packages/core/src/fit";
 import { FOCUS_LABEL, KIND_LABEL, STATE_ICON, STATE_LABEL, agendaHeadline, agendaNote, planAgenda, planIcs, ymdOf, type AgendaItem, type PlanDigest } from "../../packages/core/src/planAgenda";
 import { powerZone } from "../../packages/core/src/zones";
 import { weekStreakInfo } from "../../packages/core/src/streak";
+import { riderBust, type Shape } from "../../packages/core/src/avatarArt";
+import type { RiderLook } from "../../packages/core/src/avatar";
 import { avgNonZero, bandPath, clock as rideClock, fitAxis, linePath, timeTicks } from "./charts";
 import { bestSince, canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
@@ -15,7 +17,7 @@ import { bestSince, canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, rid
  */
 
 // ---------- Typen (Antworten des Servers) ----------
-interface Avatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: { jersey: string; helmet: string } }
+interface Avatar { style?: "emoji" | "initials" | "rider"; emoji?: string; color: string; rider?: RiderLook }
 interface Author { publicId: string; displayName: string; avatar: Avatar; level: number }
 interface Activity {
   clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
@@ -101,11 +103,23 @@ const CATEGORY: Record<string, [string, string]> = {
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const safeColor = (c: string | undefined, fallback = "#3da5ff") => (c && HEX.test(c) ? c : fallback);
 
+let artNo = 0;
+/** Gezeichneter Fahrer – dieselbe Zeichnung wie in der App (Trikot, Brille, Helm) */
+function riderEl(look: RiderLook, color: string, size: number): SVGSVGElement {
+  const art = riderBust({ ...look, helmet: safeColor(look.helmet), jersey: safeColor(look.jersey), accent: safeColor(look.accent), skin: safeColor(look.skin, "#eac0a2") }, color), id = `av${++artNo}`;
+  const draw = (x: Shape): SVGElement => sv(x.t, { ...Object.fromEntries(Object.entries(x.a).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), v])), ...(x.clip ? { "clip-path": `url(#${id}-${x.clip})` } : {}) }, ...(x.c ?? []).map(draw));
+  return sv("svg", { viewBox: art.viewBox, width: size, height: size }, sv("defs", {}, ...Object.entries(art.clips).map(([k, x]) => sv("clipPath", { id: `${id}-${k}` }, draw(x)))), ...art.shapes.map(draw));
+}
 function avatarEl(a: Author, size = 40): HTMLElement {
   const av = a.avatar ?? { color: "#3da5ff" };
-  const bg = av.style === "rider" ? safeColor(av.rider?.jersey, safeColor(av.color)) : safeColor(av.color);
+  if (av.style === "rider" && av.rider) {
+    const el = h("span", { class: "avatar drawn", "aria-hidden": "true" }, riderEl(av.rider, safeColor(av.color), size));
+    el.style.width = el.style.height = `${size}px`;
+    return el;
+  }
+  const bg = safeColor(av.color);
   const initials = a.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]!.toUpperCase()).join("") || "?";
-  const content = av.style !== "initials" && av.style !== "rider" && av.emoji ? av.emoji : initials;
+  const content = av.style !== "initials" && av.emoji ? av.emoji : initials;
   const el = h("span", { class: "avatar", "aria-hidden": "true" }, content);
   el.style.setProperty("--av", bg);
   el.style.width = el.style.height = `${size}px`;

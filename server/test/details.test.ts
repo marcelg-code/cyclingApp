@@ -203,6 +203,12 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     for (const bad of [null, "x", plan({ focus: [] }), plan({ focus: ["egal"] }), plan({ start: "2027-02-31" }), plan({ start: "9999-01-01" }), plan({ name: "x".repeat(81) }), plan({ sessions: new Array(43).fill(sess()) }),
       plan({ sessions: [sess({ k: "constructor" })] }), plan({ sessions: [sess({ s: "egal" })] }), plan({ sessions: [sess({ p: new Array(49).fill(50) })] }), plan({ sessions: [sess({ p: [-1] })] }), plan({ sessions: [sess({ min: 5000 })] })])
       expect((await putPlan(bad)).status, JSON.stringify(bad)?.slice(0, 80)).toBe(400);
+    // Pause: Zeitraum ohne Grund, offenes Ende erlaubt; Unfug abgelehnt
+    for (const pause of [{ from: "2027-01-05" }, { from: "2027-01-05", to: "2027-01-12" }]) {
+      expect((await putPlan(plan({ pause: { ...pause, reason: "ill" }, focus: ["build", "pause"], sessions: [sess({ s: "paused" })] }))).status).toBe(200);
+      expect((await call("/web/api/stats", { cookie: ca })).body.stats.plan).toEqual(plan({ pause, focus: ["build", "pause"], sessions: [sess({ s: "paused" })] }));
+    }
+    for (const bad of ["x", {}, { from: "gestern" }, { from: "2027-01-05", to: "x" }]) expect((await putPlan(plan({ pause: bad }))).status, JSON.stringify(bad)).toBe(400);
     expect([...PLAN_KINDS].sort()).toEqual(Object.keys(KIND_LABEL).sort());
     expect([...PLAN_FOCUS].sort()).toEqual(Object.keys(FOCUS_LABEL).sort());
     for (const t of PLAN_TEMPLATES) {

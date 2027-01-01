@@ -2,7 +2,7 @@ import type { ProfileSection } from "./ProfileScreen";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceManager, SimHeartRate, SimTrainer, type DeviceInfo } from "@rideapp/devices";
 import {
-  DEFAULT_RIDER, SPECIAL_JERSEYS, type SpecialJersey, VIRTUAL_ROUTES, activeBike, levelFor, sanitizeWorkouts, totals,
+  SPECIAL_JERSEYS, dress, shownAvatar, type SpecialJersey, VIRTUAL_ROUTES, activeBike, levelFor, sanitizeWorkouts, totals,
   type RideRecord, type UserProfile,
 } from "@rideapp/core";
 
@@ -10,6 +10,7 @@ import { RideScreen } from "./RideScreen";
 import { DeviceHub } from "./components/DeviceHub";
 import { lazyScreen } from "./lazyScreen";
 import { AvatarView } from "./components/Avatar";
+import type { GarageView } from "./garage/GarageScreen";
 import { BikeArt } from "./components/BikeArt";
 import { CommandBus } from "./controls/commands";
 import { loadProfile, saveProfile } from "./profileStore";
@@ -21,9 +22,10 @@ import { useAllRoutes } from "./routes";
 import { WORKOUTS } from "./workouts";
 import { isDesktop } from "./desktop/api";
 import { upsertCustomWorkout } from "./trainings/workoutImport";
+import { planSignature } from "./trainings/planWeek";
 import { refreshAchievements, shareWorkoutsNow, syncCommunity, syncStatsNow } from "./community/sync";
 import { useCommunityWorkouts } from "./community/useCommunityWorkouts";
-import { backfillLongEfforts, syncPowerMeters, type StoredAchievement } from "./db";
+import { backfillJudgement, backfillLongEfforts, syncPowerMeters, type StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
 
 // Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
@@ -75,9 +77,9 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 /** Was „Zurück“ wiederherstellt */
-type View = { tab: Tab; infoTopic: string | null; openRide: string | null; profileSection: ProfileSection };
+type View = { tab: Tab; infoTopic: string | null; openRide: string | null; profileSection: ProfileSection; garageView: GarageView };
 const sameView = (a: View, b: View) =>
-  a.tab === b.tab && a.infoTopic === b.infoTopic && a.openRide === b.openRide && a.profileSection === b.profileSection;
+  a.tab === b.tab && a.infoTopic === b.infoTopic && a.openRide === b.openRide && a.profileSection === b.profileSection && a.garageView === b.garageView;
 /** So viele Schritte merkt sich „Zurück“ */
 const MAX_BACK = 50;
 
@@ -148,9 +150,12 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const [profileFocus, setProfileFocus] = useState<string | undefined>(undefined);
   useEffect(() => { if (tab !== "profile") setProfileFocus(undefined); }, [tab]);
 
+  const [garageView, setGarageView] = useState<GarageView>("bikes");
+  const openGarage = (v: GarageView = "bikes") => { setGarageView(v); setTab("garage"); };
+
   // Zurück: jede Ansicht (Reiter, Wissen-Thema, geöffnete Fahrt, Profil-Bereich) landet im Verlauf.
   // Über den Browser-Verlauf, damit auch Alt+← und die Zurück-Taste der Maus funktionieren.
-  const view: View = { tab, infoTopic, openRide, profileSection };
+  const view: View = { tab, infoTopic, openRide, profileSection, garageView };
   const backStack = useRef<(View & { scrollY: number })[]>([]);
   const shownView = useRef(view);
   const restoring = useRef<number | null>(null);
@@ -171,7 +176,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     setCanGoBack(true);
     window.history.pushState({ rideapp: backStack.current.length }, "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, infoTopic, openRide, profileSection]);
+  }, [tab, infoTopic, openRide, profileSection, garageView]);
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
     const onScroll = () => { lastScroll.current = window.scrollY; };
@@ -179,7 +184,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
       const v = backStack.current.pop();
       if (!v) return;
       restoring.current = v.scrollY;
-      setTab(v.tab); setInfoTopic(v.infoTopic); setOpenRide(v.openRide); setProfileSection(v.profileSection);
+      setTab(v.tab); setInfoTopic(v.infoTopic); setOpenRide(v.openRide); setProfileSection(v.profileSection); setGarageView(v.garageView);
       setCanGoBack(backStack.current.length > 0);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -214,10 +219,10 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   }, [avatarProgress, achSettled]);
   const wearJersey = (id: string) => {
     const a = profile.avatar ?? { color: "#3da5ff" };
-    updateProfile({ ...profile, avatar: { ...a, style: "rider", rider: { ...(a.rider ?? DEFAULT_RIDER), special: id } } });
+    updateProfile({ ...profile, avatar: { ...dress(a, { special: id }), style: "rider" } });
   };
   // Wochenziel und Einheiten (Spass-Einheiten, Berg) – Aenderung stoesst Erfolge und Community-Abgleich an
-  const goalKey = `${profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : ""}|${profile.funUnit ?? ""}|${profile.funUnit2 ?? ""}|${profile.mountain ?? ""}`;
+  const goalKey = `${profile.weeklyGoal ? `${profile.weeklyGoal.metric}:${profile.weeklyGoal.value}` : ""}|${profile.funUnit ?? ""}|${profile.funUnit2 ?? ""}|${profile.mountain ?? ""}|${planSignature(profile.plan)}`;
   // Bildschirme kurz nach dem Start im Hintergrund laden → Tab-Wechsel ohne Ladepause
   useEffect(() => { const t = setTimeout(() => void preloadScreens(), 1500); return () => clearTimeout(t); }, []);
   const mounted = useRef(true);
@@ -259,7 +264,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   }, [rides, ridesReady, workouts, dayKey]);
 
   // Plan gestartet, angepasst oder beendet, neuer Tag: naechste Einheiten fuers Handy abgleichen (Start erledigt syncCommunity)
-  const planKey = profile.plan ? `${profile.plan.id}|${profile.plan.startDate}|${profile.plan.evaluated}|${profile.plan.shift}` : "";
+  const planKey = planSignature(profile.plan);
   const firstPlanSync = useRef(true);
   useEffect(() => {
     if (firstPlanSync.current) { firstPlanSync.current = false; return; }
@@ -272,6 +277,8 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   const [summaryDone, setSummaryDone] = useState(false);
   // Lange Bestwerte (ab 120 min) fuer Fahrten aus aelteren Versionen, Importen und Sicherungen
   useEffect(() => { if (ridesReady) void backfillLongEfforts().catch(() => {}); }, [ridesReady, rides.length]);
+  // Aeltere Fahrten einmalig nach den heutigen Regeln einordnen (Art der Fahrt, Leistung in Ermuedung)
+  useEffect(() => { if (ridesReady) void backfillJudgement(customWorkouts).catch(() => {}); }, [ridesReady, rides.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void syncPowerMeters(rides, profile).catch(() => {}); }, [rides, profile.bikes]); // eslint-disable-line react-hooks/exhaustive-deps
   const summaryRide = summaryId ? rides.find((r) => r.id === summaryId) ?? null : null;
   const onFinished = (rec: RideRecord, info?: { completed: boolean }) => { setOpenRide(rec.id); setTab("diary"); if (rec.source === "live") { setSummaryId(rec.id); setSummaryDone(!!info?.completed); } void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
@@ -294,11 +301,11 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         )}
         <button className={`info-btn ${tab === "info" ? "active" : ""}`} onClick={() => { setInfoTopic(null); setTab("info"); }} title="Wissen: Kennzahlen erklärt" aria-label="Wissen öffnen">ⓘ</button>
         <DeviceHub manager={manager} devices={devices} bus={bus} />
-        <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => setTab("garage")} title="Garage" aria-label="Garage öffnen">
+        <button className={`garage-btn ${tab === "garage" ? "active" : ""}`} onClick={() => openGarage()} title="Garage" aria-label="Garage öffnen">
           <BikeArt bike={activeBike(profile)} width={34} className="bike-mini" title="Garage" />
         </button>
         <button className={`me ${tab === "profile" ? "active" : ""}`} onClick={() => { setProfileSection("record"); setTab("profile"); }} title="Profil" aria-label="Profil öffnen">
-          <AvatarView avatar={profile.avatar} name={profile.name} size={32} className="sm" />
+          <AvatarView avatar={shownAvatar(profile.avatar ?? {}, avatarProgress)} name={profile.name} size={32} className="sm" />
         </button>
       </nav>
       <main className={tab === "ride" ? "wide" : ""}>
@@ -313,16 +320,16 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
         {tab === "diary" && <DiaryScreen rides={rides} profile={profile} openId={openRide} onOpen={setOpenRide} onRideRoute={rideRoute} startImport={diaryImport} onImportStarted={() => setDiaryImport(false)} />}
         {tab === "period" && <PeriodScreen rides={rides} profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} />}
         {tab === "outdoor" && <OutdoorScreen profile={profile} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onRideRoute={rideRoute} />}
-        {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} rides={rides} />}
-        {tab === "home" && <HomeScreen profile={profile} rides={rides} workouts={workouts} ftp={ride.ftp}
+        {tab === "garage" && <GarageScreen profile={profile} onChange={updateProfile} level={levelFor(allTotals.drops).level} rides={rides} view={garageView} onView={setGarageView} />}
+        {tab === "home" && <HomeScreen profile={profile} onChange={updateProfile} rides={rides} workouts={workouts} ftp={ride.ftp}
           onTab={(t) => setTab(t)} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }}
           onRideWorkout={(id) => { if (ride.elapsed === 0) setWorkoutId(id); setTab("ride"); }}
           onRidePlanned={(w) => { updateProfile(upsertCustomWorkout(profile, w)); if (ride.elapsed === 0) setWorkoutId(w.id); setTab("ride"); }}
-          onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} />}
+          onOpenProfile={(s) => { setProfileSection(s); setTab("profile"); }} onOpenWardrobe={() => openGarage("wardrobe")} />}
         {tab === "info" && <KnowledgeScreen topic={infoTopic} />}
         {tab === "community" && <CommunityScreen profile={profile} onOpenSettings={() => { setProfileSection("settings"); setProfileFocus("set-community"); setTab("profile"); }} />}
         {tab === "profile" && <ProfileScreen key={profileSection} profile={profile} rides={rides} onChange={updateProfile} stravaNotice={stravaNotice} wahooNotice={wahooNotice} initialSection={profileSection} focus={profileSection === "settings" ? profileFocus : undefined}
-          onOpenGarage={() => setTab("garage")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")}
+          onOpenGarage={() => openGarage()} onOpenWardrobe={() => openGarage("wardrobe")} onOpenRide={(id) => { setOpenRide(id); setTab("diary"); }} onOpenCommunity={() => setTab("community")}
           onOpenImport={() => { setOpenRide(null); setDiaryImport(true); setTab("diary"); }} />}
         </Suspense>
       </main>

@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import {
   DAY_NAMES, EMPHASIS_KINDS, FOCUS_LABEL, GOAL_ICON, GOAL_LABEL, KIND_LABEL, LEVEL_LABEL, PLAN_TEMPLATES, STYLE_LABEL, currentWeek, findPlans, fitnessLevel, isValidPlan,
+  activePause, ftpIsAssumed, hardBackToBack, moveSession, ymdOf,
   matchPlan, matchesPlanText, planProgress, planStatus, planSummary, pmcSeries, sessionDate, templateById, weeksUntil, workoutInfo,
   type FitnessLevel, type PlanGoal, type PlanMatch, type PlanQuery, type PlanStyle, type PlanTemplate, type PlanWeek, type RideRecord, type SessionKind, type SessionState,
   type TrainingPlan, type UserProfile, type Workout,
 } from "@rideapp/core";
 import { fmtDate, fmtDur } from "../theme";
+import { PlanPause } from "./PlanPause";
 import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props {
@@ -17,17 +19,17 @@ const KIND_COLORS: Record<SessionKind, string> = {
   recovery: "#6f7787", endurance: "#3da5ff", long: "#2f7fd1", tempo: "#33d17a", sweetspot: "#9bd13a", threshold: "#f6d32d", vo2: "#ff8519",
   anaerobic: "#e5304a", climb: "#c45bff", durability: "#14b8a6", race: "#ff6b6b", test: "#ff4fa3", openers: "#8aa0c0",
 };
-const STATE_LABEL: Record<SessionState, string> = { done: "erledigt", replaced: "ersetzt", missed: "verpasst", today: "heute", planned: "geplant" };
-const STATE_ICON: Record<SessionState, string> = { done: "✓", replaced: "≈", missed: "✕", today: "▶", planned: "" };
+const STATE_LABEL: Record<SessionState, string> = { done: "erledigt", replaced: "ersetzt", missed: "verpasst", today: "heute", planned: "geplant", paused: "Pause" };
+const STATE_ICON: Record<SessionState, string> = { done: "✓", replaced: "≈", missed: "✕", today: "▶", planned: "", paused: "⏸" };
 
 /** Trainingsplaene: auswaehlen, Vorschau, aktiver Plan mit Anpassungen. */
 export function PlansPanel({ profile, rides, workouts, ftp, onChange, onRide }: Props) {
   const plan = isValidPlan(profile.plan) ? profile.plan : null;
   const [setup, setSetup] = useState(!plan);
   return setup || !plan
-    ? <PlanSetup profile={profile} rides={rides} workouts={workouts} ftp={ftp} hasPlan={!!plan} onCancel={() => setSetup(false)}
+    ? <PlanSetup onRide={onRide} profile={profile} rides={rides} workouts={workouts} ftp={ftp} hasPlan={!!plan} onCancel={() => setSetup(false)}
         onStart={(p) => { onChange({ ...profile, plan: p }); setSetup(false); }} />
-    : <ActivePlan plan={plan} rides={rides} workouts={workouts} onRide={onRide} onNew={() => setSetup(true)} onEnd={() => { const { plan: _p, ...rest } = profile; onChange(rest); setSetup(true); }} />;
+    : <ActivePlan plan={plan} onChange={(p) => onChange({ ...profile, plan: p })} rides={rides} workouts={workouts} onRide={onRide} onNew={() => setSetup(true)} onEnd={() => { const { plan: _p, ...rest } = profile; onChange(rest); setSetup(true); }} />;
 }
 
 const fmtH = (h: number) => `${h.toFixed(1).replace(".", ",").replace(",0", "")} h`;
@@ -35,8 +37,8 @@ const GOALS = Object.keys(GOAL_LABEL) as PlanGoal[];
 const HOURS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16];
 const DAY_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
-function PlanSetup({ profile, rides, workouts, ftp, hasPlan, onStart, onCancel }: {
-  profile: UserProfile; rides: RideRecord[]; workouts: Workout[]; ftp: number; hasPlan: boolean; onStart: (p: TrainingPlan) => void; onCancel: () => void;
+function PlanSetup({ onRide, profile, rides, workouts, ftp, hasPlan, onStart, onCancel }: {
+  onRide: (workoutId: string) => void; profile: UserProfile; rides: RideRecord[]; workouts: Workout[]; ftp: number; hasPlan: boolean; onStart: (p: TrainingPlan) => void; onCancel: () => void;
 }) {
   const ctl = useMemo(() => pmcSeries(rides.filter((r) => r.source !== "demo" || rides.every((x) => x.source === "demo")), 1).at(-1)?.ctl ?? 0, [rides]);
   const detected = fitnessLevel({ ftp, weightKg: profile.weightKg, ctl });
@@ -104,6 +106,7 @@ function PlanSetup({ profile, rides, workouts, ftp, hasPlan, onStart, onCancel }
         </div>
       )}
 
+      {ftpIsAssumed(profile) && <p className="ftp-assumed small" role="note">⚡ Deine FTP ist noch der Startwert ({ftp} W). <button className="link-btn" onClick={() => onRide("ftp-ramp")}>Rampentest fahren</button> – dann passen Level und Wattziele des Plans.</p>}
       <div className="plan-form panel">
         <div className="pf-field pf-wide" role="group" aria-label="Trainingstage"><span>Wann kannst du trainieren? <b className="pf-n">{q.days.length} Tage</b></span>
           <span className="pf-days">{DAY_NAMES.map((d, i) => <button key={d} className={`filter ${q.days.includes(i) ? "on" : ""}`} onClick={() => toggleDay(i)} aria-pressed={q.days.includes(i)} aria-label={DAY_LONG[i]}>{d}</button>)}</span>
@@ -233,15 +236,16 @@ function PlanScience({ t }: { t: PlanTemplate }) {
   );
 }
 
-function ActivePlan({ plan, rides, workouts, onRide, onNew, onEnd }: {
-  plan: TrainingPlan; rides: RideRecord[]; workouts: Workout[]; onRide: (id: string) => void; onNew: () => void; onEnd: () => void;
+function ActivePlan({ onChange, plan, rides, workouts, onRide, onNew, onEnd }: {
+  onChange: (p: TrainingPlan) => void; plan: TrainingPlan; rides: RideRecord[]; workouts: Workout[]; onRide: (id: string) => void; onNew: () => void; onEnd: () => void;
 }) {
   const tpl = templateById(plan.templateId)!;
   const status = useMemo(() => planStatus(plan, rides, workouts), [plan, rides, workouts]);
   const cur = currentWeek(plan);
   const [shown, setShown] = useState(Math.max(0, Math.min(plan.weeks.length - 1, cur)));
   const prog = planProgress(status);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false), [pausing, setPausing] = useState(false);
+  const pause = activePause(plan);
   const finished = cur >= plan.weeks.length;
   const week = plan.weeks[shown]!;
 
@@ -251,11 +255,13 @@ function ActivePlan({ plan, rides, workouts, onRide, onNew, onEnd }: {
         <h2>{tpl.icon} {tpl.name}</h2>
         <span className="muted">{LEVEL_LABEL[plan.level]} · {plan.daysPerWeek} Tage/Woche · {finished ? "abgeschlossen" : cur < 0 ? `startet am ${fmtDate(sessionDate(plan, 0, 0))}` : `Woche ${cur + 1} von ${plan.weeks.length}`}{plan.custom?.event && !finished ? ` · Termin ${fmtDate(new Date(`${plan.custom.event}T12:00`).getTime())}` : ""}</span>
         <span className="spacer" />
+        {!finished && !pause && <button className="btn" aria-expanded={pausing} onClick={() => setPausing(!pausing)}>⏸ Pausieren</button>}
         <button className="btn" onClick={onNew}>Neuer Plan</button>
         {confirmEnd
           ? <span className="confirm">Plan beenden? <button className="btn sm danger" onClick={onEnd}>Ja</button><button className="btn sm" onClick={() => setConfirmEnd(false)}>Nein</button></span>
           : <button className="btn danger" onClick={() => setConfirmEnd(true)}>Plan beenden</button>}
       </div>
+      {(pause || pausing) && !finished && <div className="panel"><PlanPause plan={plan} workouts={workouts} onChange={onChange} onClose={() => setPausing(false)} /></div>}
       <div className="plan-progress">
         <div className="pp-bar"><i style={{ width: `${(prog.done / Math.max(1, prog.total)) * 100}%` }} /></div>
         <span className="small"><b>{prog.done}</b> von {prog.total} Einheiten · {prog.missed} verpasst{plan.shift ? ` · Schwierigkeit ${plan.shift > 0 ? "+" : ""}${plan.shift}` : ""}</span>
@@ -280,14 +286,16 @@ function ActivePlan({ plan, rides, workouts, onRide, onNew, onEnd }: {
           );
         })}
       </div>
-      <WeekView week={week} plan={plan} workouts={workouts} status={status} onRide={onRide} />
+      <WeekView week={week} plan={plan} workouts={workouts} status={status} onRide={onRide} onMove={(from, to) => onChange(moveSession(plan, week.index, from, to))} />
       <PlanScience t={tpl} />
       <p className="muted small">Ziele in % FTP: Steigt deine FTP, steigen die Watt automatisch mit.</p>
     </section>
   );
 }
 
-function WeekView({ week, plan, workouts, status, onRide }: { week: PlanWeek; plan: TrainingPlan; workouts: Workout[]; status?: ReturnType<typeof planStatus>; onRide?: (id: string) => void }) {
+function WeekView({ week, plan, workouts, status, onRide, onMove }: { week: PlanWeek; plan: TrainingPlan; workouts: Workout[]; status?: ReturnType<typeof planStatus>; onRide?: (id: string) => void; /** Einheit auf einen anderen Tag der Woche legen (Tage 0–6) */ onMove?: (from: number, to: number) => void }) {
+  const today = ymdOf(Date.now()), dayOk = (d: number) => ymdOf(sessionDate(plan, week.index, d)) >= today;
+  const hard = onMove && dayOk(6) ? hardBackToBack(week) : null;
   const byId = useMemo(() => new Map(workouts.map((w) => [w.id, w])), [workouts]);
   return (
     <div className="plan-week panel">
@@ -305,7 +313,12 @@ function WeekView({ week, plan, workouts, status, onRide }: { week: PlanWeek; pl
                 <b>{w?.name ?? s.workoutId}</b>
                 {w && <small className="muted">{fmtDur(workoutInfo(w).durationSec)} · {Math.round(workoutInfo(w).tss)} TSS</small>}
               </span>
-              {st && st.state !== "planned" && <span className={`chip st-${st.state}`}>{STATE_ICON[st.state]} {STATE_LABEL[st.state]}</span>}
+              {st && st.state !== "planned" && <span className={`chip st-${st.state}`}>{STATE_ICON[st.state]} {STATE_LABEL[st.state]}{st.share && st.state !== "done" && st.state !== "replaced" ? ` · ${Math.round(st.share * 100)} % gefahren` : ""}</span>}
+              {onMove && dayOk(s.day) && (!st || st.state === "today" || st.state === "planned") && (
+                <select className="pw-move" aria-label={`${DAY_LONG[s.day]}: auf einen anderen Tag verschieben`} title="Auf einen anderen Tag dieser Woche legen – liegt dort schon eine Einheit, tauschen beide" value={s.day} onChange={(e) => onMove(s.day, Number(e.target.value))}>
+                  {DAY_NAMES.map((d, i) => (i === s.day || dayOk(i) ? <option key={d} value={i}>{d}</option> : null))}
+                </select>
+              )}
               {onRide && w && (!st || st.state === "today" || st.state === "planned" || st.state === "missed") && (
                 <button className={`btn sm ${st?.state === "today" ? "primary" : ""}`} onClick={() => onRide(w.id)}>Fahren</button>
               )}
@@ -313,6 +326,7 @@ function WeekView({ week, plan, workouts, status, onRide }: { week: PlanWeek; pl
           );
         })}
       </ul>
+      {hard && <p className="small warn-line" role="status">⚠ {DAY_NAMES[hard[0]]} und {DAY_NAMES[hard[1]]} sind zwei harte Tage hintereinander. Besser ist ein lockerer Tag dazwischen.</p>}
       {plan.weeks.length > 0 && week.focus === "recovery" && <p className="muted small">Entlastungswoche: weniger Umfang, damit sich die Form aufbaut.</p>}
       {week.partial && <p className="muted small">Du startest mitten in der Woche: Die Tage davor gehören nicht zum Plan.</p>}
       {week.focus === "taper" && <p className="muted small">Zuspitzung: deutlich weniger Umfang, kurze Reize bleiben – so kommst du frisch an den Start.</p>}

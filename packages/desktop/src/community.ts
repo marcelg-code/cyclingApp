@@ -169,7 +169,9 @@ export const MAX_PLAN_SESSIONS = 42;
 const filterPlan = (x: unknown) => {
   const o = rec(x);
   return {
-    name: o.name, icon: o.icon, start: o.start, upTo: o.upTo, focus: Array.isArray(o.focus) ? o.focus.slice(0, 16) : [],
+    name: o.name, icon: o.icon, start: o.start, upTo: o.upTo, focus: Array.isArray(o.focus) ? o.focus.slice(0, 68) : [],
+    // Pause nur mit Datum – der Grund (z. B. krank) bleibt auf diesem Rechner
+    ...(o.pause && typeof o.pause === "object" ? { pause: { from: rec(o.pause).from, ...(rec(o.pause).to !== undefined ? { to: rec(o.pause).to } : {}) } } : {}),
     sessions: (Array.isArray(o.sessions) ? o.sessions : []).slice(0, MAX_PLAN_SESSIONS).map((s) => { const y = rec(s); return { d: y.d, k: y.k, n: y.n, min: y.min, tss: y.tss, s: y.s, p: Array.isArray(y.p) ? y.p.slice(0, 48) : [] }; }),
   };
 };

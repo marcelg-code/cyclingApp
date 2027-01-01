@@ -1,4 +1,5 @@
 import { hrForOwnPhone, WORKOUT_LIBRARY, isValidPlan, planDigest, DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { weekGoal, weekTarget } from "../trainings/planWeek";
 import { db, getStreams, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -23,7 +24,7 @@ export function refreshAchievements(profile: UserProfile): Promise<StoredAchieve
 
 async function computeNewAchievements(profile: UserProfile): Promise<StoredAchievement[]> {
   const rides = await db.rides.toArray();
-  const all = achievementTimeline(rides, { weeklyGoal: profile.weeklyGoal ?? null });
+  const all = achievementTimeline(rides, { weeklyGoal: profile.weeklyGoal ?? null, planWeek: (at) => weekTarget(profile, rides, at) });
   const known = new Set((await db.achievements.toCollection().primaryKeys()) as string[]);
   const fresh = all.filter((a) => !known.has(a.key));
   if (fresh.length) await db.achievements.bulkPut(fresh);
@@ -155,7 +156,7 @@ export const forgetStatsUpload = () => { try { localStorage.removeItem(STATS_SIG
 export async function syncStats(rides: RideRecord[], profile: UserProfile, st: CommunityStatus): Promise<boolean> {
   if (!st.joined || !st.settings.shareDetails) return false;
   const now = Date.now();
-  const s = personalStats(rides, profile, now, isValidPlan(profile.plan) ? planDigest(profile.plan, rides, WORKOUT_LIBRARY, now) : null, { hr: hrForOwnPhone(st.settings) });
+  const s = personalStats(rides, { ...profile, weeklyGoal: weekGoal(profile, rides, now).goal ?? undefined }, now, isValidPlan(profile.plan) ? planDigest(profile.plan, rides, WORKOUT_LIBRARY, now) : null, { hr: hrForOwnPhone(st.settings) });
   const sig = detailSig(s);
   let last: { sig?: string; url?: string; at?: number } = {};
   try { last = JSON.parse(localStorage.getItem(STATS_SIG_KEY) ?? "{}"); } catch { /* neu */ }

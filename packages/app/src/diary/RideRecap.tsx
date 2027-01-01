@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { levelFor, totals, weeklyChallenges, weeklyGoalLabel, weeklyGoalValue, isoWeek, type RideRecord, type UserProfile } from "@rideapp/core";
+import { weekGoal } from "../trainings/planWeek";
 import { useLiveQuery } from "../useLive";
 import { db, type StoredAchievement } from "../db";
 import { fmtNum } from "../theme";
@@ -12,14 +13,14 @@ export function RideRecap({ ride, rides, profile }: { ride: RideRecord; rides: R
     const dropsBefore = totals(before).drops;
     const lvBefore = levelFor(dropsBefore), lvAfter = levelFor(dropsBefore + ride.drops);
     const wk = isoWeek(ride.startedAt);
-    const goal = profile.weeklyGoal;
+    const { goal, source, target } = weekGoal(profile, rides, ride.startedAt);
     const week = rides.filter((r) => isoWeek(r.startedAt) === wk && r.startedAt <= ride.startedAt);
     const goalDone = goal ? week.reduce((s, r) => s + weeklyGoalValue(r, goal), 0) : 0;
-    const ch = weeklyChallenges(rides.filter((r) => r.startedAt <= ride.startedAt), ride.startedAt);
-    return { lvBefore, lvAfter, goal, goalDone, ch };
-  }, [rides, ride, profile.weeklyGoal]);
+    const ch = weeklyChallenges(rides.filter((r) => r.startedAt <= ride.startedAt), ride.startedAt, target);
+    return { lvBefore, lvAfter, goal, goalDone, ch, source };
+  }, [rides, ride, profile]);
   if (ride.source === "demo" || Date.now() - ride.startedAt > 12 * 3600_000) return null;
-  const { lvBefore, lvAfter, goal, goalDone, ch } = data;
+  const { lvBefore, lvAfter, goal, goalDone, ch, source } = data;
   const up = lvAfter.level > lvBefore.level;
   return (
     <section className="panel recap" aria-label="Bilanz dieser Fahrt">
@@ -32,10 +33,10 @@ export function RideRecap({ ride, rides, profile }: { ride: RideRecord; rides: R
       {goal && (
         <div className="rc-goal"><b>Wochenziel {goalDone >= goal.value ? "erreicht 🎯" : ""}</b>
           <span className="mini-bar wide"><i style={{ width: `${Math.min(100, (goalDone / goal.value) * 100)}%`, background: goalDone >= goal.value ? "#33d17a" : "#3da5ff" }} /></span>
-          <small className="muted">{fmtNum(goalDone, goal.metric === "hours" ? 1 : 0)} / {weeklyGoalLabel(goal)}</small></div>
+          <small className="muted">{fmtNum(goalDone, goal.metric === "hours" ? 1 : 0)} / {weeklyGoalLabel(goal)}{source === "plan" ? " laut Plan" : ""}</small></div>
       )}
-      <div className="rc-ch"><b>Challenges {ch.filter((c) => c.done).length}/3</b>
-        <span className="rc-dots">{ch.map((c) => <i key={c.id} className={c.done ? "on" : ""} title={`${c.title}: ${fmtNum(Math.min(c.progress, c.target))} / ${c.target} ${c.unit}`}>{c.done ? "✓" : c.icon}</i>)}</span></div>
+      {ch.length > 0 && <div className="rc-ch"><b>Challenges {ch.filter((c) => c.done).length}/{ch.length}</b>
+        <span className="rc-dots">{ch.map((c) => <i key={c.id} className={c.done ? "on" : ""} title={`${c.title}: ${fmtNum(Math.min(c.progress, c.target))} / ${c.target} ${c.unit}`}>{c.done ? "✓" : c.icon}</i>)}</span></div>}
       {ach.length > 0 && (
         <ul className="rc-ach">{ach.map((a) => <li key={a.key}><span aria-hidden>{a.icon}</span> {a.title}{a.detail ? <small> · {a.detail}</small> : null}</li>)}</ul>
       )}

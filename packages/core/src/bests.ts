@@ -47,6 +47,10 @@ export function bestEffortsInRange(rides: RideRecord[], from: number, to: number
 export const bestEffortsLastDays = (rides: RideRecord[], days: number, at: number, windows?: readonly number[]) =>
   bestEffortsInRange(rides, at - days * DAY, at + 1, windows);
 
+/** Festes Fenster fuer „Stand am …“: der Vergleichswert haengt nur vom Datum ab, nie vom gerade gewaehlten Zeitraum. */
+export const COMPARE_DAYS = 90;
+export const bestEffortsAsOf = (rides: RideRecord[], at: number, windows?: readonly number[]) => bestEffortsLastDays(rides, COMPARE_DAYS, at, windows);
+
 /** Allzeit-Bestwerte bis `at`. */
 export const bestEffortsAllTime = (rides: RideRecord[], at = Number.MAX_SAFE_INTEGER, windows?: readonly number[]) =>
   bestEffortsInRange(rides, -Infinity, at + 1, windows);

@@ -1,5 +1,6 @@
 import { filterWorkouts, workoutInfo, type WorkoutFilter } from "./catalog";
-import { trainingFocus, type AdviceFit, type TrainingFocus, type WorkoutAdvice } from "./trainingAdvice";
+import { trainingFocus, type TrainingFocus } from "./effort";
+import type { AdviceFit, WorkoutAdvice } from "./trainingAdvice";
 import type { Workout } from "./workout";
 
 /**

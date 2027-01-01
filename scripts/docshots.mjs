@@ -1,6 +1,6 @@
 // Doku-Bilder neu erzeugen: startet die App (Vite) auf einem eigenen Port, legt ein Beispielprofil „Alex“ mit Demo-Daten an
 // (frischer Browser, keine echten Daten), faehrt mit dem Simulator und schreibt die Bilder nach docs/images.
-// Aufruf: pnpm docs:shots [nur=app,plans,garage,ride,worlds]   – braucht Chrome (playwright-core nutzt den installierten Browser)
+// Aufruf: pnpm docs:shots [nur=app,plans,garage,ride,finish,worlds]   – braucht Chrome (playwright-core nutzt den installierten Browser)
 // Datenschutz: nur Demo-/Beispieldaten, keine Netzwerkzugriffe nach aussen (wird geprueft).
 import { spawn, execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -29,6 +29,7 @@ for (let i = 0; ; i++) {
 const errs = [], external = [], done = [];
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })).newPage();
+page.setDefaultTimeout(15000);
 page.on("pageerror", (e) => errs.push(String(e)));
 page.on("crash", () => { errs.push("Seite abgestuerzt (crash)"); console.error("Seite abgestuerzt"); });
 page.on("console", (c) => { if (c.type() === "error") console.error("Konsole:", c.text().slice(0, 300)); });
@@ -51,24 +52,48 @@ const endRide = async () => {
 
 try {
   // ---- Beispielprofil mit Demo-Daten ----
-  await page.goto(base);
+  await page.goto(base, { timeout: 90000 });
   await page.getByLabel("Profil öffnen").click();
   await page.getByRole("radio", { name: /Fahrerprofil/ }).click();
   await page.getByLabel("Name", { exact: true }).first().fill("Alex");
+  await page.getByLabel("Ruhepuls").fill("52");
   await page.keyboard.press("Tab");
+  // neues Profil: Home schlaegt den FTP-Test vor; eigenen Wert eintragen
+  await nav("Home");
+  { const ftp = page.getByRole("region", { name: "Hinweis zur FTP" }); await ftp.waitFor();
+    if (want("app")) { await ftp.screenshot({ path: join(out, "home-ftp.jpg"), type: "jpeg", quality: 84 }); done.push("home-ftp"); }
+    await ftp.getByText("Ich kenne meine FTP").click(); await ftp.getByLabel(/FTP in Watt/).fill("250"); await ftp.getByText("Eintragen").click(); }
+  await page.getByLabel("Profil öffnen").click();
   await page.getByRole("radio", { name: /Einstellungen/ }).click();
   await page.getByRole("button", { name: /Demo-Daten laden/ }).click();
   await page.getByText(/Demo-Fahrten erzeugt/).waitFor({ timeout: 180000 });
   await page.waitForTimeout(1500); await dismiss();
+  // Outfit in der Umkleide – erscheint danach ueberall (Kopfleiste, Home, Fahrbild)
+  await page.getByLabel("Garage öffnen").click();
+  await page.getByRole("tab", { name: /Umkleide/ }).click();
+  { const j = page.locator(".wr-grid button:enabled"); if (await j.count()) await j.last().click(); }
+  await page.getByRole("tab", { name: /Brillen/ }).click(); await page.locator(".wr-grid button:enabled").nth(3).click();
+  await page.getByRole("tab", { name: /Socken/ }).click(); await page.locator(".wr-grid button:enabled").nth(5).click();
+  await page.waitForTimeout(400); if (want("app") || want("garage")) await shot("wardrobe");
 
   if (want("app")) {
     await nav("Home"); await shot("home");
     await nav("Tagebuch"); await shot("diary");
     await page.locator("table.rides tbody tr").nth(1).click(); await page.waitForTimeout(1500); await shot("ride-detail");
+    await page.getByRole("button", { name: "← Tagebuch" }).click(); await page.locator("table.rides tbody tr").filter({ hasText: "Grundlage 60 min" }).first().click(); await page.waitForTimeout(1500);
+    { const el = page.getByRole("region", { name: "Puls-Auswertung" }); if (await el.count()) { await el.screenshot({ path: join(out, "ride-heart.jpg"), type: "jpeg", quality: 84 }); done.push("ride-heart"); } }
+    // Dasselbe Training vergleichen
+    await page.getByRole("button", { name: "← Tagebuch" }).click();
+    { const box = page.locator("table.rides tbody tr").filter({ hasText: "Sweet Spot 2" }).locator("input:enabled"); await box.nth(0).check(); await box.nth(1).check();
+      await page.getByRole("button", { name: "Vergleichen", exact: true }).click(); await page.getByRole("region", { name: "Blöcke im Vergleich" }).waitFor(); await page.waitForTimeout(900); await shot("compare"); await page.getByRole("button", { name: "← Tagebuch" }).click(); }
     await nav("Auswertung"); await shot("period");
+    { const el = page.getByRole("region", { name: "Effizienz" }); if (await el.count()) { await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await el.screenshot({ path: join(out, "efficiency.jpg"), type: "jpeg", quality: 84 }); done.push("efficiency"); } }
     await nav("Trainings"); await page.locator(".wo-card").first().waitFor(); await shot("trainings");
     // Beratung: Karte mit „passt heute?“ und „Für dich heute“ in der Vorschau
-    await page.locator(".wo-card").filter({ hasText: "Sweet Spot 2 × 15 min" }).first().screenshot({ path: join(out, "workout-card.jpg"), type: "jpeg", quality: 84 }); done.push("workout-card");
+    // Karten ausserhalb des Bildes zeichnet der Browser erst beim Hinscrollen (content-visibility)
+    const woCard = page.locator(".wo-card").filter({ hasText: "Sweet Spot 2 × 15 min" }).first();
+    await woCard.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+    await woCard.screenshot({ path: join(out, "workout-card.jpg"), type: "jpeg", quality: 84 }); done.push("workout-card");
     await page.getByRole("button", { name: "Vorschau: Sweet Spot 2 × 15 min" }).click();
     { const adv = page.getByRole("region", { name: "Für dich heute" }); await adv.waitFor(); await page.waitForTimeout(300);
       await adv.screenshot({ path: join(out, "training-advice.jpg"), type: "jpeg", quality: 84 }); done.push("training-advice"); }
@@ -86,6 +111,13 @@ try {
     await page.getByRole("button", { name: /Weitere Filter/ }).click();
     await page.getByRole("tab", { name: "Strecken" }).click(); await page.locator(".route-card").first().waitFor(); await shot("routes");
     await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800); await dismiss(); await shot("profile");
+    // Beispielwerte fuer „Leistung in Ermuedung“ (die Demo-Fahrten sind dafuer zu kurz)
+    await page.evaluate(() => new Promise((ok) => { const q = indexedDB.open("rideapp"); q.onsuccess = () => { const t = q.result.transaction("rides", "readwrite"), s = t.objectStore("rides"), a = s.getAll();
+      a.onsuccess = () => { const r = a.result.sort((x, y) => y.startedAt - x.startedAt)[0];
+        const top = (w) => Math.max(...a.result.map((x) => x.summary.bestEfforts[w] ?? 0)); const f = {}; for (const [kj, row] of Object.entries({ 1000: { 60: 0.9, 300: 0.93, 1200: 0.95 }, 1500: { 60: 0.84, 300: 0.88, 1200: 0.91 } })) f[kj] = Object.fromEntries(Object.entries(row).map(([w, x]) => [w, Math.round(top(w) * x)])); s.put({ ...r, fatigue: f }); };
+      t.oncomplete = () => { q.result.close(); ok(); }; }; }));
+    await page.reload(); await page.waitForTimeout(1500); await dismiss(); await page.getByLabel("Profil öffnen").click(); await page.waitForTimeout(800);
+    { const el = page.locator(".fatigue"); await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await el.screenshot({ path: join(out, "fatigue.jpg"), type: "jpeg", quality: 84 }); done.push("fatigue"); }
     // Profil getrennt: Fahrerprofil (wer du bist) und Einstellungen (wie die App arbeitet)
     await page.getByRole("radio", { name: /Fahrerprofil/ }).click(); await page.waitForTimeout(500); await shot("profile-rider");
     await page.getByRole("radio", { name: /Einstellungen/ }).click(); await page.waitForTimeout(500); await shot("profile-settings");
@@ -136,7 +168,9 @@ try {
     // Home: naechste Einheit des Plans (samt Erinnerung), dann zurueck
     await nav("Home");
     { const card = page.getByRole("region", { name: "Trainingsplan" }); await card.waitFor(); await card.getByRole("button", { name: /Erinnern/ }).click(); await page.waitForTimeout(400);
-      await shot("home-plan"); }
+      await shot("home-plan");
+      await card.getByRole("button", { name: /Pausieren/ }).click(); await page.waitForTimeout(300);
+      await card.locator(".plan-pause").screenshot({ path: join(out, "plan-pause.jpg"), type: "jpeg", quality: 84 }); done.push("plan-pause"); }
     await nav("Trainings"); await page.getByRole("tab", { name: "Pläne", exact: true }).click();
     await page.getByRole("button", { name: "Plan beenden" }).click(); await page.getByRole("button", { name: "Ja", exact: true }).click();
     await page.getByRole("tab", { name: "Workouts" }).click();
@@ -288,6 +322,10 @@ try {
     while ((await mapKm()) < 0.62 && Date.now() - t4 < 420000) await page.waitForTimeout(200);
     await clipShot("ride-landmarks", page.locator(".world-wrap"));
     await endRide();
+  }
+
+  // „nur=finish“: nur Zieleinfahrt und Zusammenfassung (rund 2 min)
+  if (want("ride") || want("finish")) {
     // Zieleinfahrt: kurzes Training, die ersten beiden Bloecke ueberspringen (N 5 s halten), kurz vor Schluss aufnehmen
     await page.getByLabel("Workout wählen").selectOption("rec-15");
     await page.getByLabel("Strecke wählen").selectOption("seenrunde");

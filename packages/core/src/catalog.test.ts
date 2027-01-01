@@ -68,6 +68,11 @@ describe("Trainingskollektion", () => {
     expect(c("ftp-20")).toBe(5);
     expect(c("ftp-ramp")).toBe(5);
     expect(c("z2-60")).toBeLessThan(c("thr-2x20"));
+    // Dauer allein macht ein Training nicht schwer
+    expect(c("r-z2-180")).toBe(2);
+    expect(c("r-z2-240")).toBe(3);
+    expect(c("r-z2-180")).toBeLessThan(c("ss-2x20"));
+    expect(c("r-dur-granfondo")).toBe(4); // lang und hinten hart
   });
   it("Kennzahlen: 1 h bei 100 % = IF 1, TSS 100", () => {
     const i = workoutInfo({ version: 1, id: "x", name: "x", steps: [{ type: "steady", durationSec: 3600, percentFtp: 100 }] });

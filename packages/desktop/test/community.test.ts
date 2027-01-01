@@ -169,6 +169,11 @@ describe("Community ueber den lokalen Dienst", () => {
     const put = (b: object) => api("/api/community/stats", { method: "PUT", body: JSON.stringify(b) });
     expect((await put({ ...base, plan })).status).toBe(200);
     expect(Object.values(store.data.stats!)[0]!.plan).toEqual(plan);
+    // Pause: Zeitraum kommt an, der Grund (z. B. krank) bleibt auf dem Rechner
+    const paused = { ...plan, focus: ["build", "pause"], pause: { from: "2026-12-20", to: "2026-12-27" }, sessions: [{ ...plan.sessions[0]!, s: "paused" }] };
+    expect((await put({ ...base, plan: { ...paused, pause: { ...paused.pause, reason: "ill" } } })).status).toBe(200);
+    expect(Object.values(store.data.stats!)[0]!.plan).toEqual(paused);
+    expect(JSON.stringify(store.data.stats)).not.toContain("ill\"");
     expect((await put(base)).status).toBe(200);
     expect(Object.values(store.data.stats!)[0]!.plan).toBeUndefined();
   });

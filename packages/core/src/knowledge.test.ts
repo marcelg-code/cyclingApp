@@ -32,14 +32,14 @@ describe("Wissen: Kennzahlen erklärt", () => {
 
   it("Zahlen im Text stimmen mit der Berechnung überein (Chilis, Form, Tropfen, Level)", () => {
     // Chili-Grenzen 2/4/6/8
-    expect([1.9, 2, 3.9, 4, 5.9, 6, 7.9, 8].map(chilliesFromStrain)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
-    expect(topicText(knowledgeTopic("chillies")!)).toMatch(/unter 2 → 1 .* unter 4 → 2 .* unter 6 → 3 .* unter 8 → 4/);
+    expect([1.4, 1.5, 3.4, 3.5, 5.4, 5.5, 7.9, 8].map(chilliesFromStrain)).toEqual([1, 2, 2, 3, 3, 4, 4, 5]);
+    expect(topicText(knowledgeTopic("chillies")!)).toMatch(/unter 1,5 → 1 .* unter 3,5 → 2 .* unter 5,5 → 3 .* unter 8 → 4/);
     // Form-Grenzen +15/+5/−10/−30
     expect([26, 25, 6, 5, -10, -11, -30, -31].map(formState)).toEqual(["transition", "fresh", "fresh", "neutral", "neutral", "optimal", "optimal", "overreached"]);
     expect(topicText(knowledgeTopic("tsb")!)).toMatch(/über \+25.*\+5 bis \+25.*−10 bis \+5.*−30 bis −10.*unter −30/s);
-    // Tropfen: 1 h, 600 kJ, 60 TSS, 10 min Z4+ → 3000 + 2000 + 3000 + 1000
-    expect(sweatDrops({ workKj: 600, durationSec: 3600, tss: 60, powerZoneSec: [0, 0, 0, 600, 0, 0, 0] })).toBe(9000);
-    expect(topicText(knowledgeTopic("drops")!)).toMatch(/9\.000/);
+    // Tropfen: 1 h, 600 kJ, 60 TSS → 3000 + 2000 + 3000; harte Zeit ohne Zuschlag
+    expect(sweatDrops({ workKj: 600, durationSec: 3600, tss: 60, powerZoneSec: [0, 0, 0, 600, 0, 0, 0] })).toBe(8000);
+    expect(topicText(knowledgeTopic("drops")!)).toMatch(/8\.000 Tropfen, als Plan-Einheit 9\.500/);
     expect(levelStep(1)).toBe(5000);
     expect(topicText(knowledgeTopic("levels")!)).toMatch(/5\.000/);
   });

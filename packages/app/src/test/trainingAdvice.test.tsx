@@ -43,6 +43,6 @@ describe("Trainings: Beratung passend zur Form", () => {
     expect(within(sec).getByText("Hilfreich für")).toBeTruthy();
     expect(within(sec).getByText("Form morgen")).toBeTruthy();
     expect(within(sec).getByText("Erholt in")).toBeTruthy();
-    expect(within(sec).getByText(/48 h/)).toBeTruthy();
+    expect(within(sec).getByText(/Harte Einheit heute oder gestern/)).toBeTruthy();
   }, 60_000);
 });

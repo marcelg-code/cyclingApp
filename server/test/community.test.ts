@@ -52,6 +52,13 @@ describe("Community-Server", () => {
     expect(file).not.toContain(a.token);
     expect(file).not.toContain(a.recoveryCode);
     expect(file).toContain(sha256(a.token));
+    // Avatar: Brille und Socken kommen an, Unbekanntes und Unfug faellt weg
+    const look = { helmet: "#1f2937", jersey: "#3da5ff", accent: "#f5f7fb", skin: "#eac0a2", pattern: "stripes", glasses: true };
+    const put = (rider: object) => call("/v1/me", { method: "PUT", token: a.token, body: JSON.stringify({ avatar: { style: "rider", color: "#33d17a", rider } }) });
+    await put({ ...look, glassesStyle: "fire", socks: "rainbow", image: "data:x" });
+    expect((await call("/v1/me", { token: a.token })).body.avatar).toEqual({ style: "rider", color: "#33d17a", rider: { ...look, glassesStyle: "fire", socks: "rainbow" } });
+    await put({ ...look, glassesStyle: "<b>", socks: 7 });
+    expect((await call("/v1/me", { token: a.token })).body.avatar).toEqual({ style: "rider", color: "#33d17a", rider: look });
     expect((await call("/v1/me")).status).toBe(401);
     expect((await call("/v1/me", { token: "x".repeat(43) })).status).toBe(401);
   });

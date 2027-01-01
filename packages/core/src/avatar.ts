@@ -1,3 +1,4 @@
+import { DEFAULT_GLASSES, DEFAULT_SOCKS, GLASSES, SOCKS } from "./kit";
 import { ALL_BASIC_UNLOCKED_AT, JERSEY_LEVEL, colorUnlocked, patternUnlocked } from "./unlocks";
 
 /**
@@ -15,6 +16,9 @@ export interface RiderLook {
   pattern: JerseyPattern;
   skin: string;
   glasses: boolean;
+  /** Modell aus GLASSES (ohne Angabe: Klassik) und Socken aus SOCKS (ohne Angabe: weiss) */
+  glassesStyle?: string;
+  socks?: string;
   /** freigeschaltetes Sondertrikot (id aus SPECIAL_JERSEYS) – ersetzt Farben/Muster */
   special?: string;
 }
@@ -95,14 +99,31 @@ export function randomRider(rand: () => number = Math.random, level = Infinity):
   const jersey = pick(colors);
   let accent = pick(colors);
   if (accent === jersey) accent = colors.find((c) => c !== jersey) ?? jersey;
-  return { helmet: pick(colors), jersey, accent, pattern: pick(patterns).id, skin: pick(SKIN_TONES), glasses: rand() > 0.4 };
+  return { helmet: pick(colors), jersey, accent, pattern: pick(patterns).id, skin: pick(SKIN_TONES), glasses: rand() > 0.3,
+    glassesStyle: pick(GLASSES.filter((g) => g.level <= level)).id, socks: pick(SOCKS.filter((s) => s.level <= level)).id };
 }
 
-/** Effektives Aussehen: Sondertrikot nur, wenn freigeschaltet. */
-export function effectiveLook(look: RiderLook, p: AvatarProgress | null): RiderLook {
+/** Effektives Aussehen: Sondertrikot, Brille und Socken nur, wenn freigeschaltet (sonst Grundausstattung). */
+export function effectiveLook(raw: RiderLook, p: AvatarProgress | null): RiderLook {
+  const has = (list: readonly { id: string; level: number }[], id: string) => list.some((x) => x.id === id && (!p || x.level <= p.level));
+  const look: RiderLook = { ...raw };
+  if (look.glassesStyle !== undefined && !has(GLASSES, look.glassesStyle)) look.glassesStyle = DEFAULT_GLASSES;
+  if (look.socks !== undefined && !has(SOCKS, look.socks)) look.socks = DEFAULT_SOCKS;
   const sp = look.special ? SPECIAL_JERSEYS.find((j) => j.id === look.special) : undefined;
   if (!sp || (p && !sp.unlocked(p))) return { ...look, special: undefined };
   return { ...look, ...sp.look };
+}
+
+/** So wird der Avatar ueberall gezeigt: mit dem, was wirklich getragen wird (Sondertrikot, Brille, Socken). */
+export const shownAvatar = <A extends Partial<Avatar>>(a: A, p: AvatarProgress | null): A => (a.style === "rider" ? { ...a, rider: effectiveLook(a.rider ?? DEFAULT_RIDER, p) } : a);
+
+/**
+ * In der Umkleide etwas anziehen. Ein Emoji-Avatar wird dabei zum gezeichneten Fahrer (sonst saehe man nichts davon);
+ * Foto und Initialen bleiben das Profilbild, der Fahrer traegt die Sachen trotzdem im Fahrbild.
+ */
+export function dress(a: Avatar | undefined, patch: Partial<RiderLook>): Avatar {
+  const cur: Avatar = a ?? { color: "#3da5ff" };
+  return { ...cur, style: cur.style === "image" || cur.style === "initials" ? cur.style : "rider", rider: { ...(cur.rider ?? DEFAULT_RIDER), ...patch } };
 }
 
 /** Initialen aus dem Namen (max. 2 Buchstaben). */

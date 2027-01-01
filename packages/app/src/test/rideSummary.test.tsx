@@ -48,4 +48,12 @@ describe("Zusammenfassung nach der Fahrt", () => {
     await screen.findByRole("img", { name: /Leistungsverlauf/ });
     expect(screen.queryByRole("region", { name: "Ergebnis FTP-Test" })).toBeNull();
   });
+
+  it("übersprungene Blöcke: im Ziel, aber unter 80 % gefahren ist nicht „geschafft“", () => {
+    const rec: RideRecord = { id: "x", source: "live", name: "Mini-Regeneration", startedAt: Date.now() - 200_000, snapshot: { ftp: 250, weightKg: 75 }, workoutId: "rec-15", category: "recovery", compliance: null,
+      summary: { durationSec: 193, avgPower: 112, maxPower: 129, np: 114, intensityFactor: 0.45, tss: 1, workKj: 22, avgHr: null, maxHr: null, avgCadence: 88, distanceKm: 1.4, powerZoneSec: [193, 0, 0, 0, 0, 0, 0], hrZoneSec: [0, 0, 0, 0, 0], bestEfforts: {} } } as unknown as RideRecord;
+    const text = (doneSec: number) => { render(<RideSummaryDialog ride={{ ...rec, execution: { doneSec, totalSec: 900, intensity: 100 } }} completed rides={[rec]} profile={profile} onUpdateProfile={() => {}} onClose={() => {}} />); const t = screen.getByRole("dialog").textContent!; cleanup(); return t; };
+    expect(text(193)).toMatch(/Training beendet · 21 % des Plans/);
+    expect(text(800)).toMatch(/Training geschafft/);
+  });
 });

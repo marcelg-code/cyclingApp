@@ -3,27 +3,36 @@ import type { RideSummary } from "./ride";
 /** Feinere Skala: alle Tropfen-Werte ×100 (ein "alter" Tropfen = 100 neue). */
 export const DROP_SCALE = 100;
 
+type DropInput = Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">;
 /**
  * Schweisstropfen fuer eine Fahrt (bewusst einfach und nachvollziehbar), je ×100:
  *  - 5 Tropfen je kJ Arbeit (100 je 20 kJ)
  *  - 100 Tropfen je 3 Minuten Fahrzeit
  *  - 50 Tropfen je TSS-Punkt (Intensitaet)
- *  - Bonus: 100 Tropfen je Minute in Z4 und darueber
+ * Dazu PLAN_BONUS fuer jede wie geplant gefahrene Plan-Einheit – fuer eine lockere genauso viel wie fuer eine harte.
+ * Den frueheren Bonus fuer Z4+ gibt es nicht mehr: Die Intensitaet steckt schon im TSS, er belohnte zu viele harte Tage.
  */
-export function sweatDrops(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): number {
-  const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
-  return Math.floor(DROP_SCALE * (s.workKj / 20 + s.durationSec / 180 + s.tss / 2 + hardMin));
+export const sweatDrops = (s: DropInput): number => Math.floor(DROP_SCALE * (s.workKj / 20 + s.durationSec / 180 + s.tss / 2));
+export const PLAN_BONUS = 15 * DROP_SCALE;
+/** Kennzeichen an der Fahrt: nach der heutigen Regel berechnet (aeltere Fahrten behalten ihre Tropfen und damit das Level). */
+export const DROP_RULE = 2;
+/** Regel bis v1.15: zusaetzlich 100 Tropfen je Minute in Z4 und darueber */
+export function sweatDropsV1(s: DropInput): number {
+  return Math.floor(DROP_SCALE * (s.workKj / 20 + s.durationSec / 180 + s.tss / 2 + hardMinutes(s)));
 }
+const hardMinutes = (s: DropInput) => s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0) / 60;
 
 export interface DropBreakdown { label: string; drops: number }
 
-export function sweatDropBreakdown(s: Pick<RideSummary, "workKj" | "durationSec" | "tss" | "powerZoneSec">): DropBreakdown[] {
-  const hardMin = (s.powerZoneSec.slice(3).reduce((a, b) => a + b, 0)) / 60;
+/** Woraus sich die Tropfen einer Fahrt zusammensetzen – nach der Regel, mit der sie berechnet wurden. */
+export function sweatDropBreakdown(r: { summary: DropInput; dropRule?: number; planBonus?: number }): DropBreakdown[] {
+  const s = r.summary;
   return [
     { label: "Arbeit (5 je kJ)", drops: (DROP_SCALE * s.workKj) / 20 },
     { label: "Dauer (100 je 3 min)", drops: (DROP_SCALE * s.durationSec) / 180 },
     { label: "Intensität (50 je TSS)", drops: (DROP_SCALE * s.tss) / 2 },
-    { label: "Bonus Z4+ (100 je min)", drops: DROP_SCALE * hardMin },
+    ...(r.dropRule === DROP_RULE ? [] : [{ label: "Bonus Z4+ (100 je min, bis v1.15)", drops: DROP_SCALE * hardMinutes(s) }]),
+    ...(r.planBonus ? [{ label: "Plan-Einheit wie geplant", drops: r.planBonus }] : []),
   ];
 }
 

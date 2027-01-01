@@ -7,7 +7,7 @@ Ganz links oben in der Kopfleiste führt **‹** zur vorherigen Ansicht – z. B
 Tagebuch oder zur Trainingsliste. Auch **Alt + ←** und die Zurück-Taste der Maus funktionieren; die Scrollposition bleibt erhalten.
 
 ## Wissen
-Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 39 Themen in acht Gruppen –
+Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 43 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
 („TSS“, „Form“, „Brezn“) und Querverweisen. Dieselben Inhalte gibt es am Handy (ⓘ oben in der Web-Ansicht). Code: `core/knowledge.ts`.
 
@@ -28,16 +28,27 @@ Wochenziel in Minuten mit Zonen-Balken für die Woche und Säulen je Tag, nach L
 nächste Ziele (Meilenstein, nächstes Trikot, Level), letzte Fahrten, neueste Erfolge, Bestwerte der letzten 90 Tage und
 die Community. Jede Kachel führt per Klick an die passende Stelle. Ist intervals.icu verbunden, steht ganz oben die **geplante Einheit
 des Tages** – auch aus TrainingPeaks, wenn dort der Kalender mit intervals.icu verbunden ist (siehe [TRAINING.md](TRAINING.md)).
+**Zeit heute** (wie üblich, 30–120 min) passt die Empfehlung an die Zeit an, die du hast.
 Fitness, Ermüdung und Form stehen mit einer Nachkommastelle da, das Wochenziel lässt sich auf Zehntel genau einstellen (z. B. 6,5 h).
 
 ![Home](images/home.jpg)
+
+**FTP-Hinweis**: Rechnet die App noch mit dem Startwert, schlägt Home als Erstes einen FTP-Test vor (Rampentest, 20-Minuten-Test oder
+„Ich kenne meine FTP“). Später meldet sich die Karte nur, wenn es einen Grund gibt: Deine Fahrten belegen mindestens 3 % mehr, du hast
+harte Trainings mehrfach reduziert, oder der Wert ist älter als acht Wochen. „Später“ blendet sie eine Woche aus.
+
+![FTP-Hinweis auf Home](images/home-ftp.jpg)
 
 **Trainingsplan aktiv?** Dann steht ganz oben, was als Nächstes kommt: *Heute*, *Morgen* oder der Wochentag, das Training mit Verlauf
 (Klick zeigt den Aufbau), die Planwoche Mo–So mit Status (✓ erledigt, ↺ ersetzt, – verpasst) und die Einheiten danach.
 Gestern verpasst und heute frei? Dann bietet RideApp das Nachholen an, außer morgen steht nach einem harten Training gleich das nächste harte an.
 **📅 Erinnern** lädt die nächsten Einheiten als Kalenderdatei mit Uhrzeit und Vorlauf. Solange der Plan läuft, ersetzt er die Empfehlung für heute.
+**Wochenziel und Challenges** kommen dann aus dem Plan: Wer den Plan fährt, schafft beides. Keine Zeit? **Auf morgen verschieben**
+tauscht die Tage. **⏸ Pausieren** hält den Plan bei Krankheit, Urlaub oder Zeitmangel an; nichts gilt dann als verpasst.
 
 ![Nächste Einheit im Trainingsplan](images/home-plan.jpg)
+
+![Plan pausieren](images/plan-pause.jpg)
 
 **Woche**: Jede Säule ist ein Knopf – ein Klick öffnet die Fahrt des Tages, bei mehreren Fahrten klappt eine Liste auf. Heute ist
 gestrichelt umrandet.
@@ -45,7 +56,7 @@ gestrichelt umrandet.
 ![Wochen-Säulen nach Zonen](images/home-week.jpg)
 
 ## Fahren
-Virtuelle Strecke mit Physik und echten Kurven (hier der Anstieg am Gipfelsturm) – dein Avatar fährt mit Trikot, Helm und Brille aus dem Profil.
+Virtuelle Strecke mit Physik und echten Kurven (hier der Anstieg am Gipfelsturm) – dein Avatar fährt mit Trikot, Socken und Helm aus der Umkleide.
 **Steigungen sieht man**: Die Straße steigt als Rampe über das Gelände (Höhen 2,5-fach überhöht), ab etwa 5 % geht der Fahrer in den
 Wiegetritt, und oben links zeigt die **Höhenvorschau** die nächsten 2 km in Steigungsfarben mit Höhenmetern und steilster Stelle – so
 ist klar, warum es gleich langsamer wird. Jeder Abschnitt ist so steil gezeichnet, wie es seiner echten Steigung entspricht (12 % steiler als
@@ -147,6 +158,9 @@ auf den Punkt oder auf den Eintrag links hebt die Person hervor:
 | ![Stadt bei Nacht](images/world-city.jpg) | ![Küste](images/world-coast.jpg) | ![Canyon](images/world-desert.jpg) |
 
 ## Garage
+Zwei Bereiche: **🚲 Räder** und **👕 Umkleide**.
+
+### Räder
 Oben stehen deine Räder als **Radstall**, jedes mit Kilometern, Tempo bei 200 W und einer **Gesamtwertung** (Alltag, Touring,
 Sport, Pro, Elite). Darunter steht das gewählte Rad im **Showroom**: auf einer beleuchteten Bühne mit Spiegelung, mit vier
 **Spielwerten** von 0 bis 100 (Aero = CdA, Klettern = Tempo bei 7 %, Rollen = Crr, Antritt = 0 → 30 km/h). Die Werte kommen
@@ -190,6 +204,15 @@ Zeitfahrhelm und tiefer Haltung, aufrecht auf dem Stadtrad; nachts leuchtet das 
 
 ![Räder im Fahrbild](images/ride-bikes.jpg)
 
+### Umkleide
+Links steht dein Fahrer im aktuellen Outfit, rechts wählst du **Trikots, Brillen, Socken und Helm**. Zehn Brillen (vom Klarglas bis zum
+Gold-Visier) und zwölf Paar Socken (Biene, Bergziege, Heiße Waden, Brezn …) kommen nach und nach mit den Levels dazu; gesperrte Teile
+zeigen, ab wann es sie gibt. **Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – verdienst du dir durch
+Fortschritt und Level, das eigene Trikot gestaltest du mit Farbe, Muster und Akzent.
+Was du hier anziehst, trägt dein Avatar überall: Kopfzeile, Home, Profil, Community, Handy und Fahrbild.
+
+![Umkleide](images/wardrobe.jpg)
+
 ## Trainings
 Vier Bereiche: **Workouts · Pläne · Strecken · Baukasten**. Details: [TRAINING.md](TRAINING.md).
 
@@ -232,6 +255,9 @@ Der aktive Plan läuft im 3:1-Rhythmus und passt sich nach jeder Woche an Erfül
 
 ![Aktiver Plan](images/plan-active.jpg)
 
+An jeder kommenden Einheit legst du über die Tagesauswahl einen anderen Tag derselben Woche fest. Liegen danach zwei harte Tage
+hintereinander, warnt die App.
+
 **Baukasten**: eigene Workouts per Drag & Drop aus Bausteinen, alle Ziele in % FTP mit Watt-Anzeige für deine FTP.
 
 ![Baukasten](images/builder.jpg)
@@ -256,12 +282,31 @@ Fahrt ab – ins Tagebuch kommt nur, was du übernimmst.
 ![Import](images/import.jpg)
 ![Fahrt-Detail](images/ride-detail.jpg)
 
+**Wie hat es sich angefühlt?** Ein Tipp von 1 bis 10, auf Wunsch mit Notiz – in der Zusammenfassung oder später im Detail. Empfehlung und
+Plan berücksichtigen die Angabe; sie bleibt auf deinem Rechner.
+
+**Was sagt der Puls?** Drei Antworten: Steigt der Puls bei gleicher Leistung (**Entkopplung**)? Wie viel Watt je Herzschlag gegenüber
+ähnlichen Fahrten (**Tagesform**)? Wie viel der **Herzfrequenzreserve** hast du genutzt? Hinweise, keine Diagnose.
+
+![Was sagt der Puls?](images/ride-heart.jpg)
+
+**Vergleichen** geht nur bei **gleichen Trainings**, denn nur dann liegen die Intervalle übereinander. In der Fahrt öffnet „⇄ Mit letztem
+Mal vergleichen“ den Vergleich, im Tagebuch kreuzt du bis zu vier Fahrten desselben Trainings an. Oben steht die Einordnung in einem
+Satz („Gleiche Leistung bei 6 Schlägen weniger – du bist fitter geworden“), darunter Leistung, Puls und Trittfrequenz je Block und
+als Verlauf übereinander.
+
+![Zwei Fahrten desselben Trainings im Vergleich](images/compare.jpg)
+
 ## Auswertung
 Woche, Monat, Jahr oder **Gesamt** – mit Trainingszeit, Spaß-Einheiten, Fitness & Form (CTL/ATL/TSB), Zonen und Kategorien.
 Der Vergleich mit dem Vorzeitraum ist fair: In einer laufenden Woche zählt vom Vorzeitraum nur derselbe Zeitabschnitt.
 Bestwerte im Zeitraum und Allzeit-Werte öffnen per Klick die Fahrt.
 
 ![Auswertung](images/period.jpg)
+
+**Effizienz**: Watt je Herzschlag aus deinen ruhigen Indoor-Fahrten über ein halbes Jahr. Steigt die Linie, wird deine Grundlage besser.
+
+![Verlauf der Effizienz](images/efficiency.jpg)
 
 ## Profil: Track Record, Fahrerprofil, Einstellungen
 Das Profil hat drei Bereiche:
@@ -274,17 +319,20 @@ Das Profil hat drei Bereiche:
 Track Record: Gesamtwerte, nächstes Ziel, Wochenziel; Bestleistungen je Dauer mit Datum (Klick öffnet die Fahrt), Erfolge und Level-System.
 Bestleistungen gibt es von 5 s bis 90 min. Bist du schon einmal mindestens 2 h mit gemessener Leistung gefahren, kommen 120, 150, 180 … min dazu.
 Es zählen Indoor-Fahrten (dort misst der Trainer) und Outdoor-Fahrten mit einem Rad, bei dem du in der Garage „Leistungsmesser am Rad“
-eingeschaltet hast. Geschätzte Leistung zählt nie.
-Den Avatar baust du selbst: Fahrer mit Helm, Trikot und Muster, Emoji, Initialen oder eigenes Foto (bleibt lokal).
-**Sondertrikots** – Weiß, Grün, Gelb, Berg, Rosa, Meister, Regenbogen, Retro, Gold – schaltest du durch Fortschritt und Level frei.
-Auch Muster, Farben und Räder (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40) kommen mit den Levels;
+eingeschaltet hast. Geschätzte Leistung zählt nie. Der Vergleichswert „Stand am …“ hängt nur vom gewählten Datum ab (Bestwerte der 90 Tage davor), nicht vom
+Zeitraum links daneben.
+**Leistung in Ermüdung** zeigt, was nach 1.000, 1.500, 2.000 und 2.500 kJ noch geht, verglichen mit dem frischen Wert:
+
+![Leistung in Ermüdung](images/fatigue.jpg)
+
+Im Fahrerprofil wählst du die Grundlagen deines Avatars: Fahrer, Emoji, Initialen oder eigenes Foto (bleibt lokal). Kleidung gibt es in der
+[Umkleide](#umkleide). Auch Muster, Farben und Räder (Aero ab L8, Zeitfahrrad ab L15, Superbike ab L35, Retro-Stahlrad ab L40) kommen mit den Levels;
 bis Level 30 ist alles Grundlegende frei. Höhenmeter zeigt das Profil auf Wunsch als Berge („12× Zugspitze“, Everest, Mont Blanc …).
 Level-Aufstiege und neue Trikots werden mit einer kleinen Feier angekündigt; ein neues Trikot ziehst du dort mit „Jetzt tragen“ an.
 
 ![Profil](images/profile.jpg)
 ![Fahrerprofil](images/profile-rider.jpg)
 ![Einstellungen](images/profile-settings.jpg)
-![Avatar-Baukasten](images/avatar.jpg)
 
 ## Outdoor: Tour planen
 Pins auf der Karte, Rennrad-Routing (Straße statt Schotter), Höhenprofil, Fahrzeit; speichern, indoor nachfahren, GPX/FIT, an Wahoo senden.
@@ -394,5 +442,5 @@ Offene **Beitrittsanfragen** stehen oben in der Verwaltung – mit Prüfwort, Na
 
 ![Beitrittsanfragen verwalten](images/community-requests-owner.jpg)
 
-> Die Bilder stammen aus der EXE (Stand Dezember 2026) und lassen sich neu erzeugen: App und Community lokal starten
+> Die Bilder stammen aus der EXE (Stand Januar 2027) und lassen sich neu erzeugen: App und Community lokal starten
 > (`pnpm desktop`, `pnpm community`) und die Ansichten aufnehmen. Namen in den Bildern sind Beispielnamen.

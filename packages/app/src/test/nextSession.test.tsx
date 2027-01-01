@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKOUT_LIBRARY, createPlan, isHardKind, sessionDate, templateById, type RideRecord } from "@rideapp/core";
+import { WORKOUT_LIBRARY, createPlan, isHardKind, sessionDate, templateById, ymdOf, type RideRecord } from "@rideapp/core";
 import { NextSession } from "../home/NextSession";
 
 const monday = new Date(2027, 0, 4).getTime();
@@ -9,7 +9,7 @@ const [s1, s2] = plan.weeks[0]!.sessions;
 const at = (day: number, h = 9) => sessionDate(plan, 0, day) + h * 3600_000;
 const ride = (t: number, workoutId: string) => ({ id: `r${t}`, startedAt: t, workoutId, source: "live", summary: { tss: 60, durationSec: 3600 } }) as unknown as RideRecord;
 const show = (now: number, rides: RideRecord[] = []) => {
-  const fn = { onPreview: vi.fn(), onRide: vi.fn(), onPlan: vi.fn() };
+  const fn = { onPreview: vi.fn(), onRide: vi.fn(), onPlan: vi.fn(), onChange: vi.fn() };
   render(<NextSession plan={plan} rides={rides} workouts={WORKOUT_LIBRARY} now={now} ftp={250} {...fn} />);
   return { ...fn, card: within(screen.getByRole("region", { name: "Trainingsplan" })) };
 };
@@ -55,5 +55,30 @@ describe("Home: nächste Einheit im Trainingsplan", () => {
     await vi.waitFor(() => expect(file).not.toBeNull());
     const text = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsText(file!); });
     expect(text).toContain("T061500"); expect(text).toContain("TRIGGER:-PT60M");
+  });
+});
+
+describe("Plan pausieren und verschieben (Home)", () => {
+  it("auf morgen verschieben: Einheit liegt danach einen Tag später", () => {
+    const { card, onChange } = show(at(s1!.day));
+    fireEvent.click(card.getByText("Auf morgen verschieben"));
+    const p = onChange.mock.calls[0]![0] as typeof plan;
+    expect(p.weeks[0]!.sessions.some((s) => s.day === s1!.day + 1 && s.workoutId === s1!.workoutId)).toBe(true);
+    expect(card.getByRole("status").textContent).toMatch(/^Verschoben/);
+  });
+  it("krank melden: Pause ab heute ohne Ende; danach fortsetzen", () => {
+    const { card, onChange } = show(at(s1!.day));
+    fireEvent.click(card.getByText("⏸ Pausieren"));
+    fireEvent.click(card.getByText("⏸ Ab heute pausieren"));
+    const p = onChange.mock.calls[0]![0] as typeof plan;
+    expect(p.pauses).toEqual([{ from: ymdOf(at(s1!.day)), reason: "ill" }]);
+    cleanup();
+    const again = vi.fn();
+    render(<NextSession plan={p} rides={[]} workouts={WORKOUT_LIBRARY} now={at(s1!.day + 1)} ftp={250} onPreview={vi.fn()} onRide={vi.fn()} onPlan={vi.fn()} onChange={again} />);
+    expect(screen.getByText("Plan pausiert")).toBeTruthy();
+    expect(screen.getByText(/Gute Besserung/)).toBeTruthy();
+    expect(screen.queryByText("▶ Plan-Einheit fahren")).toBeNull();
+    fireEvent.click(screen.getByText("▶ Plan ab heute fortsetzen"));
+    expect((again.mock.calls[0]![0] as typeof plan).pauses!.at(-1)!.to).toBe(ymdOf(at(s1!.day)));
   });
 });

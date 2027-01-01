@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsForBests, bestEffortTrend, bestEffortsAllTime, bestEffortsInRange, bestEffortsLastDays, effortWindows, ftpFrom20Min, hasPowerMeter, longEffortWindows, newBike, outdoorBike, defaultProfile, personalStats, relChange, summarizeRide, type RideRecord } from "./index";
+import { countsForBests, bestEffortTrend, bestEffortsAllTime, bestEffortsAsOf, bestEffortsInRange, bestEffortsLastDays, effortWindows, ftpFrom20Min, hasPowerMeter, longEffortWindows, newBike, outdoorBike, defaultProfile, personalStats, relChange, summarizeRide, type RideRecord } from "./index";
 
 const DAY = 86_400_000;
 const now = new Date(2026, 11, 21, 12).getTime();
@@ -25,6 +25,10 @@ describe("Bestwerte", () => {
     expect(bestEffortsLastDays(rides, 90, at)[300]).toMatchObject({ rideId: "c" });
     expect(bestEffortsAllTime(rides, at)[300]).toMatchObject({ rideId: "d" });
     expect(bestEffortsInRange(rides, now - 5 * DAY, now)[300]).toBeNull();
+  });
+  it("Stand an einem Datum: festes 90-Tage-Fenster, unabhaengig von der Auswahl", () => {
+    expect(bestEffortsAsOf(rides, now)[300]).toMatchObject({ rideId: "b" });
+    expect(bestEffortsAsOf(rides, now - 100 * DAY)).toEqual(bestEffortsLastDays(rides, 90, now - 100 * DAY));
   });
   it("Trend: woechentliche rollierende Bestwerte", () => {
     const t = bestEffortTrend(rides, 300, { end: now, weeks: 30, lookbackDays: 90 });

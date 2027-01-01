@@ -1,4 +1,4 @@
-import { defaultProfile, localYmd, type UserProfile } from "@rideapp/core";
+import { defaultProfile, type UserProfile } from "@rideapp/core";
 
 const KEY = "rideapp.profile.v1";
 
@@ -29,11 +29,4 @@ export function loadProfile(): UserProfile {
   const p = defaultProfile();
   saveProfile(p);
   return p;
-}
-
-/** Setzt die FTP fuer heute (ersetzt einen Eintrag von heute, sonst neuer Eintrag). */
-export function withFtp(p: UserProfile, watts: number): UserProfile {
-  const today = localYmd();
-  const rest = p.ftpHistory.filter((e) => e.date !== today);
-  return { ...p, ftpHistory: [...rest, { date: today, watts }] };
 }

@@ -30,13 +30,41 @@ export function workoutPercentSeries(w: Workout): number[] {
 }
 
 /**
- * Belastungs-Score: Trainingsbelastung (TSS), Intensitaet (IF) und Zeit weit ueber der Schwelle.
- * Daraus Chilis: < 2 → 1 · < 4 → 2 · < 6 → 3 · < 8 → 4 · sonst 5.
+ * Wie viele Minuten man eine Leistung (% FTP) in einer Einheit hoechstens sammeln kann – mit Pausen, daher mehr als am Stueck.
+ * Richtwerte aus der Leistungs-Dauer-Kurve; dazwischen wird logarithmisch interpoliert.
  */
-export function strainScore(tss: number, intensityFactor: number, secAbove105: number, peakPct: number): number {
-  return tss / 20 + 6 * Math.max(0, intensityFactor - 0.55) + secAbove105 / 300 + (peakPct >= 150 ? 1 : 0);
+const CAPACITY_MIN: readonly (readonly [number, number])[] = [
+  [56, 1500], [65, 540], [75, 330], [85, 150], [90, 115], [95, 85], [100, 62], [106, 40], [115, 26], [120, 21], [135, 11], [150, 7], [200, 3.5], [300, 2],
+];
+export function capacityMinutes(pct: number): number {
+  if (pct <= 50) return Infinity;
+  if (pct <= CAPACITY_MIN[0]![0]) return CAPACITY_MIN[0]![1];
+  for (let i = 1; i < CAPACITY_MIN.length; i++) {
+    const [p0, m0] = CAPACITY_MIN[i - 1]!, [p1, m1] = CAPACITY_MIN[i]!;
+    if (pct <= p1) return Math.exp(Math.log(m0) + (Math.log(m1 / m0) * (pct - p0)) / (p1 - p0));
+  }
+  return CAPACITY_MIN.at(-1)![1];
 }
-export const chilliesFromStrain = (s: number): Chillies => (s < 2 ? 1 : s < 4 ? 2 : s < 6 ? 3 : s < 8 ? 4 : 5);
+
+/**
+ * Anstrengungs-Score aus zwei Teilen:
+ *  - verbrauchte Kapazitaet: Summe aus Zeit ÷ hoechstens moegliche Zeit bei dieser Leistung (1 = alles gegeben) × 6
+ *  - Haerte: die haertesten 20 min (Normalized Power, Anteil FTP) ueber 0,55 × 9
+ * So macht Dauer allein ein Training nicht „schwer“: 3 h Grundlage bleiben leichter als 2 × 20 min an der Schwelle.
+ * Chilis: < 1,5 → 1 · < 3,5 → 2 · < 5,5 → 3 · < 8 → 4 · sonst 5.
+ */
+export function strainScore(pct: readonly number[]): number {
+  let used = 0;
+  for (const p of pct) used += 1 / 60 / capacityMinutes(p);
+  return 6 * used + 9 * Math.max(0, hardest20(pct) - 0.55);
+}
+/** NP der haertesten 20 min (Raster 1 min) als Anteil der FTP; kuerzere Trainings komplett */
+function hardest20(pct: readonly number[]): number {
+  let best = 0;
+  for (let a = 0; a === 0 || a + 1200 <= pct.length; a += 60) best = Math.max(best, normalizedPower(pct.slice(a, a + 1200)));
+  return best / 100;
+}
+export const chilliesFromStrain = (s: number): Chillies => (s < 1.5 ? 1 : s < 3.5 ? 2 : s < 5.5 ? 3 : s < 8 ? 4 : 5);
 
 const infoCache = new WeakMap<Workout, WorkoutInfo>();
 
@@ -55,7 +83,7 @@ function computeInfo(w: Workout): WorkoutInfo {
   const tss = (n / 3600) * IF * IF * 100;
   let above = 0, peak = 0, sum = 0;
   for (const p of pct) { if (p > 105) above++; peak = Math.max(peak, p); sum += p; }
-  const strain = strainScore(tss, IF, above, peak);
+  const strain = n ? strainScore(pct) : 0;
   const minutes = n / 60;
   const auto = n ? COLLECTIONS.filter((c) => c.auto?.(minutes)).map((c) => c.id) : [];
   return {

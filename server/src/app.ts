@@ -76,6 +76,8 @@ function num(v: unknown, min: number, max: number, field: string, optional = fal
 }
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const PATTERNS = new Set(["plain", "stripes", "dots", "chevron", "band", "rainbow"]);
+/** Modelle aus der Umkleide (packages/core/src/kit.ts) – nur diese Kennungen */
+const KIT_ID = /^[a-z]{2,16}$/;
 const SPECIALS = new Set(["white", "green", "polka", "yellow", "pink", "champion", "rainbow", "retro", "gold"]);
 /** Avatar: Farbe, Emoji oder Initialen oder gezeichneter Fahrer – nie ein Bild (keine URLs, kein Freitext ausser Emoji). */
 /** Freischaltungen eines Kreises: alle vier als true/false */
@@ -96,7 +98,8 @@ function avatar(v: unknown): Avatar {
   const r = v.rider;
   if (v.style === "rider" && isObj(r) && [r.helmet, r.jersey, r.accent, r.skin].every((c) => typeof c === "string" && HEX.test(c)) && PATTERNS.has(String(r.pattern))) {
     return { style: "rider", color, rider: { helmet: String(r.helmet), jersey: String(r.jersey), accent: String(r.accent), skin: String(r.skin), pattern: String(r.pattern), glasses: r.glasses === true,
-      ...(typeof r.special === "string" && SPECIALS.has(r.special) ? { special: r.special } : {}) } };
+      ...(typeof r.special === "string" && SPECIALS.has(r.special) ? { special: r.special } : {}),
+      ...(typeof r.glassesStyle === "string" && KIT_ID.test(r.glassesStyle) ? { glassesStyle: r.glassesStyle } : {}), ...(typeof r.socks === "string" && KIT_ID.test(r.socks) ? { socks: r.socks } : {}) } };
   }
   if (v.style === "initials") return { style: "initials", color };
   return { color, ...(emoji ? { emoji } : {}) };
@@ -200,8 +203,9 @@ function parseBest(v: unknown, label: string): StatsBest {
 }
 /** Muss zu core/planAgenda.ts passen (Test gleicht ab) */
 export const PLAN_KINDS = ["recovery", "endurance", "long", "tempo", "sweetspot", "threshold", "vo2", "anaerobic", "climb", "durability", "race", "test", "openers"];
-export const PLAN_FOCUS = ["build", "recovery", "test", "taper"];
-const PLAN_STATES = ["open", "done", "replaced", "missed"];
+export const PLAN_FOCUS = ["build", "recovery", "test", "taper", "pause"];
+const pauseOf = (v: unknown): Record<string, unknown> => { if (!isObj(v)) throw new HttpError(400, "plan.pause ungueltig"); return v; };
+const PLAN_STATES = ["open", "done", "replaced", "missed", "paused"];
 const oneOf = (v: unknown, list: string[], label: string) => { if (typeof v !== "string" || !list.includes(v)) throw new HttpError(400, `${label} ungueltig`); return v; };
 /** echtes Datum (kein 2027-02-31) */
 const dayStr = (v: unknown, label: string) => {
@@ -209,10 +213,11 @@ const dayStr = (v: unknown, label: string) => {
   return v;
 };
 function parsePlan(v: unknown): PlanDigest {
-  if (!isObj(v) || !Array.isArray(v.sessions) || v.sessions.length > 42 || !Array.isArray(v.focus) || v.focus.length < 1 || v.focus.length > 16) throw new HttpError(400, "plan ungueltig");
+  if (!isObj(v) || !Array.isArray(v.sessions) || v.sessions.length > 42 || !Array.isArray(v.focus) || v.focus.length < 1 || v.focus.length > 68) throw new HttpError(400, "plan ungueltig");
   return {
     name: text(v.name, 80, "plan.name")!, icon: text(v.icon, 8, "plan.icon")!, start: dayStr(v.start, "plan.start"), upTo: dayStr(v.upTo, "plan.upTo"),
     focus: v.focus.map((f) => oneOf(f, PLAN_FOCUS, "plan.focus")),
+    ...(v.pause !== undefined ? { pause: { from: dayStr(pauseOf(v.pause).from, "plan.pause.from"), ...(pauseOf(v.pause).to !== undefined ? { to: dayStr(pauseOf(v.pause).to, "plan.pause.to") } : {}) } } : {}),
     sessions: v.sessions.map((x, i): PlanSession => {
       const l = `plan.sessions[${i}]`;
       if (!isObj(x) || !Array.isArray(x.p) || x.p.length > 48) throw new HttpError(400, `${l} ungueltig`);

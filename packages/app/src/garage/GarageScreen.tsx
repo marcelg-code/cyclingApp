@@ -10,6 +10,9 @@ import { BikeArt, BikeSvg, BikeTypeArt } from "../components/BikeArt";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { fmtNum, fmtTime } from "../theme";
 import { UnassignedRides } from "./UnassignedRides";
+import { Wardrobe } from "./Wardrobe";
+
+export type GarageView = "bikes" | "wardrobe";
 
 interface Props {
   profile: UserProfile;
@@ -28,7 +31,22 @@ const signed = (v: number) => `${v >= 0 ? "+" : "−"}${fmtNum(Math.abs(v), 1)}`
 /** Wertung als Wort – fuer das Abzeichen im Showroom */
 const tier = (v: number) => (v >= 85 ? "Elite" : v >= 70 ? "Pro" : v >= 50 ? "Sport" : v >= 30 ? "Touring" : "Alltag");
 
-export function GarageScreen({ profile, onChange, level = 1, rides = [] }: Props) {
+/** Garage: Radstall und Umkleide */
+export function GarageScreen({ view: given, onView, ...props }: Props & { /** Bereich von aussen (Verlauf, Sprung aus Home); ohne Angabe merkt ihn sich die Garage selbst */ view?: GarageView; onView?: (v: GarageView) => void }) {
+  const [own, setOwn] = useState<GarageView>(given ?? "bikes");
+  const view = onView ? given ?? "bikes" : own, set = onView ?? setOwn;
+  return (
+    <div className="garage-wrap">
+      <nav className="subtabs" role="tablist" aria-label="Garage-Bereiche">
+        <button role="tab" aria-selected={view === "bikes"} className={`subtab ${view === "bikes" ? "on" : ""}`} onClick={() => set("bikes")}>🚲 Räder</button>
+        <button role="tab" aria-selected={view === "wardrobe"} className={`subtab ${view === "wardrobe" ? "on" : ""}`} onClick={() => set("wardrobe")}>👕 Umkleide</button>
+      </nav>
+      {view === "bikes" ? <BikeGarage {...props} /> : <Wardrobe profile={props.profile} rides={[...(props.rides ?? [])]} onChange={props.onChange} />}
+    </div>
+  );
+}
+
+function BikeGarage({ profile, onChange, level = 1, rides = [] }: Props) {
   const ok = (t: BikeType) => bikeUnlocked(t, level);
   const typeOption = (t: BikeType, current?: BikeType) => (
     <option key={t} value={t} disabled={!ok(t) && t !== current}>{ok(t) || t === current ? BIKE_TYPES[t].label : `🔒 ${BIKE_TYPES[t].label} · ab Level ${BIKE_LEVEL[t]}`}</option>

@@ -40,12 +40,20 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(filtered).toBeLessThan(total);
     fireEvent.click(screen.getByText("Filter zurücksetzen"));
 
-    // Vergleich von 3 Fahrten
-    const boxes = screen.getAllByRole("checkbox");
-    fireEvent.click(boxes[0]!); fireEvent.click(boxes[1]!); fireEvent.click(boxes[2]!);
+    // Vergleich: nur dasselbe Training; die erste Auswahl sperrt alle anderen
+    const boxes = () => screen.getAllByRole("checkbox") as HTMLInputElement[];
+    const free = () => boxes().filter((b) => !b.disabled);
+    const all = free().length;
+    fireEvent.click(free()[0]!);
+    expect(free().length).toBeLessThan(all);
+    const name = free()[0]!.getAttribute("aria-label");
+    expect(free().every((b) => b.getAttribute("aria-label") === name)).toBe(true);
+    fireEvent.click(free().find((b) => !b.checked)!);
     fireEvent.click(screen.getByText("Vergleichen"));
-    expect(await screen.findByText("Watt pro Herzschlag")).toBeTruthy();
-    expect(document.querySelectorAll("table.compare thead th").length).toBe(4);
+    expect(await screen.findByRole("region", { name: "Fazit" })).toBeTruthy();
+    const blocks = await screen.findByRole("region", { name: "Blöcke im Vergleich" });
+    for (const t of ["Leistung (W)", "Puls (bpm)", "Trittfrequenz (rpm)"]) expect(within(blocks).getByText(t)).toBeTruthy();
+    expect(blocks.querySelectorAll("tbody tr").length).toBeGreaterThan(1);
     await waitFor(() => expect(screen.queryByText("Lade Rohdaten…")).toBeNull());
     fireEvent.click(screen.getByText("← Tagebuch"));
 

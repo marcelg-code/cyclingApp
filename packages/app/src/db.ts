@@ -1,8 +1,9 @@
 import Dexie, { type Table } from "dexie";
 import {
+  CATEGORY_RULE, PLAN_BONUS, executionOf, fatigueBests, isValidPlan, judgeRide, planStatus, rideExecution, sweatDropsV1,
   sanitizeWorkouts,
-  WORKOUT_LIBRARY, activeBike, bikeSetup, garage, hasPowerMeter, longEffortWindows, meanMaxPower, outdoorBike, createRideRecord, outdoorToStreams, sweatDrops, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
+  WORKOUT_LIBRARY, activeBike, bikeSetup, garage, hasPowerMeter, longEffortWindows, meanMaxPower, outdoorBike, createRideRecord, outdoorToStreams, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
+  type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideExecution, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
 export interface StoredStreams {
@@ -37,7 +38,7 @@ class RideDb extends Dexie {
     this.version(1).stores({ rides: "id, startedAt, category, source", streams: "rideId" });
     // v2: Schweisstropfen in feinerer Skala (×100) – aus den gespeicherten Kennzahlen neu berechnen
     this.version(2).stores({ rides: "id, startedAt, category, source", streams: "rideId" }).upgrade((tx) =>
-      tx.table("rides").toCollection().modify((r: RideRecord) => { r.drops = sweatDrops(r.summary); }));
+      tx.table("rides").toCollection().modify((r: RideRecord) => { r.drops = sweatDropsV1(r.summary); }));
     // v3: eigene Strecken (Planung, Outdoor nachfahren) und GPS-Spuren von Outdoor-Fahrten
     this.version(3).stores({ rides: "id, startedAt, category, source", streams: "rideId", routes: "id, updatedAt", tracks: "rideId" });
     // v4: Erfolge (lokal berechnet, optional geteilt)
@@ -89,19 +90,61 @@ export function snapshotOf(p: UserProfile): RideSnapshot {
 
 export const newId = () => crypto.randomUUID();
 
-export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout; route?: RideRecord["route"]; simulated?: boolean }): Promise<RideRecord> {
+export async function saveRide(i: { streams: RideStreams; startedAt: number; profile: UserProfile; workout: Workout; route?: RideRecord["route"]; simulated?: boolean; execution?: RideExecution | null }): Promise<RideRecord> {
   const id = newId();
   const rec = createRideRecord({
     id, userId: i.profile.id, startedAt: i.startedAt,
     name: i.workout.steps.length ? i.workout.name : "Freie Fahrt",
     workoutId: i.workout.id, tags: i.workout.tags, snapshot: snapshotOf(i.profile), streams: i.streams, source: "live", route: i.route, simulated: i.simulated,
     bike: (() => { const b = activeBike(i.profile); return { id: b.id, name: b.name }; })(),
+    workout: i.workout, execution: i.execution,
   });
+  if (await completesPlanSession(rec, i.profile)) { rec.planBonus = PLAN_BONUS; rec.drops += PLAN_BONUS; }
   await db.transaction("rw", db.rides, db.streams, async () => {
     await db.rides.put(rec);
     await db.streams.put(packStreams(id, i.streams));
   });
   return rec;
+}
+
+/** Erledigt diese Fahrt eine Einheit des laufenden Trainingsplans (wie geplant, nicht nur ersetzt)? */
+async function completesPlanSession(rec: RideRecord, profile: UserProfile): Promise<boolean> {
+  if (!isValidPlan(profile.plan) || rec.simulated) return false;
+  const since = rec.startedAt - 3 * 86_400_000;
+  const near = await db.rides.where("startedAt").above(since).toArray();
+  const lib = [...WORKOUT_LIBRARY, ...sanitizeWorkouts(profile.customWorkouts)];
+  return planStatus(profile.plan, [...near, rec], lib, rec.startedAt).some((s) => s.rideId === rec.id && s.state === "done");
+}
+
+/** Gefuehl nach der Fahrt speichern (null = entfernen). Bleibt lokal. */
+export async function setRideFeeling(rideId: string, feel: { rpe: number; note?: string } | null): Promise<void> {
+  await db.rides.where("id").equals(rideId).modify((r) => {
+    if (!feel) { delete r.feel; return; }
+    const note = feel.note?.trim().slice(0, 500);
+    r.feel = { rpe: Math.max(1, Math.min(10, Math.round(feel.rpe))), ...(note ? { note } : {}), at: Date.now() };
+  });
+}
+
+/**
+ * Fahrten aus aelteren Versionen einmalig nachrechnen: Art der Fahrt nach der heutigen Regel und Bestwerte nach Vorbelastung.
+ * Tropfen und Level bleiben unveraendert.
+ */
+export async function backfillJudgement(customWorkouts?: Workout[]): Promise<number> {
+  const todo = await db.rides.filter((r) => r.categoryRule !== CATEGORY_RULE).toArray();
+  let n = 0;
+  for (const r of todo) {
+    const s = await getStreams(r.id);
+    const w = workoutById(r.workoutId, customWorkouts);
+    const c = s ? judgeRide(s.power, r.summary, r.snapshot.ftp, { tags: w?.tags, workout: w, execution: w ? rideExecution(r, w) : null }) : null;
+    const fatigue = s ? fatigueBests(s.power) : undefined;
+    await db.rides.where("id").equals(r.id).modify((x) => {
+      x.categoryRule = CATEGORY_RULE;
+      if (c) { x.category = c.category; x.categoryReason = c.reason; }
+      if (fatigue) x.fatigue = fatigue;
+    });
+    n++;
+  }
+  return n;
 }
 
 /** Rad einer Fahrt nachtragen oder aendern (Kilometerzaehler und Wartung der Garage). null = keinem Rad zugeordnet. */
@@ -210,7 +253,8 @@ export async function seedDemo(p: UserProfile, days = 182, endDate = new Date())
     recs.push(createRideRecord({
       id, userId: p.id, startedAt: d.startedAt, name: d.workout.steps.length ? d.workout.name : "Freie Fahrt",
       workoutId: d.workout.id, tags: d.workout.tags, snapshot: { ftp: d.ftp, weightKg: p.weightKg, maxHr },
-      streams: d.streams, source: "demo", route: d.route,
+      streams: d.streams, source: "demo", route: d.route, workout: d.workout,
+      execution: executionOf(d.workout, d.ftp, Array.from(d.streams.power, (_, i) => ({ planT: i, target: d.streams.target[i] ?? null }))),
     }));
     streams.push(packStreams(id, d.streams));
   }

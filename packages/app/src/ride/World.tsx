@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_RIDER, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type PlacedSurroundings, type RiderLook, type VirtualRoute } from "@rideapp/core";
+import { DEFAULT_RIDER, RAINBOW_COLORS, glassesById, sockColors, socksById, DistanceFollower, bikeLook, curvatureAt, gateDistance, leanAngle, newBike, roadAhead, routeAt, visualHeight, type BikeLook, type PlacedSurroundings, type RiderLook, type VirtualRoute } from "@rideapp/core";
 import { hash, hex, mix } from "./worldColors";
 import { bucketRows, clearRows, loadSpecialsFor, coverClassAt, coverGround, coverObjects, drawLabels, drawRow, type SurroundCtx } from "./worldSurroundings";
 
@@ -771,6 +771,18 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
     const ky = legY(ph) - 14 * s;
     ctx.beginPath(); ctx.moveTo(side * 9 * s, ky + 3 * s); ctx.lineTo(side * 7 * s, legY(ph) + 6 * s); ctx.stroke();
   }
+  // Socken: untere Haelfte der Wade in Grundfarbe, Muster als Ringe angedeutet
+  const socks = socksById(look.socks);
+  ctx.lineCap = "butt";
+  for (const [side, ph] of [[-1, 0], [1, Math.PI]] as const) {
+    const ky = legY(ph) - 11 * s, fy = legY(ph) + 8 * s, c = sockColors(socks, side);
+    const at = (t: number) => [side * (9 - 2 * t) * s, ky + (fy - ky) * t] as const;
+    const part = (a: number, b: number, col: string, w: number) => { ctx.strokeStyle = col; ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(...at(a)); ctx.lineTo(...at(b)); ctx.stroke(); };
+    part(0.45, 1, c.base, 6.6);
+    if (socks.pattern === "rainbow") RAINBOW_COLORS.forEach((col, i) => part(0.52 + i * 0.07, 0.59 + i * 0.07, col, 6.6));
+    else if (socks.pattern !== "plain") { part(0.54, 0.62, c.accent, 6.6); part(0.74, 0.82, c.accent, 6.6); }
+  }
+  ctx.lineCap = "round";
   // Sattel/Hose
   ctx.fillStyle = "#1c2230";
   ctx.beginPath(); ctx.ellipse(0, (-66 - 4 * climb) * s, 12 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
@@ -814,7 +826,7 @@ function drawRider(ctx: CanvasRenderingContext2D, x: number, ground: number, siz
   // Kopf, Brille (Buegel von hinten sichtbar), Helm
   const hd = top - 6;
   ctx.fillStyle = look.skin; ctx.beginPath(); ctx.arc(0, hd * s, 7 * s, 0, Math.PI * 2); ctx.fill();
-  if (look.glasses) { ctx.fillStyle = "#11151c"; ctx.fillRect(-8 * s, (hd - 2) * s, 16 * s, 1.8 * s); }
+  if (look.glasses) { ctx.fillStyle = glassesById(look.glassesStyle).frame; ctx.fillRect(-8 * s, (hd - 2) * s, 16 * s, 1.8 * s); }
   ctx.fillStyle = look.helmet; ctx.beginPath(); ctx.ellipse(0, (hd - 4) * s, 9.5 * s, 7 * s, 0, Math.PI, 0); ctx.fill();
   if (bike.clipOns) { // Zeitfahrhelm: Spitze nach hinten
     ctx.beginPath(); ctx.moveTo(-5 * s, (hd - 4) * s); ctx.lineTo(0, (hd + 4) * s); ctx.lineTo(5 * s, (hd - 4) * s); ctx.closePath(); ctx.fill();

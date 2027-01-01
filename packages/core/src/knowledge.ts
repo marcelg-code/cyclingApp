@@ -71,6 +71,8 @@ const RONN_3015 = "Rønnestad, B. R. et al. (2020): Superior performance improve
 const RONN_BLOCK = "Rønnestad, B. R., Hansen, J. & Ellefsen, S. (2014): Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists. Scand. J. Med. Sci. Sports 24, 34–42";
 const BUCHHEIT = "Buchheit, M. & Laursen, P. B. (2013): High-intensity interval training, solutions to the programming puzzle. Part I. Sports Med. 43, 313–338";
 const HELGERUD_4X4 = "Helgerud, J. et al. (2007): Aerobic high-intensity intervals improve VO2max more than moderate training. Med. Sci. Sports Exerc. 39, 665–671";
+const SMYTH = "Smyth, B. et al. (2022): Decoupling of internal and external workload during a marathon: an analysis of durability in 82,303 recreational runners. Sports Med. 52, 2283–2295";
+const FOSTER = "Foster, C. et al. (2001): A new approach to monitoring exercise training. J. Strength Cond. Res. 15, 109–115";
 const MAUNDER = "Maunder, E. et al. (2021): The importance of ‘durability’ in the physiological profiling of endurance athletes. Sports Med. 51, 1619–1628";
 const SPRAGG = "Spragg, J., Leo, P. & Swart, J. (2023): The relationship between physiological characteristics and durability in male professional cyclists. Med. Sci. Sports Exerc. 55, 133–140";
 const BOSQUET = "Bosquet, L. et al. (2007): Effects of tapering on performance: a meta-analysis. Med. Sci. Sports Exerc. 39, 1358–1365";
@@ -141,7 +143,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "Eine Stunde voll fahren wäre die direkte Messung – sehr hart und selten sinnvoll.",
       ] },
     ],
-    inApp: "Die FTP steht im Profil mit Verlauf (Datum je Wert). Jede Fahrt speichert die FTP zum Fahrtzeitpunkt, damit alte Auswertungen stimmen. Workouts sind in % FTP angelegt – die Watt passen sich automatisch an. Liegt dein 20-min-Bestwert über 103 % der FTP, ordnet RideApp die Fahrt als FTP-Test ein. Nach einem Test der Kollektion „FTP-Tests“ zeigt die Zusammenfassung die neue FTP (Faktoren wie oben) mit „FTP übernehmen“ – sie gilt ab heute, die Testfahrt behält ihre alte FTP.",
+    inApp: "Die FTP steht im Profil mit Verlauf (Datum je Wert). Jede Fahrt speichert die FTP zum Fahrtzeitpunkt, damit alte Auswertungen stimmen. Workouts sind in % FTP angelegt – die Watt passen sich automatisch an. Liegt dein 20-min-Bestwert über 103 % der FTP, ordnet RideApp die Fahrt als FTP-Test ein. Nach einem Test der Kollektion „FTP-Tests“ zeigt die Zusammenfassung die neue FTP (Faktoren wie oben) mit „FTP übernehmen“ – sie gilt ab heute, die Testfahrt behält ihre alte FTP. Home meldet sich, wenn noch kein Wert bestimmt ist (Test zum Start), deine Bestwerte mindestens 3 % mehr belegen, du harte Trainings mehrfach herunterstellst oder der Wert acht Wochen alt ist.",
     sources: [ALLEN_COGGAN], related: ["wkg", "power-zones", "if", "bests"],
   },
   {
@@ -208,7 +210,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     short: "Deine höchste Durchschnittsleistung über ein festes Zeitfenster – von 5 s bis 90 min, nach langen Fahrten auch darüber.",
     body: [
       { p: "Für jedes Fenster (5 s, 15 s, 30 s, 1, 5, 10, 20, 30, 60, 90 min) sucht RideApp die beste Durchschnittsleistung, egal wo in der Fahrt. Bist du schon einmal so lange gefahren, kommen 120 min und danach alle weiteren 30 min dazu. Zusammen ergibt das deine Leistungskurve: kurze Fenster zeigen Sprint und anaerobe Stärke, 5 min die VO2max-Leistung, 20–60 min die Schwelle." },
-      { p: "Der Vergleich mit den letzten 90 Tagen zeigt den aktuellen Formstand besser als Allzeit-Werte, die Jahre zurückliegen können." },
+      { p: "Der Vergleich mit den letzten 90 Tagen zeigt den aktuellen Formstand besser als Allzeit-Werte, die Jahre zurückliegen können. „Stand am …“ im Track Record sind die besten Werte der 90 Tage bis zu diesem Datum – unabhängig vom gewählten Zeitfenster." },
     ],
     inApp: "Indoor-Fahrten (am Trainer gemessen) zählen für Bestwerte – Outdoor-Schätzungen ohne Leistungsmesser würden sie verfälschen. Hat dein Outdoor-Rad einen Leistungsmesser, schaltest du ihn in der Garage beim Rad ein (Standard: aus); dann zählen Fahrten mit diesem Rad, deren Datei gemessene Leistung enthält. Im Fahrbild: heute vs. 90 Tage für 5 s, 1, 5, 20 und 60 min; ein neuer Bestwert wird sofort gemeldet, aber nur bei sichtbarer Steigerung (+1 W).",
     sources: [ALLEN_COGGAN], related: ["ftp", "work"],
@@ -266,7 +268,23 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { p: "Leistung zeigt, was du tust; die Herzfrequenz zeigt, was es dich kostet. Sie reagiert verzögert (30–60 s), steigt bei gleicher Leistung mit Hitze, Müdigkeit und Flüssigkeitsmangel („kardiale Drift“) und ist morgens nach schlechtem Schlaf oft erhöht. Für kurze Intervalle ist Leistung daher die bessere Steuergröße, für lange lockere Fahrten ist die HF ein guter Wächter." },
     ],
     inApp: "Max-HF aus dem Profil; ohne Eintrag geschätzt mit 208 − 0,7 × Alter, sonst 190. Die HF kommt von der Garmin-Uhr im Broadcast-Modus. Gesundheitsdaten: HF wird nur mit eigener Freigabe geteilt.",
-    sources: [TANAKA], related: ["power-zones"],
+    sources: [TANAKA], related: ["power-zones", "hr-drift"],
+  },
+  {
+    id: "hr-drift", title: "Puls und Leistung: Entkopplung, Effizienz, Tagesform", abbr: "Pw:Hr", group: "hf",
+    short: "Dieselbe Leistung kostet nicht jeden Tag gleich viel Puls – daran erkennst du Ausdauer, Ermüdung und Hitze.",
+    body: [
+      { formula: "Effizienz = Leistung ÷ Herzfrequenz · Entkopplung (%) = (Effizienz 1. Hälfte − Effizienz 2. Hälfte) ÷ Effizienz 1. Hälfte × 100" },
+      { list: [
+        "Entkopplung: unter 5 % = aerob stabil, 5–10 % = leichter Anstieg, darüber = zu lang, zu hart, zu warm oder zu wenig getrunken. Faustregel nach Joe Friel, keine scharfe Grenze.",
+        "Tagesform: Effizienz heute gegen den Median ähnlicher Fahrten der letzten sechs Wochen. Sechs Prozent darunter sind ein deutliches Zeichen für Ermüdung, Hitze oder einen beginnenden Infekt.",
+        "Effizienz über Monate: Steigt sie bei ruhigen Fahrten, leistest du bei gleichem Puls mehr – die Grundlage wird besser.",
+        "Herzfrequenzreserve = (Puls − Ruhepuls) ÷ (Maximum − Ruhepuls): berücksichtigt deinen eigenen Ruhepuls.",
+      ] },
+      { p: "Bei über 82.000 Marathonläufern begann die Entkopplung bei den schnelleren später und fiel kleiner aus (Smyth et al. 2022) – sie ist auch ein Maß für Ermüdungsresistenz." },
+    ],
+    inApp: "Fahrt-Detail → „Was sagt der Puls?“. Entkopplung nur bei gleichmäßigen Fahrten ab 40 min (ohne 10 min Einfahren), Tagesform ab drei ähnlichen Fahrten. Der Verlauf der Effizienz steht in der Auswertung. Hinweise, keine Diagnose: Koffein, Schlaf und Medikamente verändern den Puls ebenfalls.",
+    sources: [SMYTH], related: ["hr-zones", "durability", "heat", "recovery"],
   },
   // ---------------- Fahren & Physik ----------------
   {
@@ -378,10 +396,10 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
   },
   {
     id: "chillies", title: "Anstrengung in Chilis", abbr: "🌶 1–5", group: "training",
-    short: "Wie hart sich ein Workout anfühlen wird – aus Belastung, Intensität und Zeit weit über der Schwelle.",
+    short: "Wie hart sich ein Workout anfühlen wird – Dauer allein macht ein Training nicht schwer.",
     body: [
-      { formula: "Score = TSS ÷ 20 + 6 × max(0; IF − 0,55) + (Sekunden über 105 % FTP) ÷ 300 + 1 (wenn Spitze ≥ 150 % FTP)" },
-      { p: "Chilis aus dem Score: unter 2 → 1 · unter 4 → 2 · unter 6 → 3 · unter 8 → 4 · sonst 5. Der TSS-Teil erfasst die Gesamtbelastung, der IF-Teil die Härte, die Zeit über 105 % die anaerobe Belastung." },
+      { formula: "Score = 6 × verbrauchte Kapazität + 9 × max(0; härteste 20 min − 0,55)" },
+      { p: "Chilis aus dem Score: unter 1,5 → 1 · unter 3,5 → 2 · unter 5,5 → 3 · unter 8 → 4 · sonst 5. Die verbrauchte Kapazität vergleicht die Zeit in jeder Intensität damit, wie lange du sie in einer Einheit höchstens durchhältst (an der FTP gut eine Stunde, bei 65 % neun Stunden). Die härtesten 20 min zählen als Normalized Power im Verhältnis zur FTP. Beispiele: 3 h Grundlage 2, 2 × 20 min Schwelle 4, 4 × 4 min VO2max 5 Chilis." },
     ],
     inApp: "Auf jeder Workout-Karte, im Filter „Anstrengung“ und in der Vorschau. Berechnet aus dem geplanten Verlauf, daher unabhängig von deiner FTP.",
     related: ["tss", "if"],
@@ -392,14 +410,15 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     body: [
       { p: "Geprüft wird der Reihe nach; die erste passende Regel gewinnt:" },
       { list: [
+        "Trainings, die zu mindestens 80 % wie geplant gefahren wurden (Intensität 90–110 %): Art des Trainings",
         "FTP-Test: als Test gefahren oder 20-min-Bestwert ≥ 103 % FTP",
-        "VO2max: zusammen ≥ 8 min in Intervallen von 1,5–9 min bei 106–150 % FTP",
-        "Anaerob/Sprint: mindestens 3 Spitzen über 125 % FTP (≤ 2 min)",
-        "Schwelle: zusammen ≥ 15 min in Blöcken (≥ 8 min) bei 95–106 % FTP",
-        "Sweet Spot: zusammen ≥ 20 min in Blöcken (≥ 8 min) bei 86–96 % FTP",
-        "Tempo: zusammen ≥ 20 min in Blöcken (≥ 10 min) bei 76–90 % FTP",
+        "VO2max: zusammen ≥ 8 min in Intervallen von 1,5–9 min bei 106–150 % FTP (mindestens 8 % der Fahrzeit) – oder viele kurze Intervalle mit zusammen ≥ 10 min über 105 %",
+        "Anaerob/Sprint: mindestens 4 Sprints über 125 % FTP (≤ 2 min), zusammen ≥ 4 % der Fahrzeit – ein paar Kuppen in einer langen Fahrt reichen nicht",
+        "Schwelle: zusammen ≥ 15 min in Blöcken (≥ 8 min) bei 95–106 % FTP (≥ 12 % der Fahrzeit) oder ständiger Wechsel um die Schwelle",
+        "Sweet Spot: zusammen ≥ 20 min in Blöcken (≥ 8 min) bei 86–96 % FTP (≥ 18 % der Fahrzeit)",
+        "Tempo: zusammen ≥ 20 min in Blöcken (≥ 10 min) bei 76–90 % FTP (≥ 25 % der Fahrzeit)",
         "Erholung: IF unter 0,60 und ≥ 85 % der Zeit in Z1–Z2",
-        "Grundlage: IF 0,55–0,78 und die meiste Zeit in Z2",
+        "Grundlage: IF unter 0,80 und ≥ 55 % der Zeit in Z1–Z2, auch mit Anstiegen und Antritten dazwischen",
         "sonst: Gemischt",
       ] },
     ],
@@ -425,10 +444,38 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { list: [
         "verpasst oder stark ermüdet → die nächsten Wochen werden leichter bzw. eine Entlastung wird vorgezogen",
         "alles geschafft, Form ok, Intervalle im Ziel → eine Stufe anspruchsvoller",
+        "Intensität oft heruntergestellt oder deutlich härter empfunden als üblich → keine Steigerung, bei Häufung leichter",
+        "Pause (krank, Urlaub, keine Zeit): nichts gilt als verpasst, der Plan rückt nach hinten. Nach vier Krankheitstagen oder zehn Tagen Pause beginnt er mit einer leichten Woche. Ein Termin bleibt stehen.",
+        "Einheit verschieben: innerhalb der Woche; liegt dort schon eine, tauschen beide. Die App warnt vor zwei harten Tagen hintereinander.",
       ] },
     ],
     inApp: `Trainings → Pläne: 35 Vorlagen und ein Plan-Finder, der nach Ziel, Tagen, Zeit und Termin sucht und den Plan zuschneidet. Die nächste Einheit steht auf Home und – mit „Statistik am Handy“ – auch in der Web-Ansicht, mit Erinnerung per Kalenderdatei. Pläne „nach“ einem Profi übertragen öffentlich bekannte Prinzipien, es sind keine Originalpläne. Die Regeln sind bewusst einfach und nachvollziehbar (keine Blackbox) – Details in docs/TRAINING.md.`,
-    related: ["tsb", "polarized"],
+    related: ["tsb", "polarized", "rpe", "week-goals", "detraining"],
+  },
+  {
+    id: "rpe", title: "Anstrengungsempfinden nach der Fahrt", abbr: "RPE", group: "training",
+    short: "Wie hart war es wirklich? Eine Zahl von 1 bis 10 – sie zeigt, was Watt und Puls nicht sehen.",
+    body: [
+      { p: "RPE (Rate of Perceived Exertion) ist dein eigenes Urteil: 1 = sehr leicht, 5 = anstrengend, 7 = hart, 10 = alles gegeben. Zusammen mit der Dauer beschreibt es die Belastung ähnlich gut wie die Herzfrequenz (Foster et al. 2001)." },
+      { p: "Aussagekräftig ist die Abweichung: Fühlt sich eine Grundlageneinheit (üblich: 3) wie eine 6 an, stimmt etwas nicht – zu wenig Schlaf, zu wenig gegessen, ein Infekt oder eine zu hohe FTP." },
+    ],
+    inApp: "Direkt nach der Fahrt und im Fahrt-Detail, mit Notiz. Ab 9 gilt der Tag als hart, morgen kommt etwas Lockeres. Fühlen sich Plan-Einheiten mindestens zwei Stufen härter an als üblich, steigert der Plan nicht weiter. Die Angabe bleibt auf deinem Rechner (und in deiner Sicherung).",
+    sources: [FOSTER], related: ["plans", "recovery", "ftp"],
+  },
+  {
+    id: "compare", title: "Dasselbe Training vergleichen", group: "training",
+    short: "Nur gleiche Trainings liegen übereinander – dann zeigen Leistung, Puls und Trittfrequenz, ob du besser geworden bist.",
+    body: [
+      { p: "Zwei verschiedene Einheiten gegenüberzustellen sagt wenig: Andere Intervalle ergeben andere Werte. Bei demselben Training vergleicht die App jeden Belastungsblock einzeln – Leistung, Puls und Trittfrequenz zusammen." },
+      { list: [
+        "gleiche Leistung, weniger Puls → fitter geworden",
+        "mehr Leistung, Puls steigt im gleichen Maß → härter gefahren, nicht effizienter",
+        "weniger Leistung, mehr Puls → an dem Tag fehlte die Frische",
+        "höhere Trittfrequenz entlastet die Muskeln und hebt den Puls etwas",
+      ] },
+    ],
+    inApp: "Tagebuch: zwei bis vier Fahrten desselben Trainings anhaken, oder im Fahrt-Detail „Mit letztem Mal vergleichen“. Freie Fahrten und Importe lassen sich nicht vergleichen. Fahrten mit übersprungenen Blöcken zeigen nur den Verlauf.",
+    related: ["hr-drift", "cadence", "bests"],
   },
   // ---------------- Trainingslehre & Studien ----------------
   {
@@ -496,7 +543,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
       { p: "Neuere Studien (2024/25) zeigen: Nicht nur die Menge, sondern die Intensität der Vorbelastung zählt – Arbeit oberhalb der Critical Power senkt die spätere Leistung schon nach deutlich weniger Kilojoule als lockeres Fahren. Typisch sind 10–20 % Leistungsverlust nach einigen kJ pro kg Körpergewicht harter Vorbelastung." },
       { formula: "Leistungsverlust (%) = (frischer Bestwert − Bestwert nach x kJ/kg) ÷ frischer Bestwert × 100" },
     ],
-    inApp: "Kollektion „Ermüdungsresistenz“: harte Blöcke am Ende langer Einheiten. Lange Grundlage (2,5–4 h) und gute Verpflegung sind die Basis. Prüfen: Bestwert 5 oder 20 min am Ende einer langen Fahrt mit dem frischen vergleichen.",
+    inApp: "Kollektion „Ermüdungsresistenz“: harte Blöcke am Ende langer Einheiten. Lange Grundlage (2,5–4 h) und gute Verpflegung sind die Basis. Prüfen: Die Tabelle „Leistung in Ermüdung“ im Track Record und im Fahrt-Detail zeigt deine besten 1, 5 und 20 min nach 1.000, 1.500, 2.000 und 2.500 kJ neben dem frischen Wert.",
     sources: [MAUNDER, SPRAGG], related: ["zone2", "work", "fueling", "thresholds"],
   },
   {
@@ -612,20 +659,33 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
   // ---------------- Level & Motivation ----------------
   {
     id: "drops", title: "Schweißtropfen", abbr: "💧", group: "motivation",
-    short: "Belohnung für jede echte Fahrt – aus Arbeit, Dauer, Intensität und harter Zeit.",
+    short: "Belohnung für jede echte Fahrt – aus Arbeit, Dauer und Belastung, mit Bonus für gefahrene Plan-Einheiten.",
     body: [
-      { list: ["5 Tropfen je kJ Arbeit", "100 Tropfen je 3 min Fahrzeit", "50 Tropfen je TSS-Punkt", "Bonus: 100 Tropfen je Minute in Z4 und darüber"] },
-      { p: "Beispiel: 1 h, 600 kJ, 60 TSS, 10 min in Z4+ → 3.000 + 2.000 + 3.000 + 1.000 = 9.000 Tropfen. Die Mischung belohnt sowohl lange lockere als auch kurze harte Fahrten." },
+      { list: ["5 Tropfen je kJ Arbeit", "100 Tropfen je 3 min Fahrzeit", "50 Tropfen je TSS-Punkt", "Bonus: 1.500 Tropfen, wenn du eine Plan-Einheit wie geplant fährst – egal ob locker oder hart"] },
+      { p: "Beispiel: 1 h, 600 kJ, 60 TSS → 3.000 + 2.000 + 3.000 = 8.000 Tropfen, als Plan-Einheit 9.500. Harte Zeit gibt keinen Extra-Bonus: Wer an lockeren Tagen locker fährt, trainiert richtig und soll nichts verlieren. Ältere Fahrten behalten ihre Tropfen." },
     ],
     inApp: "Nach jeder Fahrt in der Bilanz, Aufschlüsselung im Fahrt-Detail. Die Tropfen aller Fahrten zusammen ergeben dein Level.",
     related: ["levels", "tss", "work"],
+  },
+  {
+    id: "week-goals", title: "Wochenziel und Challenges", group: "motivation",
+    short: "Läuft ein Trainingsplan, gibt er die Ziele der Woche vor – sonst richten sie sich nach deinen letzten vier Wochen.",
+    body: [
+      { list: [
+        "Mit Plan: Wochenziel = 95 % der geplanten Minuten. Die Challenges sind die Plan-Einheiten, der Umfang und die längste Einheit – in Entlastungswochen stattdessen wirklich lockere Fahrten.",
+        "Ohne Plan: dein eigenes Wochenziel und drei Challenges, etwa 5 % über deinem Schnitt. Jede vierte Woche liegt bei 80 %, damit du dich erholst.",
+        "Plan pausiert: kein Wochenziel, keine Challenges – eine Pause ist keine verpasste Woche.",
+      ] },
+    ],
+    inApp: "Home, Bilanz nach der Fahrt und Track Record. Das eigene Wochenziel stellst du im Profil unter Einstellungen ein.",
+    related: ["plans", "drops", "recovery"],
   },
   {
     id: "levels", title: "Level und Titel", group: "motivation",
     short: "Gesammelte Tropfen bringen dich durch 50 Level – am Anfang schnell, später langsamer.",
     body: [
       { formula: "Tropfen für Level k → k+1 ≈ 100 × (50 + 10 × (k − 1)^1,5), auf 500 gerundet" },
-      { p: "Von Level 1 auf 2 braucht es 5.000 Tropfen (weniger als eine mittlere Trainingsstunde), später wachsen die Schritte progressiv. Mit den Leveln kommen Trikots, Muster, Farben und Räder in der Garage dazu." },
+      { p: "Von Level 1 auf 2 braucht es 5.000 Tropfen (weniger als eine mittlere Trainingsstunde), später wachsen die Schritte progressiv. Mit den Leveln kommen Trikots, Brillen, Socken, Muster, Farben und Räder in der Garage dazu." },
     ],
     inApp: "Profil, Home und „Meine Statistik“ am Handy zeigen Level, Titel und den Fortschritt zum nächsten Level.",
     related: ["drops"],

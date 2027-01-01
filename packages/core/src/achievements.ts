@@ -2,7 +2,8 @@ import { countsForBests, isRealRide, type RideRecord } from "./aggregate";
 import { levelFor } from "./gamification";
 import { isoWeek } from "./calendar";
 export { isoWeek };
-import { weeklyChallenges } from "./challenges";
+import { allChallengesDone, planMinutes, weeklyChallenges } from "./challenges";
+import type { PlanWeekTarget } from "./plans";
 
 /**
  * Erfolge: werden lokal aus den Fahrten berechnet (rein, ohne IO) und koennen optional in die Community geteilt werden.
@@ -51,21 +52,34 @@ export const roundGoal = (v: number) => Math.round(v * 10) / 10;
 const fmtGoal = (v: number) => { const r = roundGoal(v); return r.toLocaleString("de-DE", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 }); };
 export const weeklyGoalLabel = (g: WeeklyGoal) => (g.metric === "hours" ? `${fmtGoal(g.value)} h` : g.metric === "km" ? `${fmtGoal(g.value)} km` : `${fmtGoal(g.value)} TSS`);
 
+/**
+ * Wochenziel, das gerade gilt: Mit Trainingsplan gibt der Plan den Umfang vor (auch in Entlastungswochen), das eigene Ziel ruht so lange.
+ * In einer Pausenwoche gibt es kein Ziel.
+ */
+export interface ActiveGoal { goal: WeeklyGoal | null; source: "plan" | "own" | "paused" }
+export function activeWeeklyGoal(own: WeeklyGoal | null | undefined, plan: PlanWeekTarget | null): ActiveGoal {
+  if (plan?.paused) return { goal: null, source: "paused" };
+  if (plan && plan.sessions > 0) return { goal: { metric: "hours", value: planMinutes(plan) / 60 }, source: "plan" };
+  return { goal: own && own.value > 0 ? own : null, source: "own" };
+}
+
 /** Fahrten, die fuer Erfolge zaehlen: alles ausser Demo-Daten. */
 export const countsForAchievements = (r: RideRecord) => isRealRide(r);
+
+/** `planWeek`: Vorgabe des Trainingsplans zum Zeitpunkt einer Fahrt (Wochenziel und Challenges folgen dem Plan) */
+export interface TimelineOptions { weeklyGoal?: WeeklyGoal | null; planWeek?: (at: number) => PlanWeekTarget | null }
 
 /**
  * Alle Erfolge aus einer Fahrtenliste (beliebige Reihenfolge), chronologisch.
  * Inkrementell: je Fahrt nur Vergleich mit dem bisherigen Stand (Bestwerte, Summen, Level, Woche).
  */
-export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: WeeklyGoal | null } = {}): Achievement[] {
+export function achievementTimeline(rides: RideRecord[], o: TimelineOptions = {}): Achievement[] {
   const list = rides.filter(countsForAchievements).sort((a, b) => a.startedAt - b.startedAt);
   const out: Achievement[] = [];
   const allBest = new Map<number, number>(), histCount = new Map<number, number>();
   const recent: RideRecord[] = []; // fuer 90-Tage-Bestwerte
   let km = 0, sec = 0, drops = 0, count = 0, longest = 0;
   const weekSum = new Map<string, number>();
-  const goal = o.weeklyGoal && o.weeklyGoal.value > 0 ? o.weeklyGoal : null;
   const seen: RideRecord[] = [];
   const challengeWeeks = new Set<string>();
 
@@ -105,11 +119,12 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
     longest = Math.max(longest, s.durationSec);
 
     // Wochenziel
+    const planWeek = o.planWeek?.(r.startedAt) ?? null, { goal, source } = activeWeeklyGoal(o.weeklyGoal, planWeek);
     if (goal) {
       const wk = isoWeek(r.startedAt);
       const before = weekSum.get(wk) ?? 0, after = before + weeklyGoalValue(r, goal);
       if (before < goal.value && after >= goal.value) {
-        out.push({ ...base, key: `weekly:${wk}`, kind: "weeklyGoal", icon: "🎯", value: goal.value, title: "Wochenziel erreicht", detail: `${weeklyGoalLabel(goal)} in ${wk.replace("-W", " · KW ")}` });
+        out.push({ ...base, key: `weekly:${wk}`, kind: "weeklyGoal", icon: "🎯", value: goal.value, title: "Wochenziel erreicht", detail: `${source === "plan" ? `${planMinutes(planWeek!)} min laut Plan` : weeklyGoalLabel(goal)} in ${wk.replace("-W", " · KW ")}` });
       }
       weekSum.set(wk, after);
     }
@@ -128,8 +143,8 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
     seen.push(r);
     const cw = isoWeek(r.startedAt);
     if (!challengeWeeks.has(cw)) {
-      const ch = weeklyChallenges(seen, r.startedAt);
-      if (ch.every((c) => c.done)) {
+      const ch = weeklyChallenges(seen, r.startedAt, planWeek);
+      if (allChallengesDone(ch)) {
         challengeWeeks.add(cw);
         out.push({ ...base, key: `challenge:${cw}`, kind: "challenge", icon: "🏅", title: "Wochen-Challenges gemeistert", detail: ch.map((c) => c.title).join(" · ") });
       }
@@ -141,7 +156,7 @@ export function achievementTimeline(rides: RideRecord[], o: { weeklyGoal?: Weekl
 }
 
 /** Erfolge, die eine bestimmte (neue) Fahrt ausloest – im Kontext aller bisherigen Fahrten. */
-export function achievementsForRide(rides: RideRecord[], ride: RideRecord, o: { weeklyGoal?: WeeklyGoal | null } = {}): Achievement[] {
+export function achievementsForRide(rides: RideRecord[], ride: RideRecord, o: TimelineOptions = {}): Achievement[] {
   const all = rides.some((r) => r.id === ride.id) ? rides : [...rides, ride];
   return achievementTimeline(all.filter((r) => r.startedAt <= ride.startedAt), o).filter((a) => a.rideId === ride.id);
 }

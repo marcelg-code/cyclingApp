@@ -508,7 +508,7 @@ export function BlocksPanel({ ride }: { ride: Ride }) {
         {visible.map((b) => {
           const st = b.segment.step;
           const pct = stepPercent(st);
-          const z = powerZone(pct, 100);
+          const z = powerZone((pct * intensity) / 100, 100); // Zone der tatsaechlichen Zielwatt
           const watts = st.type === "ramp" ? `${scaled(st.fromPercent)}–${scaled(st.toPercent)}` : `${scaled(pct)}`;
           return (
             <li key={b.segment.index} className={b.status} style={{ ["--zone" as string]: ZONE_COLORS[z] }}>

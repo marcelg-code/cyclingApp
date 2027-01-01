@@ -68,7 +68,7 @@ export interface RideEffort { sec: number; watts: number | null; best90: number 
 export interface RideDetail {
   clientId: string; startedAt: number; name: string; category: string; kind: "indoor" | "outdoor" | "import"; app?: string;
   durationSec: number; distanceKm: number; gainM: number; workKj: number; avgPower: number; maxPower: number; np: number; if: number; tss: number;
-  avgSpeed: number; avgCadence?: number; avgHr?: number; maxHr?: number; powerEstimated?: boolean; zones: number[]; efforts: RideEffort[]; updatedAt: number;
+  avgSpeed: number; avgCadence?: number; avgHr?: number; maxHr?: number; hrZones?: number[]; /** HF auch fuer Verbundene */ hrShared?: boolean; powerEstimated?: boolean; zones: number[]; efforts: RideEffort[]; updatedAt: number;
 }
 /** Web-Zugang (Handy/Browser, nur lesen): Cookie-Wert nur als SHA-256 gespeichert. */
 export interface WebSession { id: string; communityId: string; label: string; createdAt: number; lastUsed: number; expiresAt: number }
@@ -108,7 +108,7 @@ export interface SharedWorkout { id: string; name: string; description?: string;
 export const MAX_SHARED_WORKOUTS = 30;
 
 /** Persoenliche Statistik fuer die Web-Ansicht (privat): Tagessummen je Indoor/Outdoor, keine Einzelfahrten. */
-export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
+export interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[]; hz?: number[] }
 export interface StatsBest { w: number; d: string; r: string; o?: true }
 export interface StatsBests { sec: number; all: StatsBest; recent: StatsBest[] }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }

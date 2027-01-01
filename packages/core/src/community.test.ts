@@ -35,7 +35,7 @@ describe("Community: Datenschutz beim Teilen", () => {
   });
 });
 
-import { DETAIL_WINDOWS, rideDetail } from "./community";
+import { detailWindows, rideDetail } from "./community";
 describe("Fahrt-Details fürs Handy (privat, optional für Verbundene)", () => {
   const DAY = 86_400_000;
   const at = 1_766_000_000_000;
@@ -62,7 +62,7 @@ describe("Fahrt-Details fürs Handy (privat, optional für Verbundene)", () => {
       durationSec: 3600, distanceKm: 31.3, gainM: 313, workKj: 726, avgPower: 202, maxPower: 612, np: 220, if: 0.88, tss: 72,
       avgSpeed: 31.2, avgCadence: 89, zones: [600, 1200, 900, 700, 150, 40, 10],
     });
-    expect(d.efforts.map((e) => e.sec)).toEqual([...DETAIL_WINDOWS]);
+    expect(d.efforts.map((e) => e.sec)).toEqual([5, 15, 30, 60, 300, 600, 1200, 1800, 3600, 5400]);
     const e = Object.fromEntries(d.efforts.map((x) => [x.sec, x]));
     expect(e[60]).toEqual({ sec: 60, watts: 400, best90: 420 });
     expect(e[300]).toEqual({ sec: 300, watts: 300, best90: 290 }); // neuer 90-Tage-Bestwert
@@ -77,7 +77,25 @@ describe("Fahrt-Details fürs Handy (privat, optional für Verbundene)", () => {
     expect(plain.maxHr).toBeUndefined();
     expect(JSON.stringify(plain)).not.toMatch(/weight|ftp|wkg|lat|lon|stream/i);
     const hr = rideDetail(r, [r], { ...DEFAULT_COMMUNITY_PREFS, shareHr: true })!;
-    expect(hr).toMatchObject({ avgHr: 141, maxHr: 171 });
+    expect(hr).toMatchObject({ avgHr: 141, maxHr: 171, hrShared: true });
+  });
+
+  it("dieselben Dauern wie im Tagebuch: 90 min immer, ab 120 min in 30-min-Schritten je nach Fahrtlänge", () => {
+    expect(detailWindows(6960)).toEqual([5, 15, 30, 60, 300, 600, 1200, 1800, 3600, 5400]); // 116 min
+    const r = detailRide({ startedAt: at, best: { 5400: 190, 7200: 180, 9000: 170 } });
+    r.summary.durationSec = 9100;
+    const old = detailRide({ id: "ride-old", startedAt: at - 5 * DAY, best: { 5400: 200, 7200: 175 } });
+    const e = rideDetail(r, [r, old], DEFAULT_COMMUNITY_PREFS)!.efforts;
+    expect(e.slice(-3)).toEqual([{ sec: 5400, watts: 190, best90: 200 }, { sec: 7200, watts: 180, best90: 175 }, { sec: 9000, watts: 170, best90: null }]);
+  });
+
+  it("HF-Zonen: fürs eigene Handy reicht der freigegebene HF-Verlauf, für Verbundene erst „Herzfrequenz mitteilen“", () => {
+    const r = detailRide({ startedAt: at });
+    r.summary.hrZoneSec = [300.4, 1200, 1500, 500, 100];
+    const own = rideDetail(r, [r], { shareHr: false, shareCurves: true, shareCurvesHr: true })!;
+    expect(own).toMatchObject({ avgHr: 141, hrZones: [300, 1200, 1500, 500, 100], hrShared: false });
+    expect(rideDetail(r, [r], { shareHr: true })!).toMatchObject({ hrZones: [300, 1200, 1500, 500, 100], hrShared: true });
+    for (const p of [{ shareHr: false }, { shareHr: false, shareCurves: false, shareCurvesHr: true }]) expect(JSON.stringify(rideDetail(r, [r], p))).not.toMatch(/hr/i);
   });
 
   it("Simulator und Demo nie; Outdoor mit geschätzter Leistung markiert; Importe mit App-Name", () => {

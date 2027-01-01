@@ -9,9 +9,11 @@ import type { UserProfile } from "./profile";
  * Tagessummen je Indoor/Outdoor plus Level und die im Profil gewaehlten Einheiten.
  * Die Zeitraeume (Gesamt / 90 / 7 Tage) rechnet die Web-Ansicht zum jeweiligen Tag – so bleiben sie aktuell,
  * auch wenn die App ein paar Tage nicht laeuft. Dazu Bestwerte (Watt, Datum, Fahrt-ID). Dazu die naechsten Einheiten des Trainingsplans
- * (planDigest.ts). Kein Gewicht, keine W/kg, keine HF, kein GPS.
+ * (planDigest.ts). Zeit je HF-Zone nur mit Freigabe und nur fuer die Wochen, die die Web-Ansicht zeigt. Kein Gewicht, keine W/kg, kein GPS.
  */
-export const STATS_VERSION = 4;
+export const STATS_VERSION = 5;
+/** HF-Zonen nur fuer so viele Tage zurueck (die Wochenkarte blaettert 52 Wochen zurueck) */
+export const STATS_HR_DAYS = 53 * 7;
 /** Hoechstens so viele Tage (≈ 15 Jahre mit Fahrten) */
 export const STATS_MAX_DAYS = 5500;
 
@@ -33,6 +35,8 @@ export interface StatsDay {
   tss?: number;
   /** Sekunden je Leistungszone Z1–Z7 (ab v2, nur wenn Leistungsdaten vorliegen) */
   z?: number[];
+  /** Sekunden je HF-Zone Z1–Z5 (ab v5, nur mit HF-Freigabe) */
+  hz?: number[];
 }
 export interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 export interface StatsMountain { name: string; heightM: number; icon: string }
@@ -59,7 +63,7 @@ const unit = (u: FunUnit): StatsUnit => ({ singular: u.singular, plural: u.plura
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Level wie in der App (alle Fahrten); Tagessummen nur aus echten Fahrten (keine Demo-/Simulator-Fahrten). */
-export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain" | "weeklyGoal">, now = Date.now(), plan: PlanDigest | null = null): PersonalStats {
+export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "funUnit" | "funUnit2" | "mountain" | "weeklyGoal">, now = Date.now(), plan: PlanDigest | null = null, o: { hr?: boolean } = {}): PersonalStats {
   const lvl = levelFor(totals(rides).drops);
   const map = new Map<string, StatsDay>();
   for (const r of rides) {
@@ -71,11 +75,14 @@ export function personalStats(rides: RideRecord[], profile: Pick<UserProfile, "f
     d.tss! += r.summary.tss ?? 0;
     const zs = r.summary.powerZoneSec;
     if (zs?.some((v) => v > 0)) { d.z ??= [0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i < 7; i++) d.z[i]! += zs[i] ?? 0; }
+    const hs = r.summary.hrZoneSec;
+    if (o.hr && r.startedAt >= now - STATS_HR_DAYS * 86_400_000 && hs?.some((v) => v > 0)) { d.hz ??= [0, 0, 0, 0, 0]; for (let i = 0; i < 5; i++) d.hz[i]! += hs[i] ?? 0; }
     map.set(key, d);
   }
   const days = [...map.values()].map((d) => ({
     ...d, sec: Math.round(d.sec), km: r1(d.km), hm: Math.round(d.hm), kj: Math.round(d.kj), tss: Math.round(d.tss ?? 0),
     ...(d.z ? { z: d.z.map((v) => Math.round(v)) } : {}),
+    ...(d.hz ? { hz: d.hz.map((v) => Math.round(v)) } : {}),
   }))
     .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.k < b.k ? -1 : 1)).slice(0, STATS_MAX_DAYS);
   const u1 = funUnit(profile.funUnit ?? "brezn"), u2 = funUnit(profile.funUnit2 ?? "phone");

@@ -120,8 +120,10 @@ function parseActivity(b: Record<string, unknown>, clientId: string, now: number
     sharedAt: now,
   };
 }
-/** Intervalle der Leistungskurve (Sekunden) – nur diese werden angenommen */
-export const DETAIL_WINDOWS = [5, 30, 60, 300, 600, 1200, 1800, 3600];
+/** Intervalle der Leistungskurve (Sekunden) – nur diese werden angenommen: 5 s bis 90 min, dann 120 min bis 12 h in 30-min-Schritten (wie core/ride.ts) */
+export const DETAIL_WINDOWS = [5, 15, 30, 60, 300, 600, 1200, 1800, 3600, 5400, ...Array.from({ length: 21 }, (_, i) => 7200 + i * 1800)];
+/** HF einer fremden Fahrt zeigen? Nur mit Freigabe fuer Verbundene. Aeltere Apps schicken HF (ohne hrZones/hrShared) nur mit dieser Freigabe. */
+const hrVisible = (d: RideDetail) => d.hrShared ?? d.hrZones === undefined;
 /** Hoechstens so viele Fahrt-Details je Anfrage */
 export const MAX_DETAILS_PER_REQUEST = 25;
 const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -154,6 +156,8 @@ function parseDetail(v: unknown, now: number): RideDetail {
     ...(v.avgCadence !== undefined ? { avgCadence: num(v.avgCadence, 0, 250, "avgCadence") } : {}),
     ...(v.avgHr !== undefined ? { avgHr: num(v.avgHr, 20, 250, "avgHr") } : {}),
     ...(v.maxHr !== undefined ? { maxHr: num(v.maxHr, 20, 250, "maxHr") } : {}),
+    ...(v.hrZones !== undefined ? { hrZones: zoneList(v.hrZones, "hrZones", 5) } : {}),
+    ...(v.hrShared !== undefined ? { hrShared: v.hrShared === true } : {}),
     ...(v.powerEstimated === true ? { powerEstimated: true } : {}),
     zones, efforts, updatedAt: now,
   };
@@ -224,7 +228,8 @@ function parseStats(b: Record<string, unknown>, t: number): PersonalStats {
     return { d: x.d, k: x.k, n: Math.round(num(x.n, 0, 500, `days[${i}].n`)!), sec: Math.round(num(x.sec, 0, 86_400 * 3, `days[${i}].sec`)!),
       km: num(x.km, 0, 5000, `days[${i}].km`)!, hm: Math.round(num(x.hm, 0, 50_000, `days[${i}].hm`)!), kj: Math.round(num(x.kj, 0, 200_000, `days[${i}].kj`)!),
       ...(x.tss !== undefined ? { tss: Math.round(num(x.tss, 0, 5000, `days[${i}].tss`)!) } : {}),
-      ...(x.z !== undefined ? { z: zoneList(x.z, `days[${i}].z`) } : {}) };
+      ...(x.z !== undefined ? { z: zoneList(x.z, `days[${i}].z`) } : {}),
+      ...(x.hz !== undefined ? { hz: zoneList(x.hz, `days[${i}].hz`, 5) } : {}) };
   });
   let bests: StatsBests[] | undefined;
   if (b.bests !== undefined) {
@@ -291,9 +296,9 @@ export function parseWorkouts(v: unknown): SharedWorkout[] {
     return { id: w.id, name: text(w.name, 60, `workouts[${i}].name`)!, ...(description ? { description } : {}), ...(collections?.length ? { collections } : {}), steps };
   });
 }
-/** Sekunden je Leistungszone: genau 7 Werte, je hoechstens 3 Tage */
-function zoneList(v: unknown, label: string): number[] {
-  if (!Array.isArray(v) || v.length !== 7) throw new HttpError(400, `${label}: 7 Zonen erwartet`);
+/** Sekunden je Zone: genau 7 (Leistung) bzw. 5 (HF) Werte, je hoechstens 3 Tage */
+function zoneList(v: unknown, label: string, n = 7): number[] {
+  if (!Array.isArray(v) || v.length !== n) throw new HttpError(400, `${label}: ${n} Zonen erwartet`);
   return v.map((x, j) => Math.round(num(x, 0, 86_400 * 3, `${label}[${j}]`)!));
 }
 function parseAchievement(b: Record<string, unknown>, key: string, now: number): AchievementPost {
@@ -489,8 +494,10 @@ export function createCommunityApp(o: AppOptions) {
       const owner = store.memberByPublic(rd[1]!);
       const d = owner ? store.detail(owner, rd[2]!) : null;
       if (!owner || !d || !store.canSeeDetail(me, owner, d.clientId)) throw new HttpError(404, "Keine Details zu dieser Fahrt");
-      const { updatedAt: _u, ...detail } = d;
-      return send(res, 200, { author: author(owner), isMe: owner.communityId === me.communityId, detail });
+      const { updatedAt: _u, hrShared: _s, avgHr, maxHr, hrZones, ...rest } = d;
+      const isMe = owner.communityId === me.communityId;
+      const detail = isMe || hrVisible(d) ? { ...rest, avgHr, maxHr, hrZones } : rest;
+      return send(res, 200, { author: author(owner), isMe, detail });
     }
     // Verlaeufe einer Fahrt: eigene immer (mit HF); fremde nur wie die Details UND vom Fahrer fuer Verbundene freigegeben, HF nur mit eigener Freigabe
     const rc = /^\/web\/api\/rides\/([A-Za-z0-9_-]{6,30})\/([A-Za-z0-9-]{8,64})\/curves$/.exec(p);

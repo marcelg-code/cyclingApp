@@ -49,7 +49,7 @@ Standard: **nichts**. Schalter in Profil → Einstellungen → Community:
 |---|---|
 | Fahrten teilen | Datum, Name, Kategorie, Dauer, km, Hm, Ø W, NP, TSS, Tropfen, Indoor/Outdoor/Import – automatisch für neue Fahrten (bis 14 Tage zurück), ältere einzeln im Fahrt-Detail („In Community teilen“) |
 | Erfolge teilen | neue Bestwerte, Level-Aufstieg, Wochenziel, Meilensteine – nur frische (max. 7 Tage alt), kein Nachfluten nach einem Import |
-| Herzfrequenz | Ø HF – Gesundheitsdaten, nur auf Wunsch |
+| Herzfrequenz | Ø HF, in den Fahrt-Details auch Max-HF und Zeit je HF-Zone – Gesundheitsdaten, nur auf Wunsch |
 | W/kg | nur auf Wunsch (zusammen mit Watt wäre das Gewicht berechenbar) |
 | Importierte Fahrten | Zwift u. a. – sonst nur RideApp- und Outdoor-Fahrten |
 
@@ -114,10 +114,15 @@ Plan beendet = beim nächsten Abgleich entfernt.
 
 **Fahrt-Details und Statistik (Reiter „Ich“)** – nur wenn du in RideApp unter Profil → Einstellungen → Community **„Fahrt-Details und Statistik am Handy“**
 einschaltest (Standard: aus). Dann lädt RideApp zu jeder echten Fahrt der letzten 12 Monate eine Detail-Zusammenfassung hoch:
-- **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit dem HF-Häkchen
-- **Leistung vs. 90-Tage-Best:** deine beste Leistung über 5 s, 30 s, 1, 5, 10, 20, 30 und 60 min im Vergleich zur Bestleistung
+- **Key Facts:** Dauer, km, Hm, Ø Tempo, Ø/NP/Max Watt, IF, TSS, Arbeit (kJ), Ø Trittfrequenz; Ø/Max HF nur mit HF-Freigabe (siehe unten)
+- **Leistung vs. 90-Tage-Best:** deine beste Leistung über dieselben Dauern wie im Tagebuch (5, 15, 30 s, 1, 5, 10, 20, 30, 60,
+  90 min, bei längeren Fahrten 120, 150, 180 … min) im Vergleich zur Bestleistung
   der 90 Tage davor (wie in RideApp: gemessene Leistung), mit ⭐ für neue Bestwerte
 - **Zeit in Leistungszonen** Z1–Z7
+- **Zeit in HF-Zonen** Z1–Z5, nur mit HF-Freigabe: Für dich reicht „Herzfrequenz-Verlauf mit hochladen“; **Verbundene** sehen
+  Ø/Max HF und HF-Zonen nur mit „Herzfrequenz mitteilen“ (legt der lokale Dienst fest, der Server prüft es beim Anzeigen)
+
+![Alle Dauern, HF-Zonen je Fahrt und je Woche am Handy](images/community-web-hr.jpg)
 
 Sichtbar für **dich** – und für **verbundene** Mitglieder (gegenseitig gefolgt) nur bei Fahrten, die du ohnehin in der Community
 teilst („Details ›“ im Feed). Alle anderen bekommen „nicht gefunden“. Nie dabei: Gewicht, W/kg, FTP, GPS, Rohdaten, Simulator-
@@ -140,7 +145,8 @@ Abschalten des HF-Verlaufs (RideApp lädt sie dann ohne HF neu), das Löschen de
 **Meine Statistik** (im Reiter „Home“, nur für dich): Level mit Fortschritt zum nächsten, und für **Gesamt / 90 Tage / 7 Tage**
 je **Gesamt, Indoor, Outdoor**: Fahrten, Fahrzeit, Kilometer, Höhenmeter, deine Spaß-Einheiten (z. B. 🥨 Brezn) und wie oft du
 deinen Berg (z. B. Mont Blanc) hochgefahren bist – so wie im Profil eingestellt. Dafür lädt RideApp Tagessummen hoch (Datum,
-Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS und Sekunden je Leistungszone – keine einzelnen Fahrten, keine HF, kein Gewicht)
+Indoor/Outdoor, Anzahl, Sekunden, km, Hm, kJ, TSS und Sekunden je Leistungszone – keine einzelnen Fahrten, kein Gewicht; mit HF-Freigabe
+für die letzten 53 Wochen auch Sekunden je HF-Zone, auf Home in der Wochenkarte)
 sowie dein Wochenziel und deine **Bestwerte** (je Dauer Watt, Datum und Fahrt, Allzeit und 90 Tage; ohne W/kg, weil sich daraus das
 Gewicht ablesen ließe). Nur du siehst sie, auf Home in der Karte „Bestwerte“ (ab RideApp 1.14.0); importierte Indoor-Fahrten zählen als Indoor. TSS und Zonen pro Tag (ab RideApp 1.3.0) braucht die Wochen- und
 Fitness-Karte; ältere Versionen zeigen dort einen Hinweis. Ausschalten löscht auch die Statistik auf dem Server.

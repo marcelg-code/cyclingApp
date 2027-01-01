@@ -359,10 +359,13 @@ Läuft ein **Trainingsplan**, steht die nächste Einheit ganz oben, mit „Danac
 
 Danach folgt **Meine Statistik** (Level, Fahrzeit, km, Hm,
 Brezn und Berg – Gesamt/Indoor/Outdoor für Gesamt, 90 Tage oder 7 Tage), darunter deine Fahrten der letzten 12 Monate, je Fahrt die
-Key Facts, die beste Leistung von 5 s bis 60 min im Vergleich zum Bestwert der 90 Tage davor (⭐ = neuer Bestwert) und die Zeit
-in den Leistungszonen. Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst. Aktualisieren: nach unten ziehen.
+Key Facts, die beste Leistung je Dauer wie im Tagebuch (5 s bis 90 min, bei längeren Fahrten 120, 150, 180 … min) im Vergleich zum
+Bestwert der 90 Tage davor (⭐ = neuer Bestwert) und die Zeit in den Leistungs- und HF-Zonen (HF nur mit deiner Freigabe;
+die Wochenkarte auf Home zeigt die HF-Zonen der Woche). Verbundene Mitglieder sehen die Details nur zu Fahrten, die du teilst. Aktualisieren: nach unten ziehen.
 
 ![Fahrt-Details am Handy](images/community-web-details.jpg)
+
+![Alle Dauern, HF-Zonen je Fahrt und je Woche](images/community-web-hr.jpg)
 
 Mit dem zusätzlichen Häkchen **„Verläufe am Handy“** zeigt jede eigene Fahrt ihre **Verläufe** – Leistung, Herzfrequenz (nur mit
 dem eigenen Häkchen „Herzfrequenz-Verlauf mit hochladen“) und Trittfrequenz untereinander mit gemeinsamer Zeitachse. Antippen zeigt

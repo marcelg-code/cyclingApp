@@ -1,4 +1,4 @@
-import { WORKOUT_LIBRARY, isValidPlan, planDigest, DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
+import { hrForOwnPhone, WORKOUT_LIBRARY, isValidPlan, planDigest, DETAIL_MAX_AGE_MS, achievementTimeline, sanitizeWorkouts, shareableWorkouts, packCurves, levelFor, personalStats, rideDetail, shareableAchievement, shareableActivity, shareableAvatar, totals, type AvatarProgress, type RideDetail, type RideRecord, type UserProfile } from "@rideapp/core";
 import { db, getStreams, type StoredAchievement } from "../db";
 import { desktopApi, isDesktop, type CommunityStatus } from "../desktop/api";
 
@@ -155,7 +155,7 @@ export const forgetStatsUpload = () => { try { localStorage.removeItem(STATS_SIG
 export async function syncStats(rides: RideRecord[], profile: UserProfile, st: CommunityStatus): Promise<boolean> {
   if (!st.joined || !st.settings.shareDetails) return false;
   const now = Date.now();
-  const s = personalStats(rides, profile, now, isValidPlan(profile.plan) ? planDigest(profile.plan, rides, WORKOUT_LIBRARY, now) : null);
+  const s = personalStats(rides, profile, now, isValidPlan(profile.plan) ? planDigest(profile.plan, rides, WORKOUT_LIBRARY, now) : null, { hr: hrForOwnPhone(st.settings) });
   const sig = detailSig(s);
   let last: { sig?: string; url?: string; at?: number } = {};
   try { last = JSON.parse(localStorage.getItem(STATS_SIG_KEY) ?? "{}"); } catch { /* neu */ }

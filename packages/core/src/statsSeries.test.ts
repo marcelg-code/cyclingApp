@@ -72,11 +72,24 @@ describe("Wochenuebersicht", () => {
   });
 });
 
+describe("HF-Zonen je Woche", () => {
+  const withHr = (id: string, t: number, hz: number[]) => { const r = ride(id, t, 50, [600, 600, 600, 0, 0, 0, 0]); r.summary.hrZoneSec = hz; return r; };
+  const now = at(2026, 12, 25);
+  const rides = [withHr("a", at(2026, 12, 21), [100, 200.4, 300, 0, 0]), withHr("b", at(2026, 12, 23), [0, 100, 0, 50, 10]), withHr("uralt", at(2025, 11, 1), [9, 9, 9, 9, 9])];
+  it("nur mit Freigabe, nur die letzten 53 Wochen, Summe der Woche", () => {
+    expect(JSON.stringify(personalStats(rides, {}, now))).not.toContain('"hz"');
+    const { days } = personalStats(rides, {}, now, null, { hr: true });
+    expect(days.filter((d) => d.hz).map((d) => d.d)).toEqual(["2026-12-23", "2026-12-21"]);
+    expect(weekSummary(days, "2026-12-25").hz).toEqual([100, 300, 300, 50, 10]);
+    expect(weekSummary(days, "2026-12-25", -1).hz).toEqual([0, 0, 0, 0, 0]);
+  });
+});
+
 describe("Statistik v2", () => {
   it("Tages-TSS und Zonen, Wochenziel aus dem Profil", () => {
     const s = personalStats([ride("a", at(2026, 12, 21), 50.4, [10.4, 20, 30, 0, 0, 0, 0]), ride("o", at(2026, 12, 21, 18), 20, undefined, "outdoor")],
       { weeklyGoal: { metric: "hours", value: 5 } });
-    expect(s.v).toBe(4);
+    expect(s.v).toBe(5);
     expect(s.goal).toEqual({ metric: "hours", value: 5 });
     expect(s.days.find((d) => d.k === "i")).toMatchObject({ tss: 50, z: [10, 20, 30, 0, 0, 0, 0] });
     expect(s.days.find((d) => d.k === "o")).toMatchObject({ tss: 20 });

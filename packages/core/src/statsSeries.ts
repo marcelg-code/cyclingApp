@@ -40,17 +40,18 @@ export function pmcFromDays(days: StatsDay[], n: number, end: string): DayPmc[] 
 }
 
 export interface WeekDay { d: string; sec: number; tss: number; km: number; z: number[]; future: boolean }
-export interface WeekSummary { from: string; days: WeekDay[]; sec: number; tss: number; km: number; z: number[] }
+export interface WeekSummary { from: string; days: WeekDay[]; sec: number; tss: number; km: number; z: number[]; /** Sekunden je HF-Zone der Woche (alles 0 = keine HF) */ hz: number[] }
 
 const zero7 = () => [0, 0, 0, 0, 0, 0, 0];
 
-/** Woche (Mo–So) um `today`: Zeit, TSS, km und Zeit je Leistungszone pro Tag und gesamt. */
+/** Woche (Mo–So) um `today`: Zeit, TSS, km und Zeit je Leistungszone pro Tag und gesamt, dazu Zeit je HF-Zone. */
 export function weekSummary(days: StatsDay[], today: string, weekOffset = 0): WeekSummary {
   const from = addDays(mondayOf(today), weekOffset * 7);
   const list: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(from, i);
     return { d, sec: 0, tss: 0, km: 0, z: zero7(), future: d > today };
   });
+  const hz = [0, 0, 0, 0, 0];
   const idx = new Map(list.map((w, i) => [w.d, i]));
   for (const s of days) {
     const i = idx.get(s.d);
@@ -58,8 +59,9 @@ export function weekSummary(days: StatsDay[], today: string, weekOffset = 0): We
     const w = list[i]!;
     w.sec += s.sec; w.tss += s.tss ?? 0; w.km += s.km;
     s.z?.forEach((v, j) => { if (j < 7) w.z[j]! += v; });
+    s.hz?.forEach((v, j) => { if (j < 5) hz[j]! += v; });
   }
-  const sum: WeekSummary = { from, days: list, sec: 0, tss: 0, km: 0, z: zero7() };
+  const sum: WeekSummary = { from, days: list, sec: 0, tss: 0, km: 0, z: zero7(), hz };
   for (const w of list) { sum.sec += w.sec; sum.tss += w.tss; sum.km += w.km; w.z.forEach((v, j) => (sum.z[j]! += v)); }
   sum.km = Math.round(sum.km * 10) / 10;
   return sum;

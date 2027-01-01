@@ -1,6 +1,7 @@
 import { isRealRide, type RideRecord } from "./aggregate";
 import { bestEffortsInRange } from "./bests";
 import type { Achievement } from "./achievements";
+import { EFFORT_WINDOWS, longEffortWindows } from "./ride";
 
 /**
  * Community: Was darf eine geteilte Fahrt bzw. ein geteilter Erfolg enthalten? (reine Funktionen, ohne IO)
@@ -75,13 +76,17 @@ export function shareableAchievement(a: Achievement, now = Date.now()): SharedAc
  * Details einer Fahrt fuer die Web-Ansicht: Kennzahlen, Zeit je Leistungszone und Bestleistung je Intervall im Vergleich
  * zur Bestleistung der 90 Tage davor (zum Fahrtdatum, ohne die Fahrt selbst; Bestwerte zaehlen nur Indoor-Fahrten).
  * Sichtbar nur fuer dich selbst – bei in der Community geteilten Fahrten auch fuer verbundene Mitglieder (Server).
- * Nie: Gewicht, W/kg, FTP, GPS, Rohdaten. HF nur mit Freigabe. Simulator/Demo nie.
+ * Nie: Gewicht, W/kg, FTP, GPS, Rohdaten. HF (Ø, Max, Zeit je HF-Zone) nur mit Freigabe. Simulator/Demo nie.
  */
-export const DETAIL_WINDOWS = [5, 30, 60, 300, 600, 1200, 1800, 3600] as const;
+/** Dieselben Dauern wie im Tagebuch: 5 s bis 90 min, dazu 120, 150, 180 … min, wenn die Fahrt so lang war */
+export const detailWindows = (durationSec: number): number[] => [...EFFORT_WINDOWS, ...longEffortWindows(durationSec)];
+/** HF fuers eigene Handy: mit „Herzfrequenz mitteilen“ oder mit freigegebenem HF-Verlauf (daraus ergeben sich die Werte ohnehin) */
+export const hrForOwnPhone = (p: HrPrefs) => p.shareHr || (!!p.shareCurves && !!p.shareCurvesHr);
+export interface HrPrefs { shareHr: boolean; shareCurves?: boolean; shareCurvesHr?: boolean }
 /** Fahrten der letzten 12 Monate werden hochgeladen */
 export const DETAIL_MAX_AGE_MS = 365 * 86_400_000;
 /** Version des Formats – steigt sie, werden die Details neu hochgeladen */
-export const DETAIL_VERSION = 1;
+export const DETAIL_VERSION = 2;
 const DETAIL_LOOKBACK_MS = 90 * 86_400_000;
 
 export interface RideEffort { sec: number; watts: number | null; best90: number | null }
@@ -90,6 +95,10 @@ export interface RideDetail {
   durationSec: number; distanceKm: number; gainM: number; workKj: number;
   avgPower: number; maxPower: number; np: number; if: number; tss: number; avgSpeed: number;
   avgCadence?: number; avgHr?: number; maxHr?: number;
+  /** Sekunden je HF-Zone (Z1 … Z5) */
+  hrZones?: number[];
+  /** HF auch fuer Verbundene (nur mit „Herzfrequenz mitteilen“); nur gesetzt, wenn HF dabei ist */
+  hrShared?: boolean;
   /** Outdoor ohne Leistungsmesser: Leistung aus dem Physikmodell geschaetzt */
   powerEstimated?: boolean;
   /** Sekunden je Leistungszone (Z1 … Z7) */
@@ -98,10 +107,11 @@ export interface RideDetail {
   v: number;
 }
 
-export function rideDetail(r: RideRecord, rides: RideRecord[], p: Pick<CommunityPrefs, "shareHr">): RideDetail | null {
+export function rideDetail(r: RideRecord, rides: RideRecord[], p: HrPrefs): RideDetail | null {
   if (!isRealRide(r)) return null;
   const s = r.summary;
-  const prior = bestEffortsInRange(rides.filter((x) => x.id !== r.id), r.startedAt - DETAIL_LOOKBACK_MS, r.startedAt, DETAIL_WINDOWS);
+  const windows = detailWindows(s.durationSec);
+  const prior = bestEffortsInRange(rides.filter((x) => x.id !== r.id), r.startedAt - DETAIL_LOOKBACK_MS, r.startedAt, windows);
   const w = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? null : Math.round(v));
   const d: RideDetail = {
     clientId: r.id, startedAt: r.startedAt, name: r.name.slice(0, 80), category: r.category,
@@ -111,12 +121,16 @@ export function rideDetail(r: RideRecord, rides: RideRecord[], p: Pick<Community
     avgPower: Math.round(s.avgPower), maxPower: Math.round(s.maxPower ?? 0), np: Math.round(s.np),
     if: Math.round((s.intensityFactor ?? 0) * 100) / 100, tss: Math.round(s.tss), avgSpeed: r1(s.avgSpeed ?? 0),
     zones: Array.from({ length: 7 }, (_, i) => Math.round(s.powerZoneSec?.[i] ?? 0)),
-    efforts: DETAIL_WINDOWS.map((sec) => ({ sec, watts: w(s.bestEfforts?.[sec]), best90: w(prior[sec]?.watts) })),
+    efforts: windows.map((sec) => ({ sec, watts: w(s.bestEfforts?.[sec]), best90: w(prior[sec]?.watts) })),
     v: DETAIL_VERSION,
   };
   if (s.avgCadence) d.avgCadence = Math.round(s.avgCadence);
-  if (p.shareHr && s.avgHr) d.avgHr = Math.round(s.avgHr);
-  if (p.shareHr && s.maxHr) d.maxHr = Math.round(s.maxHr);
+  if (hrForOwnPhone(p) && s.avgHr) {
+    d.avgHr = Math.round(s.avgHr);
+    if (s.maxHr) d.maxHr = Math.round(s.maxHr);
+    if (s.hrZoneSec?.some((v) => v > 0)) d.hrZones = Array.from({ length: 5 }, (_, i) => Math.round(s.hrZoneSec[i] ?? 0));
+    d.hrShared = p.shareHr;
+  }
   if ((r as { outdoor?: { powerEstimated?: boolean } }).outdoor?.powerEstimated) d.powerEstimated = true;
   return d;
 }

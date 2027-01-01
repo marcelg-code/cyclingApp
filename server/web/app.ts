@@ -32,7 +32,7 @@ interface Dashboard {
 }
 interface Effort { sec: number; watts: number | null; best90: number | null }
 interface RideDetail extends Omit<Activity, "drops" | "wkg"> {
-  workKj: number; maxPower: number; if: number; avgSpeed: number; avgCadence?: number; maxHr?: number; powerEstimated?: boolean; zones: number[]; efforts: Effort[];
+  workKj: number; maxPower: number; if: number; avgSpeed: number; avgCadence?: number; maxHr?: number; hrZones?: number[]; powerEstimated?: boolean; zones: number[]; efforts: Effort[];
 }
 interface MyRide { clientId: string; startedAt: number; name: string; category: string; kind: Activity["kind"]; app?: string; durationSec: number; distanceKm: number;
   gainM: number; avgPower: number; np: number; tss: number; if?: number; zones?: number[]; shared: boolean; prs: number }
@@ -662,7 +662,8 @@ function weekCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
       cols,
       ...(dayList ? [dayList] : []),
       ...(legend.childElementCount ? [legend] : []),
-      ...(byDay.size && w.sec > 0 && !state.weekDay ? [h("p", { class: "muted small hint" }, "Tippe auf einen Tag, um die Fahrt zu öffnen.")] : []));
+      ...(byDay.size && w.sec > 0 && !state.weekDay ? [h("p", { class: "muted small hint" }, "Tippe auf einen Tag, um die Fahrt zu öffnen.")] : []),
+      ...(w.hz.some((v) => v > 0) ? [h("div", { class: "week-hr" }, h("h3", {}, "Herzfrequenz-Zonen", infoLink("hr-zones", "HF-Zonen")), ...zoneDist(w.hz, HR_ZONES, "h"))] : []));
   };
   draw();
   return box;
@@ -762,7 +763,7 @@ function bestsCard(s: Stats, me: Author, rides: MyRide[]): HTMLElement {
 }
 
 // ---------- Persoenliche Statistik ----------
-interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[] }
+interface StatsDay { d: string; k: "i" | "o"; n: number; sec: number; km: number; hm: number; kj: number; tss?: number; z?: number[]; hz?: number[] }
 interface StatsUnit { singular: string; plural: string; icon: string; basis: "kcal" | "kwh"; per: number }
 interface StatsBest { w: number; d: string; r: string; o?: true }
 interface Stats { plan?: PlanDigest; bests?: { sec: number; all: StatsBest; recent: StatsBest[] }[]; level: number; title: string; drops: number; progress: number; toNext: number; fun: StatsUnit[]; mountain: { name: string; heightM: number; icon: string }; days: StatsDay[]; goal?: { metric: "hours" | "km" | "tss"; value: number }; updatedAt: number }
@@ -915,6 +916,17 @@ async function refresh() {
 
 const effortLabel = (sec: number) => (sec < 60 ? `${sec} s` : `${sec / 60} min`);
 const ZONES = ["Z1 Erholung", "Z2 Grundlage", "Z3 Tempo", "Z4 Schwelle", "Z5 VO2max", "Z6 Anaerob", "Z7 Neuromuskulär"];
+const HR_ZONES = ["Z1 Sehr leicht", "Z2 Leicht", "Z3 Moderat", "Z4 Hart", "Z5 Maximal"];
+/** Verteilung als Balken und Liste (Leistung z1–z7, Herzfrequenz h1–h5) */
+function zoneDist(sec: number[], names: string[], cls: "z" | "h"): HTMLElement[] {
+  const total = sec.reduce((a, b) => a + b, 0) || 1;
+  const stack = h("div", { class: "zone-stack", "aria-hidden": "true" }, ...sec.map((z, i) => {
+    const seg = h("span", { class: `z ${cls}${i + 1}` });
+    seg.style.width = `${(z / total) * 100}%`;
+    return seg;
+  }));
+  return [stack, h("ul", { class: "zones" }, ...sec.map((z, i) => z > 0 ? h("li", {}, h("span", { class: `dot ${cls}${i + 1}` }), h("span", { class: "grow" }, names[i]!), h("span", { class: "muted small" }, z < 60 ? `${Math.round(z)} s` : dur(z)), h("b", {}, `${num((z / total) * 100)} %`)) : null))];
+}
 
 async function detailView() {
   const ref = state.detail!;
@@ -955,14 +967,6 @@ async function detailView() {
     }));
   const prs = efforts.filter((e) => e.best90 != null && e.watts! > e.best90).length;
 
-  const total = d.zones.reduce((a, b) => a + b, 0) || 1;
-  const stack = h("div", { class: "zone-stack", "aria-hidden": "true" }, ...d.zones.map((z, i) => {
-    const seg = h("span", { class: `z z${i + 1}` });
-    seg.style.width = `${(z / total) * 100}%`;
-    return seg;
-  }));
-  const zoneList = h("ul", { class: "zones" }, ...d.zones.map((z, i) => z > 0 ? h("li", {}, h("span", { class: `dot z${i + 1}` }), h("span", { class: "grow" }, ZONES[i]!), h("span", { class: "muted small" }, z < 60 ? `${Math.round(z)} s` : dur(z)), h("b", {}, `${num((z / total) * 100)} %`)) : null));
-
   const head = h("div", { class: "detail-head" },
     r.isMe ? null : h("div", { class: "who" }, avatarEl(r.author, 32), h("b", {}, r.author.displayName)),
     h("h2", {}, d.name),
@@ -977,7 +981,9 @@ async function detailView() {
       h("div", { class: "head" }, h("h3", {}, "Leistung vs. 90-Tage-Best"), prs ? h("span", { class: "chip pr" }, `⭐ ${prs} neu`) : null),
       h("p", { class: "muted small" }, "Beste Leistung dieser Fahrt je Intervall im Vergleich zur Bestleistung der 90 Tage davor (Indoor, dazu Outdoor mit Leistungsmesser)."),
       curve) : null,
-    total > 1 ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen"), stack, zoneList) : null));
+    d.zones.some((z) => z > 0) ? h("div", { class: "card" }, h("h3", {}, "Zeit in Leistungszonen", infoLink("power-zones", "Leistungszonen")), ...zoneDist(d.zones, ZONES, "z")) : null,
+    d.hrZones?.some((z) => z > 0) ? h("div", { class: "card hr-zones" }, h("h3", {}, "Zeit in HF-Zonen", infoLink("hr-zones", "HF-Zonen")), ...zoneDist(d.hrZones, HR_ZONES, "h"))
+      : r.isMe && !d.avgHr ? h("p", { class: "muted small" }, "Keine HF-Zonen: Die Fahrt hat keine Herzfrequenz, oder die Freigabe fehlt (RideApp am Rechner: Einstellungen → Community → „Herzfrequenz-Verlauf mit hochladen“).") : null));
 }
 
 // ---------- Verlaeufe einer Fahrt (Leistung, HF, Trittfrequenz) und FIT-Download ----------

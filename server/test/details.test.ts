@@ -89,6 +89,20 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
     expect(feedB.body.items.find((i: { activity?: { clientId: string } }) => i.activity?.clientId === "ride-shrd-0002").details).toBe(true);
     const feedC = await call("/web/api/feed", { cookie: cc });
     expect(feedC.body.items.find((i: { activity?: { clientId: string } }) => i.activity?.clientId === "ride-shrd-0002").details).toBeUndefined();
+    // HF: eigene immer, fuer Verbundene nur mit Freigabe; aeltere Apps (ohne Kennzeichen) schicken HF nur mit Freigabe
+    const see = async (o: Record<string, unknown>) => {
+      await put(a.token, [detail("ride-shrd-0002", now - DAY, { avgHr: 142, maxHr: 170, ...o })]);
+      const get = async (cookie: string) => (await call(`/web/api/rides/${a.publicId}/ride-shrd-0002`, { cookie })).body.detail;
+      return { own: await get(ca), other: await get(cb) };
+    };
+    const hz = [300, 1200, 1500, 500, 100];
+    for (const o of [{ hrZones: hz, hrShared: false }, { hrZones: hz }]) {
+      const r = await see(o);
+      expect(r.own).toMatchObject({ avgHr: 142, hrZones: hz });
+      expect(JSON.stringify(r.other)).not.toMatch(/hr(Zones|Shared)|avgHr|maxHr/i);
+    }
+    expect((await see({ hrZones: hz, hrShared: true })).other).toMatchObject({ avgHr: 142, hrZones: hz });
+    expect((await see({})).other).toMatchObject({ avgHr: 142 });
     // Web-Zugang bleibt nur lesend
     expect((await call("/web/api/rides", { method: "DELETE", cookie: ca })).status).toBe(405);
   });
@@ -104,6 +118,8 @@ describe("Fahrt-Details (privat, für Verbundene bei geteilten Fahrten)", () => 
       detail("ride-bad-0002", now, { efforts: [{ sec: 7, watts: 100, best90: null }] }),
       detail("ride-bad-0003", now, { efforts: [{ sec: 60, watts: 100, best90: null }, { sec: 60, watts: 90, best90: null }] }),
       detail("ride-bad-0004", now, { avgPower: -1 }),
+      detail("ride-bad-0006", now, { hrZones: [1, 2, 3, 4, 5, 6, 7] }),
+      detail("ride-bad-0007", now, { efforts: [{ sec: 7300, watts: 100, best90: null }] }),
       detail("../../etc", now),
       detail("ride-bad-0005", now + 3 * DAY),
     ]) expect((await put(a.token, [bad])).status).toBe(400);

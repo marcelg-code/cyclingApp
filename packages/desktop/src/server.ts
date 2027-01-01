@@ -839,7 +839,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     // ---- Persoenliche Statistik fuer die Web-Ansicht (nur fuer das Mitglied selbst) ----
     if (path === "/api/community/stats" && m === "PUT") {
       if (!settings.community.shareDetails) throw new HttpError(409, "Fahrt-Details am Handy sind ausgeschaltet");
-      return send(res, 200, await api("/v1/stats", { method: "PUT", body: filterStats(await readJson(req)) }));
+      return send(res, 200, await api("/v1/stats", { method: "PUT", body: filterStats(await readJson(req), settings.community) }));
     }
     // ---- Fahrt-Details fuer die Web-Ansicht (privat; geteilte auch fuer Verbundene) ----
     if (path === "/api/community/details" && m === "PUT") {

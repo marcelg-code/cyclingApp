@@ -32,6 +32,11 @@ const PLAN = {
   0: ["recovery", "Locker rollen", 2700, 0.52, [2100, 600, 0, 0, 0, 0, 0]],
 };
 const now = Date.now(); const DAY = 86400000;
+// Bestleistung je Dauer wie im Tagebuch (bis 90 min, ab 120 min in 30-min-Schritten), nur so lang wie die Fahrt
+const CURVE = [[5, 640, 655], [15, 545, 560], [30, 455, 470], [60, 380, 400], [300, 290, 285], [600, 262, 268], [1200, 244, 250], [1800, 236, 238], [3600, 214, 221], [5400, 203, 205], [7200, 196, 192], [9000, 188, 187], [10800, 181, null]];
+const effortsOf = (sec, IF) => CURVE.filter(([s]) => s <= sec).map(([s, w, b]) => ({ sec: s, watts: s < 600 ? w : Math.round(w * Math.min(1, IF + 0.14)), best90: b }));
+// HF-Verteilung passend zur Haerte der Fahrt
+const hrOf = (sec, IF) => (IF > 0.8 ? [0.08, 0.22, 0.3, 0.32, 0.08] : IF > 0.6 ? [0.06, 0.52, 0.34, 0.08, 0] : [0.55, 0.42, 0.03, 0, 0]).map((x) => Math.round(x * sec));
 const rides = [];
 for (let b = 150; b >= 0; b--) {
   const d = new Date(now - b * DAY); d.setHours(18, 0, 0, 0);
@@ -43,16 +48,16 @@ for (let b = 150; b >= 0; b--) {
   const tss = Math.round((sec / 3600) * IF * IF * 100);
   rides.push({ clientId: `demo-${String(b).padStart(4, "0")}`, startedAt: d.getTime(), name: outdoor ? "Runde ums Seenland" : name, category, kind: outdoor ? "outdoor" : "indoor",
     durationSec: sec, distanceKm: Math.round(sec / 3600 * (outdoor ? 27 : 31) * 10) / 10, gainM: outdoor ? 850 : 120, workKj: Math.round(sec * IF * 250 / 1000), avgPower: Math.round(IF * 235), maxPower: 600,
-    np: Math.round(IF * 250), if: IF, tss, avgSpeed: 30, avgCadence: 88, zones, efforts: [{ sec: 60, watts: 380, best90: 400 }, { sec: 300, watts: 290, best90: 285 }] });
+    np: Math.round(IF * 250), if: IF, tss, avgSpeed: 30, avgCadence: 88, zones, efforts: effortsOf(sec, IF), avgHr: Math.round(92 + IF * 62), maxHr: IF > 0.8 ? 178 : 156, hrZones: hrOf(sec, IF), hrShared: false });
 }
 { const last = rides[rides.length - 1]; const d2 = new Date(last.startedAt); d2.setHours(7, 0, 0, 0);
-  rides.push({ ...last, clientId: "demo-morning", startedAt: d2.getTime(), name: "Frühe Runde", category: "tempo", durationSec: 2400, tss: 38, zones: [300, 900, 1100, 100, 0, 0, 0] }); }
+  rides.push({ ...last, clientId: "demo-morning", startedAt: d2.getTime(), name: "Frühe Runde", category: "tempo", durationSec: 2400, tss: 38, zones: [300, 900, 1100, 100, 0, 0, 0], efforts: effortsOf(2400, 0.8), hrZones: hrOf(2400, 0.7) }); }
 for (let i = 0; i < rides.length; i += 25) { const r = await req("PUT", "/v1/details", { items: rides.slice(i, i + 25) }, alex.token); if (r.status !== 200) console.log("details", r.status, r.error); }
 const byDay = new Map();
 for (const r of rides) {
   const k = `${iso(r.startedAt)}|${r.kind === "outdoor" ? "o" : "i"}`;
-  const x = byDay.get(k) ?? { d: iso(r.startedAt), k: r.kind === "outdoor" ? "o" : "i", n: 0, sec: 0, km: 0, hm: 0, kj: 0, tss: 0, z: [0, 0, 0, 0, 0, 0, 0] };
-  x.n++; x.sec += r.durationSec; x.km += r.distanceKm; x.hm += r.gainM; x.kj += r.workKj; x.tss += r.tss; r.zones.forEach((v, i) => (x.z[i] += v));
+  const x = byDay.get(k) ?? { d: iso(r.startedAt), k: r.kind === "outdoor" ? "o" : "i", n: 0, sec: 0, km: 0, hm: 0, kj: 0, tss: 0, z: [0, 0, 0, 0, 0, 0, 0], hz: [0, 0, 0, 0, 0] };
+  x.n++; x.sec += r.durationSec; x.km += r.distanceKm; x.hm += r.gainM; x.kj += r.workKj; x.tss += r.tss; r.zones.forEach((v, i) => (x.z[i] += v)); r.hrZones.forEach((v, i) => (x.hz[i] += v));
   byDay.set(k, x);
 }
 const days = [...byDay.values()].map((x) => ({ ...x, km: Math.round(x.km * 10) / 10 })).sort((a, b) => (a.d < b.d ? 1 : -1));
@@ -71,10 +76,10 @@ for (let w = 0; w < 5; w++) [wdNow - 2, wdNow, wdNow + 2, wdNow + 3].map((d) => 
   sessions.push({ d: iso(monday + day * DAY), k, n, min, tss, s: day < wdNow ? "done" : "open", p });
 });
 const plan = { name: "FTP steigern", icon: "📈", start: iso(monday - 7 * DAY), upTo: iso(monday + 34 * DAY), focus: ["build", "build", "build", "recovery", "build", "build", "build", "test"], sessions };
-const stats = { v: 4, plan, bests, level: 23, title: "Bergziege", drops: 512340, progress: 0.42, toNext: 18800, fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220 }],
+const stats = { v: 5, plan, bests, level: 23, title: "Bergziege", drops: 512340, progress: 0.42, toNext: 18800, fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220 }],
   mountain: { name: "Zugspitze", heightM: 2962, icon: "⛰️" }, days, goal: { metric: "hours", value: 7 } };
 console.log("PUT stats", (await req("PUT", "/v1/stats", stats, alex.token)).status, "Fahrten", rides.length);
-for (const r of rides.slice(-4)) { const { clientId, efforts, zones, if: _if, workKj, maxPower, avgSpeed, avgCadence, ...a } = r; await req("PUT", `/v1/activities/${clientId}`, { ...a, drops: 900 }, alex.token); }
+for (const r of rides.slice(-4)) { const { clientId, efforts, zones, if: _if, workKj, maxPower, avgSpeed, avgCadence, avgHr, maxHr, hrZones, hrShared, ...a } = r; await req("PUT", `/v1/activities/${clientId}`, { ...a, drops: 900 }, alex.token); }
 // Demo-Verlaeufe (1 Hz) fuer die Fahrten der letzten 3 Wochen: Leistung nach Trainingsart, HF folgt verzoegert, Kadenz, Tempo, Hoehe
 const b64 = (arr, bytes, scale = 1, off = 0) => { const b = Buffer.alloc(arr.length * bytes); arr.forEach((v, i) => { const x = Math.max(0, Math.min(bytes === 1 ? 255 : 65535, Math.round((v + off) * scale))); bytes === 1 ? b.writeUInt8(x, i) : b.writeUInt16LE(x, i * 2); }); return b.toString("base64"); };
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -122,6 +127,7 @@ await page.getByRole("button", { name: "Anmelden" }).click();
 await page.locator(".week-card").waitFor(); await page.waitForTimeout(800);
 await page.locator(".plan-card").waitFor();
 await snap("home");
+await scrollTo(".week-hr"); await snap("weekhr");
 await page.getByText("Danach im Plan").click(); await scrollTo(".plan-card"); await snap("plan");
 await page.getByText("Danach im Plan").click(); await page.getByText("Erinnern lassen").click(); await scrollTo(".np-week"); await snap("reminder");
 { const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Alle \d+ Einheiten/ }).click()]); console.log("Kalender:", dl.suggestedFilename()); }
@@ -169,6 +175,12 @@ await scrollTo(".curves-card"); await snap("curves");
 { const bx = await page.locator(".ride-chart").first().boundingBox();
   await page.locator(".ride-chart").first().dispatchEvent("pointermove", { clientX: bx.x + bx.width * 0.47, clientY: bx.y + 30 }); }
 await snap("curves-touch");
+// Lange Ausfahrt (3 h): alle Dauern bis 180 min und HF-Verteilung
+await page.getByRole("button", { name: "Ich", exact: true }).click(); await page.locator(".my-rides").waitFor();
+await page.locator(".my-rides input").first().fill("Seenland"); await page.waitForTimeout(600);
+await page.locator(".my-ride").first().click(); await page.locator(".detail-head").waitFor(); await page.waitForTimeout(500);
+await scrollTo(".card:has(.curve)"); await snap("efforts");
+await scrollTo(".hr-zones"); await snap("hrzones");
 
 // Collagen: Handy-Bilder nebeneinander
 const comp = await (await browser.newContext({ viewport: { width: 1520, height: 860 }, deviceScaleFactor: 1 })).newPage();
@@ -185,6 +197,7 @@ await collage("community-web-streak", ["streak", "me", "account"]);
 await collage("community-web-plan", ["home", "plan", "reminder"]);
 await collage("community-web-stats", ["stats", "bests", "me"]);
 await collage("community-web-navigation", ["weekday", "swipe", "account"]);
+await collage("community-web-hr", ["efforts", "hrzones", "weekhr"]);
 await collage("community-web-curves", ["vdetail", "curves", "curves-touch"]);
 console.log("Fehler:", JSON.stringify(errs.slice(0, 5)), "Extern:", JSON.stringify(external.slice(0, 3)));
 await browser.close();

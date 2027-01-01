@@ -111,20 +111,30 @@ export const MAX_DETAILS_PER_REQUEST = 25;
 const DETAIL_FIELDS = ["clientId", "startedAt", "name", "category", "kind", "app", "durationSec", "distanceKm", "gainM", "workKj", "avgPower", "maxPower",
   "np", "if", "tss", "avgSpeed", "avgCadence", "powerEstimated", "zones", "efforts"] as const;
 /**
- * Fahrt-Details – zweite Sicherung im Dienst: nur bekannte Felder (kein Gewicht, FTP, W/kg, GPS, Rohdaten), HF nur mit Freigabe.
+ * Fahrt-Details – zweite Sicherung im Dienst: nur bekannte Felder (kein Gewicht, FTP, W/kg, GPS, Rohdaten), HF nur mit Freigabe;
+ * ob Verbundene die HF sehen, legt der Dienst aus den Einstellungen fest (nicht die Seite).
  * Zonen/Intervalle werden auf Zahlen reduziert; den Rest prueft der Server.
  */
+/** HF fuers eigene Handy (wie core/community.ts hrForOwnPhone) */
+const ownHr = (p: CommunityPrefs) => p.shareHr || (p.shareCurves && p.shareCurvesHr);
+/** 10 Standard-Dauern + 120 min bis 12 h in 30-min-Schritten */
+export const MAX_DETAIL_EFFORTS = 31;
 export function filterDetail(b: unknown, p: CommunityPrefs): Record<string, unknown> {
   if (!b || typeof b !== "object" || Array.isArray(b)) throw new CommunityError("Detail ungueltig", 400);
   const o = b as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const k of DETAIL_FIELDS) if (o[k] !== undefined) out[k] = o[k];
   if (Array.isArray(out.zones)) out.zones = out.zones.slice(0, 7).map((z) => (typeof z === "number" ? z : 0));
-  if (Array.isArray(out.efforts)) out.efforts = out.efforts.slice(0, 8).map((e) => {
+  if (Array.isArray(out.efforts)) out.efforts = out.efforts.slice(0, MAX_DETAIL_EFFORTS).map((e) => {
     const x = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
     return { sec: x.sec, watts: x.watts ?? null, best90: x.best90 ?? null };
   });
-  if (p.shareHr) { if (o.avgHr !== undefined) out.avgHr = o.avgHr; if (o.maxHr !== undefined) out.maxHr = o.maxHr; }
+  if (ownHr(p)) {
+    if (o.avgHr !== undefined) out.avgHr = o.avgHr;
+    if (o.maxHr !== undefined) out.maxHr = o.maxHr;
+    if (Array.isArray(o.hrZones)) out.hrZones = o.hrZones.slice(0, 5).map((z) => (typeof z === "number" ? z : 0));
+    if (out.avgHr !== undefined || out.maxHr !== undefined || out.hrZones !== undefined) out.hrShared = p.shareHr;
+  }
   return out;
 }
 
@@ -146,7 +156,7 @@ export function filterCurves(b: Record<string, unknown>, p: CommunityPrefs): Rec
 
 /**
  * Persoenliche Statistik – zweite Sicherung im Dienst: nur Tagessummen (Datum, Indoor/Outdoor, Anzahl, Zeit, km, Hm, kJ,
- * TSS, Zeit je Leistungszone), Level, Einheiten, Wochenziel und Bestwerte (Watt, Datum, Fahrt-ID). Alles andere wird verworfen; Bereiche prueft der Server.
+ * TSS, Zeit je Leistungszone), Level, Einheiten, Wochenziel und Bestwerte (Watt, Datum, Fahrt-ID). Zeit je HF-Zone nur mit HF-Freigabe. Alles andere wird verworfen; Bereiche prueft der Server.
  */
 export const MAX_STATS_DAYS = 5500;
 /** Bestwerte: 10 Standard-Dauern + 120 min bis 12 h in 30-min-Schritten; je Dauer Allzeit + Kandidaten der letzten 90 Tage */
@@ -163,7 +173,7 @@ const filterPlan = (x: unknown) => {
     sessions: (Array.isArray(o.sessions) ? o.sessions : []).slice(0, MAX_PLAN_SESSIONS).map((s) => { const y = rec(s); return { d: y.d, k: y.k, n: y.n, min: y.min, tss: y.tss, s: y.s, p: Array.isArray(y.p) ? y.p.slice(0, 48) : [] }; }),
   };
 };
-export function filterStats(b: Record<string, unknown>): Record<string, unknown> {
+export function filterStats(b: Record<string, unknown>, p: CommunityPrefs): Record<string, unknown> {
   if (!Array.isArray(b.days) || b.days.length > MAX_STATS_DAYS) throw new CommunityError(`days: hoechstens ${MAX_STATS_DAYS} Tage`, 400);
   const days = b.days.map((x) => {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
@@ -171,6 +181,7 @@ export function filterStats(b: Record<string, unknown>): Record<string, unknown>
       d: o.d, k: o.k, n: o.n, sec: o.sec, km: o.km, hm: o.hm, kj: o.kj,
       ...(o.tss !== undefined ? { tss: o.tss } : {}),
       ...(Array.isArray(o.z) ? { z: o.z.slice(0, 7) } : {}),
+      ...(ownHr(p) && Array.isArray(o.hz) ? { hz: o.hz.slice(0, 5) } : {}),
     };
   });
   const g = (b.goal && typeof b.goal === "object" ? b.goal : null) as Record<string, unknown> | null;

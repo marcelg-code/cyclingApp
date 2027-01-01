@@ -83,7 +83,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
 - **Community am Handy** (Web, nur lesen): Start im Reiter **Home** mit **Wochen-Streak**, **Diese Woche** (Fahrzeit vs. Wochenziel, Zeit je Zone,
   Mo–So als Zonen-Säulen, Tag antippen = Fahrt öffnen) und **Fitness & Form** (Verlauf Fitness/Ermüdung, Form-Einordnung); dazu Feed, Woche, Mitglieder und – nach Häkchen –
   im Reiter **Ich** deine **Fahrten** mit Zonen-Balken, Suche, Filter (Art, Trainingsart, Dauer, Belastung) und Sortierung, **Fahrt-Details** (Key Facts,
-  Leistung 5 s–60 min vs. 90-Tage-Best, Zonen), **Verläufe** (Leistung, HF, Trittfrequenz als Diagramm – HF nur mit eigenem Häkchen) mit **FIT-Download** und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
+  Leistung je Dauer wie im Tagebuch vs. 90-Tage-Best, Leistungs- und HF-Zonen), **Verläufe** (Leistung, HF, Trittfrequenz als Diagramm – HF nur mit eigenem Häkchen) mit **FIT-Download** und **Meine Statistik** (Level, Fahrzeit, km, Hm, Brezn, Berg – Gesamt/Indoor/Outdoor,
   Gesamt/90/7 Tage) im Handy-Browser, aktualisieren durch Runterziehen, zurück durch Wischen oder die Zurück-Taste – koppeln per Einmal-Code aus der Desktop-App
   („📱 Handy verbinden“), kein Passwort, max. 5 Geräte, jederzeit abmeldbar
 - **Gemeinsam fahren**: Verbundene (gegenseitig gefolgt), die gerade fahren, links im Fahrbild sehen – Strecke, km, Tempo, Fahrzeit, Training,
@@ -141,7 +141,7 @@ Standardmäßig laufen Simulatoren (Trainer, Uhr) – die App funktioniert ohne 
 - `packages/core/test-data` – synthetischer Outdoor-Testdatensatz (GPX/FIT)
 
 ### Tests
-723 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
+726 automatische Tests: Physik gegen Referenzlösung und Grenzfälle, BLE-Treiber gegen einen nachgebauten Bluetooth-Stack
 (Reconnect, verlorene Antworten, hängende Schreibbefehle, Protokoll-Erkennung FTMS/FE-C/Wahoo/Cycling Power), Fahrbild ohne Nachhängen,
 Befehle mit Halten/Wiederholung/Watt-Lock-Kombination, ganze Fahrten mit Fake-Timern (Auto-Pause, Entwurf, Nachholen),
 Routen des lokalen Dienstes (Token, Herkunft, Eingaben), Community-Server (Rate-Limits, Proxy, Datenlöschung, Verwaltung und Kreise) und seine Web-Ansicht

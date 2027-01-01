@@ -77,7 +77,7 @@ describe("Community ueber den lokalen Dienst", () => {
 
   it("Fahrt-Details: nur nach Freigabe, Dienst filtert Fremdfelder und HF (ohne Freigabe), Ausschalten löscht auf dem Server", async () => {
     const d = { clientId: "ride-det-0001", startedAt: Date.now() - 3600_000, name: "Details", category: "sweetspot", kind: "indoor", durationSec: 3600, distanceKm: 30,
-      gainM: 100, workKj: 700, avgPower: 200, maxPower: 600, np: 215, if: 0.86, tss: 70, avgSpeed: 30, avgCadence: 88, avgHr: 142, maxHr: 170,
+      gainM: 100, workKj: 700, avgPower: 200, maxPower: 600, np: 215, if: 0.86, tss: 70, avgSpeed: 30, avgCadence: 88, avgHr: 142, maxHr: 170, hrZones: [300, 1200, 1500, 500, 100], hrShared: true,
       zones: [600, 1200, 900, 700, 150, 40, 10], efforts: [{ sec: 60, watts: 400, best90: 420, extra: "x" }], weightKg: 75, ftp: 250, lat: 47.9, wkg: 2.7 };
     const put = (items: unknown[]) => api("/api/community/details", { method: "PUT", body: JSON.stringify({ items }) });
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: false }) });
@@ -85,10 +85,15 @@ describe("Community ueber den lokalen Dienst", () => {
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: true }) });
     expect((await put([d])).status).toBe(200);
     const raw = JSON.stringify(store.data.details);
-    for (const leak of ["weightKg", "ftp", "lat", "wkg", "avgHr", "maxHr", "extra"]) expect(raw).not.toContain(leak);
-    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: true }) });
+    for (const leak of ["weightKg", "ftp", "lat", "wkg", "avgHr", "maxHr", "hrZones", "hrShared", "extra"]) expect(raw).not.toContain(leak);
+    // HF-Verlauf freigegeben: HF fuers eigene Handy, aber nicht fuer Verbundene – auch wenn die Seite es anders behauptet
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurves: true, shareCurvesHr: true }) });
     await put([d]);
-    expect(Object.values(store.data.details)[0]![0]).toMatchObject({ avgHr: 142, maxHr: 170 });
+    expect(Object.values(store.data.details)[0]![0]).toMatchObject({ avgHr: 142, hrZones: [300, 1200, 1500, 500, 100], hrShared: false });
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareCurves: false, shareCurvesHr: false, shareHr: true }) });
+    const many = [5, 15, 30, 60, 300, 600, 1200, 1800, 3600, 5400, 7200, 9000].map((sec) => ({ sec, watts: 200, best90: null }));
+    await put([{ ...d, efforts: many }]);
+    expect(Object.values(store.data.details)[0]![0]).toMatchObject({ avgHr: 142, maxHr: 170, hrShared: true, efforts: many });
     expect((await (await api("/api/community/details")).json()).ids).toEqual(["ride-det-0001"]);
     expect((await put(Array.from({ length: 26 }, () => d))).status).toBe(400);
     expect((await api("/api/community/details/ride-det-0001", { method: "DELETE" })).status).toBe(200);
@@ -138,7 +143,7 @@ describe("Community ueber den lokalen Dienst", () => {
   it("Persönliche Statistik: nur nach Freigabe, Dienst verwirft Fremdfelder, Ausschalten löscht auf dem Server", async () => {
     const stats = { v: 1, level: 5, title: "T", drops: 100, progress: 0.5, toNext: 50, weightKg: 75, ftp: 250,
       fun: [{ singular: "Brezn", plural: "Brezn", icon: "🥨", basis: "kcal", per: 220, secret: "x" }], mountain: { name: "Zugspitze", heightM: 2962, icon: "⛰️", lat: 47 },
-      days: [{ d: "2026-12-20", k: "i", n: 1, sec: 3600, km: 30, hm: 100, kj: 700, tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0, 4242], avgHr: 140, name: "Fahrt" }],
+      days: [{ d: "2026-12-20", k: "i", n: 1, sec: 3600, km: 30, hm: 100, kj: 700, tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0, 4242], hz: [1, 2, 3, 4, 5], avgHr: 140, name: "Fahrt" }],
       bests: [{ sec: 7200, wkg: 3.1, all: { w: 210, d: "2026-12-20", r: "ride-0001", wkg: 3.1, o: true }, recent: [{ w: 210, d: "2026-12-20", r: "ride-0001" }] }],
       goal: { metric: "hours", value: 5, note: "privat" },
       plan: { name: "Grundlage", icon: "🫁", start: "2026-12-14", upTo: "2027-01-10", focus: ["build", "build"], ftpAtStart: 250, custom: { hours: 6 },
@@ -148,9 +153,12 @@ describe("Community ueber den lokalen Dienst", () => {
     await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: true }) });
     expect((await put()).status).toBe(200);
     const raw = JSON.stringify(store.data.stats);
-    for (const leak of ["weightKg", "ftp", "secret", "lat", "avgHr", "Fahrt", "privat", "wkg", "custom", "geheim", "watts"]) expect(raw).not.toContain(leak);
+    for (const leak of ["weightKg", "ftp", "secret", "lat", "avgHr", "Fahrt", "privat", "wkg", "custom", "geheim", "watts", "hz"]) expect(raw).not.toContain(leak);
     expect(Object.values(store.data.stats!)[0]).toMatchObject({ level: 5, days: [{ d: "2026-12-20", k: "i", km: 30, tss: 55, z: [600, 1200, 1800, 0, 0, 0, 0] }], goal: { metric: "hours", value: 5 }, bests: [{ sec: 7200, all: { w: 210, o: true }, recent: [{ w: 210 }] }] });
-    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false }) });
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareHr: true }) });
+    await put();
+    expect(Object.values(store.data.stats!)[0]!.days[0]!.hz).toEqual([1, 2, 3, 4, 5]);
+    await api("/api/community/settings", { method: "PUT", body: JSON.stringify({ shareDetails: false, shareHr: false }) });
     expect(Object.keys(store.data.stats ?? {})).toEqual([]);
   });
 

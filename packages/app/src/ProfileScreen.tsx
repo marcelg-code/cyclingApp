@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useLayoutEffect, useRef } from "react";
 import {
   withFtp, CARB_SOURCES, DEFAULT_FUEL_PREFS, FUN_UNITS, LEVEL_TITLES, LIFETIME_MILESTONES, activeBike, ageOf, bmi, levelTitle, currentFtp, dropsForLevel, effectiveMaxHr, funUnit,
   MOUNTAINS, PLAN_BONUS, inFunUnit, inMountains, levelFor, mountain, nextAscent, nextMilestone, powerZoneRanges, shownAvatar, totals, wattsPerKg, type FuelPrefs, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { HR_COLORS, HR_ZONE_NAMES, ZONE_COLORS, ZONE_NAMES, fmtNum, fmtTimes } from "./theme";
+import { UpdateSection } from "./update/UpdateSection";
 import { BackupSection } from "./profile/BackupSection";
 import { BestsSection } from "./profile/BestsSection";
 import { ConnectionsSection } from "./profile/ConnectionsSection";
@@ -251,8 +252,27 @@ function RiderProfile({ profile, rides, onChange, onOpenGarage, onOpenWardrobe }
 /** Bereiche der Einstellungen (Sprungleiste oben). */
 const SETTINGS_PARTS = [
   { id: "set-display", label: "Anzeige & Einheiten" }, { id: "set-fuel", label: "Verpflegung" }, { id: "set-connections", label: "Verbindungen" },
-  { id: "set-community", label: "Community" }, { id: "set-backup", label: "Datensicherung" },
+  { id: "set-community", label: "Community" }, { id: "set-backup", label: "Datensicherung" }, { id: "set-update", label: "Updates" },
 ] as const;
+
+/**
+ * Hoehe der festen Leisten (Kopfleiste + Sprungleiste, die je nach Fensterbreite umbricht) als CSS-Variablen:
+ * So haftet die Sprungleiste unter der Kopfleiste, und angesprungene Abschnitte liegen darunter statt dahinter.
+ */
+function useStickyHeights() {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const top = document.querySelector<HTMLElement>(".topbar"), nav = ref.current, root = document.documentElement.style;
+    const measure = () => { if (top) root.setProperty("--topbar-h", `${top.offsetHeight}px`); if (nav) root.setProperty("--settings-nav-h", `${nav.offsetHeight}px`); };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    if (top) ro.observe(top);
+    if (nav) ro.observe(nav);
+    return () => ro.disconnect();
+  }, []);
+  return ref;
+}
 
 /** Einstellungen: wie die App arbeitet – Anzeige, Verpflegung, Verbindungen, Community, Sicherung. Keine Fahrer-Angaben. */
 function Settings({ focus, profile, rides, onChange, stravaNotice, wahooNotice, onOpenCommunity, onOpenImport }: { focus?: string; profile: UserProfile; rides: RideRecord[]; onChange: (p: UserProfile) => void; stravaNotice?: string | null; wahooNotice?: string | null; onOpenCommunity?: () => void; onOpenImport?: () => void }) {
@@ -260,11 +280,12 @@ function Settings({ focus, profile, rides, onChange, stravaNotice, wahooNotice, 
   const set = (patch: Partial<UserProfile>) => onChange({ ...profile, ...patch });
   const fuel = profile.fuel ?? DEFAULT_FUEL_PREFS;
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  const nav = useStickyHeights();
   useEffect(() => { if (focus) document.getElementById(focus)?.scrollIntoView?.({ block: "start" }); }, [focus]);
 
   return (
     <div className="profile2">
-      <nav className="settings-nav" aria-label="Bereiche der Einstellungen">
+      <nav className="settings-nav" ref={nav} aria-label="Bereiche der Einstellungen">
         {SETTINGS_PARTS.map((p) => <button key={p.id} className="chip-btn" onClick={() => jump(p.id)}>{p.label}</button>)}
       </nav>
       {(stravaNotice || wahooNotice) && <div id="set-connections"><ConnectionsSection notice={stravaNotice} wahooNotice={wahooNotice} profile={profile} onOpenImport={onOpenImport} /></div>}
@@ -320,6 +341,7 @@ function Settings({ focus, profile, rides, onChange, stravaNotice, wahooNotice, 
       {!stravaNotice && !wahooNotice && <div id="set-connections"><ConnectionsSection profile={profile} onOpenImport={onOpenImport} /></div>}
       <div id="set-community"><CommunitySection profile={profile} onChange={onChange} onOpenCommunity={onOpenCommunity} /></div>
       <div id="set-backup"><BackupSection profile={profile} rides={rides} onProfile={onChange} /></div>
+      <div id="set-update"><UpdateSection /></div>
     </div>
   );
 }

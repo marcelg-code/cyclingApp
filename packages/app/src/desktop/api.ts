@@ -117,11 +117,19 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body;
 }
 
+/** Selbst-Update: Stand im Dienst */
+export interface UpdateStatus {
+  current: string; latest: string | null; sizeBytes: number; changes: { version: string; publishedAt: number; notes: string }[];
+  checkedAt: number | null; auto: boolean; canInstall: boolean; phase: "idle" | "downloading" | "verifying" | "installing" | "restarting"; progress: number; error: string | null; page: string;
+}
 /** Umzug ins eigene Browser-Profil: Stand im Dienst */
 export interface MoveInfo { state: "idle" | "collecting" | "ready" | "done"; parts: number; counts: Record<string, number> }
 const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export const desktopApi = {
+  update: (force = false) => call<UpdateStatus>(`/api/update${force ? "?check=1" : ""}`),
+  updateInstall: (version: string) => call<UpdateStatus>("/api/update/install", post({ version })),
+  updateSettings: (auto: boolean) => call<UpdateStatus>("/api/update/settings", { method: "PUT", body: JSON.stringify({ auto }) }),
   moveInfo: () => call<MoveInfo>("/api/move"),
   moveStart: () => call<MoveInfo>("/api/move/start", post()),
   movePutPart: (n: number, data: string) => call<{ ok: boolean }>("/api/move/part", post({ n, data })),

@@ -21,7 +21,7 @@ h3 { font-size: 1.05rem; margin: 10px 0 6px; overflow-wrap: anywhere; }
 /* Rahmen */
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
   padding-top: max(10px, env(safe-area-inset-top)); background: #0a0f1bee; border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
-.brand { font-family: var(--num); font-size: 1.25rem; letter-spacing: .02em; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--num); font-size: 1.25rem; letter-spacing: .02em; }
 .me { display: flex; align-items: center; gap: 8px; }
 .me-name { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
 .content { max-width: 760px; margin: 0 auto; padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }

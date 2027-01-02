@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { DeviceManager, FtmsTrainer, HeartRateSensor, ZwiftController, rememberDevice, type DeviceInfo } from "@rideapp/devices";
+import { DeviceManager, FtmsTrainer, HeartRateSensor, ZwiftController, knownDevices, rememberDevice, type DeviceInfo } from "@rideapp/devices";
+import { defaultProfile } from "@rideapp/core";
+import { checkUpdate, installUpdate, resetUpdateStore } from "../update/updateStore";
 import { AUTO_CONNECT_INTERVAL_MS, RETRY_COOLDOWN_MS, START_FALLBACK_MS, SEARCH_SHOW_MS, WATCH_RENEW_MS, DeviceHub, useAutoReconnect } from "../components/DeviceHub";
 
 /** Nachgebautes Bluetooth-Geraet mit Werbepaketen (watchAdvertisements) */
@@ -114,6 +116,32 @@ describe("Bekannte Geräte ohne Klick verbinden", () => {
     await act(async () => { kickr.advertise(); });
     await wait(1);
     expect(dots()).toEqual(["on", "off", "off"]);
+  });
+
+  it("nach einem Update (Seite lädt neu): Geräte bleiben bekannt und verbinden sich wieder ohne Klick", async () => {
+    result = "connected";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => new Response(JSON.stringify(
+      String(url).includes("/api/ping") ? { app: "rideapp", version: "9.9.9" } : { current: "1.0.0", latest: "9.9.9", changes: [], phase: "restarting" })));
+    resetUpdateStore();
+    document.head.innerHTML = '<meta name="rideapp-session" content="t">';
+    const before = render(<Probe manager={new DeviceManager()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); kickr.advertise(); await vi.advanceTimersByTimeAsync(1); });
+    expect(connects.filter((c) => c.kind === "trainer")).toHaveLength(1);
+    const known = JSON.stringify(knownDevices());
+    const reload = vi.fn();
+    await act(async () => {
+      const check = checkUpdate(true); await vi.advanceTimersByTimeAsync(10); await check;
+      const run = installUpdate(defaultProfile(), { backup: async () => {}, reload, pollMs: 10 }); await vi.advanceTimersByTimeAsync(2000); await run;
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(knownDevices())).toBe(known);
+    // neue Seite: frischer DeviceManager, gleiche Browser-Freigaben
+    before.unmount();
+    render(<Probe manager={new DeviceManager()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); kickr.advertise(); watch.advertise(); await vi.advanceTimersByTimeAsync(1); });
+    expect(connects.filter((c) => c.kind === "trainer")).toHaveLength(2);
+    expect(connects.filter((c) => c.kind === "hr")).toHaveLength(1);
+    resetUpdateStore(); document.head.innerHTML = "";
   });
 
   it("ohne watchAdvertisements beim Start einmal direkt verbinden", async () => {

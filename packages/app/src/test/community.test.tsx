@@ -191,6 +191,7 @@ describe("Community", () => {
     expect(await screen.findByText("Safari auf iPhone")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Handy verbinden/ }));
     expect((await screen.findByLabelText("Code")).textContent).toBe("K7QM-2XHT");
+    expect(await screen.findByLabelText("QR-Code zum Verbinden deines Handys")).toBeTruthy();
     expect(screen.getByText("https://myrideapp.duckdns.org/")).toBeTruthy();
     expect(screen.getByText(/Gültig noch \d+:\d{2} min/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fertig" }));

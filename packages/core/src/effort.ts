@@ -16,18 +16,23 @@ export type TrainingFocus = "recovery" | "endurance" | "tempo-sweetspot" | "thre
 
 const FOCUS_COLLECTIONS: TrainingFocus[] = ["recovery", "endurance", "tempo-sweetspot", "threshold", "vo2max", "anaerobic"];
 
+/** Vom Training selbst benannte Trainingsart (Kollektion); Rennen, Berge, eigene Trainings haben keine. */
+const namedFocus = (w: Workout) => (w.collections ?? []).find((c): c is TrainingFocus => (FOCUS_COLLECTIONS as string[]).includes(c));
+
 /** Schwerpunkt: Test-Tag, sonst die erste Trainingsart-Kollektion, sonst aus dem Zonenprofil */
 export function trainingFocus(w: Workout): TrainingFocus {
   if (w.tags?.includes("ftptest") || w.collections?.includes("ftp-tests")) return "ftptest";
-  const col = (w.collections ?? []).find((c): c is TrainingFocus => (FOCUS_COLLECTIONS as string[]).includes(c));
+  const col = namedFocus(w);
   if (col) return col;
   const pct = workoutPercentSeries(w);
   let z3 = 0, z4 = 0, z5 = 0, z6 = 0;
   for (const p of pct) { if (p > 120) z6++; else if (p > 105) z5++; else if (p > 90) z4++; else if (p > 75) z3++; }
-  if (z6 >= 60) return "anaerobic";
-  if (z5 >= 6 * 60) return "vo2max";
-  if (z4 >= 10 * 60) return "threshold";
-  if (z3 >= 15 * 60) return "tempo-sweetspot";
+  // Minuten und Anteil: eine Minute Antritte in 2 h Rennen macht daraus kein Sprinttraining
+  const n = Math.max(1, pct.length);
+  if (z6 >= 60 && z6 >= n * 0.04 && z5 < z6 * 2 && z4 < z6 * 3) return "anaerobic";
+  if (z5 + z6 >= 6 * 60 && z5 + z6 >= n * 0.08) return "vo2max";
+  if (z4 + z5 + z6 >= 10 * 60 && z4 + z5 + z6 >= n * 0.15) return "threshold";
+  if (z3 + z4 + z5 + z6 >= 15 * 60 && z3 + z4 + z5 + z6 >= n * 0.25) return "tempo-sweetspot";
   return workoutInfo(w).intensityFactor < 0.6 ? "recovery" : "endurance";
 }
 
@@ -88,11 +93,13 @@ const FOCUS_CATEGORY: Record<Exclude<TrainingFocus, "tempo-sweetspot">, RideCate
 };
 /**
  * Art der Fahrt aus dem geplanten Training: nur wenn mindestens 80 % davon gefahren wurden und die Intensitaet stimmt (90–110 %).
+ * Trainings ohne benannte Trainingsart (Rennen, Berge, eigene) zaehlen so, wie sie gefahren wurden.
  * Kurze Intervalle (30/15, Over-Unders) erkennt man am Leistungsverlauf allein nicht zuverlaessig – der Plan weiss es.
  */
 export function plannedCategory(w: Workout, x: RideExecution, measured: RideCategory): Classification | null {
   if (!x.totalSec || x.doneSec / x.totalSec < DONE_SHARE || x.intensity < 90 || x.intensity > 110) return null;
   const f = trainingFocus(w);
+  if (f !== "ftptest" && !namedFocus(w)) return null;
   let category: RideCategory;
   if (f !== "tempo-sweetspot") category = FOCUS_CATEGORY[f];
   else if (measured === "tempo" || measured === "sweetspot") category = measured;

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  EFFORT_WINDOWS, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sameWorkoutRides, sweatDropBreakdown,
-  type RideRecord, type UserProfile,
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sameWorkoutRides, sweatDropBreakdown,
+  type RideCategory, type RideRecord, type UserProfile,
 } from "@rideapp/core";
-import { deleteRide, getStreams, setRideBike, workoutById, type UnpackedStreams } from "../db";
-import { CategoryBadge, ConfirmButton, Kpi, ZoneDistribution } from "../components/ui";
+import { deleteRide, getStreams, setRideBike, setRideCategory, workoutById, type UnpackedStreams } from "../db";
+import { ConfirmButton, Kpi, ZoneDistribution } from "../components/ui";
 import { TimeSeries, smoothForChart, type Band } from "../components/TimeSeries";
 import { ChartTip, axisProps, gridProps } from "../components/chartTheme";
 import { WorkoutProfile } from "../ride/WorkoutProfile";
@@ -18,10 +18,23 @@ import { HeartSection, RideFatigue } from "./HeartSection";
 import { RideFeel } from "./RideFeel";
 import { RideRecap } from "./RideRecap";
 import { unshareRide } from "../community/sync";
-import { ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
+import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 import { InfoLink } from "../knowledge/InfoLink";
 
 interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void; /** mit anderen Fahrten desselben Trainings vergleichen */ onCompare?: (ids: string[]) => void }
+
+/** Art der Fahrt: automatisch bestimmt, auf Wunsch von Hand geaendert. */
+function RideCategoryPicker({ ride, profile }: { ride: RideRecord; profile: UserProfile }) {
+  return (
+    <label className="cat cat-pick" style={{ ["--cat" as string]: CATEGORY_COLORS[ride.category] }} title={ride.categoryManual ? "Von dir festgelegt – „Automatisch“ setzt es zurück" : "Automatisch bestimmt – anklicken zum Ändern"}>
+      <i />
+      <select aria-label="Art der Fahrt" value={ride.category} onChange={(e) => void setRideCategory(ride.id, e.target.value === "auto" ? null : (e.target.value as RideCategory), profile.customWorkouts)}>
+        {RIDE_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+        {ride.categoryManual && <option value="auto">↺ Automatisch bestimmen</option>}
+      </select>
+    </label>
+  );
+}
 
 /** Rad der Fahrt waehlen – zaehlt dann in der Garage (Kilometer, Stunden, Wartung). */
 function RideBike({ ride, profile }: { ride: RideRecord; profile: UserProfile }) {
@@ -102,12 +115,12 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           <h2>{ride.name}</h2>
           <div className="muted">{fmtDateTime(ride.startedAt)} · FTP {ftp} W · {fmtNum(ride.snapshot.weightKg, 1)} kg{ride.source === "demo" ? " · Demo" : ""}</div>
           <div className="dh-chips">
-        <CategoryBadge category={ride.category} />
+        <RideCategoryPicker ride={ride} profile={profile} />
         {ride.route && <span className="chip">⛰ {ride.route.name}</span>}
         {ride.source === "import" && <span className="chip" title="Aus Zwift importiert (FIT) – Werte wie von Zwift aufgezeichnet">🖥️ {ride.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}
         {ride.source === "outdoor" && <span className="chip" title="Outdoor-Fahrt">🌍 Outdoor{ride.outdoor?.device ? ` · ${ride.outdoor.device}` : ""}{ride.outdoor?.powerEstimated ? " · Leistung geschätzt" : ""}</span>}
         {ride.source !== "demo" && <RideBike ride={ride} profile={profile} />}
-        <span className="muted reason">{ride.categoryReason}</span>
+        <span className="muted reason">{ride.categoryReason}<InfoLink topic="categories" label="Wie wird die Art einer Fahrt bestimmt?" /></span>
           </div>
         </div>
         <div className="dh-actions">

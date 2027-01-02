@@ -131,4 +131,28 @@ describe("Ältere Fahrten neu einordnen", () => {
     expect(n.category).not.toBe("anaerobic"); expect(n.categoryRule).toBe(CATEGORY_RULE); expect(n.drops).toBe(r.drops);
     expect(await backfillJudgement()).toBe(0);
   });
+  it("Import mit dem Startwert 200 W wird mit der echten FTP neu gerechnet, Tropfen bleiben", async () => {
+    const r = await ride(5, "ss-2x15", 1);
+    await db.rides.where("id").equals(r.id).modify((x) => { x.source = "import"; x.snapshot = { ...x.snapshot, ftp: 200 }; });
+    const p = { ...base, ftpHistory: [{ date: "2020-01-01", watts: 276 }] };
+    expect(await backfillJudgement(undefined, p)).toBe(1);
+    const n = (await db.rides.get(r.id))!;
+    expect(n.snapshot.ftp).toBe(276); expect(n.drops).toBe(r.drops);
+    expect(n.summary.intensityFactor).toBeCloseTo(n.summary.np / 276, 3); expect(n.summary.distanceKm).toBe(r.summary.distanceKm);
+    expect(await backfillJudgement(undefined, p)).toBe(0);
+  });
+  it("von Hand gewählte Art bleibt, „Automatisch“ setzt sie zurück", async () => {
+    saveProfile(base);
+    const r = await ride(5, "ss-2x15", 1);
+    render(<App manager={new DeviceManager()} initialTab="diary" />);
+    fireEvent.click((await screen.findAllByText(r.name))[0]!);
+    fireEvent.change(await screen.findByLabelText("Art der Fahrt"), { target: { value: "mixed" } });
+    await waitFor(async () => expect(await db.rides.get(r.id)).toMatchObject({ category: "mixed", categoryManual: true }));
+    await db.rides.where("id").equals(r.id).modify((x) => { delete x.categoryRule; });
+    await backfillJudgement();
+    expect((await db.rides.get(r.id))!.category).toBe("mixed");
+    await screen.findByText("↺ Automatisch bestimmen");
+    fireEvent.change(screen.getByLabelText("Art der Fahrt"), { target: { value: "auto" } });
+    await waitFor(async () => expect((await db.rides.get(r.id))!.category).toBe(r.category));
+  });
 });

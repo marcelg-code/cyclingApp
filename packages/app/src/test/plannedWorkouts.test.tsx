@@ -45,7 +45,8 @@ describe("Trainingsdatei importieren (TrainingPeaks, Zwift …)", () => {
     await screen.findByText(/„Sweet Spot TP“ übernommen/);
     expect(loadProfile().customWorkouts).toHaveLength(2);
     // Vorschau öffnet sich bei einer einzelnen Datei
-    expect(await screen.findByRole("dialog")).toBeTruthy(); // lazy geladen – unter Last globales Limit (30 s)
+    // (Selektor statt Rollensuche: die berechnet jedes Mal alle 150 Karten und blockiert unter Last das Nachladen)
+    await waitFor(() => expect(document.querySelector("[role=dialog]")?.getAttribute("aria-label")).toBe("Vorschau: Sweet Spot TP"));
   }, 90_000);
 });
 

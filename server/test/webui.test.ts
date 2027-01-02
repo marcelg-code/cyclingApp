@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestSince, canGoBack, HOME, localDay, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type Route } from "../web/ui";
+import { bestSince, canGoBack, HOME, localDay, lockAxis, pairingFromHash, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type Route } from "../web/ui";
 
 const detail: Route = { view: "me", detail: { publicId: "p1", clientId: "c1" } };
 const feed: Route = { view: "feed", detail: null };
@@ -86,5 +86,13 @@ describe("Bestwerte 90 Tage", () => {
     expect(bestSince(list, "2026-10-01")).toBe(list[1]);
     expect(bestSince(list, "2026-11-01")).toBe(list[0]);
     expect(bestSince(list, "2027-01-01")).toBeNull();
+  });
+});
+
+describe("Kopplungscode aus der Adresse", () => {
+  it("QR-Code meldet sofort an, verschickter Link füllt nur vor, alles andere wird ignoriert", () => {
+    expect(pairingFromHash("#qr=K7QM-2XHT")).toEqual({ code: "K7QM-2XHT", auto: true });
+    expect(pairingFromHash("#code=k7qm2xht")).toEqual({ code: "K7QM2XHT", auto: false });
+    for (const x of ["", "#", "#qr=", "#qr=K7QM-2XHT&x=1", "#qr=<script>", "#qr=K7QM-2XHTT", "#auto=K7QM-2XHT"]) expect(pairingFromHash(x), x).toBeNull();
   });
 });

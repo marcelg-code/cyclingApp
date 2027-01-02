@@ -121,9 +121,8 @@ const snap = async (name) => { await page.waitForTimeout(500); P[name] = (await 
 const top = async () => { await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(200); };
 const scrollTo = async (sel) => { await page.locator(sel).first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 70)); await page.waitForTimeout(300); };
 
-await page.goto(base + "/");
-await page.getByLabel("Kopplungscode").fill(pair.code);
-await page.getByRole("button", { name: "Anmelden" }).click();
+// Wie nach dem Scannen des QR-Codes: Seite meldet sich selbst an, der Code verschwindet aus der Adresse
+await page.goto(`${base}/#qr=${pair.code}`);
 await page.locator(".week-card").waitFor(); await page.waitForTimeout(800);
 await page.locator(".plan-card").waitFor();
 await snap("home");

@@ -252,9 +252,22 @@ Umsetzung: `packages/core/src/planAgenda.ts` (Anzeige und Kalender, für Rechner
   Logik: `core/rideReview.ts`, Fenster: `app/diary/RideSummaryDialog.tsx`.
 - **Gefühl (RPE):** „Wie hat es sich angefühlt?“ von 1 (sehr leicht) bis 10 (alles gegeben), auf Wunsch mit Notiz. Ab 9 zählt die Fahrt als harter Tag,
   und der Plan wird leichter, wenn sich Einheiten deutlich härter anfühlen als gedacht. Die Angabe bleibt auf dem Rechner.
-- **Art der Fahrt:** Ein zu mindestens 80 % wie geplant gefahrenes Training (Intensität 90–110 %) bekommt die Art des Trainings. Sonst entscheidet der Verlauf, und
-  jede Belastung muss zur **Länge der Fahrt** passen: Sprints zählen erst ab vier Stück und 4 % der Fahrzeit, VO2max-Intervalle ab 8 %. Ein paar
-  Kuppen in zwei Stunden Ausdauer bleiben Grundlage (`core/classify.ts`).
+- **Art der Fahrt** (`core/classify.ts`): Ein Training mit benannter Art, zu mindestens 80 % wie geplant gefahren (Intensität 90–110 %), behält diese Art. Rennen,
+  Berge, eigene Trainings, Importe und freie Fahrten zählen so, wie sie gefahren wurden – nach **einer** Regel: Zeit je Intensität zusammenzählen (auch in
+  Stücken, Leistung über 30 s geglättet) und von hart nach locker die erste Stufe mit genug Zeit nehmen.
+
+  | Art | ab | mindestens | Anteil der Fahrt |
+  |---|---|---|---|
+  | VO2max | 106 % FTP | 8 min | 12 % |
+  | Schwelle | 95 % | 10 min | 15 % |
+  | Sweet Spot | 86 % | 12 min | 20 % |
+  | Tempo | 76 % | 18 min | 30 % |
+
+  Darunter: IF unter 0,60 = Erholung, sehr wechselhaft (VI ab 1,2) = Gemischt, sonst Grundlage. Kurze Intervalle werden eigens gesucht: kurze Pausen =
+  VO2max (30/15, 40/20), lange Pausen = Anaerob/Sprint. FTP-Test ist nur ein als Test gefahrener Test. Geschätzte Outdoor-Leistung zählt nie als VO2max oder
+  Sprint. Geprüft an der Bibliothek ohne Kenntnis des Plans: 92 % richtig.
+  Im Fahrt-Detail lässt sich die Art **von Hand ändern** („Automatisch bestimmen“ setzt sie zurück). Importe und Outdoor-Fahrten, die noch mit dem Startwert
+  200 W gespeichert wurden, rechnet die App einmalig mit deiner FTP zum Fahrtdatum neu (IF, TSS, Zonen; Tropfen bleiben).
 - **Puls-Auswertung** (`core/heart.ts`): **Entkopplung** = Abfall von Watt je Herzschlag von der ersten zur zweiten Hälfte, ohne 10 min Einfahren, nur bei gleichmäßigen
   Fahrten ab 40 min (unter 5 % stabil, ab 10 % deutlich). **Tagesform** = Watt je Herzschlag gegen mindestens drei ähnliche Fahrten der letzten
   sechs Wochen. **Herzfrequenzreserve** nach Karvonen, sobald der Ruhepuls im Profil steht.

@@ -23,7 +23,9 @@ describe("Ausführung und Härte einer Fahrt", () => {
     expect(executionOf({ ...w, steps: [] }, 250, [])).toBeNull();
   });
   it("jedes harte Training der Kollektion wird nach der Fahrt als hart erkannt", () => {
-    const hard = WORKOUT_LIBRARY.filter((w) => w.steps.length && ["threshold", "vo2max", "anaerobic", "ftptest"].includes(trainingFocus(w)));
+    // Berge und Rennen ohne benannte Trainingsart zaehlen so, wie sie gefahren wurden
+    const named = (w: Workout) => w.collections?.some((c) => ["threshold", "vo2max", "anaerobic", "ftp-tests"].includes(c));
+    const hard = WORKOUT_LIBRARY.filter((w) => w.steps.length && named(w) && ["threshold", "vo2max", "anaerobic", "ftptest"].includes(trainingFocus(w)));
     expect(hard.length).toBeGreaterThan(50);
     expect(hard.filter((w) => !isHardRide(ride(w))).map((w) => w.id)).toEqual([]);
     const ss = WORKOUT_LIBRARY.filter((w) => trainingFocus(w) === "tempo-sweetspot");

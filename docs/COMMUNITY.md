@@ -173,12 +173,16 @@ nicht abgeglichen – RideApp (aktuelle Version) starten, der Abgleich läuft da
 ![Community am Handy: Anmelden, Feed, Woche](images/community-web.jpg)
 
 **Verbinden:**
-1. RideApp → Profil → Einstellungen → Community → **„📱 Handy verbinden“**. Es erscheinen Adresse und ein Code wie `K7QM-2XHT`
-   (10 Minuten gültig, nur einmal verwendbar). „Link kopieren“ liefert `https://…/#code=K7QM-2XHT` zum Selbst-Schicken.
-2. Am Handy die Adresse öffnen, Code eingeben → **Anmelden**. RideApp zeigt danach „Verbunden: Safari auf iPhone“.
+1. RideApp → Profil → Einstellungen → Community → **„📱 Handy verbinden“**. Es erscheint ein **QR-Code** (10 Minuten gültig, nur einmal verwendbar).
+2. Mit der Handy-Kamera scannen und den Link öffnen – das Handy meldet sich **von selbst** an. Ohne Kamera: „Code eintippen“ aufklappen, Adresse
+   am Handy öffnen und den Code (z. B. `K7QM-2XHT`) eingeben. „Link kopieren“ liefert `https://…/#code=K7QM-2XHT` zum Selbst-Schicken. RideApp zeigt danach „Verbunden: Safari auf iPhone“.
 3. Unter „Am Handy ansehen“ stehen alle verbundenen Geräte – einzeln oder alle **abmelden**. Am Handy: „Abmelden“ unten im Reiter „Ich“.
 
 **Sicherheit:**
+- Der QR-Code wird in der App gezeichnet (kein fremder Dienst). Der Code steht im Link hinter dem `#`: Browser senden diesen Teil nie mit, er landet in
+  keinem Zugriffsprotokoll, und die Seite entfernt ihn sofort aus Adresszeile und Verlauf. Ein schon angemeldetes Handy behält seine Anmeldung.
+  Verschickte Links (`#code=`) füllen den Code weiterhin nur vor. Wer den QR-Code in den 10 Minuten vor dir scannt, bekäme deine Handy-Ansicht (nur lesen) –
+  also niemandem zeigen; verbundene Geräte siehst du in der Liste und kannst sie abmelden.
 - Das Handy bekommt **nie** den Zugang der Desktop-App, sondern einen eigenen **Web-Zugang nur zum Lesen** (256 Bit) im Cookie
   `__Host-rideapp` (`HttpOnly`, `Secure`, `SameSite=Strict` – für Skripte unsichtbar, nur an die eigene Adresse). Der Server
   speichert ihn nur als SHA-256, dazu eine grobe Gerätebezeichnung („Chrome auf Android“), nie den ganzen User-Agent.

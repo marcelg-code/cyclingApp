@@ -1,7 +1,7 @@
 import { countsForBests, isRealRide, type RideRecord } from "./aggregate";
 import { REDUCED_INTENSITY } from "./effort";
 import { bestEffortsLastDays, ftpFrom20Min } from "./bests";
-import { currentFtp, localYmd, type UserProfile } from "./profile";
+import { currentFtp, ftpAt, localYmd, type UserProfile } from "./profile";
 
 /**
  * Passt die eingetragene FTP noch? Alle Trainings, Zonen und TSS haengen an diesem Wert. Hoechstens ein Hinweis, wichtigster zuerst:
@@ -22,6 +22,18 @@ export type FtpHint =
 export function ftpIsAssumed(p: Pick<UserProfile, "ftpHistory">): boolean {
   const h = p.ftpHistory;
   return !h.length || h.every((e) => e.assumed) || (h.length === 1 && h[0]!.watts === 200 && h[0]!.assumed === undefined);
+}
+
+/**
+ * Import- oder Outdoor-Fahrt, die mit dem Startwert der App (200 W) gespeichert wurde, bevor die echte FTP eingetragen war:
+ * liefert die FTP zum Fahrtdatum, mit der sie neu gerechnet werden soll, sonst null. In RideApp gefahrene Einheiten bleiben,
+ * wie sie sind – dort galten die Zielwerte wirklich fuer diese FTP.
+ */
+export function placeholderFtpFix(r: Pick<RideRecord, "source" | "snapshot" | "startedAt">, p: UserProfile): number | null {
+  if ((r.source !== "import" && r.source !== "outdoor") || r.snapshot.ftp !== 200) return null;
+  if (ftpIsAssumed(p) || p.ftpHistory.some((e) => e.watts === 200 && !e.assumed)) return null;
+  const ftp = ftpAt({ ...p, ftpHistory: p.ftpHistory.filter((e) => !e.assumed) }, r.startedAt);
+  return ftp > 0 && ftp !== 200 ? ftp : null;
 }
 
 export interface FtpEstimate { watts: number; basis: string; rideId: string }

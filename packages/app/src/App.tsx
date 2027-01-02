@@ -27,6 +27,8 @@ import { refreshAchievements, shareWorkoutsNow, syncCommunity, syncStatsNow } fr
 import { useCommunityWorkouts } from "./community/useCommunityWorkouts";
 import { backfillJudgement, backfillLongEfforts, syncPowerMeters, type StoredAchievement } from "./db";
 import { INFO_EVENT } from "./knowledge/InfoLink";
+import { startUpdateChecks, takeUpdateResult, useUpdate } from "./update/updateStore";
+import { OPEN_UPDATE_EVENT } from "./update/UpdateSection";
 
 // Hintergrund-Abgleiche (Wahoo, Strava, Sicherung) erst bei Bedarf laden – nur in der Desktop-App, nie im Start-Bundle
 type BackupOpts = Parameters<typeof import("./desktop/autoBackup").autoBackup>[1];
@@ -43,6 +45,7 @@ const PeriodScreen = lazyScreen(() => import("./diary/PeriodScreen").then((m) =>
 const OutdoorScreen = lazyScreen(() => import("./outdoor/OutdoorScreen").then((m) => m.OutdoorScreen));
 const GarageScreen = lazyScreen(() => import("./garage/GarageScreen").then((m) => m.GarageScreen));
 const RideSummaryDialog = lazyScreen(() => import("./diary/RideSummaryDialog").then((m) => m.RideSummaryDialog));
+const UpdateDialog = lazyScreen(() => import("./update/UpdateDialog").then((m) => m.UpdateDialog));
 const HomeScreen = lazyScreen(() => import("./home/HomeScreen").then((m) => m.HomeScreen));
 const CommunityScreen = lazyScreen(() => import("./community/CommunityScreen").then((m) => m.CommunityScreen));
 const KnowledgeScreen = lazyScreen(() => import("./knowledge/KnowledgeScreen").then((m) => m.KnowledgeScreen));
@@ -143,6 +146,14 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Selbst-Update: still nachsehen; Knopf in der Leiste nur, wenn es eine neuere Version gibt
+  const update = useUpdate();
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateNote, setUpdateNote] = useState<{ ok: boolean; version: string } | null>(null);
+  useEffect(startUpdateChecks, []);
+  const installed = update.status?.current;
+  useEffect(() => { if (installed) { const r = takeUpdateResult(installed); if (r) setUpdateNote(r); } }, [installed]);
+  useEffect(() => { const f = () => setUpdateOpen(true); window.addEventListener(OPEN_UPDATE_EVENT, f); return () => window.removeEventListener(OPEN_UPDATE_EVENT, f); }, []);
   const [openRide, setOpenRide] = useState<string | null>(null);
   /** Tagebuch mit geoeffnetem Import-Dialog starten (aus den Verbindungen) */
   const [diaryImport, setDiaryImport] = useState(false);
@@ -278,7 +289,7 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
   // Lange Bestwerte (ab 120 min) fuer Fahrten aus aelteren Versionen, Importen und Sicherungen
   useEffect(() => { if (ridesReady) void backfillLongEfforts().catch(() => {}); }, [ridesReady, rides.length]);
   // Aeltere Fahrten einmalig nach den heutigen Regeln einordnen (Art der Fahrt, Leistung in Ermuedung)
-  useEffect(() => { if (ridesReady) void backfillJudgement(customWorkouts).catch(() => {}); }, [ridesReady, rides.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ridesReady) void backfillJudgement(customWorkouts, profile).catch(() => {}); }, [ridesReady, rides.length, profile.ftpHistory]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void syncPowerMeters(rides, profile).catch(() => {}); }, [rides, profile.bikes]); // eslint-disable-line react-hooks/exhaustive-deps
   const summaryRide = summaryId ? rides.find((r) => r.id === summaryId) ?? null : null;
   const onFinished = (rec: RideRecord, info?: { completed: boolean }) => { setOpenRide(rec.id); setTab("diary"); if (rec.source === "live") { setSummaryId(rec.id); setSummaryDone(!!info?.completed); } void autoUploadIfEnabled(rec); void autoBackup(profileRef.current); };
@@ -291,13 +302,16 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
     <div className="app">
       <nav className="topbar">
         <button className="back-btn" onClick={goBack} disabled={!canGoBack} title="Zurück zur vorherigen Ansicht (Alt+←)" aria-label="Zurück">‹</button>
-        <span className="brand">RideApp</span>
+        <span className="brand"><img src="/icon.svg" alt="" width={28} height={28} />RideApp</span>
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? "tab active" : "tab"} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
         <span className="spacer" />
         {recording && tab !== "ride" && (
           <button className="rec" onClick={() => setTab("ride")} title="Zur laufenden Fahrt"><i />{ride.status === "running" ? "Aufnahme" : "Pause"}</button>
+        )}
+        {update.status?.latest && (
+          <button className="update-btn" onClick={() => setUpdateOpen(true)} title={`RideApp ${update.status.latest} ist verfügbar – Änderungen ansehen`} aria-label={`Update auf Version ${update.status.latest} verfügbar`}><span aria-hidden>⬆</span> Update</button>
         )}
         <button className={`info-btn ${tab === "info" ? "active" : ""}`} onClick={() => { setInfoTopic(null); setTab("info"); }} title="Wissen: Kennzahlen erklärt" aria-label="Wissen öffnen">ⓘ</button>
         <DeviceHub manager={manager} devices={devices} bus={bus} />
@@ -343,6 +357,9 @@ export function App({ manager: injected, initialTab }: { manager?: DeviceManager
           onShowAll={() => { setNewAch([]); setNewJerseys([]); setProfileSection("record"); setTab("profile"); }}
           onClose={() => { setNewAch([]); setNewJerseys([]); }} />
       )}
+      {updateOpen && update.status?.latest && <Suspense fallback={null}><UpdateDialog profile={profile} recording={recording} onClose={() => setUpdateOpen(false)} /></Suspense>}
+      {updateNote && <div className={`notice ${updateNote.ok ? "ok" : "bad"} toast`} role="status">{updateNote.ok ? `✓ RideApp ist jetzt Version ${updateNote.version}` : `Version ${updateNote.version} ließ sich nicht starten – deine bisherige Version läuft weiter.`}
+        <button className="btn sm ghost" onClick={() => setUpdateNote(null)} aria-label="Hinweis schließen">✕</button></div>}
       {syncNote && <div className="notice ok toast" role="status">{syncNote}<button className="btn sm" onClick={() => { setSyncNote(null); try { sessionStorage.setItem(OPEN_INBOX_KEY, "1"); } catch { /* egal */ } setProfileSection("settings"); setProfileFocus("set-connections"); setTab("profile"); }}>Ansehen</button>
         <button className="btn sm ghost" onClick={() => setSyncNote(null)} aria-label="Hinweis schließen">✕</button></div>}
     </div>

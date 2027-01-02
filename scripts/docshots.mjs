@@ -1,6 +1,6 @@
 // Doku-Bilder neu erzeugen: startet die App (Vite) auf einem eigenen Port, legt ein Beispielprofil „Alex“ mit Demo-Daten an
 // (frischer Browser, keine echten Daten), faehrt mit dem Simulator und schreibt die Bilder nach docs/images.
-// Aufruf: pnpm docs:shots [nur=app,plans,garage,ride,finish,worlds]   – braucht Chrome (playwright-core nutzt den installierten Browser)
+// Aufruf: pnpm docs:shots [nur=app,update,plans,garage,ride,finish,worlds]   – braucht Chrome (playwright-core nutzt den installierten Browser)
 // Datenschutz: nur Demo-/Beispieldaten, keine Netzwerkzugriffe nach aussen (wird geprueft).
 import { spawn, execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -75,6 +75,17 @@ try {
   await page.getByRole("tab", { name: /Brillen/ }).click(); await page.locator(".wr-grid button:enabled").nth(3).click();
   await page.getByRole("tab", { name: /Socken/ }).click(); await page.locator(".wr-grid button:enabled").nth(5).click();
   await page.waitForTimeout(400); if (want("app") || want("garage")) await shot("wardrobe");
+
+  // Update-Dialog mit Beispielversion: Antworten des lokalen Dienstes nachgestellt, danach wieder wie vorher
+  if (want("app") || want("update")) {
+    const status = { current: "1.16.0", latest: "1.17.0", sizeBytes: 98 * 1048576, checkedAt: Date.now(), auto: true, canInstall: true, phase: "idle", progress: 0, error: null, page: "",
+      changes: [{ version: "1.17.0", publishedAt: Date.parse("2027-01-02"), notes: "## Neu\n- **Update-Knopf** in der Leiste: Änderungen ansehen, mit einem Klick aktualisieren\n- **Art der Fahrt** neu: eine nachvollziehbare Regel, von Hand änderbar\n- **Neues Symbol** für Desktop und Handy\n\n## Behoben\n- Lange Rennen zählen nicht mehr als Sprinttraining" }] };
+    const isApi = (u) => u.pathname.startsWith("/api/");
+    await page.route(isApi, (r) => (new URL(r.request().url()).pathname === "/api/update" ? r.fulfill({ json: status }) : r.fulfill({ status: 404, json: { error: "Beispiel" } })));
+    await page.route(base, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()).replace("</head>", '<meta name="rideapp-session" content="beispiel"></head>') }); });
+    await page.reload(); await page.locator(".update-btn").click(); await page.locator(".update-dialog").waitFor(); await page.waitForTimeout(700); await shot("update");
+    await page.unroute(isApi); await page.unroute(base); await page.goto(base); await page.reload(); await page.waitForTimeout(1200); await dismiss();
+  }
 
   if (want("app")) {
     await nav("Home"); await shot("home");

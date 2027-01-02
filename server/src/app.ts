@@ -20,7 +20,7 @@ const HEADERS = {
 const DAY = 86_400_000;
 
 /** Statische Dateien der Web-Ansicht (beim Bauen eingebettet, siehe scripts/build.mjs) */
-export interface WebAssets { html: string; js: string; css: string; icon: string; manifest: string }
+export interface WebAssets { html: string; js: string; css: string; icon: string; manifest: string; /** Startbildschirm-Symbole: Dateiname → Base64 */ png?: Record<string, string> }
 /** Strenge CSP fuer die Web-Ansicht: nur eigene Dateien, keine Inline-Skripte, keine fremden Verbindungen */
 export const WEB_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const WEB_HEADERS = {
@@ -387,14 +387,15 @@ export function createCommunityApp(o: AppOptions) {
   const secure = o.secureCookie ?? !!o.trustProxy;
   const COOKIE = secure ? "__Host-rideapp" : "rideapp_web";
   const cookieAttrs = `Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
-  const etag = (s: string) => `"${createHash("sha256").update(s).digest("base64url").slice(0, 22)}"`;
-  const assets = o.web ? new Map<string, { body: string; type: string; tag: string; html?: boolean }>([
+  const etag = (s: string | Buffer) => `"${createHash("sha256").update(s).digest("base64url").slice(0, 22)}"`;
+  const assets = o.web ? new Map<string, { body: string | Buffer; type: string; tag: string; html?: boolean }>([
     ["/", { body: o.web.html, type: "text/html; charset=utf-8", tag: etag(o.web.html), html: true }],
     ["/index.html", { body: o.web.html, type: "text/html; charset=utf-8", tag: etag(o.web.html), html: true }],
     ["/web/app.js", { body: o.web.js, type: "text/javascript; charset=utf-8", tag: etag(o.web.js) }],
     ["/web/app.css", { body: o.web.css, type: "text/css; charset=utf-8", tag: etag(o.web.css) }],
     ["/web/icon.svg", { body: o.web.icon, type: "image/svg+xml", tag: etag(o.web.icon) }],
     ["/manifest.webmanifest", { body: o.web.manifest, type: "application/manifest+json", tag: etag(o.web.manifest) }],
+    ...Object.entries(o.web.png ?? {}).map(([name, b64]) => { const body = Buffer.from(b64, "base64"); return [`/web/${name}`, { body, type: "image/png", tag: etag(body) }] as const; }),
   ]) : null;
 
   function sendWeb(req: IncomingMessage, res: ServerResponse, path: string): boolean {

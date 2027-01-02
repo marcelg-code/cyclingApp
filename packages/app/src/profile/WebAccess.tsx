@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { desktopApi, type WebPairing, type WebSessionInfo } from "../desktop/api";
+
+const QrCode = lazy(() => import("./QrCode").then((m) => ({ default: m.QrCode })));
 
 const fmtDate = (t: number) => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
 const isLocal = (url: string | null) => !!url && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url);
 
 /**
  * Community am Handy/im Browser ansehen (nur lesen): einmaliger Kopplungscode (10 min), verbundene Geraete abmelden.
- * Der Code wird am Handy auf der Community-Seite eingegeben; das Zugangs-Token des Dienstes verlaesst den Rechner nie.
+ * QR-Code scannen = Seite oeffnen und anmelden; ohne Kamera Adresse oeffnen und Code eingeben. Das Zugangs-Token des Dienstes verlaesst den Rechner nie.
  */
 export function WebAccess({ serverUrl }: { serverUrl: string | null }) {
   const [pair, setPair] = useState<WebPairing | null>(null);
@@ -51,11 +53,20 @@ export function WebAccess({ serverUrl }: { serverUrl: string | null }) {
         <button className="btn sm primary" disabled={busy} onClick={() => void run(async () => { setPair(await desktopApi.communityWebPair()); })}>📱 Handy verbinden</button>
       ) : (
         <div className="pair-box" role="group" aria-label="Kopplungscode">
-          <ol className="small">
-            <li>Am Handy öffnen: <code>{pair.url}</code></li>
-            <li>Diesen Code eingeben:</li>
-          </ol>
-          <code className="big-id pair-code" aria-label="Code">{pair.code}</code>
+          {!isLocal(serverUrl) && (
+            <div className="pair-qr">
+              <Suspense fallback={<div className="qr" />}><QrCode text={`${pair.url}#qr=${pair.code}`} label="QR-Code zum Verbinden deines Handys" /></Suspense>
+              <div><b>Mit der Handy-Kamera scannen</b><span className="muted small block">Die Seite öffnet sich und meldet dein Handy gleich an. Zeig den QR-Code niemandem: Wer ihn scannt, sieht deine Handy-Ansicht.</span></div>
+            </div>
+          )}
+          <details open={isLocal(serverUrl)}>
+            <summary className="small">Ohne Kamera: Code eintippen</summary>
+            <ol className="small">
+              <li>Am Handy öffnen: <code>{pair.url}</code></li>
+              <li>Diesen Code eingeben:</li>
+            </ol>
+            <code className="big-id pair-code" aria-label="Code">{pair.code}</code>
+          </details>
           <span className="muted small">Gültig noch {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} min · nur einmal verwendbar</span>
           <div className="row-btns">
             <button className="btn sm" onClick={() => void navigator.clipboard?.writeText(link).then(() => setMsg({ ok: true, text: "Link mit Code kopiert – z. B. an dich selbst schicken." }), () => setMsg({ ok: false, text: "Kopieren nicht möglich" }))}>Link kopieren</button>

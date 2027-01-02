@@ -9,7 +9,7 @@ import { weekStreakInfo } from "../../packages/core/src/streak";
 import { riderBust, type Shape } from "../../packages/core/src/avatarArt";
 import type { RiderLook } from "../../packages/core/src/avatar";
 import { avgNonZero, bandPath, clock as rideClock, fitAxis, linePath, timeTicks } from "./charts";
-import { bestSince, canGoBack, HOME, isRoot, lockAxis, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
+import { bestSince, canGoBack, HOME, isRoot, lockAxis, pairingFromHash, parentRoute, readNav, ridesByDay, sameRoute, swipeCommits, swipeOffset, tabMode, type NavState, type Route, type View } from "./ui";
 /**
  * RideApp Community – Web-Ansicht fuer Handy und Browser (nur lesen).
  * Spricht nur mit dem eigenen Server (`/web/api/*`, CSP connect-src 'self'). Der Zugang liegt im HttpOnly-Cookie –
@@ -214,6 +214,11 @@ async function getCached<T>(path: string): Promise<T> {
 }
 
 // ---------- Anmelden ----------
+/** Code einloesen und die Startseite zeigen; Fehler (abgelaufen, falsch) gehen an den Aufrufer */
+async function login(code: string) {
+  state.me = (await api<{ me: Author }>("/web/api/login", { method: "POST", body: { code } })).me;
+  applyRoute(HOME); history.replaceState(nav(), ""); void show();
+}
 function loginView(prefill = "", err?: string) {
   const input = h("input", { id: "code", name: "code", autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", inputmode: "text",
     maxlength: "12", placeholder: "XXXX-XXXX", required: true, "aria-describedby": "code-hint" }) as HTMLInputElement;
@@ -226,9 +231,7 @@ function loginView(prefill = "", err?: string) {
     const code = input.value.trim();
     if (!/^[0-9A-Za-z]{4}-?[0-9A-Za-z]{4}$/.test(code)) { msg.replaceChildren(h("div", { class: "notice bad" }, "Der Code hat 8 Zeichen, z. B. K7QM-2XHT.")); return; }
     btn.setAttribute("disabled", ""); btn.textContent = "Melde an …";
-    api<{ me: Author }>("/web/api/login", { method: "POST", body: { code } })
-      .then((r) => { state.me = r.me; applyRoute(HOME); history.replaceState(nav(), ""); void show(); })
-      .catch((er: Error) => { msg.replaceChildren(h("div", { class: "notice bad" }, er.message)); btn.removeAttribute("disabled"); btn.textContent = "Anmelden"; });
+    login(code).catch((er: Error) => { msg.replaceChildren(h("div", { class: "notice bad" }, er.message)); btn.removeAttribute("disabled"); btn.textContent = "Anmelden"; });
   });
   render(h("main", { class: "center" },
     h("div", { class: "card login-card" },
@@ -239,7 +242,7 @@ function loginView(prefill = "", err?: string) {
       h("ol", { id: "code-hint", class: "steps muted" },
         h("li", {}, "RideApp am Rechner öffnen"),
         h("li", {}, "Profil → Einstellungen → Community → „Handy verbinden“"),
-        h("li", {}, "Den angezeigten Code hier eingeben (10 Minuten gültig)")),
+        h("li", {}, "Den QR-Code mit der Kamera scannen – oder den Code hier eingeben (10 Minuten gültig)")),
       h("p", { class: "muted small" }, "Nur lesen. Teilen, Folgen und Einstellungen gehen in der Desktop-App."))));
   if (!prefill) input.focus();
 }
@@ -253,7 +256,7 @@ function shell(content: Node) {
   const refreshBtn = on(h("button", { class: "btn ghost sm", type: "button", "aria-label": "Aktualisieren", title: "Aktualisieren (oder nach unten wischen)" }, "↻"), "click", () => void refresh());
   render(
     h("header", { class: "top" },
-      h("span", { class: "brand" }, "RideApp"),
+      h("span", { class: "brand" }, h("img", { src: "/web/icon.svg", alt: "", width: "26", height: "26" }), "RideApp"),
       h("span", { class: "spacer" }),
       on(h("button", { class: `btn ghost sm${state.info !== undefined ? " on" : ""}`, type: "button", "aria-label": "Wissen: Kennzahlen erklärt", title: "Wissen: Kennzahlen erklärt" }, "ⓘ"), "click", () => openInfo(null)),
       refreshBtn,
@@ -1197,8 +1200,8 @@ async function show() {
 async function start() {
   setupGestures();
   history.scrollRestoration = "manual";
-  // Code aus dem Link (#code=XXXX-XXXX): nur vorausfuellen, sofort aus der Adresszeile/Verlauf entfernen
-  const m = /^#code=([0-9A-Za-z]{4}-?[0-9A-Za-z]{4})$/.exec(location.hash);
+  // Code aus QR-Code oder Link: sofort aus Adresszeile und Verlauf entfernen. Ist das Handy schon angemeldet, bleibt es dabei.
+  const pair = pairingFromHash(location.hash);
   if (location.hash) history.replaceState(null, "", location.pathname);
   try {
     state.me = (await api<{ me: Author }>("/web/api/me")).me;
@@ -1207,7 +1210,11 @@ async function start() {
     if (s) { depth = s.depth; applyRoute(s.r); restoreY = s.y ?? 0; } else history.replaceState(nav(), "");
     await show();
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) loginView(m?.[1]?.toUpperCase() ?? "");
+    if (e instanceof ApiError && e.status === 401) {
+      if (!pair?.auto) return loginView(pair?.code ?? "");
+      render(h("main", { class: "center" }, h("p", { class: "loading", role: "status" }, "Verbinde dieses Handy …")));
+      await login(pair.code).catch((er: Error) => loginView("", er.message));
+    }
     else render(h("main", { class: "center" }, h("div", { class: "card" }, errorBox(e), on(h("button", { class: "btn", type: "button" }, "Erneut versuchen"), "click", () => void start()), blockedLogout(e))));
   }
 }

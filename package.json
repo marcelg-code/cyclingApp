@@ -13,6 +13,7 @@
     "build:server": "pnpm --filter @rideapp/server build",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm build:server",
     "audit:prod": "pnpm audit --prod",
+    "icons": "node scripts/icons.mjs",
     "docs:shots": "node scripts/docshots.mjs",
     "docs:web": "node scripts/webshots.mjs"
   },

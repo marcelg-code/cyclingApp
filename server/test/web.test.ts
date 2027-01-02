@@ -62,6 +62,13 @@ describe("Web-Ansicht (Handy/Browser, nur lesen)", () => {
     expect((await fetch(`${base}/web/app.js`, { headers: { "If-None-Match": tag } })).status).toBe(304);
     expect((await call("/web/app.css")).headers.get("content-type")).toMatch(/text\/css/);
     expect((await call("/manifest.webmanifest")).body.start_url).toBe("/");
+    const m = (await call("/manifest.webmanifest")).body as { icons: { src: string; type: string; purpose: string }[] };
+    expect(m.icons.some((i) => i.purpose === "maskable")).toBe(true);
+    for (const src of [...m.icons.filter((i) => i.type === "image/png").map((i) => i.src), "/web/icon-180.png"]) {
+      const r = await fetch(`${base}${src}`);
+      expect(r.status, src).toBe(200); expect(r.headers.get("content-type")).toBe("image/png");
+      expect([...new Uint8Array(await r.arrayBuffer()).slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+    }
     expect((await call("/web/../src/app.ts")).status).not.toBe(200);
     expect((await call("/web/unbekannt.js")).status).toBe(401); // nichts sonst ausgeliefert
   });

@@ -6,6 +6,12 @@ Alle Bilder stammen aus der laufenden App (Desktop-Version) mit 6 Monaten Beispi
 Ganz links oben in der Kopfleiste führt **‹** zur vorherigen Ansicht – z. B. nach einem Blick ins Wissen zurück zur Fahrt im
 Tagebuch oder zur Trainingsliste. Auch **Alt + ←** und die Zurück-Taste der Maus funktionieren; die Scrollposition bleibt erhalten.
 
+## Updates
+Gibt es eine neue Version, erscheint oben in der Leiste **⬆ Update**. Der Klick zeigt alle Änderungen seit deiner Version; **Update** sichert deine
+Fahrten, lädt und prüft die neue Version, ersetzt die alte und startet neu. Details: [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md#6-updates).
+
+![Update mit den Änderungen](images/update.jpg)
+
 ## Wissen
 Oben rechts das **ⓘ** (und kleine ⓘ neben Kennzahlen wie NP, IF, TSS, Fitness & Form, Zonen, Chilis): 43 Themen in acht Gruppen –
 je Thema eine kurze Erklärung, Theorie mit Formel, **„So rechnet RideApp“** (welche Werte, welche Grenzen) und Quellen. Mit Suche
@@ -270,6 +276,8 @@ hintereinander, warnt die App.
 Alle Fahrten mit Kategorien, Zonen, Höhenmetern und TSS. Im Detail: Kennzahlen, Workout-Profil, Verlauf, Bestwerte dieser Fahrt
 im Vergleich zum Bestwert davor (mit Datum und Sprung zur Bestwert-Fahrt), Teilen in die Community, Export als **FIT** (Leistung, HF,
 Trittfrequenz, Tempo, Höhe sekundengenau, dazu NP/TSS/IF und FTP der Fahrt – für Garmin Connect, Strava, TrainingPeaks, intervals.icu) oder TCX.
+Die **Art der Fahrt** (Grundlage, Tempo, Schwelle …) bestimmt RideApp aus der Zeit in jeder Intensität und nennt den Grund dazu
+(„39 min ab 95 % FTP“). Passt sie nicht, wählst du im Fahrt-Detail selbst eine andere ([so wird gerechnet](TRAINING.md)).
 Direkt nach einer Fahrt zeigt die **Bilanz** oben verdiente Tropfen, Level-Fortschritt, Wochenziel, Challenges und die neuen Erfolge.
 
 ![Tagebuch](images/diary.jpg)
@@ -384,8 +392,8 @@ einschalten, dann erscheinen deine Fahrten im Feed. Eigenen Server betreiben: [A
 ![Community-Dashboard](images/community-dashboard.jpg)
 ![Community-Mitglieder](images/community-members.jpg)
 
-**Am Handy:** Profil → Einstellungen → Community → „📱 Handy verbinden“ zeigt einen Code für 10 Minuten. Am Handy
-`https://myrideapp.duckdns.org/` öffnen, Code eingeben – schon siehst du Feed, Woche und Mitglieder (nur lesen).
+**Am Handy:** Profil → Einstellungen → Community → „📱 Handy verbinden“ zeigt einen **QR-Code** für 10 Minuten. Mit der
+Handy-Kamera scannen, Link öffnen – schon siehst du Home, deine Fahrten, Feed, Woche und Mitglieder (nur lesen). Ohne Kamera geht es per Code.
 Verbundene Geräte meldest du dort auch wieder ab. Details: [COMMUNITY.md](COMMUNITY.md#am-handy-ansehen-web-nur-lesen).
 
 ![Community am Handy](images/community-web.jpg)

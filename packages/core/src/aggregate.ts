@@ -20,6 +20,8 @@ export interface RideRecord {
   categoryReason: string;
   /** Regelstand der Einordnung (`CATEGORY_RULE`); aeltere Fahrten werden einmalig neu eingeordnet */
   categoryRule?: number;
+  /** Art von Hand gewaehlt: wird nie automatisch ueberschrieben */
+  categoryManual?: boolean;
   /** Schweisstropfen fuer diese Fahrt */
   drops: number;
   /** Regel, nach der `drops` berechnet wurde (fehlt: bis v1.15) und darin enthaltener Bonus fuer eine Plan-Einheit */
@@ -245,10 +247,10 @@ export interface NewRideInput {
   simulated?: boolean;
 }
 
-export const CATEGORY_RULE = 2;
+export const CATEGORY_RULE = 3;
 /** Art der Fahrt: wie geplant gefahrenes Training → dessen Schwerpunkt, sonst aus dem Leistungsverlauf. */
-export function judgeRide(power: ArrayLike<number>, summary: RideSummary, ftp: number, o: { tags?: string[]; workout?: Workout; execution?: RideExecution | null } = {}) {
-  const measured = classifyRide(power, summary, ftp, o.tags);
+export function judgeRide(power: ArrayLike<number>, summary: RideSummary, ftp: number, o: { tags?: string[]; workout?: Workout; execution?: RideExecution | null; estimated?: boolean } = {}) {
+  const measured = classifyRide(power, summary, ftp, o.tags, { estimated: o.estimated });
   return (o.workout && o.execution && plannedCategory(o.workout, o.execution, measured.category)) || measured;
 }
 
@@ -256,7 +258,7 @@ export function judgeRide(power: ArrayLike<number>, summary: RideSummary, ftp: n
 export function createRideRecord(i: NewRideInput): RideRecord {
   const summary = summarizeRide(i.streams, i.snapshot);
   const fatigue = fatigueBests(i.streams.power);
-  const c = judgeRide(i.streams.power, summary, i.snapshot.ftp, i);
+  const c = judgeRide(i.streams.power, summary, i.snapshot.ftp, { ...i, estimated: i.outdoor?.powerEstimated });
   return {
     id: i.id, userId: i.userId, startedAt: i.startedAt, name: i.name, workoutId: i.workoutId,
     snapshot: i.snapshot, summary, category: c.category, categoryReason: c.reason, categoryRule: CATEGORY_RULE,

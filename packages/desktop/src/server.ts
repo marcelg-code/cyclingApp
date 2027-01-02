@@ -16,6 +16,7 @@ import { MapServiceError, ROUTE_PROFILES, RoutePlanner, SURFACE_KEYS, TileProxy,
 import { SurfaceService, SurroundingsService, WeatherService } from "./outdoorServices";
 import { daysBetween, IntervalsClient, IntervalsError, isIsoDate, MAX_PLANNED_DAYS, isValidActivityId, isValidIntervalsKey, type IntervalsSecrets } from "./intervals";
 import { MoveBuffer, MoveError, type MoveCounts } from "./move";
+import { UpdateError, UpdateService } from "./update";
 import { ZwiftFolderError, findZwiftFolder, listZwiftFiles, readZwiftFile, validateCustomFolder, zwiftCandidates } from "./zwiftFolder";
 
 /** Content-Security-Policy: Der Browser darf nur mit diesem lokalen Dienst sprechen (connect-src 'self'). */
@@ -43,8 +44,10 @@ export interface WahooSettings {
 export interface BackupSettings { auto: boolean }
 /** Zwift-Ordner auf diesem PC (leer = Standardorte suchen) */
 export interface ZwiftSettings { folder: string }
-export interface Settings { strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings; community: CommunityPrefs; zwift: ZwiftSettings }
-export const DEFAULT_SETTINGS: Settings = { strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true }, community: { ...DEFAULT_COMMUNITY_PREFS }, zwift: { folder: "" } };
+/** Automatisch nach neuen Versionen sehen (nur Abfrage, installiert wird nie ohne Klick) */
+export interface UpdateSettings { auto: boolean }
+export interface Settings { update: UpdateSettings; strava: StravaSettings; wahoo: WahooSettings; backup: BackupSettings; community: CommunityPrefs; zwift: ZwiftSettings }
+export const DEFAULT_SETTINGS: Settings = { update: { auto: true }, strava: { autoUpload: true, includeHr: false, hideFromHome: false }, wahoo: { autoImport: true, lastImport: 0, routes: false, bridge: DEFAULT_WAHOO_BRIDGE }, backup: { auto: true }, community: { ...DEFAULT_COMMUNITY_PREFS }, zwift: { folder: "" } };
 
 export interface ServerOptions {
   port: number;
@@ -69,6 +72,8 @@ export interface ServerOptions {
   zwiftDirs?: string[];
   /** Fenster oeffnen und Umzug ins eigene Browser-Profil (nur beim Start ueber main.ts) */
   window?: { openNew(): void; open(): void; moved(counts: MoveCounts): void };
+  /** Selbst-Update (Standard: nur nachsehen, nicht installieren) */
+  updates?: UpdateService;
   /** fuer Tests: fester Token */
   sessionToken?: string;
   log?: (msg: string) => void;
@@ -130,6 +135,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const zwiftDir = async (st?: Settings) => findZwiftFolder((st ?? await loadSettings()).zwift.folder, o.zwiftDirs ?? await zwiftCandidates());
   let uploadChain: Promise<unknown> = Promise.resolve();
   const move = new MoveBuffer();
+  const updates = o.updates ?? new UpdateService({ current: APP_VERSION, exe: null });
   let port = o.port;
   const own = () => originOf(port);
   const allowedHosts = () => new Set([`${HOST}:${port}`, `localhost:${port}`]);
@@ -137,7 +143,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   async function loadSettings(): Promise<Settings> {
     try {
       const s = JSON.parse(await readFile(settingsFile, "utf8")) as Partial<Settings>;
-      return { strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) }, community: { ...DEFAULT_SETTINGS.community, ...(s.community ?? {}) }, zwift: { ...DEFAULT_SETTINGS.zwift, ...(s.zwift ?? {}) } };
+      return { update: { auto: s.update?.auto !== false }, strava: { ...DEFAULT_SETTINGS.strava, ...(s.strava ?? {}) }, wahoo: { ...DEFAULT_SETTINGS.wahoo, ...(s.wahoo ?? {}) }, backup: { ...DEFAULT_SETTINGS.backup, ...(s.backup ?? {}) }, community: { ...DEFAULT_SETTINGS.community, ...(s.community ?? {}) }, zwift: { ...DEFAULT_SETTINGS.zwift, ...(s.zwift ?? {}) } };
     } catch { return structuredClone(DEFAULT_SETTINGS); }
   }
   async function saveSettings(s: Settings) {
@@ -262,6 +268,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     if (path === "/api/backup" || path.startsWith("/api/backup/")) return handleBackup(req, res, m, path);
     if (path.startsWith("/api/community/")) return handleCommunity(req, res, m, path, url);
     if (path.startsWith("/api/intervals/")) return handleIntervals(req, res, m, path, url);
+    if (path === "/api/update" || path.startsWith("/api/update/")) return handleUpdate(req, res, m, path, url);
     if (path === "/api/move" || path.startsWith("/api/move/") || path === "/api/window/open") return handleMove(req, res, m, path, url);
     if (path.startsWith("/api/zwift/")) return handleZwiftFolder(req, res, m, path, url);
 
@@ -915,6 +922,31 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     }
   }
 
+  // ---------- Selbst-Update ----------
+  async function handleUpdate(req: IncomingMessage, res: ServerResponse, m: string, path: string, url: URL) {
+    const auto = (await loadSettings()).update.auto;
+    if (m === "GET" && path === "/api/update") {
+      const force = url.searchParams.get("check") === "1";
+      // Automatisch nur mit Schalter; ohne Netz bleibt es still (kein Fehler beim Start)
+      if (force) await updates.check(true);
+      else if (auto) await updates.check().catch(() => {});
+      return send(res, 200, updates.status(auto));
+    }
+    if (m === "PUT" && path === "/api/update/settings") {
+      const b = await readJson(req);
+      if (typeof b.auto !== "boolean") throw new HttpError(400, "auto ungueltig");
+      const s = await loadSettings();
+      await saveSettings({ ...s, update: { auto: b.auto } });
+      return send(res, 200, updates.status(b.auto));
+    }
+    if (m === "POST" && path === "/api/update/install") {
+      const b = await readJson(req);
+      updates.install(b.version);
+      return send(res, 202, updates.status(auto));
+    }
+    throw new HttpError(404, "Unbekannte Route");
+  }
+
   async function handleStatic(req: IncomingMessage, res: ServerResponse, path: string) {
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Methode nicht erlaubt");
     let rel: string;
@@ -944,13 +976,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       if (!allowedHosts().has(host)) return send(res, 421, "Falscher Host");
       const url = new URL(req.url ?? "/", own());
       if (host.startsWith("localhost") && req.method === "GET") return redirect(res, `${own()}${url.pathname}${url.search}`);
-      if (url.pathname === "/api/ping") return send(res, 200, { app: APP_NAME }); // fuer den Starter: laeuft schon?
+      if (url.pathname === "/api/ping") return send(res, 200, { app: APP_NAME, version: APP_VERSION }); // fuer den Starter: laeuft schon? Nach dem Update: welche Version?
       if (url.pathname.startsWith("/api/")) return await handleApi(req, res, url.pathname, url);
       if (url.pathname === "/wahoo/callback" && req.method === "GET") return await handleWahooCallback(res, url);
       if (url.pathname === "/strava/callback" && req.method === "GET") return await handleCallback(req, res, url);
       return await handleStatic(req, res, url.pathname);
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      if (e instanceof UpdateError) return send(res, e.status, { error: e.message });
       if (e instanceof BackupError) return send(res, 400, { error: e.message });
       if (e instanceof MapServiceError) return send(res, e.status, { error: e.message });
       if (e instanceof CommunityError) return send(res, e.status, { error: e.message });

@@ -1,6 +1,7 @@
 import { powerZoneRanges } from "./zones";
 import { CTL_DAYS, FORM_LABELS, formState, pmcWeight, type FormState } from "./pmc";
 import { POSITIONS, TYRES } from "./bike";
+import { CATEGORY_LABELS, LEVELS } from "./classify";
 import { ELEVATION_EXAGGERATION, MAX_LEAN, MAX_VISUAL_SLOPE } from "./worldScale";
 import { steadySpeed, type RiderSetup } from "./physics";
 import { FREE_RIDE_PERCENT, MAX_EFFORT_PERCENT } from "./workoutFile";
@@ -408,21 +409,20 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     id: "categories", title: "Kategorien im Tagebuch", group: "training",
     short: "Jede Fahrt bekommt automatisch eine Trainingsart – nach festen, nachvollziehbaren Regeln.",
     body: [
-      { p: "Geprüft wird der Reihe nach; die erste passende Regel gewinnt:" },
+      { p: "Gezählt wird, wie viel Zeit du insgesamt in jeder Intensität verbracht hast – auch in Stücken. Gerechnet wird mit der über 30 s geglätteten Leistung, damit Kuppen und Antritte nicht zählen. Geprüft wird von hart nach locker; die erste Stufe mit genug Zeit gewinnt:" },
       { list: [
-        "Trainings, die zu mindestens 80 % wie geplant gefahren wurden (Intensität 90–110 %): Art des Trainings",
-        "FTP-Test: als Test gefahren oder 20-min-Bestwert ≥ 103 % FTP",
-        "VO2max: zusammen ≥ 8 min in Intervallen von 1,5–9 min bei 106–150 % FTP (mindestens 8 % der Fahrzeit) – oder viele kurze Intervalle mit zusammen ≥ 10 min über 105 %",
-        "Anaerob/Sprint: mindestens 4 Sprints über 125 % FTP (≤ 2 min), zusammen ≥ 4 % der Fahrzeit – ein paar Kuppen in einer langen Fahrt reichen nicht",
-        "Schwelle: zusammen ≥ 15 min in Blöcken (≥ 8 min) bei 95–106 % FTP (≥ 12 % der Fahrzeit) oder ständiger Wechsel um die Schwelle",
-        "Sweet Spot: zusammen ≥ 20 min in Blöcken (≥ 8 min) bei 86–96 % FTP (≥ 18 % der Fahrzeit)",
-        "Tempo: zusammen ≥ 20 min in Blöcken (≥ 10 min) bei 76–90 % FTP (≥ 25 % der Fahrzeit)",
-        "Erholung: IF unter 0,60 und ≥ 85 % der Zeit in Z1–Z2",
-        "Grundlage: IF unter 0,80 und ≥ 55 % der Zeit in Z1–Z2, auch mit Anstiegen und Antritten dazwischen",
-        "sonst: Gemischt",
+        "Training mit benannter Art (z. B. Sweet Spot), zu mindestens 80 % wie geplant gefahren (Intensität 90–110 %): Art des Trainings. Rennen, Berge und eigene Trainings zählen so, wie du sie gefahren bist",
+        "FTP-Test: nur, wenn du ihn als Test gefahren bist",
+        "VO2max: viele kurze Intervalle über 110 % FTP mit kurzen Pausen",
+        "Anaerob/Sprint: mindestens 3 harte Antritte (Ø ab etwa 130 % FTP) mit langen Pausen, die einen spürbaren Teil der Fahrt ausmachen",
+        ...LEVELS.map((l) => `${CATEGORY_LABELS[l.category]}: mindestens ${l.minSec / 60} min ab ${Math.round(l.from * 100)} % FTP und ${Math.round(l.share * 100)} % der Fahrzeit`),
+        "Erholung: IF unter 0,60",
+        "Gemischt: sehr wechselhaft (VI ab 1,2, IF ab 0,70), ohne dass eine Intensität überwiegt",
+        "sonst: Grundlage",
       ] },
+      { p: "Ohne Leistungsmesser geschätzte Outdoor-Leistung wird stärker geglättet und nie als VO2max oder Sprint gewertet: Spitzen sind dort Rechenfehler." },
     ],
-    inApp: "Die Begründung steht im Fahrt-Detail (z. B. „3 Schwellenblöcke, zusammen 30 min“).",
+    inApp: "Die Begründung steht im Fahrt-Detail (z. B. „39 min ab 95 % FTP“). Passt die Art nicht, kannst du sie dort selbst wählen; „Automatisch bestimmen“ setzt sie zurück.",
     related: ["power-zones", "if"],
   },
   {

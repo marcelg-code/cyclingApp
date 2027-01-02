@@ -99,12 +99,12 @@ describe("Klassifizierung der Bibliotheks-Workouts", () => {
       }
     });
   }
-  it("FTP-Test per Tag und per Leistung", () => {
+  it("FTP-Test nur, wenn er als Test gefahren wurde", () => {
     const w = WORKOUT_LIBRARY.find((x) => x.id === "ftp-20")!;
     const s = simulateWorkout(w, { ftp: 250, maxHr: 190, rand: seededRandom(5) });
     const sum = summarizeRide(s, snap);
     expect(classifyRide(s.power, sum, 250, w.tags).category).toBe("ftptest");
-    expect(classifyRide(s.power, sum, 250).category).toBe("ftptest");
+    expect(classifyRide(s.power, sum, 250).category).toBe("threshold");
   });
 });
 

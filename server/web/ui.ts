@@ -7,6 +7,15 @@ export type View = "home" | "me" | "feed" | "week" | "members";
 export interface Route { view: View; detail: { publicId: string; clientId: string } | null; info?: string | null }
 export interface NavState { r: Route; depth: number; y?: number }
 
+/**
+ * Kopplungscode aus der Adresse: `#qr=…` (gescannter QR-Code) meldet sofort an, `#code=…` (verschickter Link) fuellt nur vor.
+ * Er steht hinter dem #, damit ihn der Browser nie an den Server sendet (kein Eintrag in Zugriffsprotokollen).
+ */
+export function pairingFromHash(hash: string): { code: string; auto: boolean } | null {
+  const m = /^#(qr|code)=([0-9A-Za-z]{4}-?[0-9A-Za-z]{4})$/.exec(hash);
+  return m ? { code: m[2]!.toUpperCase(), auto: m[1] === "qr" } : null;
+}
+
 /** Start: Home (Dashboard); „Ich“ = deine Fahrten */
 export const HOME: Route = { view: "home", detail: null };
 const infoKey = (i: string | null | undefined) => (i === undefined ? "§zu" : i === null ? "§offen" : i);

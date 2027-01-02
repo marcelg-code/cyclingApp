@@ -48,52 +48,65 @@ export function detectEfforts(
   return out;
 }
 
-const total = (e: Effort[]) => e.reduce((a, x) => a + x.durationSec, 0);
-
 export interface Classification { category: RideCategory; reason: string }
 
-/** Regelbasierte Einordnung einer Fahrt. Reihenfolge = Prioritaet. */
-export function classifyRide(power: ArrayLike<number>, summary: RideSummary, ftp: number, tags: string[] = []): Classification {
-  const min = (s: number) => Math.round(s / 60);
-  const best20 = summary.bestEfforts[1200] ?? null;
+/**
+ * Art einer Fahrt aus dem Leistungsverlauf. Eine Regel fuer alle Fahrten:
+ *  1. Zeit je Intensitaet zusammenzaehlen – auch in Stuecken, nicht nur in durchgehenden Bloecken.
+ *     Gerechnet wird mit der ueber 30 s geglaetteten Leistung, damit Antritte und Kuppen nicht zaehlen.
+ *  2. Von hart nach locker: die erste Stufe mit genug Zeit (Minuten UND Anteil an der Fahrt) gewinnt (`LEVELS`).
+ *  3. Kurze harte Intervalle verschwinden in der Glaettung und werden eigens gesucht: kurze Pausen = VO2max, lange Pausen = Sprint.
+ * FTP-Test ist nur, was als Test gefahren wurde. Geschaetzte Leistung (Outdoor ohne Leistungsmesser) wird staerker
+ * geglaettet und nie als VO2max oder Sprint gewertet: Spitzen sind dort Rechenfehler, keine Antritte.
+ */
+export const LEVELS: readonly { category: RideCategory; from: number; minSec: number; share: number }[] = [
+  { category: "vo2max", from: 1.06, minSec: 480, share: 0.12 },
+  { category: "threshold", from: 0.945, minSec: 600, share: 0.15 },
+  { category: "sweetspot", from: 0.86, minSec: 720, share: 0.2 },
+  { category: "tempo", from: 0.755, minSec: 1080, share: 0.3 },
+];
 
+/** Kurze Belastungen ueber 110 % FTP (8 s bis 2 min) und wie dicht sie aufeinander folgen */
+function shortEfforts(power: ArrayLike<number>, ftp: number) {
+  const list = detectEfforts(power, ftp, { lo: 1.1, smooth: 5, minSec: 8, maxSec: 130, gap: 2 });
+  let sec = 0, peak = 0;
+  const rests: number[] = [];
+  list.forEach((e, i) => {
+    sec += e.durationSec; peak += e.durationSec * e.avgPct;
+    if (i) rests.push((e.start - list[i - 1]!.start - list[i - 1]!.durationSec) / list[i - 1]!.durationSec);
+  });
+  rests.sort((a, b) => a - b);
+  return { count: list.length, sec, avgPct: sec ? peak / sec : 0, rest: rests.length ? rests[Math.floor(rests.length / 2)]! : Infinity,
+    /** Arbeit ueber der Schwelle, bezogen auf die ganze Fahrt: trennt Sprinttraining von Ausdauer mit ein paar Antritten */
+    load: sec ? (peak - sec) / Math.max(1, power.length) : 0 };
+}
+
+export function classifyRide(power: ArrayLike<number>, summary: RideSummary, ftp: number, tags: string[] = [], o: { estimated?: boolean } = {}): Classification {
   if (tags.includes("ftptest")) return { category: "ftptest", reason: "Als FTP-Test gefahren" };
-  if (best20 !== null && best20 >= ftp * 1.03) {
-    return { category: "ftptest", reason: `20-min-Bestwert ${Math.round(best20)} W liegt über der FTP (${ftp} W)` };
+  const dur = Math.max(1, summary.durationSec), IF = summary.intensityFactor;
+  const min = (s: number) => Math.round(s / 60), pct = (s: number) => Math.round((100 * s) / dur);
+  const sm = rollingMean(power, o.estimated ? 120 : 30);
+  const above = (from: number) => { let n = 0; for (let i = 0; i < sm.length; i++) if (sm[i]! >= from * ftp) n++; return n; };
+
+  if (!o.estimated) {
+    const s = shortEfforts(power, ftp);
+    if (s.count >= 6 && s.load >= 0.022 && s.rest <= 2.3 && !(s.avgPct >= 1.35 && s.rest >= 1.5)) {
+      return { category: "vo2max", reason: `${s.count} kurze Intervalle über 110 % FTP mit kurzen Pausen, zusammen ${min(s.sec)} min` };
+    }
+    if (s.count >= 3 && s.rest >= 1.5 && ((s.avgPct >= 1.35 && s.load >= 0.018) || (s.avgPct >= 1.28 && s.load >= 0.035))) {
+      return { category: "anaerobic", reason: `${s.count} Sprints mit Ø ${Math.round(s.avgPct * 100)} % FTP und langen Pausen` };
+    }
   }
-
-  // Jede Belastung muss auch zur Laenge der Fahrt passen: Ein paar Kuppen in 2 h Ausdauer machen daraus kein Sprinttraining.
-  const dur = Math.max(1, summary.durationSec);
-  const enough = (sec: number, minSec: number, share: number) => sec >= minSec && sec >= dur * share;
-  const IF = summary.intensityFactor, zs = summary.powerZoneSec;
-
-  const vo2 = detectEfforts(power, ftp, { lo: 1.06, hi: 1.5, minSec: 90, maxSec: 540 });
-  if (enough(total(vo2), 480, 0.08)) return { category: "vo2max", reason: `${vo2.length} Intervalle über 106 % FTP, zusammen ${min(total(vo2))} min` };
-
-  const sprints = detectEfforts(power, ftp, { lo: 1.25, smooth: 5, minSec: 8, maxSec: 120, gap: 2 });
-  if (sprints.length >= 4 && enough(total(sprints), 60, 0.04)) return { category: "anaerobic", reason: `${sprints.length} Sprints über 125 % FTP (≤ 2 min), zusammen ${min(total(sprints))} min` };
-
-  // viele kurze Intervalle (30/15, 40/20): einzeln zu kurz, zusammen viel Zeit ueber der Schwelle
-  const z5up = (zs[4] ?? 0) + (zs[5] ?? 0);
-  if (enough(z5up, 600, 0.12) && IF >= 0.8) return { category: "vo2max", reason: `Kurze Intervalle, zusammen ${min(z5up)} min über 105 % FTP` };
-
-  const thr = detectEfforts(power, ftp, { lo: 0.95, hi: 1.06, minSec: 480 });
-  if (enough(total(thr), 900, 0.12)) return { category: "threshold", reason: `${thr.length} Schwellenblöcke (95–105 % FTP), zusammen ${min(total(thr))} min` };
-
-  const ss = detectEfforts(power, ftp, { lo: 0.86, hi: 0.96, minSec: 480 });
-  if (enough(total(ss), 1200, 0.18)) return { category: "sweetspot", reason: `${ss.length} Sweet-Spot-Blöcke (88–94 % FTP), zusammen ${min(total(ss))} min` };
-
-  const tempo = detectEfforts(power, ftp, { lo: 0.76, hi: 0.9, minSec: 600 });
-  if (enough(total(tempo), 1200, 0.25)) return { category: "tempo", reason: `${tempo.length} Tempoblöcke (76–90 % FTP), zusammen ${min(total(tempo))} min` };
-
-  const z12 = (zs[0]! + zs[1]!) / dur, z3 = zs[2]! / dur;
-  if (IF < 0.6 && z12 >= 0.85) return { category: "recovery", reason: `IF ${IF.toFixed(2)}, ${Math.round(z12 * 100)} % in Z1–Z2` };
-  // Wechsel um die Schwelle (Over-Unders): kein durchgehender Block, aber viel Zeit dort
-  const nearThr = zs[3]! + zs[4]!;
-  if (IF >= 0.8 && enough(nearThr, 1200, 0.25)) return { category: "threshold", reason: `Wechsel um die Schwelle, zusammen ${min(nearThr)} min in Z4–Z5` };
-  if (IF >= 0.75 && IF < 0.9 && z3 >= 0.2) return { category: "tempo", reason: `IF ${IF.toFixed(2)}, ${Math.round(z3 * 100)} % in Z3` };
-  // ueberwiegend ruhig: Ausdauer, auch mit Anstiegen, Antritten und Rollen dazwischen
-  if (IF < 0.8 && z12 >= 0.55) return { category: "endurance", reason: `IF ${IF.toFixed(2)}, ${Math.round(z12 * 100)} % in Z1–Z2${sprints.length ? `, dazwischen ${sprints.length} kurze Spitzen` : ""}` };
-  if (dur >= 5400 && IF < 0.75) return { category: "endurance", reason: `Lange Fahrt mit IF ${IF.toFixed(2)}` };
-  return { category: "mixed", reason: `IF ${IF.toFixed(2)}, keine klare Struktur` };
+  for (const l of LEVELS) {
+    if (o.estimated && l.category === "vo2max") continue;
+    const sec = above(l.from);
+    if (sec >= l.minSec && sec >= dur * l.share) {
+      return { category: l.category, reason: `${min(sec)} min ab ${Math.round(l.from * 100)} % FTP (${pct(sec)} % der Fahrt)` };
+    }
+  }
+  const z12 = (summary.powerZoneSec[0] ?? 0) + (summary.powerZoneSec[1] ?? 0);
+  if (IF < 0.6) return { category: "recovery", reason: `Sehr locker: IF ${IF.toFixed(2).replace(".", ",")}, ${pct(z12)} % in Z1–Z2` };
+  const vi = summary.avgPower > 0 ? summary.np / summary.avgPower : 1;
+  if (!o.estimated && IF >= 0.7 && vi >= 1.2) return { category: "mixed", reason: `Sehr wechselhaft (VI ${vi.toFixed(2).replace(".", ",")}), keine Intensität überwiegt` };
+  return { category: "endurance", reason: `Überwiegend ruhig: IF ${IF.toFixed(2).replace(".", ",")}, ${pct(z12)} % in Z1–Z2` };
 }

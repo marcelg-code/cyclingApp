@@ -1,9 +1,9 @@
 import Dexie, { type Table } from "dexie";
 import {
-  CATEGORY_RULE, PLAN_BONUS, executionOf, fatigueBests, isValidPlan, judgeRide, planStatus, rideExecution, sweatDropsV1,
+  CATEGORY_RULE, PLAN_BONUS, RIDE_CATEGORIES, executionOf, fatigueBests, isValidPlan, judgeRide, placeholderFtpFix, planStatus, summarizeRide, rideExecution, sweatDropsV1,
   sanitizeWorkouts,
   WORKOUT_LIBRARY, activeBike, bikeSetup, garage, hasPowerMeter, longEffortWindows, meanMaxPower, outdoorBike, createRideRecord, outdoorToStreams, currentFtp, effectiveMaxHr, generateDemoHistory, ftpAt, makeUserRoute, simplifyTrack, trackFromElevation,
-  type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideExecution, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
+  type Achievement, type IndoorRideFile, type RouteSurroundings, type Scenery, type UserRoute, type OutdoorActivity, type RideCategory, type RideExecution, type RideRecord, type RideSnapshot, type RideStreams, type UserProfile, type Weather, type Workout, makeRouteSource } from "@rideapp/core";
 
 /** Rohdaten kompakt als Typed Arrays. speed in 0,1 km/h, target -1 = kein Ziel. */
 export interface StoredStreams {
@@ -129,22 +129,39 @@ export async function setRideFeeling(rideId: string, feel: { rpe: number; note?:
  * Fahrten aus aelteren Versionen einmalig nachrechnen: Art der Fahrt nach der heutigen Regel und Bestwerte nach Vorbelastung.
  * Tropfen und Level bleiben unveraendert.
  */
-export async function backfillJudgement(customWorkouts?: Workout[]): Promise<number> {
-  const todo = await db.rides.filter((r) => r.categoryRule !== CATEGORY_RULE).toArray();
-  let n = 0;
-  for (const r of todo) {
-    const s = await getStreams(r.id);
-    const w = workoutById(r.workoutId, customWorkouts);
-    const c = s ? judgeRide(s.power, r.summary, r.snapshot.ftp, { tags: w?.tags, workout: w, execution: w ? rideExecution(r, w) : null }) : null;
-    const fatigue = s ? fatigueBests(s.power) : undefined;
-    await db.rides.where("id").equals(r.id).modify((x) => {
-      x.categoryRule = CATEGORY_RULE;
-      if (c) { x.category = c.category; x.categoryReason = c.reason; }
-      if (fatigue) x.fatigue = fatigue;
-    });
-    n++;
-  }
-  return n;
+export async function backfillJudgement(customWorkouts?: Workout[], profile?: UserProfile): Promise<number> {
+  const todo = await db.rides.filter((r) => r.categoryRule !== CATEGORY_RULE || (!!profile && placeholderFtpFix(r, profile) !== null)).toArray();
+  for (const r of todo) await rejudge(r, customWorkouts, profile);
+  return todo.length;
+}
+
+async function rejudge(r: RideRecord, customWorkouts?: Workout[], profile?: UserProfile): Promise<void> {
+  const s = await getStreams(r.id);
+  const ftp = (s && profile && placeholderFtpFix(r, profile)) || null;
+  // nur mit der angenommenen Start-FTP gespeichert: alles, was von der FTP abhaengt, mit der echten neu rechnen
+  const snapshot = ftp ? { ...r.snapshot, ftp } : r.snapshot;
+  const fresh = ftp && s ? summarizeRide(s, snapshot) : null;
+  const summary = fresh ? { ...r.summary, intensityFactor: fresh.intensityFactor, tss: fresh.tss, powerZoneSec: fresh.powerZoneSec, longestAtOrAboveZone: fresh.longestAtOrAboveZone } : r.summary;
+  const w = workoutById(r.workoutId, customWorkouts);
+  const c = s ? judgeRide(s.power, summary, snapshot.ftp, { tags: w?.tags, workout: w, execution: w ? rideExecution(r, w) : null, estimated: r.outdoor?.powerEstimated }) : null;
+  const fatigue = s ? fatigueBests(s.power) : undefined;
+  await db.rides.where("id").equals(r.id).modify((x) => {
+    x.categoryRule = CATEGORY_RULE;
+    if (fresh) { x.snapshot = snapshot; x.summary = summary; }
+    if (c && !x.categoryManual) { x.category = c.category; x.categoryReason = c.reason; }
+    if (fatigue) x.fatigue = fatigue;
+  });
+}
+
+/** Art der Fahrt von Hand festlegen; null = wieder automatisch bestimmen. */
+export async function setRideCategory(rideId: string, category: RideCategory | null, customWorkouts?: Workout[]): Promise<void> {
+  if (category && !RIDE_CATEGORIES.includes(category)) return;
+  await db.rides.where("id").equals(rideId).modify((r) => {
+    if (category) { r.category = category; r.categoryManual = true; r.categoryReason = "Von dir festgelegt"; }
+    else delete r.categoryManual;
+  });
+  const r = category ? null : await db.rides.get(rideId);
+  if (r) await rejudge(r, customWorkouts);
 }
 
 /** Rad einer Fahrt nachtragen oder aendern (Kilometerzaehler und Wartung der Garage). null = keinem Rad zugeordnet. */

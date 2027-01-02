@@ -93,9 +93,26 @@ Wichtig:
   oder RideApp neu starten, falls es nur ein kurzer Fehler war.
 
 ## 6. Updates
+**In der App:** Gibt es eine neuere Version, erscheint oben rechts in der Leiste der Knopf **⬆ Update**. Ein Klick zeigt, was sich seit deiner
+Version geändert hat. **Update** erledigt dann alles:
+
+1. Fahrten sichern
+2. neue Version von GitHub laden
+3. Prüfsumme (SHA-256) vergleichen und die neue Datei kurz probestarten
+4. alte `RideApp.exe` durch die neue ersetzen (gleicher Ordner, gleicher Name – Verknüpfungen funktionieren weiter)
+5. neu starten; die Seite lädt sich von selbst neu, die alte Datei wird gelöscht
+
+Startet die neue Version nicht, kommt nach etwa einer Minute automatisch die bisherige zurück. Während einer Fahrt ist das Update gesperrt.
+Gekoppelte Geräte bleiben bekannt und verbinden sich nach dem Neustart wieder von selbst.
+Unter **Profil → Einstellungen → Updates** kannst du sofort nachsehen oder die automatische Suche (höchstens alle 6 Stunden) ausschalten.
+
+![Update mit den Änderungen](images/update.jpg)
+
+**Von Hand** – nötig bei Version 1.16.0 und älter (dort gibt es den Knopf noch nicht) oder wenn in den Ordner nicht geschrieben werden darf:
+
 1. Alte RideApp beenden: App-Fenster schließen **und** das Konsolenfenster schließen (sonst läuft die alte Version weiter).
 2. Neue `RideApp.exe` aus dem Release herunterladen (Prüfsumme wie oben prüfen) und die alte Datei ersetzen.
-3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 1.16.0“).
+3. Starten – die erste Zeile im Konsolenfenster zeigt die Version (z. B. „RideApp 1.17.0“).
 
 Fahrten, Profil, Strava-/Wahoo-/Community-Verbindung bleiben erhalten (gleicher Browser, gleiche Adresse, gleicher `%APPDATA%`-Ordner).
 

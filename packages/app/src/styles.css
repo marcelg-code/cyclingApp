@@ -27,7 +27,7 @@ h2 { margin: 0 0 12px; font-size: 1.05rem; }
 .avatar { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; font-size: 2rem; color: #07101f; font-weight: 700; flex: none; }
 .avatar.sm { width: 32px; height: 32px; font-size: 1rem; }
 .topbar { display: flex; align-items: center; gap: 6px; padding: 10px 20px; border-bottom: 1px solid var(--line); background: #0a0f1b; position: sticky; top: 0; z-index: 5; }
-.brand { font-family: var(--num); font-size: 1.3rem; letter-spacing: .02em; margin-right: 18px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-family: var(--num); font-size: 1.3rem; letter-spacing: .02em; margin-right: 18px; }
 .tab { background: none; border: 0; padding: 8px 14px; border-radius: 8px; color: var(--muted); cursor: pointer; }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--text); background: var(--panel-2); }
@@ -797,6 +797,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-bottom-w
 .web-access p { margin: 0; }
 .web-access > .btn { justify-self: start; }
 .pair-box { display: grid; gap: 6px; justify-items: start; }
+.pair-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.pair-qr > div:last-child { flex: 1 1 200px; }
+.qr { width: 196px; height: 196px; border-radius: 12px; background: #fff; flex: 0 0 auto; }
 .pair-box ol { margin: 0; padding-left: 18px; line-height: 1.6; }
 .pair-code { font-size: 1.8rem; letter-spacing: .16em; padding: 8px 16px; font-family: var(--num); }
 .web-sessions { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
@@ -1511,10 +1514,10 @@ button.np-day { cursor: pointer; } button.np-day:hover { background: #ffffff14; 
 .chip.warn { background: #f5a52422; border-color: #f5a52488; color: #f5c070; }
 .owner-claim summary { cursor: pointer; }
 
-/* Profil → Einstellungen: Sprungleiste (bleibt beim Scrollen oben) */
-.settings-nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: var(--bg, #0b1220); }
+/* Profil → Einstellungen: Sprungleiste (bleibt beim Scrollen unter der Kopfleiste; Hoehen misst useStickyHeights) */
+.settings-nav { position: sticky; top: var(--topbar-h, 61px); z-index: 4; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0; background: var(--bg, #0b1220); }
 .settings-nav .chip-btn { padding: 5px 12px; font-size: .85rem; }
-[id^="set-"] { scroll-margin-top: 56px; }
+[id^="set-"] { scroll-margin-top: calc(var(--topbar-h, 61px) + var(--settings-nav-h, 48px) + 10px); }
 .section-intro { margin: 0 0 4px; }
 
 /* Beitritt ohne Code: Pruefwort, offene Anfrage, Verwaltung */
@@ -1888,3 +1891,29 @@ tr.same-wo { background: #3da5ff14; }
 .cmp-diff { display: inline-block; min-width: 2.6em; margin-left: 4px; color: var(--muted); font-size: .76rem; } .cmp-blocks tr.total td { border-top: 1px solid var(--line); font-weight: 600; }
 .cmp-ef { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0 0; }
 .compare-view .series h4 { margin: 12px 0 4px; font-size: .95rem; }
+
+/* Selbst-Update */
+.update-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; margin-right: 6px; border-radius: 12px; border: 1px solid #33d17a; background: #33d17a22; color: #7ff0ae; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.update-btn:hover, .update-btn:focus-visible { background: #33d17a; color: #06210f; }
+.update-dialog { width: min(720px, 100%); }
+.update-dialog .wo-preview-head p { margin: 0; }
+.up-notes { display: grid; gap: 10px; }
+.up-notes details { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.up-notes summary { cursor: pointer; }
+.up-notes h4 { margin: 14px 0 4px; font-size: .98rem; }
+.up-notes p { margin: 6px 0; line-height: 1.5; }
+.up-notes ul { margin: 6px 0; padding-left: 20px; display: grid; gap: 5px; line-height: 1.5; }
+.up-progress { display: grid; gap: 14px; }
+.up-progress ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.up-progress li { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.up-progress li i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); font-style: normal; font-size: .8rem; }
+.up-progress li.now { color: inherit; font-weight: 700; }
+.up-progress li.now i { border-color: #3da5ff; color: #3da5ff; }
+.up-progress li.done i { background: #33d17a; border-color: #33d17a; color: #06210f; }
+.up-progress progress { width: 100%; height: 10px; accent-color: #33d17a; }
+
+/* Art der Fahrt von Hand aendern */
+.cat-pick { cursor: pointer; }
+.cat-pick select { background: transparent; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.cat-pick option { background: var(--panel); color: var(--text); }
+.cat-pick:focus-within { outline: 2px solid #3da5ff; }

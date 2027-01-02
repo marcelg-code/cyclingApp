@@ -463,10 +463,12 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
     sources: [FOSTER], related: ["plans", "recovery", "ftp"],
   },
   {
-    id: "compare", title: "Dasselbe Training vergleichen", group: "training",
-    short: "Nur gleiche Trainings liegen übereinander – dann zeigen Leistung, Puls und Trittfrequenz, ob du besser geworden bist.",
+    id: "compare", title: "Gleiche Trainings vergleichen", group: "training",
+    short: "Nur bei gleichem Intensitätsverlauf liegen die Intervalle übereinander – dann zeigen Leistung, Puls und Trittfrequenz, ob du besser geworden bist.",
     body: [
-      { p: "Zwei verschiedene Einheiten gegenüberzustellen sagt wenig: Andere Intervalle ergeben andere Werte. Bei demselben Training vergleicht die App jeden Belastungsblock einzeln – Leistung, Puls und Trittfrequenz zusammen." },
+      { p: "Zwei verschiedene Einheiten gegenüberzustellen sagt wenig: Andere Intervalle ergeben andere Werte. Die App sucht deshalb Fahrten mit gleichem Intensitätsverlauf in % FTP – egal wie sie heißen, mit welcher FTP sie gefahren wurden und ob sie aus RideApp oder Zwift stammen. Beginnt eine Aufzeichnung bis zu 90 s später, rückt die App sie zurecht." },
+      { p: "Als gleich gelten Fahrten, die im Mittel höchstens 6 Prozentpunkte der FTP voneinander abweichen (in den Belastungen höchstens 7) und ähnlich lang sind. Etwas größere Abweichungen stehen als „ähnlich“ darunter und sind nicht von selbst dabei." },
+      { p: "Verglichen wird die App jeden Belastungsblock einzeln – Leistung, Puls und Trittfrequenz zusammen." },
       { list: [
         "gleiche Leistung, weniger Puls → fitter geworden",
         "mehr Leistung, Puls steigt im gleichen Maß → härter gefahren, nicht effizienter",
@@ -474,7 +476,7 @@ export const KNOWLEDGE: KnowledgeTopic[] = [
         "höhere Trittfrequenz entlastet die Muskeln und hebt den Puls etwas",
       ] },
     ],
-    inApp: "Tagebuch: zwei bis vier Fahrten desselben Trainings anhaken, oder im Fahrt-Detail „Mit letztem Mal vergleichen“. Freie Fahrten und Importe lassen sich nicht vergleichen. Fahrten mit übersprungenen Blöcken zeigen nur den Verlauf.",
+    inApp: "Tagebuch: „⇄“ vor der Fahrt – die Zahl nennt die Fahrten mit gleichem Verlauf – oder „Vergleichen“ im Fahrt-Detail. Alle gleichen sind sofort gewählt (höchstens 8); Antippen nimmt eine heraus oder wieder dazu.",
     related: ["hr-drift", "cadence", "bests"],
   },
   // ---------------- Trainingslehre & Studien ----------------

@@ -64,7 +64,7 @@ Mehr Bilder und Erklärungen: **[Rundgang](docs/RUNDGANG.md)**
   Bilanz), **„Wie hat es sich angefühlt?“** (1–10, fließt in Empfehlung und Plan ein, bleibt auf dem Rechner), nach einem **FTP-Test die neue FTP zum Übernehmen**; im Ziel auf Wunsch **frei weiterfahren** in derselben Fahrt
 - **Selbst-Update** der Desktop-App: Änderungen ansehen, laden, prüfen (SHA-256, Probestart), ersetzen – mit automatischem Rückweg, falls die neue Version nicht startet
 - Trainingstagebuch mit automatischen, änderbaren Kategorien (Erholung, Grundlage, Tempo, Sweet Spot, Schwelle, VO2max, Anaerob, FTP-Test), Detailanalyse mit **Puls-Auswertung** (Entkopplung, Tagesform, Herzfrequenzreserve) und **Leistung in Ermüdung**;
-  **Vergleich** von 2–4 Fahrten **desselben Trainings**: Leistung, Puls und Trittfrequenz Block für Block, mit Einordnung
+  **Vergleich** aller Fahrten mit **gleichem Intensitätsverlauf** (automatisch gefunden, auch Importe): Leistung, Puls und Trittfrequenz Block für Block, mit Einordnung
 - Auswertung nach Woche/Monat/Jahr mit **Fitness & Form** (CTL/ATL/TSB wie bei TrainingPeaks, Einordnung der Tagesform nach Friel), Profil mit Bestleistungen (30/90/180 Tage, Allzeit, Vergleich mit früherem Datum, Trend; ab 2 h Fahrt auch 120, 150, 180 … min – aus Indoor-Fahrten und Outdoor-Fahrten mit eingeschaltetem Leistungsmesser)
 - **Automatische Sicherung** (Desktop-App): beim Start, nach jeder Fahrt und täglich, verschlüsselt in `%APPDATA%\RideApp\backups`, je Nutzer-ID;
   versehentlich gelöschte Fahrten wiederherstellen, nach einem Browser-Reset das alte Profil samt Fahrten wieder koppeln

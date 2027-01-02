@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sameWorkoutRides, sweatDropBreakdown,
+  CATEGORY_LABELS, EFFORT_WINDOWS, RIDE_CATEGORIES, bestEffortsInRange, countsForBests, longEffortWindows, detectEfforts, funUnit, garage, inFunUnit, powerZone, powerZoneRanges, sweatDropBreakdown,
   type RideCategory, type RideRecord, type UserProfile,
 } from "@rideapp/core";
 import { deleteRide, getStreams, setRideBike, setRideCategory, workoutById, type UnpackedStreams } from "../db";
@@ -14,6 +14,7 @@ import { exportRideFit, exportRideTcx } from "../backup";
 import { routeFromRide } from "../db";
 import { autoLoadSurroundings } from "../outdoor/surroundings";
 import { CommunityShare } from "../community/CommunityShare";
+import { useCandidates } from "./compareData";
 import { HeartSection, RideFatigue } from "./HeartSection";
 import { RideFeel } from "./RideFeel";
 import { RideRecap } from "./RideRecap";
@@ -21,7 +22,7 @@ import { unshareRide } from "../community/sync";
 import { CATEGORY_COLORS, ZONES, ZONE_COLORS, ZONE_NAMES, fmtDateTime, fmtDur, fmtHours, fmtNum, fmtTime, windowLabel } from "../theme";
 import { InfoLink } from "../knowledge/InfoLink";
 
-interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void; /** mit anderen Fahrten desselben Trainings vergleichen */ onCompare?: (ids: string[]) => void }
+interface Props { ride: RideRecord; rides: RideRecord[]; profile: UserProfile; onBack: () => void; onRideRoute?: (routeId: string) => void; /** andere Fahrt oeffnen (z. B. die mit dem Bestwert) */ onOpenRide?: (id: string) => void; /** mit Fahrten gleichen Verlaufs vergleichen */ onCompare?: (id: string) => void }
 
 /** Art der Fahrt: automatisch bestimmt, auf Wunsch von Hand geaendert. */
 function RideCategoryPicker({ ride, profile }: { ride: RideRecord; profile: UserProfile }) {
@@ -104,8 +105,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
   }, [streams, ftp]);
 
   const drops = sweatDropBreakdown(ride);
-  const same = useMemo(() => sameWorkoutRides(ride, rides), [ride, rides]);
-  const before = same.find((r) => r.startedAt < ride.startedAt) ?? same[0];
+  const candidates = useCandidates(ride, rides), same = candidates?.filter((c) => c.kind === "same").length ?? 0;
 
   return (
     <div className="detail">
@@ -124,7 +124,7 @@ export function RideDetail({ ride, rides, profile, onBack, onRideRoute, onOpenRi
           </div>
         </div>
         <div className="dh-actions">
-        {before && onCompare && <button className="btn" onClick={() => onCompare([before.id, ride.id])} title={`Dasselbe Training vom ${new Date(before.startedAt).toLocaleDateString("de-DE")} – Leistung, Puls und Trittfrequenz Block für Block`}>⇄ Mit {before.startedAt < ride.startedAt ? "letztem Mal" : "späterer Fahrt"} vergleichen</button>}
+        {onCompare && !!candidates?.length && <button className="btn" onClick={() => onCompare(ride.id)} title="Leistung, Puls und Trittfrequenz Block für Block">⇄ {same ? `Vergleichen (${same + 1} gleiche Fahrten)` : "Mit ähnlichen vergleichen"}</button>}
         <StravaStatus ride={ride} />
         <CommunityShare ride={ride} />
         {ride.source === "outdoor" && onRideRoute && (

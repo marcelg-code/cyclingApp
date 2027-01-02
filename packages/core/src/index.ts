@@ -13,6 +13,7 @@ export * from "./bests";
 export * from "./heart";
 export * from "./fatigue";
 export * from "./rideCompare";
+export * from "./rideCourse";
 export * from "./ftpHint";
 export * from "./tcx";
 export * from "./physics";

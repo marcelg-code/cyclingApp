@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORY_LABELS, COMPARE_MAX, RIDE_CATEGORIES, compareKey, sameWorkoutRides, type RideCategory, type RideRecord, type UserProfile } from "@rideapp/core";
+import { CATEGORY_LABELS, RIDE_CATEGORIES, type RideCategory, type RideRecord, type UserProfile } from "@rideapp/core";
 import { CategoryBadge, Segmented, ZoneMiniBar } from "../components/ui";
-import { CATEGORY_COLORS, SERIES_COLORS, fmtDateTime, fmtHours, fmtNum } from "../theme";
+import { CATEGORY_COLORS, fmtDateTime, fmtHours, fmtNum } from "../theme";
 import { RideDetail } from "./RideDetail";
-import { CompareView } from "./CompareView";
+import { CompareView, type Slots } from "./CompareView";
+import { useMatchCounts } from "./compareData";
 import { DemoDataControls } from "./DemoDataControls";
 import { ZwiftImport } from "./ZwiftImport";
 
@@ -19,8 +20,10 @@ interface Props { rides: RideRecord[]; profile: UserProfile; openId: string | nu
 export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, startImport, onImportStarted }: Props) {
   const [range, setRange] = useState<Range>("90");
   const [cats, setCats] = useState<Set<RideCategory>>(new Set());
-  const [selected, setSelected] = useState<string[]>([]);
-  const [comparing, setComparing] = useState(false);
+  // Vergleich: Ausgangsfahrt und Auswahl bleiben erhalten, waehrend man zwischendurch eine der Fahrten oeffnet
+  const [compare, setCompare] = useState<{ baseId: string; slots: Slots | null } | null>(null);
+  const startCompare = (baseId: string) => { setCompare({ baseId, slots: null }); onOpen(null); window.scrollTo?.(0, 0); };
+  const matches = useMatchCounts(rides);
   const [importing, setImporting] = useState(!!startImport);
   useEffect(() => { if (startImport) { setImporting(true); onImportStarted?.(); } }, [startImport, onImportStarted]);
 
@@ -31,27 +34,11 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
 
   const open = openId ? rides.find((r) => r.id === openId) : undefined;
   if (open) return <RideDetail key={open.id} ride={open} rides={rides} profile={profile} onBack={() => onOpen(null)} onRideRoute={onRideRoute} onOpenRide={(id) => { onOpen(id); window.scrollTo?.(0, 0); }}
-    onCompare={(ids) => { setSelected(ids); setComparing(true); onOpen(null); window.scrollTo?.(0, 0); }} />;
-  if (comparing && selected.length >= 2) {
-    const list = selected.map((id) => rides.find((r) => r.id === id)).filter((r): r is RideRecord => !!r);
-    return <CompareView rides={list} profile={profile} onBack={() => setComparing(false)} onOpen={onOpen} />;
-  }
+    onCompare={startCompare} />;
+  const base = compare && rides.find((r) => r.id === compare.baseId);
+  if (compare && base) return <CompareView key={base.id} base={base} rides={rides} slots={compare.slots} onSlots={(slots) => setCompare({ baseId: base.id, slots })} onBack={() => setCompare(null)} onOpen={onOpen} />;
 
   const toggleCat = (c: RideCategory) => setCats((s) => { const n = new Set(s); n.has(c) ? n.delete(c) : n.add(c); return n; });
-  const toggleSel = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < COMPARE_MAX ? [...s, id] : s));
-  // Nur dasselbe Training laesst sich sinnvoll vergleichen: die erste Auswahl legt es fest
-  const first = rides.find((r) => r.id === selected[0]), selKey = first ? compareKey(first) : null;
-  const sameCount = first ? sameWorkoutRides(first, rides).length : 0;
-  const perWorkout = new Map<string, number>();
-  for (const r of rides) { const k = compareKey(r); if (k) perWorkout.set(k, (perWorkout.get(k) ?? 0) + 1); }
-  /** Grund, warum eine Fahrt nicht waehlbar ist (null = waehlbar) */
-  const blocked = (r: RideRecord): string | null => {
-    const k = compareKey(r);
-    return !k ? "Freie und importierte Fahrten haben keinen gemeinsamen Ablauf – vergleichen lassen sich nur gleiche Trainings"
-      : selKey && k !== selKey ? "Anderes Training – vergleichen lassen sich nur gleiche Trainings"
-      : (perWorkout.get(k) ?? 0) < 2 ? "Dieses Training bist du erst einmal gefahren"
-      : selected.length >= COMPARE_MAX ? `Höchstens ${COMPARE_MAX} Fahrten` : null;
-  };
   const catCounts = rides.reduce<Partial<Record<RideCategory, number>>>((m, r) => ({ ...m, [r.category]: (m[r.category] ?? 0) + 1 }), {});
   const sum = filtered.reduce((a, r) => ({ sec: a.sec + r.summary.durationSec, km: a.km + r.summary.distanceKm, tss: a.tss + r.summary.tss }), { sec: 0, km: 0, tss: 0 });
 
@@ -75,19 +62,6 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
         {cats.size > 0 && <button className="filter" onClick={() => setCats(new Set())}>Filter zurücksetzen</button>}
       </div>
 
-      {selected.length > 0 && (
-        <div className="compare-bar panel">
-          <span>Vergleich „{first?.name}“: {selected.length} ausgewählt{selected.length < 2 ? ` – wähle eine weitere Fahrt desselben Trainings (${sameCount} vorhanden)` : ""}</span>
-          {selected.map((id, i) => {
-            const r = rides.find((x) => x.id === id);
-            return r ? <span key={id} className="sel-chip"><i style={{ background: SERIES_COLORS[i] }} />{new Date(r.startedAt).toLocaleDateString("de-DE")} {r.name}</span> : null;
-          })}
-          <span className="spacer" />
-          <button className="btn" onClick={() => setSelected([])}>Leeren</button>
-          <button className="btn primary" disabled={selected.length < 2} onClick={() => setComparing(true)}>Vergleichen</button>
-        </div>
-      )}
-
       {rides.length === 0 ? (
         <section className="panel empty">
           <p>Noch keine Fahrten gespeichert. Fahre eine Runde unter „Fahren“, übernimm deine bisherigen Fahrten mit „Zwift-Fahrten importieren“ oder lade Demo-Daten, um Tagebuch und Auswertung auszuprobieren.</p>
@@ -98,7 +72,7 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
           <table className="rides">
             <thead>
               <tr>
-                <th aria-label="Vergleichen" />
+                <th title="Fahrten mit gleichem Intensitätsverlauf vergleichen">Vergleich</th>
                 <th>Datum</th><th>Training</th><th>Kategorie</th><th>Zonen</th>
                 <th className="num">Dauer</th><th className="num">km</th><th className="num" title="Höhenmeter bergauf · steilste Stelle">↑ Hm</th><th className="num">Ø W</th><th className="num">NP</th>
                 <th className="num">IF</th><th className="num">TSS</th><th className="num">Ø HF</th><th className="num">💧</th>
@@ -107,12 +81,14 @@ export function DiaryScreen({ rides, profile, openId, onOpen, onRideRoute, start
             <tbody>
               {filtered.map((r) => {
                 const s = r.summary;
-                const selIdx = selected.indexOf(r.id), why = selIdx < 0 ? blocked(r) : null;
+                const m = matches?.get(r.id);
                 return (
-                  <tr key={r.id} className={selKey && compareKey(r) === selKey ? "same-wo" : undefined} onClick={() => onOpen(r.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen(r.id)}>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" checked={selIdx >= 0} onChange={() => toggleSel(r.id)} aria-label={`${r.name} zum Vergleich`}
-                        disabled={!!why} title={why ?? "Mit anderen Fahrten desselben Trainings vergleichen"} style={selIdx >= 0 ? { accentColor: SERIES_COLORS[selIdx] } : undefined} />
+                  <tr key={r.id} onClick={() => onOpen(r.id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onOpen(r.id)}>
+                    <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      <button className={`cmp-btn ${m?.same ? "has" : m && !m.similar ? "none" : ""}`} onClick={() => startCompare(r.id)}
+                        aria-label={`${r.name} vom ${fmtDateTime(r.startedAt)} vergleichen${m?.same ? `: ${m.same} weitere mit gleichem Verlauf` : ""}`}
+                        title={!m ? "Mit Fahrten vergleichen, die denselben Intensitätsverlauf haben" : m.same ? `${m.same} weitere ${m.same === 1 ? "Fahrt" : "Fahrten"} mit gleichem Intensitätsverlauf – alle vergleichen` : m.similar ? `Keine gleiche, aber ${m.similar} ähnliche ${m.similar === 1 ? "Fahrt" : "Fahrten"}` : "Noch keine zweite Fahrt mit diesem Verlauf"}>
+                        ⇄{m?.same ? ` ${m.same + 1}` : m?.similar ? " ≈" : ""}</button>
                     </td>
                     <td className="nowrap">{fmtDateTime(r.startedAt)}</td>
                     <td>{r.name}{r.source === "demo" && <span className="chip demo">Demo</span>}{r.simulated && <span className="chip demo" title="Mit dem simulierten Trainer gefahren – wird nicht hochgeladen oder geteilt">Simulator</span>}{r.source === "import" && <span className="chip demo" title="Aus Zwift importiert">{r.external?.kind === "zwift" ? "Zwift" : "Import"}</span>}{r.source === "outdoor" && <span className="chip demo" title={r.outdoor?.powerEstimated ? "Leistung geschätzt (kein Leistungsmesser)" : "Leistung gemessen"}>Outdoor{r.outdoor?.powerEstimated ? " · geschätzt" : ""}</span>}{r.route && <div className="muted small">{r.route.name}</div>}</td>

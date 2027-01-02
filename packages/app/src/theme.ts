@@ -18,6 +18,8 @@ export const CATEGORY_COLORS: Record<RideCategory, string> = {
 
 /** Farben fuer Vergleichsserien (Fahrt A–D), feste Reihenfolge. */
 export const SERIES_COLORS = ["#3da5ff", "#ff8519", "#c45bff", "#33d17a"];
+/** Bis zu acht Fahrten im Vergleich: auf dunklem Grund auch bei Farbfehlsichtigkeit unterscheidbar (geprueft) */
+export const COMPARE_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"];
 
 export const zoneOf = (watts: number, ftp: number) => powerZone(watts, ftp);
 export const zoneColor = (watts: number, ftp: number) => ZONE_COLORS[powerZone(watts, ftp)];

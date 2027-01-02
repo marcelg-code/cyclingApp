@@ -298,12 +298,15 @@ Plan berücksichtigen die Angabe; sie bleibt auf deinem Rechner.
 
 ![Was sagt der Puls?](images/ride-heart.jpg)
 
-**Vergleichen** geht nur bei **gleichen Trainings**, denn nur dann liegen die Intervalle übereinander. In der Fahrt öffnet „⇄ Mit letztem
-Mal vergleichen“ den Vergleich, im Tagebuch kreuzt du bis zu vier Fahrten desselben Trainings an. Oben steht die Einordnung in einem
-Satz („Gleiche Leistung bei 6 Schlägen weniger – du bist fitter geworden“), darunter Leistung, Puls und Trittfrequenz je Block und
-als Verlauf übereinander.
+**Vergleichen:** „⇄ 4“ vor einer Fahrt heißt: Vier Fahrten haben denselben **Intensitätsverlauf** (in % FTP), diese mitgezählt. Ein Klick
+öffnet den Vergleich, alle sind sofort gewählt. Der Name spielt keine Rolle, auch Importe aus Zwift werden erkannt. Antippen nimmt eine
+Fahrt heraus oder wieder dazu, „Nur erste und letzte“ zeigt die Entwicklung auf einen Blick. Fahrten mit nur ähnlichem Verlauf stehen
+eingeklappt darunter und lassen sich dazunehmen. Oben steht das Fazit in einem Satz („Gleiche Leistung bei 6 Schlägen weniger – du bist
+fitter geworden“), darunter Leistung, Puls und Trittfrequenz Block für Block und als Verlauf übereinander, in % FTP oder Watt.
 
-![Zwei Fahrten desselben Trainings im Vergleich](images/compare.jpg)
+![Fahrten mit gleichem Verlauf im Vergleich](images/compare.jpg)
+
+![Leistung, Puls und Trittfrequenz Block für Block](images/compare-blocks.jpg)
 
 ## Auswertung
 Woche, Monat, Jahr oder **Gesamt** – mit Trainingszeit, Spaß-Einheiten, Fitness & Form (CTL/ATL/TSB), Zonen und Kategorien.

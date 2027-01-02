@@ -272,8 +272,11 @@ Umsetzung: `packages/core/src/planAgenda.ts` (Anzeige und Kalender, für Rechner
   Fahrten ab 40 min (unter 5 % stabil, ab 10 % deutlich). **Tagesform** = Watt je Herzschlag gegen mindestens drei ähnliche Fahrten der letzten
   sechs Wochen. **Herzfrequenzreserve** nach Karvonen, sobald der Ruhepuls im Profil steht.
 - **Leistung in Ermüdung** (`core/fatigue.ts`): beste 1, 5 und 20 min, die erst nach 1.000, 1.500, 2.000 oder 2.500 kJ beginnen.
-- **Vergleich** (`core/rideCompare.ts`): 2–4 Fahrten **desselben Trainings**. Je Belastungsblock Leistung, Puls und Trittfrequenz, dazu Watt je Herzschlag und eine
-  Einordnung. Verglichen werden nur Blöcke, die alle Fahrten enthalten.
+- **Vergleich** (`core/rideCourse.ts`, `core/rideCompare.ts`): findet Fahrten mit gleichem **Intensitätsverlauf**, unabhängig von Name, FTP und Herkunft. Der Verlauf
+  ist % FTP alle 5 s (Zielwerte, sonst Leistung, über 15 s gemittelt), Versatz bis 90 s wird ausgeglichen. **Gleich** = mindestens 90 % Überlappung, mittlere
+  Abweichung ≤ 6 Prozentpunkte, in den Belastungen ab 76 % ≤ 7 (zwei Pläne: ≤ 5), Korrelation ≥ 0,88 (bei gleichmäßigen Fahrten zählt nur das Niveau).
+  **Ähnlich** = Abweichung ≤ 13. Je Block Leistung, Puls und Trittfrequenz, dazu Watt je Herzschlag und eine Einordnung; nur Blöcke, die alle Fahrten
+  enthalten. Ohne Belastungen ab 76 % (Grundlage) werden die vier Viertel verglichen. Höchstens 8 Fahrten.
 - **FTP-Hinweis** auf Home (`core/ftpHint.ts`), höchstens einer: FTP noch nie bestimmt → Test; die letzten 6 Wochen belegen ≥ 3 % mehr (95 % der besten 20 min oder beste Stunde) →
   übernehmen; drei der letzten fünf harten Trainings unter 95 % gefahren → vermutlich zu hoch; Wert älter als 8 Wochen und seitdem trainiert → Test fällig.
 - **FTP nach einem FTP-Test:** Nach Rampentest (75 % der besten Minute), 20-min-Test (95 %) oder 2 × 8 min (90 % vom Mittel beider Blöcke)

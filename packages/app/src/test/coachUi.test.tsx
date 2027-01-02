@@ -101,24 +101,54 @@ describe("Ein roter Faden: Wochenziel und Challenges folgen dem Plan", () => {
   });
 });
 
-describe("Dasselbe Training vergleichen", () => {
-  it("aus der Fahrt heraus: Blöcke mit Leistung, Puls und Trittfrequenz, älteste Fahrt ist A", async () => {
+describe("Fahrten mit gleichem Verlauf vergleichen", () => {
+  const cards = () => [...document.querySelectorAll<HTMLButtonElement>(".cp-toggle")];
+  const on = () => cards().filter((c) => c.getAttribute("aria-pressed") === "true");
+  const openDetail = async (r: RideRecord) => { fireEvent.click((await screen.findAllByText(r.name))[0]!); };
+
+  it("alle passenden sind gewählt, auch ein Import ohne Trainingsplan; ab- und wieder zuwählen behält die Farbe", async () => {
     saveProfile(base);
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const a = await ride(20, "ss-2x15", 1), b = await ride(2, "ss-2x15", 2);
-    await ride(1, "ss-2x20", 3);
+    const a = await ride(40, "ss-2x15", 1); await ride(20, "ss-2x15", 2); const c = await ride(2, "ss-2x15", 3);
+    await ride(1, "vo2-4x4", 4);
+    // wie aus Zwift: kein Trainingsplan, anderer Name, keine Zielwerte
+    await db.rides.where("id").equals(a.id).modify((x) => { delete x.workoutId; x.source = "import"; x.name = "Zwift – Abendrunde"; });
     render(<App manager={new DeviceManager()} initialTab="diary" />);
-    fireEvent.click((await screen.findAllByText(b.name))[0]!);
-    expect(await screen.findByRole("region", { name: "Gefühl nach der Fahrt" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Puls-Auswertung" })).toBeTruthy();
-    fireEvent.click(screen.getByText(/Mit letztem Mal vergleichen/));
+    await waitFor(() => expect([...document.querySelectorAll(".cmp-btn.has")].map((b) => b.textContent)).toEqual(["⇄ 3", "⇄ 3", "⇄ 3"]), { timeout: 15000 });
+    await openDetail(c);
+    fireEvent.click(await screen.findByText("⇄ Vergleichen (3 gleiche Fahrten)"));
+    await screen.findByText("3 Fahrten mit gleichem Intensitätsverlauf");
+    await waitFor(() => expect(on()).toHaveLength(3));
     const blocks = await screen.findByRole("region", { name: "Blöcke im Vergleich" });
-    expect(within(blocks).getAllByText(/^Block [12]$/, { exact: false }).length).toBeGreaterThanOrEqual(2);
-    const heads = [...document.querySelectorAll(".compare-head strong")].map((x) => x.textContent);
-    expect(heads).toHaveLength(2);
-    expect(a.startedAt).toBeLessThan(b.startedAt);
-    expect(document.querySelector(".compare-head .muted")!.textContent).toMatch(/ältere Fahrt/);
-    vi.restoreAllMocks();
+    expect(within(blocks).getAllByText(/^Block [12]$/, { exact: false })).toHaveLength(2);
+    expect(screen.getByRole("img", { name: /^Watt je Herzschlag/ })).toBeTruthy();
+
+    const colour = (i: number) => cards()[i]!.parentElement!.style.getPropertyValue("--series");
+    const before = [0, 1, 2].map(colour);
+    fireEvent.click(cards()[0]!);
+    expect(on()).toHaveLength(2); expect([1, 2].map(colour)).toEqual(before.slice(1));
+    fireEvent.click(cards()[1]!);
+    expect(await screen.findByText("Wähle oben mindestens zwei Fahrten.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Fazit" })).toBeNull();
+    fireEvent.click(screen.getByText("Nur erste und letzte"));
+    expect(cards().map((x) => x.getAttribute("aria-pressed"))).toEqual(["true", "false", "true"]);
+    fireEvent.click(screen.getByText("Alle"));
+    expect(on()).toHaveLength(3);
+
+    // zwischendurch eine Fahrt ansehen: die Auswahl bleibt
+    fireEvent.click(cards()[1]!);
+    fireEvent.click(document.querySelectorAll<HTMLButtonElement>(".cp-open")[0]!);
+    fireEvent.click(await screen.findByText("← Tagebuch"));
+    await waitFor(() => expect(cards().map((x) => x.getAttribute("aria-pressed"))).toEqual(["true", "false", "true"]));
+  });
+
+  it("ohne zweite Fahrt: klare Auskunft statt gesperrter Auswahl", async () => {
+    saveProfile(base);
+    await ride(3, "ss-2x15", 1); await ride(1, "vo2-4x4", 2);
+    render(<App manager={new DeviceManager()} initialTab="diary" />);
+    await waitFor(() => expect(document.querySelectorAll(".cmp-btn.none")).toHaveLength(2), { timeout: 15000 });
+    fireEvent.click(document.querySelector(".cmp-btn")!);
+    expect(await screen.findByText("Noch keine zweite Fahrt mit diesem Verlauf")).toBeTruthy();
+    expect(screen.getByText(/braucht es eine zweite Fahrt/)).toBeTruthy();
   });
 });
 

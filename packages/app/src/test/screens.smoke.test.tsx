@@ -40,17 +40,12 @@ describe("Smoke: Tagebuch, Vergleich, Auswertung, Profil mit Demo-Daten", () => 
     expect(filtered).toBeLessThan(total);
     fireEvent.click(screen.getByText("Filter zurücksetzen"));
 
-    // Vergleich: nur dasselbe Training; die erste Auswahl sperrt alle anderen
-    const boxes = () => screen.getAllByRole("checkbox") as HTMLInputElement[];
-    const free = () => boxes().filter((b) => !b.disabled);
-    const all = free().length;
-    fireEvent.click(free()[0]!);
-    expect(free().length).toBeLessThan(all);
-    const name = free()[0]!.getAttribute("aria-label");
-    expect(free().every((b) => b.getAttribute("aria-label") === name)).toBe(true);
-    fireEvent.click(free().find((b) => !b.checked)!);
-    fireEvent.click(screen.getByText("Vergleichen"));
+    // Vergleich: Zahl am Knopf = Fahrten mit gleichem Verlauf, ein Klick oeffnet sie alle
+    const counted = await waitFor(() => { const b = document.querySelector<HTMLButtonElement>("table.rides .cmp-btn.has"); expect(b).toBeTruthy(); return b!; }, { timeout: 20000 });
+    fireEvent.click(counted);
     expect(await screen.findByRole("region", { name: "Fazit" })).toBeTruthy();
+    const picks = [...screen.getByRole("region", { name: "Fahrten im Vergleich" }).querySelectorAll<HTMLButtonElement>('.cp-toggle[aria-pressed="true"]')];
+    for (const b of picks.slice(2)) fireEvent.click(b); // zwei uebrig: alle drei Kennzahlen nebeneinander
     const blocks = await screen.findByRole("region", { name: "Blöcke im Vergleich" });
     for (const t of ["Leistung (W)", "Puls (bpm)", "Trittfrequenz (rpm)"]) expect(within(blocks).getByText(t)).toBeTruthy();
     expect(blocks.querySelectorAll("tbody tr").length).toBeGreaterThan(1);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  WORKOUT_LIBRARY, blockValues, compareBlocks, compareKey, compareTotals, compareVerdict, decoupling, driftLevel, efficiencyTrend, fatigueBests, fatigueTable, heartToday, heartTodayText, hrReserve, sameWorkoutRides,
+  WORKOUT_LIBRARY, blockValues, compareTotals, compareVerdict, decoupling, driftLevel, efficiencyTrend, fatigueBests, fatigueTable, heartToday, heartTodayText, hrReserve,
   type RideRecord,
 } from "./index";
 
@@ -57,21 +57,17 @@ describe("Leistung in Ermüdung", () => {
 });
 
 describe("Vergleich gleicher Trainings", () => {
-  const W = (id: string) => WORKOUT_LIBRARY.find((w) => w.id === id)!;
-  it("nur gleiche Trainings, freie Fahrten nie", () => {
-    const a = ride("a", 1, 200, 140, { workoutId: "thr-2x20" }), b = ride("b", 9, 200, 140, { workoutId: "thr-2x20" }), c = ride("c", 5, 200, 140, { workoutId: "z2-60" }), f = ride("f", 5, 200, 140, { workoutId: "free" });
-    expect(sameWorkoutRides(a, [a, b, c, f]).map((r) => r.id)).toEqual(["b"]);
-    expect(compareKey(f)).toBeNull(); expect(sameWorkoutRides(f, [a, b, c, f])).toEqual([]);
+  it("versetzter Start: Werte aus dem verschobenen Abschnitt", () => {
+    const power = [...fill(60, 100), ...fill(300, 250)], s = { power, hr: fill(360, 150), cadence: fill(360, 90) };
+    expect(blockValues(s, { from: 0, to: 300 }, 60)!.watts).toBe(250);
+    expect(blockValues(s, { from: 0, to: 300 }, -120)).toBeNull(); // Anfang fehlt
   });
-  it("Blöcke: Intervalle einzeln, 30/15 als Serie, Grundlage in Vierteln", () => {
-    expect(compareBlocks(W("thr-2x20"))).toHaveLength(2);
-    expect(compareBlocks(W("vo2-4x4"))).toHaveLength(4);
-    expect(compareBlocks(W("r-vo2-3x13-3015"))).toHaveLength(3);
-    expect(compareBlocks(W("z2-60")).map((b) => b.label)).toEqual(["1. Viertel", "2. Viertel", "3. Viertel", "4. Viertel"]);
-    for (const w of WORKOUT_LIBRARY) if (w.steps.length) expect(compareBlocks(w).length, w.id).toBeGreaterThan(0);
+  it("Urteil: Einzahl bei einem Schlag", () => {
+    const v = (watts: number, hr: number) => ({ watts, hr, cadence: null, ef: watts / hr });
+    expect(compareVerdict(v(205, 160), v(216, 159))).toBe("11 W mehr bei 1 Schlag weniger – klarer Fortschritt.");
   });
   it("Mittelwerte je Block und Urteil mit Leistung, Puls und Trittfrequenz", () => {
-    const blocks = compareBlocks(W("thr-2x20")), n = 3900;
+    const blocks = [{ label: "Block 1", from: 720, to: 1920, pct: 98 }, { label: "Block 2", from: 2220, to: 3420, pct: 98 }], n = 3900;
     const row = (p: number, h: number, c: number, len = n) => blocks.map((b) => blockValues({ power: fill(len, p), hr: fill(len, h), cadence: fill(len, c) }, b));
     const [a, b] = compareTotals(blocks, [row(240, 165, 85), row(240, 158, 92)]);
     expect(b).toMatchObject({ watts: 240, hr: 158, cadence: 92 });

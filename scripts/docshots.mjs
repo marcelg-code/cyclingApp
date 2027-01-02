@@ -93,10 +93,12 @@ try {
     await page.locator("table.rides tbody tr").nth(1).click(); await page.waitForTimeout(1500); await shot("ride-detail");
     await page.getByRole("button", { name: "← Tagebuch" }).click(); await page.locator("table.rides tbody tr").filter({ hasText: "Grundlage 60 min" }).first().click(); await page.waitForTimeout(1500);
     { const el = page.getByRole("region", { name: "Puls-Auswertung" }); if (await el.count()) { await el.screenshot({ path: join(out, "ride-heart.jpg"), type: "jpeg", quality: 84 }); done.push("ride-heart"); } }
-    // Dasselbe Training vergleichen
+    // Fahrten mit gleichem Verlauf: Zahl am Knopf, alle passenden gewaehlt
+    await page.getByRole("button", { name: "← Tagebuch" }).click(); await page.locator(".cmp-btn.has").first().waitFor({ timeout: 60000 });
+    await page.locator("table.rides tbody tr").filter({ hasText: "Sweet Spot 2" }).locator(".cmp-btn").first().click();
+    await page.getByRole("region", { name: "Fazit" }).waitFor(); await page.waitForTimeout(900); await shot("compare");
+    { const el = page.getByRole("region", { name: "Blöcke im Vergleich" }); await el.scrollIntoViewIfNeeded(); await el.screenshot({ path: join(out, "compare-blocks.jpg"), type: "jpeg", quality: 84 }); done.push("compare-blocks"); }
     await page.getByRole("button", { name: "← Tagebuch" }).click();
-    { const box = page.locator("table.rides tbody tr").filter({ hasText: "Sweet Spot 2" }).locator("input:enabled"); await box.nth(0).check(); await box.nth(1).check();
-      await page.getByRole("button", { name: "Vergleichen", exact: true }).click(); await page.getByRole("region", { name: "Blöcke im Vergleich" }).waitFor(); await page.waitForTimeout(900); await shot("compare"); await page.getByRole("button", { name: "← Tagebuch" }).click(); }
     await nav("Auswertung"); await shot("period");
     { const el = page.getByRole("region", { name: "Effizienz" }); if (await el.count()) { await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await el.screenshot({ path: join(out, "efficiency.jpg"), type: "jpeg", quality: 84 }); done.push("efficiency"); } }
     await nav("Trainings"); await page.locator(".wo-card").first().waitFor(); await shot("trainings");
